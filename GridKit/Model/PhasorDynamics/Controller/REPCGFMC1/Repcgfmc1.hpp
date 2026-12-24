@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCGFMC1/Repcgfmc1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Repcgfmc1`.
@@ -49,7 +42,7 @@ namespace GridKit
         QTARGET, ///< \f$Q_\mathrm{target}\f$ Site reactive-power target (component base)
       };
 
-      /// External signal variables of a `Repcgfmc1`.
+      /// External variables of a `Repcgfmc1`.
       enum class Repcgfmc1ExternalVariables : size_t
       {
         PMW,     ///< \f$P\f$ Branch active power on system base
@@ -62,6 +55,12 @@ namespace GridKit
         QREF,    ///< \f$Q_\mathrm{site}^\mathrm{ref}\f$ Site reactive-power reference on system base
         PREF,    ///< \f$P_\mathrm{site}^\mathrm{ref}\f$ Site active-power reference on system base
         FREQREF, ///< \f$f_\mathrm{site}^\mathrm{ref}\f$ Site frequency reference
+        VR,
+        VI,
+      };
+
+      enum class Repcgfmc1CouplingTerms : size_t
+      {
       };
 
       /**
@@ -73,50 +72,72 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Repcgfmc1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Repcgfmc1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Repcgfmc1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Repcgfmc1, Repcgfmc1Data>;
 
-      public:
-        explicit Repcgfmc1(const ModelDataT& data);
-        ~Repcgfmc1();
+        static constexpr auto VGFM    = static_cast<size_t>(Repcgfmc1InternalVariables::VGFM);
+        static constexpr auto WGFM    = static_cast<size_t>(Repcgfmc1InternalVariables::WGFM);
+        static constexpr auto PGFL    = static_cast<size_t>(Repcgfmc1InternalVariables::PGFL);
+        static constexpr auto QGFL    = static_cast<size_t>(Repcgfmc1InternalVariables::QGFL);
+        static constexpr auto XIP     = static_cast<size_t>(Repcgfmc1InternalVariables::XIP);
+        static constexpr auto XIQ     = static_cast<size_t>(Repcgfmc1InternalVariables::XIQ);
+        static constexpr auto XIV     = static_cast<size_t>(Repcgfmc1InternalVariables::XIV);
+        static constexpr auto XPV     = static_cast<size_t>(Repcgfmc1InternalVariables::XPV);
+        static constexpr auto VLOC    = static_cast<size_t>(Repcgfmc1InternalVariables::VLOC);
+        static constexpr auto VIM     = static_cast<size_t>(Repcgfmc1InternalVariables::VIM);
+        static constexpr auto VSITE   = static_cast<size_t>(Repcgfmc1InternalVariables::VSITE);
+        static constexpr auto FMEAS   = static_cast<size_t>(Repcgfmc1InternalVariables::FMEAS);
+        static constexpr auto PMEAS   = static_cast<size_t>(Repcgfmc1InternalVariables::PMEAS);
+        static constexpr auto QMEAS   = static_cast<size_t>(Repcgfmc1InternalVariables::QMEAS);
+        static constexpr auto PTARGET = static_cast<size_t>(Repcgfmc1InternalVariables::PTARGET);
+        static constexpr auto QTARGET = static_cast<size_t>(Repcgfmc1InternalVariables::QTARGET);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PMW     = static_cast<size_t>(Repcgfmc1ExternalVariables::PMW);
+        static constexpr auto QMV     = static_cast<size_t>(Repcgfmc1ExternalVariables::QMV);
+        static constexpr auto FREQ    = static_cast<size_t>(Repcgfmc1ExternalVariables::FREQ);
+        static constexpr auto VINV    = static_cast<size_t>(Repcgfmc1ExternalVariables::VINV);
+        static constexpr auto PAUX    = static_cast<size_t>(Repcgfmc1ExternalVariables::PAUX);
+        static constexpr auto QAUX    = static_cast<size_t>(Repcgfmc1ExternalVariables::QAUX);
+        static constexpr auto VREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::VREF);
+        static constexpr auto QREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::QREF);
+        static constexpr auto PREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::PREF);
+        static constexpr auto FREQREF = static_cast<size_t>(Repcgfmc1ExternalVariables::FREQREF);
+        static constexpr auto VR      = static_cast<size_t>(Repcgfmc1ExternalVariables::VR);
+        static constexpr auto VI      = static_cast<size_t>(Repcgfmc1ExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = REPCGFMC1_MANIFEST;
+
+        explicit Repcgfmc1(const ModelDataT& data);
+        ~Repcgfmc1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -133,8 +154,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -142,25 +162,20 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Smooth asymmetric frequency-droop response.
-        static __attribute__((always_inline)) inline ScalarT droop(ScalarT error, RealT down, RealT up);
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Invert the smooth offset deadband.
-        static RealT inverseDeadband(RealT value, RealT lower, RealT upper);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT vrefgfm_{ZERO<RealT>};
+        RealT wrefgfm_{ZERO<RealT>};
+        RealT pcmdgfl_{ZERO<RealT>};
+        RealT qcmdgfl_{ZERO<RealT>};
+        RealT p_{ZERO<RealT>};
+        RealT q_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT vinv_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
+        RealT qaux_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT freqref_{ZERO<RealT>};
         bool  VFlag_{true};
         bool  VrefFlag_{true};
         bool  FFRFlag_{false};
@@ -220,18 +235,6 @@ namespace GridKit
         RealT Rl_{ZERO<RealT>};
         RealT Xl_{ZERO<RealT>};
         RealT DVerr_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pmw_set_{ZERO<RealT>};
-        ScalarT qmv_set_{ZERO<RealT>};
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT vinv_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
-        ScalarT qaux_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT freqref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

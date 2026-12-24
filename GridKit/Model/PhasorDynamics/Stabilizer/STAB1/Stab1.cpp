@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the STAB1 stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Stab1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Stab1<double, long int>;
       template class Stab1<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Stab1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

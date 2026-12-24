@@ -69,6 +69,7 @@ namespace GridKit
         pbranch,    ///< Active power into the bus
         qbranch,    ///< Reactive power into the bus
         speed,      ///< Generator speed deviation
+        bsh,        ///< Shunt susceptance on component base
       };
 
       /**
@@ -140,6 +141,7 @@ namespace GridKit
               {Wt1g1InitialValues::pbranch, "p.u.", "Active power into the bus"},
               {Wt1g1InitialValues::qbranch, "p.u.", "Reactive power into the bus"},
               {Wt1g1InitialValues::speed, "p.u.", "Generator speed deviation"},
+              {Wt1g1InitialValues::bsh, "p.u.", "Shunt susceptance on component base"},
           }},
       };
 

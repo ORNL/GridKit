@@ -43,6 +43,7 @@ namespace GridKit
 
       const Model::ParameterReader    parameters(data, "LoadZIP");
       const Model::InitialValueReader initial_values(data, "LoadZIP");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
 
       ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
       ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
@@ -67,6 +68,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZIP<scalar_type, index_type>::initialize()
     {
+      if (!in_service_)
+      {
+        return this->initializeOutOfService();
+      }
+
       const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
       const auto& vr  = bus->Vr();
       const auto& vi  = bus->Vi();
@@ -142,9 +148,8 @@ namespace GridKit
         [[maybe_unused]] const ScalarT* w,
         ScalarT*                        h)
     {
-      h[H_IR] = y[Y_IR];
-      h[H_II] = y[Y_II];
-
+      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
       return 0;
     }
 
@@ -233,6 +238,11 @@ namespace GridKit
         const ScalarT*                  w,
         ScalarT*                        f)
     {
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
+
       const ScalarT Vr    = w[VR];
       const ScalarT Vi    = w[VI];
       const ScalarT Ir    = y[Y_IR];

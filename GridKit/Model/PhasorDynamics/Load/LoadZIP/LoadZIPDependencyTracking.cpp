@@ -1,4 +1,6 @@
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "LoadZIPImpl.hpp"
 
 namespace GridKit
@@ -27,5 +29,6 @@ namespace GridKit
     template class LoadZIP<DependencyTracking::Variable, long int>;
     template class LoadZIP<DependencyTracking::Variable, size_t>;
 
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<LoadZIP, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

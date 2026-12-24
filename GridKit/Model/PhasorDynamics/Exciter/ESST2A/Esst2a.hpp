@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESST2A/Esst2aData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Esst2a`.
@@ -33,14 +26,14 @@ namespace GridKit
       {
         EFD, ///< \f$E_\mathrm{fd}\f$ Field voltage
         VC,  ///< \f$V_C\f$ Filtered terminal voltage
-        VR,  ///< \f$V_R\f$ Voltage-regulator output
+        VR,  ///< \f$VREAL\f$ Voltage-regulator output
         XF,  ///< \f$x_F\f$ Rate feedback state
         XLL, ///< \f$x_\mathrm{LL}\f$ Lead-lag state
         EV,  ///< \f$e_V\f$ Voltage error
         VB,  ///< \f$V_B\f$ Rectified source voltage
       };
 
-      /// External signal variables of a `Esst2a`.
+      /// External variables of a `Esst2a`.
       enum class Esst2aExternalVariables : size_t
       {
         IR,   ///< \f$I_r\f$ Machine terminal current, real component on system base
@@ -49,6 +42,12 @@ namespace GridKit
         VREF, ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
         VS,   ///< \f$V_S\f$ Stabilizer input signal
         VUEL, ///< \f$V_\mathrm{uel}\f$ Under-excitation limiter input
+        VREAL,
+        VIMAG,
+      };
+
+      enum class Esst2aCouplingTerms : size_t
+      {
       };
 
       /**
@@ -60,49 +59,58 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Esst2a : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Esst2aData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Esst2aData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Esst2a, Esst2aData>;
 
-      public:
-        explicit Esst2a(const ModelDataT& data);
-        ~Esst2a();
+        static constexpr auto EFD = static_cast<size_t>(Esst2aInternalVariables::EFD);
+        static constexpr auto VC  = static_cast<size_t>(Esst2aInternalVariables::VC);
+        static constexpr auto VR  = static_cast<size_t>(Esst2aInternalVariables::VR);
+        static constexpr auto XF  = static_cast<size_t>(Esst2aInternalVariables::XF);
+        static constexpr auto XLL = static_cast<size_t>(Esst2aInternalVariables::XLL);
+        static constexpr auto EV  = static_cast<size_t>(Esst2aInternalVariables::EV);
+        static constexpr auto VB  = static_cast<size_t>(Esst2aInternalVariables::VB);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IR    = static_cast<size_t>(Esst2aExternalVariables::IR);
+        static constexpr auto II    = static_cast<size_t>(Esst2aExternalVariables::II);
+        static constexpr auto IFD   = static_cast<size_t>(Esst2aExternalVariables::IFD);
+        static constexpr auto VREF  = static_cast<size_t>(Esst2aExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(Esst2aExternalVariables::VS);
+        static constexpr auto VUEL  = static_cast<size_t>(Esst2aExternalVariables::VUEL);
+        static constexpr auto VREAL = static_cast<size_t>(Esst2aExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Esst2aExternalVariables::VIMAG);
+
+      public:
+        static constexpr const auto& manifest = ESST2A_MANIFEST;
+
+        explicit Esst2a(const ModelDataT& data);
+        ~Esst2a() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -119,8 +127,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -128,21 +135,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Rectifier loading factor.
-        static __attribute__((always_inline)) inline ScalarT rectifier(ScalarT in);
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth high-value gate.
-        RealT inverseMax(RealT value, RealT other, RealT on) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Tr_{ZERO<RealT>};
         RealT Ka_{static_cast<RealT>(120.0)};
@@ -165,14 +164,6 @@ namespace GridKit
         RealT uel_sum_{ZERO<RealT>};
         RealT src_on_{ZERO<RealT>};
         RealT vuel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

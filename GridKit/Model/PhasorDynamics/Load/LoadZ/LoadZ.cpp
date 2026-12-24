@@ -1,4 +1,6 @@
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "LoadZImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,6 @@ namespace GridKit
     template class LoadZ<double, long int>;
     template class LoadZ<double, size_t>;
 
+    template DeviceEntry<double, size_t> deviceEntry<LoadZ, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

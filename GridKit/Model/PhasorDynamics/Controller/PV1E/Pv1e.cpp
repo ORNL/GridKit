@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the PV1E electrical control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Pv1eImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Pv1e<double, long int>;
       template class Pv1e<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Pv1e, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

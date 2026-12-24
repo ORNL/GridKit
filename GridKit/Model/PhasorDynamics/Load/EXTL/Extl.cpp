@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the EXTL load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ExtlImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Extl<double, long int>;
     template class Extl<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Extl, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

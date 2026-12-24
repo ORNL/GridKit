@@ -81,21 +81,20 @@ warning. Every other condition is a configuration error.
 \begin{aligned}
   k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
   (D_V^{\min}, D_V^{\max}) &= \begin{cases} (-D_V, D_V) & D_V > 0 \\
-  \left(\dfrac{B_p^{\min}}{K_\mathrm{SVS}}, \dfrac{B_p^{\max}}{K_\mathrm{SVS}}\right) & D_V = 0 \end{cases} \\
-  \epsilon_P &= 10^{-6}
+  \left(\dfrac{B_p^{\min}}{K_\mathrm{SVS}}, \dfrac{B_p^{\max}}{K_\mathrm{SVS}}\right) & D_V = 0 \end{cases}
 \end{aligned}
 ```
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`vref`    | Input  | Unknown | Voltage-control reference
-`vs`      | Input  | Known   | Auxiliary voltage signal
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`vref`    | Input  | Known | Voltage-control reference
+`vs`      | Input  | Known | Auxiliary voltage signal
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -186,13 +185,22 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 ## Initialization
 
+### Initial Values
+
+Symbol           | Units  | JSON         | Description                                                    | Default
+-----------------|--------|--------------|----------------------------------------------------------------|--------
+$I_r$            | [p.u.] | `ir`         | Initial real terminal current into the bus on system base      |
+$I_i$            | [p.u.] | `ii`         | Initial imaginary terminal current into the bus on system base |
+                 | -      | `in_service` | Initial service status                                         | `true`
+$Q^\mathrm{br}$  | [p.u.] | `qbranch`    | Reactive power into the bus                                    |
+$V_S$            | [p.u.] | `vs`         | Auxiliary voltage signal                                       | 0.0
+$V_\mathrm{ref}$ | [p.u.] | `vref`       | Voltage-control reference                                      | 0.0
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  V_S &\leftarrow \text{auxiliary voltage signal or 0}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -202,30 +210,17 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
   B_\mathrm{svs} &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C^2} \\
-  x_1 &\leftarrow E_C - X_C E_C B_\mathrm{svs} \\
-  e_V &\leftarrow \text{root of } B_R' = B_\mathrm{svs} \\
+  V_\mathrm{in} &\leftarrow E_C - X_C E_C B_\mathrm{svs} \\
+  x_1 &\leftarrow V_\mathrm{in} \\
+  e_V &\leftarrow V_\mathrm{ref} - x_1 \\
+  y_e &\leftarrow \text{clamp}(K_\mathrm{SVS}(e_V + V_S);\, -K_\mathrm{SVS} V_e^{\max}, K_\mathrm{SVS} V_e^{\max}) \\
   x_2 &\leftarrow y_e \\
+  y_1 &\leftarrow x_2 \\
   x_3 &\leftarrow y_1 \\
   B_R &\leftarrow x_3
 \end{aligned}
 ```
-
-Initialization rejects an active power above $\epsilon_P$ on component base,
-$B_\mathrm{svs}$ outside its limits, and $e_V$ outside the fast override
-thresholds.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + x_1
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

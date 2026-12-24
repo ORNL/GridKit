@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the GAST2A governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Gast2aImpl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Governor
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Gast2a<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Gast2a<DependencyTracking::Variable, long int>;
       template class Gast2a<DependencyTracking::Variable, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Governor::Gast2a, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the TEXS exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "TexsImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Texs<double, long int>;
       template class Texs<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Texs, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

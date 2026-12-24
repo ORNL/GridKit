@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/PERC2/Perc2Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     /// Internal variables of a `Perc2`.
     enum class Perc2InternalVariables : size_t
     {
@@ -42,10 +35,18 @@ namespace GridKit
       II,    ///< \f$I_i\f$ Terminal current, imaginary component (system base)
     };
 
-    /// External signal variables of a `Perc2`.
+    /// External variables of a `Perc2`.
     enum class Perc2ExternalVariables : size_t
     {
       FREQ, ///< \f$f\f$ Bus frequency, absolute per unit
+      VR,
+      VI,
+    };
+
+    enum class Perc2CouplingTerms : size_t
+    {
+      IR,
+      II,
     };
 
     /**
@@ -57,51 +58,64 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Perc2 : public Component<scalar_type, index_type>
     {
-      using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::allocated_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::freq_system_base_;
-      using Component<scalar_type, index_type>::va_system_base_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::ws_;
-      using Component<scalar_type, index_type>::ws_indices_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
+      using Component<scalar_type, index_type>::freq_system_base_;
+      using Component<scalar_type, index_type>::va_system_base_;
 
     private:
       using ScalarT      = scalar_type;
       using IdxT         = index_type;
       using RealT        = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT   = Perc2Data<RealT, IdxT>;
-      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+      using ModelDataT   = typename Perc2Data<RealT, IdxT>::View;
+      using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
       using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
       using MonitorT     = Model::VariableMonitor<Perc2, Perc2Data>;
 
-    public:
-      explicit Perc2(const ModelDataT& data);
-      ~Perc2();
+      static constexpr auto PCTRL = static_cast<size_t>(Perc2InternalVariables::PCTRL);
+      static constexpr auto QCTRL = static_cast<size_t>(Perc2InternalVariables::QCTRL);
+      static constexpr auto DP    = static_cast<size_t>(Perc2InternalVariables::DP);
+      static constexpr auto DQ    = static_cast<size_t>(Perc2InternalVariables::DQ);
+      static constexpr auto WF    = static_cast<size_t>(Perc2InternalVariables::WF);
+      static constexpr auto VF    = static_cast<size_t>(Perc2InternalVariables::VF);
+      static constexpr auto IP    = static_cast<size_t>(Perc2InternalVariables::IP);
+      static constexpr auto IQ    = static_cast<size_t>(Perc2InternalVariables::IQ);
+      static constexpr auto IPV   = static_cast<size_t>(Perc2InternalVariables::IPV);
+      static constexpr auto Y_IR  = static_cast<size_t>(Perc2InternalVariables::IR);
+      static constexpr auto Y_II  = static_cast<size_t>(Perc2InternalVariables::II);
 
-      int setGridKitComponentID(IdxT component_id) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      static constexpr auto FREQ = static_cast<size_t>(Perc2ExternalVariables::FREQ);
+      static constexpr auto VR   = static_cast<size_t>(Perc2ExternalVariables::VR);
+      static constexpr auto VI   = static_cast<size_t>(Perc2ExternalVariables::VI);
+
+      static constexpr auto H_IR = static_cast<size_t>(Perc2CouplingTerms::IR);
+      static constexpr auto H_II = static_cast<size_t>(Perc2CouplingTerms::II);
+
+      bool in_service_{true};
+
+    public:
+      static constexpr const auto& manifest = PERC2_MANIFEST;
+
+      explicit Perc2(const ModelDataT& data);
+      ~Perc2() override;
+
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setIndices() override final;
+      void gather() override final;
+      void scatter() override final;
+      int  evaluateResidual() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
-      int                        setSignalIndices() override final;
 
       BusPortsT& getBusPorts()
       {
@@ -118,14 +132,13 @@ namespace GridKit
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f);
 
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       h);
 
     private:
@@ -133,31 +146,9 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      /// Invert the smooth clamp strictly inside its limits.
-      RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-      /// Invert the smooth ramp on its positive range.
-      RealT inverseRamp(RealT value) const;
-
-      /// Invert the smooth high-value gate.
-      RealT inverseMax(RealT value, RealT other, RealT on) const;
-
-      /// Invert the smooth low-value gate.
-      RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-      /// Smooth nonnegative square root.
-      static __attribute__((always_inline)) inline ScalarT sqrtramp(ScalarT x);
-
-      ScalarT& Vr();
-      ScalarT& Vi();
-      ScalarT& Ir();
-      ScalarT& Ii();
-
-      static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-      static void            logTimeConstantWarning();
-
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT freq_{ONE<RealT>};
       RealT Lfm_{static_cast<RealT>(0.8)};
       RealT Tt_{static_cast<RealT>(0.02)};
       RealT Tv_{static_cast<RealT>(0.02)};
@@ -196,9 +187,6 @@ namespace GridKit
       RealT Vinit_{ZERO<RealT>};
       RealT Pinit_{ZERO<RealT>};
       RealT Qinit_{ZERO<RealT>};
-
-      /// Values of unattached signal inputs
-      ScalarT freq_set_{ONE<RealT>};
 
       BusPortsT                 bus_ports_;
       SignalPortsT              ports_;

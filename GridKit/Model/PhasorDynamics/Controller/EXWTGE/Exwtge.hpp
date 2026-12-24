@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/EXWTGE/ExwtgeData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Exwtge`.
@@ -43,7 +36,7 @@ namespace GridKit
         IPCMD, ///< \f$I_p^\mathrm{cmd}\f$ Active-current command (system base)
       };
 
-      /// External signal variables of a `Exwtge`.
+      /// External variables of a `Exwtge`.
       enum class ExwtgeExternalVariables : size_t
       {
         PELEC,  ///< \f$P_\mathrm{e}\f$ Electrical power on system base
@@ -53,6 +46,12 @@ namespace GridKit
         PFAREF, ///< \f$\phi_\mathrm{ref}\f$ Power-factor angle reference
         QEXT,   ///< \f$Q_\mathrm{ext}\f$ Reactive-power order of a separate plant controller on system base
         PORD,   ///< \f$P_\mathrm{ord}\f$ Active-power order on system base
+        VR,
+        VI,
+      };
+
+      enum class ExwtgeCouplingTerms : size_t
+      {
       };
 
       /**
@@ -64,49 +63,62 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Exwtge : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = ExwtgeData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename ExwtgeData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Exwtge, ExwtgeData>;
 
-      public:
-        explicit Exwtge(const ModelDataT& data);
-        ~Exwtge();
+        static constexpr auto VQ    = static_cast<size_t>(ExwtgeInternalVariables::VQ);
+        static constexpr auto EQCMD = static_cast<size_t>(ExwtgeInternalVariables::EQCMD);
+        static constexpr auto XPV   = static_cast<size_t>(ExwtgeInternalVariables::XPV);
+        static constexpr auto VM    = static_cast<size_t>(ExwtgeInternalVariables::VM);
+        static constexpr auto XIV   = static_cast<size_t>(ExwtgeInternalVariables::XIV);
+        static constexpr auto QORD  = static_cast<size_t>(ExwtgeInternalVariables::QORD);
+        static constexpr auto PM    = static_cast<size_t>(ExwtgeInternalVariables::PM);
+        static constexpr auto QF    = static_cast<size_t>(ExwtgeInternalVariables::QF);
+        static constexpr auto QCMD  = static_cast<size_t>(ExwtgeInternalVariables::QCMD);
+        static constexpr auto IPCMD = static_cast<size_t>(ExwtgeInternalVariables::IPCMD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PELEC  = static_cast<size_t>(ExwtgeExternalVariables::PELEC);
+        static constexpr auto QELEC  = static_cast<size_t>(ExwtgeExternalVariables::QELEC);
+        static constexpr auto VREF   = static_cast<size_t>(ExwtgeExternalVariables::VREF);
+        static constexpr auto QREF   = static_cast<size_t>(ExwtgeExternalVariables::QREF);
+        static constexpr auto PFAREF = static_cast<size_t>(ExwtgeExternalVariables::PFAREF);
+        static constexpr auto QEXT   = static_cast<size_t>(ExwtgeExternalVariables::QEXT);
+        static constexpr auto PORD   = static_cast<size_t>(ExwtgeExternalVariables::PORD);
+        static constexpr auto VR     = static_cast<size_t>(ExwtgeExternalVariables::VR);
+        static constexpr auto VI     = static_cast<size_t>(ExwtgeExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = EXWTGE_MANIFEST;
+
+        explicit Exwtge(const ModelDataT& data);
+        ~Exwtge() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -123,8 +135,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -132,21 +143,15 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT eqcmd_{ZERO<RealT>};
+        RealT ipcmd_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT qelec_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
+        RealT pfaref_{ZERO<RealT>};
+        RealT qext_{ZERO<RealT>};
+        RealT pord_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         IdxT  varflg_{1};
         RealT Kqi_{static_cast<RealT>(0.1)};
@@ -178,15 +183,6 @@ namespace GridKit
         RealT pf_on_{ZERO<RealT>};
         RealT qset_on_{ZERO<RealT>};
         RealT Vdiv_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT qelec_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
-        ScalarT pfaref_set_{ZERO<RealT>};
-        ScalarT qext_set_{ZERO<RealT>};
-        ScalarT pord_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

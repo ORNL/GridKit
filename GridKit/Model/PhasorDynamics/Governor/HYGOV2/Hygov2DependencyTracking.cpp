@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the HYGOV2 governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Hygov2Impl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Governor
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Hygov2<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Hygov2<DependencyTracking::Variable, long int>;
       template class Hygov2<DependencyTracking::Variable, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Governor::Hygov2, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

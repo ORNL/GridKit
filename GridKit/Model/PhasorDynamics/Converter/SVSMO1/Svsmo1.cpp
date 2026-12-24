@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the SVSMO1 converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Svsmo1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Svsmo1<double, long int>;
       template class Svsmo1<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Svsmo1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

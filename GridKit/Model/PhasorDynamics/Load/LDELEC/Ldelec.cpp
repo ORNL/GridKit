@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the LDELEC load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "LdelecImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Ldelec<double, long int>;
     template class Ldelec<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Ldelec, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

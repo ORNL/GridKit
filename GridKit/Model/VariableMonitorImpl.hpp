@@ -74,6 +74,16 @@ namespace GridKit
       {
       }
 
+      /// Copy the selected enum values while the device view is valid.
+      template <typename View>
+        requires requires(const View& data) { data.selectedMonitors(); }
+      explicit VariableMonitor(const View& data)
+        : variables_(data.selectedMonitors()),
+          device_class_(data.device_class),
+          id_(data.disambiguation_string)
+      {
+      }
+
       virtual ~VariableMonitor()
       {
       }

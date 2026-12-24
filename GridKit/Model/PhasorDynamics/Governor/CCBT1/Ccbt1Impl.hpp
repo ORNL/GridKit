@@ -7,16 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/CCBT1/Ccbt1.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/CCBT1/Ccbt1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +36,16 @@ namespace GridKit
       Ccbt1<scalar_type, index_type>::Ccbt1(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Ccbt1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Ccbt1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Ccbt1CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Ccbt1InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Ccbt1<scalar_type, index_type>::~Ccbt1()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Ccbt1<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Ccbt1<scalar_type, index_type>::~Ccbt1() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,44 +53,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ccbt1<scalar_type, index_type>::allocate()
       {
-        const auto PMECH = static_cast<size_t>(Ccbt1InternalVariables::PMECH);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Ccbt1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Ccbt1SignalOutputs::pmech>())
         {
-          port.link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
+          port.link(&y[PMECH], &indices[PMECH]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the CCBT1 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -130,103 +94,44 @@ namespace GridKit
         checks.check(rpelec_ == ZERO<RealT> || ports_.in.template get<Ccbt1SignalInputs::pelec>().connected(), "pelec signal is required when rpelec is nonzero");
         checks.check(ports_.out.template get<Ccbt1SignalOutputs::pmech>().connected(), "pmech output signal must be assigned");
 
-        auto check_attached_signal = [&]<Ccbt1SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Ccbt1SignalInputs::speed>("speed");
-        check_attached_signal.template operator()<Ccbt1SignalInputs::pelec>("pelec");
-        check_attached_signal.template operator()<Ccbt1SignalInputs::pref>("pref");
-        check_attached_signal.template operator()<Ccbt1SignalInputs::wref>("wref");
-        check_attached_signal.template operator()<Ccbt1SignalInputs::paux>("paux");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ccbt1<scalar_type, index_type>::initialize()
       {
-        const auto PRH   = static_cast<size_t>(Ccbt1InternalVariables::PRH);
-        const auto VALVE = static_cast<size_t>(Ccbt1InternalVariables::VALVE);
-        const auto X1    = static_cast<size_t>(Ccbt1InternalVariables::X1);
-        const auto X2    = static_cast<size_t>(Ccbt1InternalVariables::X2);
-        const auto X3    = static_cast<size_t>(Ccbt1InternalVariables::X3);
-        const auto X4    = static_cast<size_t>(Ccbt1InternalVariables::X4);
-        const auto X5    = static_cast<size_t>(Ccbt1InternalVariables::X5);
-        const auto X6    = static_cast<size_t>(Ccbt1InternalVariables::X6);
-        const auto Y1    = static_cast<size_t>(Ccbt1InternalVariables::Y1);
-        const auto Y2    = static_cast<size_t>(Ccbt1InternalVariables::Y2);
-        const auto Y3    = static_cast<size_t>(Ccbt1InternalVariables::Y3);
-        const auto Y4    = static_cast<size_t>(Ccbt1InternalVariables::Y4);
-        const auto Y5    = static_cast<size_t>(Ccbt1InternalVariables::Y5);
-        const auto Y6    = static_cast<size_t>(Ccbt1InternalVariables::Y6);
-        const auto X7    = static_cast<size_t>(Ccbt1InternalVariables::X7);
-        const auto XF    = static_cast<size_t>(Ccbt1InternalVariables::XF);
-        const auto XW    = static_cast<size_t>(Ccbt1InternalVariables::XW);
-        const auto PDRUM = static_cast<size_t>(Ccbt1InternalVariables::PDRUM);
-        const auto XPLM  = static_cast<size_t>(Ccbt1InternalVariables::XPLM);
-        const auto PMEAS = static_cast<size_t>(Ccbt1InternalVariables::PMEAS);
-        const auto XG    = static_cast<size_t>(Ccbt1InternalVariables::XG);
-        const auto ROOT  = static_cast<size_t>(Ccbt1InternalVariables::ROOT);
-        const auto FLOW  = static_cast<size_t>(Ccbt1InternalVariables::FLOW);
-        const auto PMECH = static_cast<size_t>(Ccbt1InternalVariables::PMECH);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ccbt1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT valve{valve_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::speed>())
+        const ScalarT y6{on6_ * Math::clamp(ZERO<RealT>, min6_, max6_)};
+
+        ScalarT xg = valve;
+        if (kigov_ == ZERO<RealT>)
         {
-          omega_set_ = static_cast<RealT>(port.readSignal());
+          xg = ZERO<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        vbias_            = static_cast<RealT>(valve - y6);
+        const ScalarT prh = this->toComponentBase(pmech);
 
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT prh = this->toComponentBase(pmech);
-
-        ret = prh > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial mechanical power must be positive\n";
-          return 1;
-        }
-
-        RealT press = p0_;
+        ScalarT press{p0_};
         if (prh > h2_)
         {
           press = p2_;
@@ -240,191 +145,71 @@ namespace GridKit
           press = p0_ + (p1_ - p0_) * prh / h1_;
         }
 
-        ret = press > static_cast<RealT>(0.01);
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial steam pressure must be positive\n";
-          return 1;
-        }
+        const ScalarT root = sqrtramp(press);
+        const ScalarT flow = flowArea(valve) * root;
+        pressref_          = static_cast<RealT>(press);
 
-        pressref_        = press;
-        const RealT flow = prh / press;
-        const RealT root = static_cast<RealT>(sqrtramp(static_cast<ScalarT>(press)));
-        const RealT area = flow / root;
-
-        ret = area < static_cast<RealT>(flowArea(static_cast<ScalarT>(vmax_))) && area > static_cast<RealT>(flowArea(static_cast<ScalarT>(vmin_)));
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial valve position is outside the limits\n";
-          return 1;
-        }
-
-        const RealT valve  = bisect(vmin_, vmax_, [this, area](RealT x)
-                                   { return static_cast<RealT>(flowArea(static_cast<ScalarT>(x))) - area; });
-        const RealT pdrum  = press + kp_ * flow * flow;
-        const RealT xf     = flow;
-        const RealT xw     = flow;
-        const RealT pmeas  = pelec;
-        const RealT xplm   = kplm_ * (press - plmref_ * pressref_);
-        RealT       shift1 = ZERO<RealT>;
-        RealT       x1     = ZERO<RealT>;
-        RealT       y1     = ZERO<RealT>;
-        if (on1_ > ZERO<RealT>)
-        {
-          shift1 = Ty_ * inverseClamp(ZERO<RealT>, rmin1_, rmax1_);
-          y1     = Math::clamp(ZERO<RealT>, min1_, max1_) - shift1;
-        }
-        RealT shift2 = ZERO<RealT>;
-        RealT x2     = ZERO<RealT>;
-        RealT y2     = ZERO<RealT>;
-        if (on2_ > ZERO<RealT>)
-        {
-          shift2 = Ty_ * inverseClamp(ZERO<RealT>, rmin2_, rmax2_);
-          y2     = Math::clamp(ZERO<RealT>, min2_, max2_) - shift2;
-        }
-        RealT shift3 = ZERO<RealT>;
-        RealT x3     = ZERO<RealT>;
-        RealT y3     = ZERO<RealT>;
-        if (on3_ > ZERO<RealT>)
-        {
-          shift3 = Ty_ * inverseClamp(ZERO<RealT>, rmin3_, rmax3_);
-          y3     = Math::clamp(ZERO<RealT>, min3_, max3_) - shift3;
-        }
-        RealT shift4 = ZERO<RealT>;
-        RealT x4     = ZERO<RealT>;
-        RealT y4     = ZERO<RealT>;
-        if (on4_ > ZERO<RealT>)
-        {
-          shift4 = Ty_ * inverseClamp(ZERO<RealT>, rmin4_, rmax4_);
-          y4     = Math::clamp(ZERO<RealT>, min4_, max4_) - shift4;
-        }
-        RealT shift5 = ZERO<RealT>;
-        RealT x5     = ZERO<RealT>;
-        RealT y5     = ZERO<RealT>;
-        if (on5_ > ZERO<RealT>)
-        {
-          shift5 = Ty_ * inverseClamp(ZERO<RealT>, rmin5_, rmax5_);
-          y5     = Math::clamp(ZERO<RealT>, min5_, max5_) - shift5;
-        }
-        RealT shift6 = ZERO<RealT>;
-        RealT x6     = ZERO<RealT>;
-        RealT y6     = ZERO<RealT>;
-        if (on6_ > ZERO<RealT>)
-        {
-          shift6 = Ty_ * inverseClamp(ZERO<RealT>, rmin6_, rmax6_);
-          y6     = Math::clamp(ZERO<RealT>, min6_, max6_) - shift6;
-        }
-        const RealT fuel = flow + shift4;
-
-        ret = fuel > min4_ && fuel < max4_;
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial fuel demand is outside the limits of the boiler fuel controller\n";
-          return 1;
-        }
-
-        y4           = flow;
-        x4           = inverseClamp(fuel, min4_, max4_);
-        RealT demand = flow;
+        ScalarT x4     = flow;
+        ScalarT demand = flow;
         if (ki4_ == ZERO<RealT>)
         {
           demand += x4 / kp4_;
           x4      = ZERO<RealT>;
         }
-        bias_         = flow;
-        bool supplied = false;
+
+        ScalarT x2{ZERO<RealT>};
+        ScalarT x3{ZERO<RealT>};
+        ScalarT y2{on2_ * Math::clamp(ZERO<RealT>, min2_, max2_)};
+        ScalarT y3{on3_ * Math::clamp(ZERO<RealT>, min3_, max3_)};
+        bias_ = static_cast<RealT>(flow);
+        const ScalarT rest{on7_ * Math::clamp(ZERO<RealT>, min7_, max7_)};
         if (kp7_ > ZERO<RealT>)
         {
-          const RealT feed = demand - y2 - y3;
-          supplied         = feed > min7_ && feed < max7_;
-          if (supplied)
-          {
-            bias_ = flow - inverseClamp(feed, min7_, max7_) / kp7_;
-          }
+          bias_ = static_cast<RealT>(flow - (demand - y2 - y3) / kp7_);
+        }
+        else if (ki3_ > ZERO<RealT>)
+        {
+          y3 = demand - y2 - rest;
+          x3 = y3;
         }
         else
         {
-          const RealT rest = on7_ * Math::clamp(ZERO<RealT>, min7_, max7_);
-          if (ki3_ > ZERO<RealT>)
-          {
-            y3       = demand - y2 - rest;
-            supplied = y3 + shift3 > min3_ && y3 + shift3 < max3_;
-            if (supplied)
-            {
-              x3 = inverseClamp(y3 + shift3, min3_, max3_);
-            }
-          }
-          else
-          {
-            y2       = demand - y3 - rest;
-            supplied = ki2_ > ZERO<RealT> && y2 + shift2 > min2_ && y2 + shift2 < max2_;
-            if (supplied)
-            {
-              x2 = inverseClamp(y2 + shift2, min2_, max2_);
-            }
-          }
-        }
-
-        ret = supplied;
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: no boiler controller can supply the initial fuel demand within its limits\n";
-          return 1;
-        }
-
-        const RealT x7 = flow - bias_;
-        vbias_         = valve - y6;
-
-        ret = valve > vmin_ && valve < vmax_;
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial valve position is outside the limits\n";
-          return 1;
-        }
-
-        RealT xg   = inverseClamp(valve, vmin_, vmax_);
-        RealT gerr = ZERO<RealT>;
-        if (kigov_ == ZERO<RealT>)
-        {
-          gerr = xg / kpgov_;
-          xg   = ZERO<RealT>;
+          y2 = demand - y3 - rest;
+          x2 = y2;
         }
 
         y[PRH]   = prh;
-        y[VALVE] = valve;
-        y[X1]    = x1;
+        y[VALVE] = valve_;
+        y[X1]    = ZERO<RealT>;
         y[X2]    = x2;
         y[X3]    = x3;
         y[X4]    = x4;
-        y[X5]    = x5;
-        y[X6]    = x6;
-        y[Y1]    = y1;
+        y[X5]    = ZERO<RealT>;
+        y[X6]    = ZERO<RealT>;
+        y[Y1]    = on1_ * Math::clamp(ZERO<RealT>, min1_, max1_);
         y[Y2]    = y2;
         y[Y3]    = y3;
-        y[Y4]    = y4;
-        y[Y5]    = y5;
+        y[Y4]    = flow;
+        y[Y5]    = on5_ * Math::clamp(ZERO<RealT>, min5_, max5_);
         y[Y6]    = y6;
-        y[X7]    = x7;
-        y[XF]    = xf;
-        y[XW]    = xw;
-        y[PDRUM] = pdrum;
-        y[XPLM]  = xplm;
-        y[PMEAS] = pmeas;
+        y[X7]    = flow - bias_;
+        y[XF]    = flow;
+        y[XW]    = flow;
+        y[PDRUM] = press + kp_ * flow * flow;
+        y[XPLM]  = kplm_ * (press - plmref_ * pressref_);
+        y[PMEAS] = pelec;
         y[XG]    = xg;
         y[ROOT]  = root;
         y[FLOW]  = flow;
+        y[PMECH] = pmech_;
 
-        pref_set_ = this->toSystemBase(prh - paux - kb_ * Math::deadband2(-omega, -dbd_, dbd_) - y6);
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        wref_set_ = gerr + omega + rvalve_ * valve + rpelec_ * pmeas + y1 - y5 - Math::clamp(xplm, -ONE<RealT>, ZERO<RealT>);
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::wref>())
-        {
-          port.writeValue(wref_set_);
-        }
+        w[OMEGA] = ScalarT{speed_};
+        w[PELEC] = ScalarT{pelec_};
+        w[PREF]  = ScalarT{pref_};
+        w[WREF]  = ScalarT{wref_};
+        w[PAUX]  = ScalarT{paux_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -443,28 +228,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ccbt1<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto PRH   = static_cast<size_t>(Ccbt1InternalVariables::PRH);
-        const auto VALVE = static_cast<size_t>(Ccbt1InternalVariables::VALVE);
-        const auto X1    = static_cast<size_t>(Ccbt1InternalVariables::X1);
-        const auto X2    = static_cast<size_t>(Ccbt1InternalVariables::X2);
-        const auto X3    = static_cast<size_t>(Ccbt1InternalVariables::X3);
-        const auto X4    = static_cast<size_t>(Ccbt1InternalVariables::X4);
-        const auto X5    = static_cast<size_t>(Ccbt1InternalVariables::X5);
-        const auto X6    = static_cast<size_t>(Ccbt1InternalVariables::X6);
-        const auto Y1    = static_cast<size_t>(Ccbt1InternalVariables::Y1);
-        const auto Y2    = static_cast<size_t>(Ccbt1InternalVariables::Y2);
-        const auto Y3    = static_cast<size_t>(Ccbt1InternalVariables::Y3);
-        const auto Y4    = static_cast<size_t>(Ccbt1InternalVariables::Y4);
-        const auto Y5    = static_cast<size_t>(Ccbt1InternalVariables::Y5);
-        const auto Y6    = static_cast<size_t>(Ccbt1InternalVariables::Y6);
-        const auto X7    = static_cast<size_t>(Ccbt1InternalVariables::X7);
-        const auto XF    = static_cast<size_t>(Ccbt1InternalVariables::XF);
-        const auto XW    = static_cast<size_t>(Ccbt1InternalVariables::XW);
-        const auto PDRUM = static_cast<size_t>(Ccbt1InternalVariables::PDRUM);
-        const auto XPLM  = static_cast<size_t>(Ccbt1InternalVariables::XPLM);
-        const auto PMEAS = static_cast<size_t>(Ccbt1InternalVariables::PMEAS);
-        const auto XG    = static_cast<size_t>(Ccbt1InternalVariables::XG);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[PRH]   = true;
         tag_[VALVE] = true;
@@ -490,102 +253,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Ccbt1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Ccbt1<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Ccbt1<scalar_type, index_type>::setSignalIndices()
+      void Ccbt1<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(Ccbt1ExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(Ccbt1ExternalVariables::PELEC);
-        const auto PREF  = static_cast<size_t>(Ccbt1ExternalVariables::PREF);
-        const auto WREF  = static_cast<size_t>(Ccbt1ExternalVariables::WREF);
-        const auto PAUX  = static_cast<size_t>(Ccbt1ExternalVariables::PAUX);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Ccbt1<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(Ccbt1ExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(Ccbt1ExternalVariables::PELEC);
-        const auto PREF  = static_cast<size_t>(Ccbt1ExternalVariables::PREF);
-        const auto WREF  = static_cast<size_t>(Ccbt1ExternalVariables::WREF);
-        const auto PAUX  = static_cast<size_t>(Ccbt1ExternalVariables::PAUX);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[WREF]  = wref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -594,56 +279,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Ccbt1<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto PRH   = static_cast<size_t>(Ccbt1InternalVariables::PRH);
-        const auto VALVE = static_cast<size_t>(Ccbt1InternalVariables::VALVE);
-        const auto X1    = static_cast<size_t>(Ccbt1InternalVariables::X1);
-        const auto X2    = static_cast<size_t>(Ccbt1InternalVariables::X2);
-        const auto X3    = static_cast<size_t>(Ccbt1InternalVariables::X3);
-        const auto X4    = static_cast<size_t>(Ccbt1InternalVariables::X4);
-        const auto X5    = static_cast<size_t>(Ccbt1InternalVariables::X5);
-        const auto X6    = static_cast<size_t>(Ccbt1InternalVariables::X6);
-        const auto Y1    = static_cast<size_t>(Ccbt1InternalVariables::Y1);
-        const auto Y2    = static_cast<size_t>(Ccbt1InternalVariables::Y2);
-        const auto Y3    = static_cast<size_t>(Ccbt1InternalVariables::Y3);
-        const auto Y4    = static_cast<size_t>(Ccbt1InternalVariables::Y4);
-        const auto Y5    = static_cast<size_t>(Ccbt1InternalVariables::Y5);
-        const auto Y6    = static_cast<size_t>(Ccbt1InternalVariables::Y6);
-        const auto X7    = static_cast<size_t>(Ccbt1InternalVariables::X7);
-        const auto XF    = static_cast<size_t>(Ccbt1InternalVariables::XF);
-        const auto XW    = static_cast<size_t>(Ccbt1InternalVariables::XW);
-        const auto PDRUM = static_cast<size_t>(Ccbt1InternalVariables::PDRUM);
-        const auto XPLM  = static_cast<size_t>(Ccbt1InternalVariables::XPLM);
-        const auto PMEAS = static_cast<size_t>(Ccbt1InternalVariables::PMEAS);
-        const auto XG    = static_cast<size_t>(Ccbt1InternalVariables::XG);
-        const auto ROOT  = static_cast<size_t>(Ccbt1InternalVariables::ROOT);
-        const auto FLOW  = static_cast<size_t>(Ccbt1InternalVariables::FLOW);
-        const auto PMECH = static_cast<size_t>(Ccbt1InternalVariables::PMECH);
-
-        const auto OMEGA = static_cast<size_t>(Ccbt1ExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(Ccbt1ExternalVariables::PELEC);
-        const auto PREF  = static_cast<size_t>(Ccbt1ExternalVariables::PREF);
-        const auto WREF  = static_cast<size_t>(Ccbt1ExternalVariables::WREF);
-        const auto PAUX  = static_cast<size_t>(Ccbt1ExternalVariables::PAUX);
-
         const ScalarT prh   = y[PRH];
         const ScalarT valve = y[VALVE];
         const ScalarT x1    = y[X1];
@@ -691,11 +333,11 @@ namespace GridKit
         const ScalarT pmeas_dot = yp[PMEAS];
         const ScalarT xg_dot    = yp[XG];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT pelec = this->toComponentBase(ws[PELEC]);
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
-        const ScalarT wref  = ws[WREF];
-        const ScalarT paux  = this->toComponentBase(ws[PAUX]);
+        const ScalarT omega = w[OMEGA];
+        const ScalarT pelec = this->toComponentBase(w[PELEC]);
+        const ScalarT pref  = this->toComponentBase(w[PREF]);
+        const ScalarT wref  = w[WREF];
+        const ScalarT paux  = this->toComponentBase(w[PAUX]);
 
         const ScalarT press = pdrum - kp_ * flow * flow;
         const ScalarT power = ah_ * press * flow + (ONE<RealT> - ah_) * prh;
@@ -746,77 +388,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ccbt1<scalar_type, index_type>::RealT Ccbt1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Ccbt1<scalar_type, index_type>::RealT Ccbt1<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Smooth nonnegative square root
-       *
-       * Differentiable at zero pressure.
-       *
-       * @param[in] x Argument.
-       * @return Square root of the positive part of @p x.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Ccbt1<scalar_type, index_type>::sqrtramp(ScalarT x)
-      {
-        const RealT   width  = ONE<RealT> / Math::MU<RealT>;
-        const RealT   knee   = static_cast<RealT>(1.0e-6);
-        const ScalarT hinged = HALF<RealT> * (x + std::sqrt(x * x + knee * knee));
-        return hinged / std::sqrt(hinged + width * width);
-      }
-
-      /**
        * @brief Evaluate the valve characteristic
        *
        * Two linear segments that meet at the breakpoint.
@@ -831,18 +402,28 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Ccbt1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ccbt1");
+        const Model::InitialValueReader initial_values(data, "Ccbt1");
+        const Model::ParameterReader    reader(data, "Ccbt1");
+
+        pmech_ = initial_values.requireReal(InitialValue::pmech);
+        valve_ = initial_values.requireReal(InitialValue::valve);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        wref_  = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         Trate_  = reader.readReal(Params::Trate).value_or(Trate_);
         data_   = reader.readInteger(Params::data).value_or(data_);
@@ -928,26 +509,15 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(Ccbt1InternalVariables::PMECH)]; });
+                      { return y_.getData()[PMECH]; });
         monitor_->set(Variable::valve, [this]
-                      { return y_.getData()[static_cast<size_t>(Ccbt1InternalVariables::VALVE)]; });
+                      { return y_.getData()[VALVE]; });
         monitor_->set(Variable::drum, [this]
-                      { return y_.getData()[static_cast<size_t>(Ccbt1InternalVariables::PDRUM)]; });
+                      { return y_.getData()[PDRUM]; });
         monitor_->set(Variable::fuel, [this]
-                      { return y_.getData()[static_cast<size_t>(Ccbt1InternalVariables::XF)]; });
+                      { return y_.getData()[XF]; });
         monitor_->set(Variable::steam, [this]
-                      { return y_.getData()[static_cast<size_t>(Ccbt1InternalVariables::XW)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Ccbt1<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Ccbt1: tpelec, tg, trh, td7, tf, tw, and td below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[XW]; });
       }
 
       /**
@@ -956,22 +526,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ccbt1<scalar_type, index_type>::setDerivedParameters()
       {
-        if (tpelec_ < TIME_CONSTANT_MINIMUM || tg_ < TIME_CONSTANT_MINIMUM || trh_ < TIME_CONSTANT_MINIMUM || td7_ < TIME_CONSTANT_MINIMUM || tf_ < TIME_CONSTANT_MINIMUM || tw_ < TIME_CONSTANT_MINIMUM || td_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        tpelec_ = std::max(tpelec_, TIME_CONSTANT_MINIMUM);
-        tg_     = std::max(tg_, TIME_CONSTANT_MINIMUM);
-        trh_    = std::max(trh_, TIME_CONSTANT_MINIMUM);
-        td7_    = std::max(td7_, TIME_CONSTANT_MINIMUM);
-        tf_     = std::max(tf_, TIME_CONSTANT_MINIMUM);
-        tw_     = std::max(tw_, TIME_CONSTANT_MINIMUM);
-        td_     = std::max(td_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<CCBT1_MANIFEST>({&tpelec_, &tg_, &trh_, &td7_, &tf_, &tw_, &td_});
 
         this->setComponentBase(Trate_ * static_cast<RealT>(1.0e6));
 

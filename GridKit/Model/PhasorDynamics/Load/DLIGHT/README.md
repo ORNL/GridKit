@@ -116,12 +116,19 @@ Functions: [`linseg`](../../../../CommonMath.md#linear-segment).
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units  | JSON         | Description                                                    | Default
+-------|--------|--------------|----------------------------------------------------------------|--------
+$I_r$  | [p.u.] | `ir`         | Initial real terminal current into the bus on system base      |
+$I_i$  | [p.u.] | `ii`         | Initial imaginary terminal current into the bus on system base |
+       | -      | `in_service` | Initial service status                                         | `true`
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -131,17 +138,12 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V^2 &\leftarrow V_r^2 + V_i^2 \\
   \lambda &\leftarrow \text{linseg}(V;\, V_\mathrm{ext}, V_\mathrm{brk}, 1) \\
   P_\mathrm{load} &\leftarrow -\dfrac{V_r I_r + V_i I_i}{\lambda V^{n_P}} \\
   Q_\mathrm{load} &\leftarrow -\dfrac{V_i I_r - V_r I_i}{\lambda V^{n_Q}}
 \end{aligned}
 ```
-
-Initialization rejects $V \le V_\mathrm{brk}$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

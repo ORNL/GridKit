@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the REGFMC1 converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Regfmc1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Regfmc1<double, long int>;
       template class Regfmc1<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Regfmc1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

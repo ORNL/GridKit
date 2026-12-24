@@ -141,14 +141,13 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  u_1 &\leftarrow \text{first stabilizer input} \\
-  u_2 &\leftarrow \text{second stabilizer input or 0}
-\end{aligned}
-```
+Symbol          | Units  | JSON     | Description               | Default
+----------------|--------|----------|---------------------------|--------
+$V_\mathrm{ss}$ | [p.u.] | `output` | Limited stabilizer signal |
+$u_1$           | [p.u.] | `input1` | First stabilizer input    | 0.0
+$u_2$           | [p.u.] | `input2` | Second stabilizer input   | 0.0
 
 ### Internal Initialization
 
@@ -160,14 +159,11 @@ All internal derivatives initialize to zero.
   x_2 &\leftarrow x_1 \\
   x_3 &\leftarrow K_\mathrm{S2} u_2 \\
   x_4 &\leftarrow x_3 \\
-  x_5 &\leftarrow x_2 + x_4 \\
-  V_\mathrm{ss} &\leftarrow \text{clamp}\left(K_\mathrm{S3} K_W(1 - s_W) x_5;\, -V_\mathrm{SCS}, V_\mathrm{SCS}\right)
+  v_1 &\leftarrow x_2 \\
+  v_2 &\leftarrow x_4 \\
+  x_5 &\leftarrow v_1 + v_2
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

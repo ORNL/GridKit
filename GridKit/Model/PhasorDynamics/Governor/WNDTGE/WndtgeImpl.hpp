@@ -7,16 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/WNDTGE/Wndtge.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/WNDTGE/WndtgeData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +36,16 @@ namespace GridKit
       Wndtge<scalar_type, index_type>::Wndtge(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<WndtgeInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<WndtgeExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<WndtgeCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<WndtgeInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Wndtge<scalar_type, index_type>::~Wndtge()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Wndtge<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Wndtge<scalar_type, index_type>::~Wndtge() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,54 +53,27 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wndtge<scalar_type, index_type>::allocate()
       {
-        const auto OMEGAT = static_cast<size_t>(WndtgeInternalVariables::OMEGAT);
-        const auto OMEGAG = static_cast<size_t>(WndtgeInternalVariables::OMEGAG);
-        const auto PORD   = static_cast<size_t>(WndtgeInternalVariables::PORD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<WndtgeExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<WndtgeSignalOutputs::pord>())
         {
-          port.link(&y[PORD], &(this->getVariableIndex(static_cast<IdxT>(PORD))));
+          port.link(&y[PORD], &indices[PORD]);
         }
         if (auto port = ports_.out.template get<WndtgeSignalOutputs::speedt>())
         {
-          port.link(&y[OMEGAT], &(this->getVariableIndex(static_cast<IdxT>(OMEGAT))));
+          port.link(&y[OMEGAT], &indices[OMEGAT]);
         }
         if (auto port = ports_.out.template get<WndtgeSignalOutputs::speedg>())
         {
-          port.link(&y[OMEGAG], &(this->getVariableIndex(static_cast<IdxT>(OMEGAG))));
+          port.link(&y[OMEGAG], &indices[OMEGAG]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the WNDTGE configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -137,166 +99,75 @@ namespace GridKit
         checks.check(ports_.out.template get<WndtgeSignalOutputs::pord>().connected(), "pord output signal must be assigned");
         checks.check(ports_.in.template get<WndtgeSignalInputs::pelec>().connected(), "pelec input signal must be assigned");
 
-        auto check_attached_signal = [&]<WndtgeSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<WndtgeSignalInputs::pelec>("pelec");
-        check_attached_signal.template operator()<WndtgeSignalInputs::pdbr>("pdbr");
-        check_attached_signal.template operator()<WndtgeSignalInputs::vwind>("vwind");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wndtge<scalar_type, index_type>::initialize()
       {
-        const auto THETA    = static_cast<size_t>(WndtgeInternalVariables::THETA);
-        const auto XP       = static_cast<size_t>(WndtgeInternalVariables::XP);
-        const auto XT       = static_cast<size_t>(WndtgeInternalVariables::XT);
-        const auto XC       = static_cast<size_t>(WndtgeInternalVariables::XC);
-        const auto PO       = static_cast<size_t>(WndtgeInternalVariables::PO);
-        const auto WREF     = static_cast<size_t>(WndtgeInternalVariables::WREF);
-        const auto OMEGAT   = static_cast<size_t>(WndtgeInternalVariables::OMEGAT);
-        const auto TWIST    = static_cast<size_t>(WndtgeInternalVariables::TWIST);
-        const auto OMEGAG   = static_cast<size_t>(WndtgeInternalVariables::OMEGAG);
-        const auto XW       = static_cast<size_t>(WndtgeInternalVariables::XW);
-        const auto RATIO    = static_cast<size_t>(WndtgeInternalVariables::RATIO);
-        const auto PMECH    = static_cast<size_t>(WndtgeInternalVariables::PMECH);
-        const auto THETAREF = static_cast<size_t>(WndtgeInternalVariables::THETAREF);
-        const auto PORD     = static_cast<size_t>(WndtgeInternalVariables::PORD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wndtge: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT pord = static_cast<RealT>(y[PORD]);
+        const ScalarT pord{pord_};
+        const ScalarT omegat{speedt_};
+        const ScalarT omegag{speedg_};
+        const ScalarT theta{theta_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pdbr{this->toComponentBase(pdbr_)};
+        const ScalarT vwind{vwind_};
 
-        if (auto port = ports_.in.template get<WndtgeSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ratio = Kb_ * omegat / vwind;
+        const ScalarT po    = this->toComponentBase(pord);
+        const ScalarT ep    = po - pstl_;
 
-        if (auto port = ports_.in.template get<WndtgeSignalInputs::pdbr>())
-        {
-          pdbr_set_ = static_cast<RealT>(port.readSignal());
-        }
+        // Distance beyond a limit at which the smooth limiter is closed to rounding
+        const ScalarT closed{static_cast<RealT>(36.0) / Math::MU<RealT>};
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT pdbr  = this->toComponentBase(static_cast<RealT>(pdbr_set_));
+        const ScalarT xc = -closed;
+        const ScalarT wref{static_cast<RealT>(0.51) + pelec * (static_cast<RealT>(1.42) - static_cast<RealT>(0.67) * pelec)};
+        const ScalarT ew = omegag - wref;
+        const ScalarT xp{restingIntegral(static_cast<RealT>(theta), PIMin_, PIMax_) - Kpp_ * ew};
+        const ScalarT pload = pelec + pdbr;
 
-        ret = std::isfinite(pord) && std::isfinite(pelec) && std::isfinite(pdbr);
-        if (!ret)
-        {
-          Log::error() << "Wndtge: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT wref = static_cast<RealT>(0.51) + pelec * (static_cast<RealT>(1.42) - static_cast<RealT>(0.67) * pelec);
-
-        ret = wref > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wndtge: initial speed reference must be positive\n";
-          return 1;
-        }
-
-        const RealT omegat = wref;
-        const RealT omegag = wref;
-        const RealT pload  = pelec + pdbr;
-        const RealT pmech  = this->toSystemBase(pload);
-        RealT       twist  = ZERO<RealT>;
+        ScalarT twist{ZERO<RealT>};
         if (Nmass_ == 2)
         {
           twist = pload / (omegag * Ktg_);
         }
-        const RealT theta  = PIMin_;
-        auto        excess = [&](RealT speed) -> RealT
-        {
-          const ScalarT ratio = static_cast<ScalarT>(Kb_ * omegat / speed);
-          return rotor_ * speed * speed * speed * static_cast<RealT>(powerCoefficient(ratio, static_cast<ScalarT>(theta))) - pload;
-        };
 
-        // Wind speeds of the tip speed ratios 13 and 4, between which the wind power rises
-        const RealT slowest = Kb_ * omegat / static_cast<RealT>(13.0);
-        const RealT fastest = Kb_ * omegat / static_cast<RealT>(4.0);
-
-        ret = excess(slowest) < ZERO<RealT> && excess(fastest) > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wndtge: no wind speed gives the initial power\n";
-          return 1;
-        }
-
-        const RealT wind  = bisect(slowest, fastest, excess);
-        const RealT ratio = Kb_ * omegat / wind;
-        const RealT order = this->toComponentBase(pord);
-
-        ret = order < pstl_;
-        if (!ret)
-        {
-          Log::error() << "Wndtge: initial power order must be below the power setpoint\n";
-          return 1;
-        }
-
-        const RealT po = inverseMin(order, pstl_, ONE<RealT>);
-
-        ret = po <= pstl_;
-        if (!ret)
-        {
-          Log::error() << "Wndtge: initial power order must be below the power setpoint\n";
-          return 1;
-        }
-
-        ret = po >= PWmin_ && po <= PWmax_;
-        if (!ret)
-        {
-          Log::error() << "Wndtge: initial power order is outside PWmin and PWmax\n";
-          return 1;
-        }
-
-        const RealT xw       = Math::ramp(po - pstl_);
-        const RealT xt       = po / omegag;
-        // Distance beyond a limit at which the smooth limiter is closed to rounding
-        const RealT closed   = static_cast<RealT>(36.0) / Math::MU<RealT>;
-        const RealT xc       = -closed;
-        const RealT thetaref = theta;
-        const RealT xp       = limiterInput(theta, PIMin_, PIMax_);
-
-        y[THETA]    = theta;
+        y[THETA]    = theta_;
         y[XP]       = xp;
-        y[XT]       = xt;
+        y[XT]       = po / omegag - Kptrq_ * ew;
         y[XC]       = xc;
         y[PO]       = po;
         y[WREF]     = wref;
-        y[OMEGAT]   = omegat;
+        y[OMEGAT]   = speedt_;
         y[TWIST]    = twist;
-        y[OMEGAG]   = omegag;
-        y[XW]       = xw;
+        y[OMEGAG]   = speedg_;
+        y[XW]       = Math::ramp(ep);
         y[RATIO]    = ratio;
-        y[PMECH]    = pmech;
-        y[THETAREF] = thetaref;
+        y[PMECH]    = this->toSystemBase(rotor_ * vwind * vwind * vwind * powerCoefficient(ratio, theta));
+        y[THETAREF] = Math::clamp(xp + Kpp_ * ew, PIMin_, PIMax_) + Math::clamp(xc + Kpc_ * ep, ZERO<RealT>, PIMax_);
+        y[PORD]     = pord_;
 
-        vwind_set_ = wind;
-        if (auto port = ports_.in.template get<WndtgeSignalInputs::vwind>())
-        {
-          port.writeValue(vwind_set_);
-        }
+        w[PELEC] = ScalarT{pelec_};
+        w[PDBR]  = ScalarT{pdbr_};
+        w[VWIND] = ScalarT{vwind_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -315,17 +186,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wndtge<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto THETA  = static_cast<size_t>(WndtgeInternalVariables::THETA);
-        const auto XP     = static_cast<size_t>(WndtgeInternalVariables::XP);
-        const auto XT     = static_cast<size_t>(WndtgeInternalVariables::XT);
-        const auto XC     = static_cast<size_t>(WndtgeInternalVariables::XC);
-        const auto PO     = static_cast<size_t>(WndtgeInternalVariables::PO);
-        const auto WREF   = static_cast<size_t>(WndtgeInternalVariables::WREF);
-        const auto OMEGAT = static_cast<size_t>(WndtgeInternalVariables::OMEGAT);
-        const auto TWIST  = static_cast<size_t>(WndtgeInternalVariables::TWIST);
-        const auto OMEGAG = static_cast<size_t>(WndtgeInternalVariables::OMEGAG);
-        const auto XW     = static_cast<size_t>(WndtgeInternalVariables::XW);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[THETA]  = true;
         tag_[XP]     = true;
@@ -340,80 +200,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Wndtge<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Wndtge<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Wndtge<scalar_type, index_type>::setSignalIndices()
+      void Wndtge<scalar_type, index_type>::gather()
       {
-        const auto PELEC = static_cast<size_t>(WndtgeExternalVariables::PELEC);
-        const auto PDBR  = static_cast<size_t>(WndtgeExternalVariables::PDBR);
-        const auto VWIND = static_cast<size_t>(WndtgeExternalVariables::VWIND);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WndtgeSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WndtgeSignalInputs::pdbr>())
-        {
-          ws_indices_[PDBR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WndtgeSignalInputs::vwind>())
-        {
-          ws_indices_[VWIND] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Wndtge<scalar_type, index_type>::evaluateResidual()
       {
-        const auto PELEC = static_cast<size_t>(WndtgeExternalVariables::PELEC);
-        const auto PDBR  = static_cast<size_t>(WndtgeExternalVariables::PDBR);
-        const auto VWIND = static_cast<size_t>(WndtgeExternalVariables::VWIND);
-
-        auto* ws = ws_.getData();
-
-        ws[PELEC] = pelec_set_;
-        ws[PDBR]  = pdbr_set_;
-        ws[VWIND] = vwind_set_;
-
-        if (auto port = ports_.in.template get<WndtgeSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WndtgeSignalInputs::pdbr>())
-        {
-          ws[PDBR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WndtgeSignalInputs::vwind>())
-        {
-          ws[VWIND] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -422,44 +226,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Wndtge<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto THETA    = static_cast<size_t>(WndtgeInternalVariables::THETA);
-        const auto XP       = static_cast<size_t>(WndtgeInternalVariables::XP);
-        const auto XT       = static_cast<size_t>(WndtgeInternalVariables::XT);
-        const auto XC       = static_cast<size_t>(WndtgeInternalVariables::XC);
-        const auto PO       = static_cast<size_t>(WndtgeInternalVariables::PO);
-        const auto WREF     = static_cast<size_t>(WndtgeInternalVariables::WREF);
-        const auto OMEGAT   = static_cast<size_t>(WndtgeInternalVariables::OMEGAT);
-        const auto TWIST    = static_cast<size_t>(WndtgeInternalVariables::TWIST);
-        const auto OMEGAG   = static_cast<size_t>(WndtgeInternalVariables::OMEGAG);
-        const auto XW       = static_cast<size_t>(WndtgeInternalVariables::XW);
-        const auto RATIO    = static_cast<size_t>(WndtgeInternalVariables::RATIO);
-        const auto PMECH    = static_cast<size_t>(WndtgeInternalVariables::PMECH);
-        const auto THETAREF = static_cast<size_t>(WndtgeInternalVariables::THETAREF);
-        const auto PORD     = static_cast<size_t>(WndtgeInternalVariables::PORD);
-
-        const auto PELEC = static_cast<size_t>(WndtgeExternalVariables::PELEC);
-        const auto PDBR  = static_cast<size_t>(WndtgeExternalVariables::PDBR);
-        const auto VWIND = static_cast<size_t>(WndtgeExternalVariables::VWIND);
-
         const ScalarT theta    = y[THETA];
         const ScalarT xp       = y[XP];
         const ScalarT xt       = y[XT];
@@ -486,9 +259,9 @@ namespace GridKit
         const ScalarT omegag_dot = yp[OMEGAG];
         const ScalarT xw_dot     = yp[XW];
 
-        const ScalarT pelec = this->toComponentBase(ws[PELEC]);
-        const ScalarT pdbr  = this->toComponentBase(ws[PDBR]);
-        const ScalarT vwind = ws[VWIND];
+        const ScalarT pelec = this->toComponentBase(w[PELEC]);
+        const ScalarT pdbr  = this->toComponentBase(w[PDBR]);
+        const ScalarT vwind = w[VWIND];
 
         const ScalarT ew     = omegag - wref;
         const ScalarT ep     = po - pstl_;
@@ -521,78 +294,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Wndtge<scalar_type, index_type>::RealT Wndtge<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wndtge<scalar_type, index_type>::RealT Wndtge<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wndtge<scalar_type, index_type>::RealT Wndtge<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
        * @brief Evaluate the wind power coefficient
        *
        * @param[in] ratio Tip speed ratio.
@@ -611,38 +312,28 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth clamp on its closed range
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize(). A value at a limit is inverted a margin inside it.
-       *
-       * @param[in] value Smooth-clamp output on or between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value within the margin.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wndtge<scalar_type, index_type>::RealT Wndtge<scalar_type, index_type>::limiterInput(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu     = Math::MU<RealT>;
-        const RealT margin = static_cast<RealT>(1.0e-12);
-        const RealT above  = std::max(value - lower, margin);
-        const RealT below  = std::max(upper - value, margin);
-        return value + (std::log(-std::expm1(-mu * above)) - std::log(-std::expm1(-mu * below))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Wndtge<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wndtge");
+        const Model::InitialValueReader initial_values(data, "Wndtge");
+        const Model::ParameterReader    reader(data, "Wndtge");
+
+        pord_   = initial_values.requireReal(InitialValue::pord);
+        speedt_ = initial_values.requireReal(InitialValue::speedt);
+        speedg_ = initial_values.requireReal(InitialValue::speedg);
+        theta_  = initial_values.requireReal(InitialValue::theta);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pdbr_   = initial_values.readReal(InitialValue::pdbr).value_or(pdbr_);
+        vwind_  = initial_values.readReal(InitialValue::vwind).value_or(vwind_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))
@@ -707,30 +398,19 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::pord, [this]
-                      { return y_.getData()[static_cast<size_t>(WndtgeInternalVariables::PORD)]; });
+                      { return y_.getData()[PORD]; });
         monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(WndtgeInternalVariables::PMECH)]; });
+                      { return y_.getData()[PMECH]; });
         monitor_->set(Variable::theta, [this]
-                      { return y_.getData()[static_cast<size_t>(WndtgeInternalVariables::THETA)]; });
+                      { return y_.getData()[THETA]; });
         monitor_->set(Variable::speedt, [this]
-                      { return y_.getData()[static_cast<size_t>(WndtgeInternalVariables::OMEGAT)]; });
+                      { return y_.getData()[OMEGAT]; });
         monitor_->set(Variable::speedg, [this]
-                      { return y_.getData()[static_cast<size_t>(WndtgeInternalVariables::OMEGAG)]; });
+                      { return y_.getData()[OMEGAG]; });
         monitor_->set(Variable::wref, [this]
-                      { return y_.getData()[static_cast<size_t>(WndtgeInternalVariables::WREF)]; });
+                      { return y_.getData()[WREF]; });
         monitor_->set(Variable::twist, [this]
-                      { return y_.getData()[static_cast<size_t>(WndtgeInternalVariables::TWIST)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Wndtge<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Wndtge: Tp, Tpc, and Tw below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[TWIST]; });
       }
 
       /**
@@ -739,18 +419,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wndtge<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tp_ < TIME_CONSTANT_MINIMUM || Tpc_ < TIME_CONSTANT_MINIMUM || Tw_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tp_  = std::max(Tp_, TIME_CONSTANT_MINIMUM);
-        Tpc_ = std::max(Tpc_, TIME_CONSTANT_MINIMUM);
-        Tw_  = std::max(Tw_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<WNDTGE_MANIFEST>({&Tp_, &Tpc_, &Tw_});
 
         if (Nmass_ == 2)
         {

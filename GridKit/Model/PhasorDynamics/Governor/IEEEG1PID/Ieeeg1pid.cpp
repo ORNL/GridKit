@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the IEEEG1PID governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Ieeeg1pidImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ieeeg1pid<double, long int>;
       template class Ieeeg1pid<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Ieeeg1pid, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

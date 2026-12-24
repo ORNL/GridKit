@@ -7,9 +7,7 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <numbers>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
@@ -17,7 +15,8 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESST4B/Esst4b.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESST4B/Esst4bData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -39,25 +38,16 @@ namespace GridKit
       Esst4b<scalar_type, index_type>::Esst4b(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Esst4bInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Esst4bExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Esst4bCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Esst4bInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Esst4b<scalar_type, index_type>::~Esst4b()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Esst4b<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Esst4b<scalar_type, index_type>::~Esst4b() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -65,47 +55,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Esst4b<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(Esst4bInternalVariables::EFD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Esst4bExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Esst4bSignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&y[EFD], &indices[EFD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the ESST4B configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -114,7 +76,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Esst4b");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Kpr_ != ZERO<RealT> || Kir_ != ZERO<RealT>, "Kpr and Kir must not both be zero");
@@ -128,194 +90,93 @@ namespace GridKit
         checks.check(Kc_ == ZERO<RealT> || ports_.in.template get<Esst4bSignalInputs::ifd>().connected(), "ifd signal is required when Kc is nonzero");
         checks.check(ports_.out.template get<Esst4bSignalOutputs::efd>().connected(), "efd output signal must be assigned");
 
-        auto check_attached_signal = [&]<Esst4bSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Esst4bSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Esst4bSignalInputs::vuel>("vuel");
-        check_attached_signal.template operator()<Esst4bSignalInputs::vs>("vs");
-        check_attached_signal.template operator()<Esst4bSignalInputs::voel>("voel");
-        check_attached_signal.template operator()<Esst4bSignalInputs::ir>("ir");
-        check_attached_signal.template operator()<Esst4bSignalInputs::ii>("ii");
-        check_attached_signal.template operator()<Esst4bSignalInputs::ifd>("ifd");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Esst4b<scalar_type, index_type>::initialize()
       {
-        const auto XM  = static_cast<size_t>(Esst4bInternalVariables::XM);
-        const auto VC  = static_cast<size_t>(Esst4bInternalVariables::VC);
-        const auto VA  = static_cast<size_t>(Esst4bInternalVariables::VA);
-        const auto XR  = static_cast<size_t>(Esst4bInternalVariables::XR);
-        const auto VR  = static_cast<size_t>(Esst4bInternalVariables::VR);
-        const auto VG  = static_cast<size_t>(Esst4bInternalVariables::VG);
-        const auto VM  = static_cast<size_t>(Esst4bInternalVariables::VM);
-        const auto VLV = static_cast<size_t>(Esst4bInternalVariables::VLV);
-        const auto VE  = static_cast<size_t>(Esst4bInternalVariables::VE);
-        const auto IN  = static_cast<size_t>(Esst4bInternalVariables::IN);
-        const auto FEX = static_cast<size_t>(Esst4bInternalVariables::FEX);
-        const auto VB  = static_cast<size_t>(Esst4bInternalVariables::VB);
-        const auto EFD = static_cast<size_t>(Esst4bInternalVariables::EFD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Esst4b: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = w[VREAL];
+        const ScalarT vti = w[VIMAG];
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vuel{vuel_};
+        const ScalarT vs{vs_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT ifd{ifd_};
 
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::vuel>())
+        if (ports_.in.template get<Esst4bSignalInputs::vuel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::vs>())
+        if (ports_.in.template get<Esst4bSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        const ScalarT vei = kp_re_ * vti + kp_im_ * vtr + ki_re_ * ir - ki_im_ * ii;
+        const ScalarT ver = kp_re_ * vtr - kp_im_ * vti - ki_re_ * ii - ki_im_ * ir;
+        const ScalarT ve  = std::sqrt(ver * ver + vei * vei);
+        const ScalarT in  = Kc_ * ifd / ve;
+        const ScalarT fex = rectifier(in);
+        const ScalarT vb  = Math::min(ve * fex, VbMax_);
+        const ScalarT vg  = Math::min(Kg_ * efd, VgMax_);
+        const ScalarT vlv = efd / vb;
 
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-        const RealT ir   = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii   = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vuel) && std::isfinite(vs) && std::isfinite(voel) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(ifd);
-        if (!ret)
-        {
-          Log::error() << "Esst4b: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esst4b: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT ver = kp_re_ * vtr - kp_im_ * vti - ki_re_ * ii - ki_im_ * ir;
-        const RealT vei = kp_re_ * vti + kp_im_ * vtr + ki_re_ * ir - ki_im_ * ii;
-        const RealT ve  = std::sqrt(ver * ver + vei * vei);
-        const RealT in  = Kc_ * ifd / ve;
-        const RealT fex = static_cast<RealT>(rectifier(static_cast<ScalarT>(in)));
-        const RealT vb  = Math::min(ve * fex, VbMax_);
-
-        ret = vb > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esst4b: initial rectified source voltage must be positive\n";
-          return 1;
-        }
-
-        const RealT vlv = efd / vb;
-
-        ret = voel_on_ == ZERO<RealT> || vlv < voel;
-        if (!ret)
-        {
-          Log::error() << "Esst4b: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vm = inverseMin(vlv, voel, voel_on_);
-
-        ret = vm > VmMin_ && vm < VmMax_;
-        if (!ret)
-        {
-          Log::error() << "Esst4b: initial inner regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT um      = inverseClamp(vm, VmMin_, VmMax_);
-        RealT       rest_em = ZERO<RealT>;
+        ScalarT rest_em{ZERO<RealT>};
         if (Kim_ == ZERO<RealT>)
         {
-          rest_em = um / Kpm_;
-        }
-        const RealT em = rest_em;
-        const RealT xm = um - Kpm_ * em;
-        const RealT vg = Math::min(Kg_ * efd, VgMax_);
-        const RealT va = em + vg;
-        const RealT vr = va;
-
-        ret = vr > Vrmin_ && vr < Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Esst4b: initial outer regulator output is outside the limits\n";
-          return 1;
+          rest_em = vlv / Kpm_;
         }
 
-        const RealT ur      = inverseClamp(vr, Vrmin_, Vrmax_);
-        RealT       rest_ev = ZERO<RealT>;
-        if (Kir_ == ZERO<RealT>)
-        {
-          rest_ev = ur / Kpr_;
-        }
-        const RealT ev = rest_ev;
-        const RealT xr = ur - Kpr_ * ev;
-        const RealT vc = ec;
+        const ScalarT va = rest_em + vg;
+        const ScalarT ev = vref + vuel_on_ * vuel + vs - ec;
 
-        y[XM]  = xm;
-        y[VC]  = vc;
+        y[XM]  = vlv - Kpm_ * rest_em;
+        y[VC]  = ec;
         y[VA]  = va;
-        y[XR]  = xr;
-        y[VR]  = vr;
+        y[XR]  = va - Kpr_ * ev;
+        y[VR]  = va;
         y[VG]  = vg;
-        y[VM]  = vm;
+        y[VM]  = vlv;
         y[VLV] = vlv;
         y[VE]  = ve;
         y[IN]  = in;
         y[FEX] = fex;
         y[VB]  = vb;
+        y[EFD] = efd_;
 
-        vref_set_ = ev + vc - vuel_on_ * vuel - vs;
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        w[VREF] = ScalarT{vref_};
+        w[VUEL] = ScalarT{vuel_};
+        w[VS]   = ScalarT{vs_};
+        w[VOEL] = ScalarT{voel_};
+        w[IR]   = ScalarT{ir_};
+        w[II]   = ScalarT{ii_};
+        w[IFD]  = ScalarT{ifd_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -334,11 +195,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Esst4b<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XM = static_cast<size_t>(Esst4bInternalVariables::XM);
-        const auto VC = static_cast<size_t>(Esst4bInternalVariables::VC);
-        const auto VA = static_cast<size_t>(Esst4bInternalVariables::VA);
-        const auto XR = static_cast<size_t>(Esst4bInternalVariables::XR);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XM] = true;
         tag_[VC] = true;
@@ -347,128 +203,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Esst4b<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Esst4b<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Esst4b<scalar_type, index_type>::setSignalIndices()
+      void Esst4b<scalar_type, index_type>::gather()
       {
-        const auto VREF = static_cast<size_t>(Esst4bExternalVariables::VREF);
-        const auto VUEL = static_cast<size_t>(Esst4bExternalVariables::VUEL);
-        const auto VS   = static_cast<size_t>(Esst4bExternalVariables::VS);
-        const auto VOEL = static_cast<size_t>(Esst4bExternalVariables::VOEL);
-        const auto IR   = static_cast<size_t>(Esst4bExternalVariables::IR);
-        const auto II   = static_cast<size_t>(Esst4bExternalVariables::II);
-        const auto IFD  = static_cast<size_t>(Esst4bExternalVariables::IFD);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Esst4b<scalar_type, index_type>::evaluateResidual()
       {
-        const auto VREF = static_cast<size_t>(Esst4bExternalVariables::VREF);
-        const auto VUEL = static_cast<size_t>(Esst4bExternalVariables::VUEL);
-        const auto VS   = static_cast<size_t>(Esst4bExternalVariables::VS);
-        const auto VOEL = static_cast<size_t>(Esst4bExternalVariables::VOEL);
-        const auto IR   = static_cast<size_t>(Esst4bExternalVariables::IR);
-        const auto II   = static_cast<size_t>(Esst4bExternalVariables::II);
-        const auto IFD  = static_cast<size_t>(Esst4bExternalVariables::IFD);
-
-        auto* ws = ws_.getData();
-
-        ws[VREF] = vref_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VS]   = vs_set_;
-        ws[VOEL] = voel_set_;
-        ws[IR]   = ir_set_;
-        ws[II]   = ii_set_;
-        ws[IFD]  = ifd_set_;
-
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst4bSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -477,47 +236,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Esst4b<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto XM  = static_cast<size_t>(Esst4bInternalVariables::XM);
-        const auto VC  = static_cast<size_t>(Esst4bInternalVariables::VC);
-        const auto VA  = static_cast<size_t>(Esst4bInternalVariables::VA);
-        const auto XR  = static_cast<size_t>(Esst4bInternalVariables::XR);
-        const auto VR  = static_cast<size_t>(Esst4bInternalVariables::VR);
-        const auto VG  = static_cast<size_t>(Esst4bInternalVariables::VG);
-        const auto VM  = static_cast<size_t>(Esst4bInternalVariables::VM);
-        const auto VLV = static_cast<size_t>(Esst4bInternalVariables::VLV);
-        const auto VE  = static_cast<size_t>(Esst4bInternalVariables::VE);
-        const auto IN  = static_cast<size_t>(Esst4bInternalVariables::IN);
-        const auto FEX = static_cast<size_t>(Esst4bInternalVariables::FEX);
-        const auto VB  = static_cast<size_t>(Esst4bInternalVariables::VB);
-        const auto EFD = static_cast<size_t>(Esst4bInternalVariables::EFD);
-
-        const auto VREF = static_cast<size_t>(Esst4bExternalVariables::VREF);
-        const auto VUEL = static_cast<size_t>(Esst4bExternalVariables::VUEL);
-        const auto VS   = static_cast<size_t>(Esst4bExternalVariables::VS);
-        const auto VOEL = static_cast<size_t>(Esst4bExternalVariables::VOEL);
-        const auto IR   = static_cast<size_t>(Esst4bExternalVariables::IR);
-        const auto II   = static_cast<size_t>(Esst4bExternalVariables::II);
-        const auto IFD  = static_cast<size_t>(Esst4bExternalVariables::IFD);
-
         const ScalarT xm  = y[XM];
         const ScalarT vc  = y[VC];
         const ScalarT va  = y[VA];
@@ -537,17 +262,17 @@ namespace GridKit
         const ScalarT va_dot = yp[VA];
         const ScalarT xr_dot = yp[XR];
 
-        const ScalarT vref = ws[VREF];
-        const ScalarT vuel = ws[VUEL];
-        const ScalarT vs   = ws[VS];
-        const ScalarT voel = ws[VOEL];
-        const ScalarT ir   = this->toComponentBase(ws[IR]);
-        const ScalarT ii   = this->toComponentBase(ws[II]);
-        const ScalarT ifd  = ws[IFD];
+        const ScalarT vref = w[VREF];
+        const ScalarT vuel = w[VUEL];
+        const ScalarT vs   = w[VS];
+        const ScalarT voel = w[VOEL];
+        const ScalarT ir   = this->toComponentBase(w[IR]);
+        const ScalarT ii   = this->toComponentBase(w[II]);
+        const ScalarT ifd  = w[IFD];
 
-        const ScalarT ec  = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vtr = wb[0];
-        const ScalarT vti = wb[1];
+        const ScalarT ec  = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
+        const ScalarT vtr = w[VREAL];
+        const ScalarT vti = w[VIMAG];
 
         const ScalarT ev  = vref + vuel_on_ * vuel + vs - vc;
         const ScalarT ur  = Kpr_ * ev + xr;
@@ -578,90 +303,29 @@ namespace GridKit
       //
 
       /**
-       * @brief Rectifier loading factor
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Smooth form of the three-mode commutation characteristic. Its pieces meet at the mode boundaries.
-       *
-       * @param[in] in Normalized field current.
-       * @return Rectifier loading factor.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Esst4b<scalar_type, index_type>::rectifier(ScalarT in)
-      {
-        const RealT   sqrt3 = std::numbers::sqrt3_v<RealT>;
-        const RealT   in1   = static_cast<RealT>(0.25) * sqrt3;
-        const RealT   in2   = static_cast<RealT>(0.75);
-        const ScalarT mode1 = Math::clamp(in, ZERO<RealT>, in1);
-        const ScalarT mode2 = Math::clamp(in, in1, in2);
-        const ScalarT mode3 = Math::clamp(in, in2, ONE<RealT>);
-        return ONE<RealT> - mode1 / sqrt3 + std::sqrt(in2 - mode2 * mode2) - in2 - sqrt3 * (mode3 - in2);
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esst4b<scalar_type, index_type>::RealT Esst4b<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esst4b<scalar_type, index_type>::RealT Esst4b<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esst4b<scalar_type, index_type>::RealT Esst4b<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Esst4b<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Esst4b");
+        const Model::InitialValueReader initial_values(data, "Esst4b");
+        const Model::ParameterReader    reader(data, "Esst4b");
+
+        efd_  = initial_values.requireReal(InitialValue::efd);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
 
         mva_       = reader.readReal(Params::mva).value_or(mva_);
         Tr_        = reader.readNonNegative(Params::Tr).value_or(Tr_);
@@ -695,38 +359,27 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::EFD)]; });
+                      { return y_.getData()[EFD]; });
         monitor_->set(Variable::vm, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::VM)]; });
+                      { return y_.getData()[VM]; });
         monitor_->set(Variable::vc, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::VC)]; });
+                      { return y_.getData()[VC]; });
         monitor_->set(Variable::va, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::VA)]; });
+                      { return y_.getData()[VA]; });
         monitor_->set(Variable::vr, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::VR)]; });
+                      { return y_.getData()[VR]; });
         monitor_->set(Variable::vg, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::VG)]; });
+                      { return y_.getData()[VG]; });
         monitor_->set(Variable::vlv, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::VLV)]; });
+                      { return y_.getData()[VLV]; });
         monitor_->set(Variable::ve, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::VE)]; });
+                      { return y_.getData()[VE]; });
         monitor_->set(Variable::vb, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::VB)]; });
+                      { return y_.getData()[VB]; });
         monitor_->set(Variable::in, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::IN)]; });
+                      { return y_.getData()[IN]; });
         monitor_->set(Variable::fex, [this]
-                      { return y_.getData()[static_cast<size_t>(Esst4bInternalVariables::FEX)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Esst4b<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Esst4b: Tr and Ta below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[FEX]; });
       }
 
       /**
@@ -735,17 +388,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esst4b<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Ta_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tr_ = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Ta_ = std::max(Ta_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<ESST4B_MANIFEST>({&Tr_, &Ta_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -756,17 +399,6 @@ namespace GridKit
         ki_im_            = kp_im_ * Xl_;
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Esst4b<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Esst4b<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

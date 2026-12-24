@@ -130,6 +130,7 @@ namespace GridKit
         paux,  ///< Auxiliary load reference
         pref,  ///< Load reference
         wref,  ///< Governor speed reference, deviation from synchronous speed
+        valve, ///< Valve position
       };
 
       /**
@@ -261,6 +262,7 @@ namespace GridKit
               {Ccbt1InitialValues::paux, "p.u.", "Auxiliary load reference"},
               {Ccbt1InitialValues::pref, "p.u.", "Load reference"},
               {Ccbt1InitialValues::wref, "p.u.", "Governor speed reference, deviation from synchronous speed"},
+              {Ccbt1InitialValues::valve, "p.u.", "Valve position"},
           }},
       };
 

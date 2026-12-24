@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WT4E electrical control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Wt4eImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wt4e<double, long int>;
       template class Wt4e<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Wt4e, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

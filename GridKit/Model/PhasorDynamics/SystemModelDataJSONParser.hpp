@@ -1,7 +1,6 @@
 #pragma once
 
 #include <format>
-#include <functional>
 #include <map>
 #include <set>
 #include <sstream>
@@ -12,13 +11,13 @@
 #include <utility>
 #include <vector>
 
+#include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Model/PhasorDynamics/Bus/BusDataJSONParser.hpp>
-#include <GridKit/Model/PhasorDynamics/ComponentDataJSONParser.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorDataJSONParser.hpp>
-#include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
@@ -79,28 +78,11 @@ namespace GridKit
         j.at("signals").get_to(sm.signal);
       }
 
-      /// Gets all components
-      using DeviceReader = std::function<void(const json&)>;
-      std::unordered_map<std::string_view, DeviceReader> readers;
-
-      auto add_reader = [&]<typename DataT>(const auto& manifest, std::vector<DataT>& instances)
+      const auto& devices = j.at("devices");
+      sm.devices.reserve(devices.size());
+      for (const auto& device : devices)
       {
-        readers.emplace(manifest.class_name, [&instances](const json& device)
-                        { instances.push_back(device.get<DataT>()); });
-      };
-      visitDeviceData(add_reader, sm);
-
-      for (const auto& device : j.at("devices"))
-      {
-        const auto& name   = device.at("class").get_ref<const std::string&>();
-        const auto  reader = readers.find(name);
-        if (reader == readers.end())
-        {
-          Log::error() << "Invalid device class: \"" << name
-                       << "\". Check the list of devices in the input file.\n";
-          throw std::runtime_error("JSON parser failed");
-        }
-        reader->second(device);
+        sm.devices.push_back(readDevice<RealT, IdxT>(device));
       }
 
       /// Gets hierarchical subsystems, which use this system's bases
@@ -144,30 +126,30 @@ namespace GridKit
       }
     }
 
-    /// Set the initial values of the devices a state names, keyed by case device id
-    template <typename DataT>
-    void applyDeviceState(const json& devices, std::vector<DataT>& list)
+    /// Apply supplied fields to the named devices. Unspecified values are retained.
+    template <typename RealT, typename IdxT>
+    void applyDeviceState(const json& devices, std::vector<DeviceData<RealT, IdxT>>& list)
     {
-      using InitialValues = typename DataT::InitialValues;
-      using RealT         = typename DataT::RealT;
-
       for (auto& data : list)
       {
-        if (devices.contains(data.disambiguation_string))
+        const auto it = devices.find(data.disambiguation_string);
+        if (it == devices.end())
         {
-          for (const auto& entry : devices.at(data.disambiguation_string).items())
+          continue;
+        }
+        const auto& manifest = findManifest(data.device_class);
+        for (const auto& entry : it->items())
+        {
+          if (const auto key = fieldIndex(manifest.initial_values, entry.key()))
           {
-            const auto key = Utilities::enum_cast<InitialValues>(entry.key());
-            if (key.has_value())
+            auto& value = data.initial_values.at(*key);
+            if (entry.value().is_boolean())
             {
-              if (entry.value().is_boolean())
-              {
-                data.initial_values[key.value()] = entry.value().template get<bool>();
-              }
-              else
-              {
-                data.initial_values[key.value()] = entry.value().template get<RealT>();
-              }
+              value = entry.value().template get<bool>();
+            }
+            else
+            {
+              value = entry.value().template get<RealT>();
             }
           }
         }
@@ -188,9 +170,7 @@ namespace GridKit
       }
 
       const auto& devices = state.at("devices");
-      visitDeviceData([&](const auto&, auto& instances)
-                      { applyDeviceState(devices, instances); },
-                      sm);
+      applyDeviceState(devices, sm.devices);
 
       for (auto& subsystem : sm.subsystems)
       {
@@ -198,78 +178,49 @@ namespace GridKit
       }
     }
 
-    /**
-     * @brief Select variables to monitor for one component class.
-     *
-     * A bus or device with its own list uses it in place of the class
-     * default (`"*"`). An empty list turns off monitoring for that component.
-     *
-     * @tparam data_type Bus or device data type.
-     * @tparam id_type Type of the function that identifies a component.
-     *
-     * @param[in] monitors The solver file's `monitors` object.
-     * @param[in] kind Class name in `monitors`.
-     * @param[in,out] devices Buses or devices of this class.
-     * @param[in] id Returns the bus number or device ID as a string.
-     *
-     * @return `true` if any component in `devices` has a variable to monitor.
-     *
-     * @pre All entries in `devices` belong to the class named by `kind`.
-     * @post Unmatched components have no monitored variables.
-     *
-     * @throws std::invalid_argument If a selected variable name is unknown.
-     */
-    template <typename data_type, typename id_type>
-    bool applyMonitors(const json&             monitors,
-                       std::string_view        kind,
-                       std::vector<data_type>& devices,
-                       id_type                 id)
+    /// A per-ID list replaces the class default. Empty lists turn monitoring off.
+    class MonitorSelection
     {
-      using VariableT         = typename data_type::MonitorableVariables;
-      using MonitorSelectionT = std::map<std::string, std::vector<std::string>>;
-
-      if (devices.empty())
+    public:
+      MonitorSelection(const json& monitors, std::string_view kind, FieldNames names)
+        : kind_(kind),
+          names_(names),
+          selection_(monitors.value(kind, Selections{}))
       {
-        return false;
+        if (const auto it = selection_.find("*"); it != selection_.end())
+        {
+          defaults_ = indices(it->second);
+        }
       }
 
-      const auto selection = monitors.value(kind, MonitorSelectionT{});
-
-      /**
-       * Match names to the variables this class can monitor. Reject unknown
-       * names and count repeated names only once.
-       */
-      const auto parse_variables = [kind](const std::vector<std::string>& names)
+      std::vector<size_t> forId(const std::string& id) const
       {
-        std::set<VariableT> variables;
+        const auto it = selection_.find(id);
+        return it == selection_.end() ? defaults_ : indices(it->second);
+      }
+
+    private:
+      std::vector<size_t> indices(const std::vector<std::string>& names) const
+      {
+        std::set<size_t> variables;
         for (const auto& name : names)
         {
-          const auto variable = Utilities::enum_cast<VariableT>(name);
-          if (!variable)
+          const auto index = fieldIndex(names_, name);
+          if (!index)
           {
-            throw std::invalid_argument(
-                std::format("Unknown {} monitor '{}'", kind, name));
+            throw std::invalid_argument(std::format("Unknown {} monitor '{}'", kind_, name));
           }
-          variables.insert(*variable);
+          variables.insert(*index);
         }
-        return variables;
-      };
-
-      const auto wildcard = selection.find("*");
-      const auto defaults = wildcard == selection.end()
-                                ? std::set<VariableT>{}
-                                : parse_variables(wildcard->second);
-      bool       selected = false;
-      for (auto& data : devices)
-      {
-        const auto target         = selection.find(id(data));
-        data.monitored_variables  = target == selection.end()
-                                        ? defaults
-                                        : parse_variables(target->second);
-        selected                 |= !data.monitored_variables.empty();
+        return {variables.begin(), variables.end()};
       }
-      return selected;
-    }
+
+      using Selections = std::map<std::string, std::vector<std::string>>;
+      std::string_view    kind_;
+      FieldNames          names_;
+      Selections          selection_;
+      std::vector<size_t> defaults_;
+    };
 
     /**
      * @brief Apply solver monitor selections to a system and its subsystems.
@@ -293,23 +244,31 @@ namespace GridKit
     bool applyMonitors(const json&                             monitors,
                        SystemModelData<real_type, index_type>& model)
     {
-      const auto bus_id = [](const auto& bus)
-      { return std::to_string(bus.bus_id); };
-      const auto device_id = [](const auto& device) -> const std::string&
-      { return device.disambiguation_string; };
+      bool selected = false;
 
-      bool selected = applyMonitors(monitors, "Bus", model.bus, bus_id);
+      if (!model.bus.empty())
+      {
+        static constexpr auto  names = magic_enum::enum_names<BusMonitorableVariables>();
+        const MonitorSelection selection(monitors, "Bus", names);
+        for (auto& bus : model.bus)
+        {
+          bus.monitored_variables.clear();
+          for (auto index : selection.forId(std::to_string(bus.bus_id)))
+          {
+            bus.monitored_variables.insert(static_cast<BusMonitorableVariables>(index));
+          }
+          selected |= !bus.monitored_variables.empty();
+        }
+      }
 
-      /**
-       * Apply each class's selection to its devices. Use `|=` so every
-       * class and subsystem is processed even after the first match.
-       */
-      visitDeviceData([&](const auto& manifest, auto& devices)
-                      { selected |= applyMonitors(monitors,
-                                                  manifest.class_name,
-                                                  devices,
-                                                  device_id); },
-                      model);
+      std::unordered_map<std::string_view, MonitorSelection> selections;
+      for (auto& device : model.devices)
+      {
+        const auto& manifest        = findManifest(device.device_class);
+        const auto  it              = selections.try_emplace(manifest.class_name, monitors, manifest.class_name, manifest.monitors).first;
+        device.monitored_variables  = it->second.forId(device.disambiguation_string);
+        selected                   |= !device.monitored_variables.empty();
+      }
       for (auto& subsystem : model.subsystems)
       {
         selected |= applyMonitors(monitors, subsystem);

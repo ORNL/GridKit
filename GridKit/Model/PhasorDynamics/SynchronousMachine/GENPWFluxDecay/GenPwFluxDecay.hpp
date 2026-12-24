@@ -11,21 +11,14 @@
 
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENPWFluxDecay/GenPwFluxDecayData.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     /// Internal variables of a `GenPwFluxDecay`.
     enum class GenPwFluxDecayInternalVariables : size_t
     {
@@ -42,11 +35,19 @@ namespace GridKit
       PE,    ///< \f$P_\mathrm{e}\f$ Terminal electrical power (system base)
     };
 
-    /// External signal variables of a `GenPwFluxDecay`.
+    /// External variables of a `GenPwFluxDecay`.
     enum class GenPwFluxDecayExternalVariables : size_t
     {
       PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power input on system base
       EFD,   ///< \f$E_\mathrm{fd}\f$ Field-voltage input
+      VR,
+      VI,
+    };
+
+    enum class GenPwFluxDecayCouplingTerms : size_t
+    {
+      IR,
+      II,
     };
 
     /**
@@ -58,51 +59,67 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class GenPwFluxDecay : public Component<scalar_type, index_type>
     {
-      using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::allocated_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::freq_system_base_;
-      using Component<scalar_type, index_type>::va_component_base_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::ws_;
-      using Component<scalar_type, index_type>::ws_indices_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::y_indices_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
+      using Component<scalar_type, index_type>::freq_system_base_;
+      using Component<scalar_type, index_type>::va_component_base_;
 
     private:
       using ScalarT      = scalar_type;
       using IdxT         = index_type;
       using RealT        = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT   = GenPwFluxDecayData<RealT, IdxT>;
-      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+      using ModelDataT   = typename GenPwFluxDecayData<RealT, IdxT>::View;
+      using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
       using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
       using MonitorT     = Model::VariableMonitor<GenPwFluxDecay, GenPwFluxDecayData>;
 
-    public:
-      explicit GenPwFluxDecay(const ModelDataT& data);
-      ~GenPwFluxDecay();
+      static constexpr auto DELTA = static_cast<size_t>(GenPwFluxDecayInternalVariables::DELTA);
+      static constexpr auto OMEGA = static_cast<size_t>(GenPwFluxDecayInternalVariables::OMEGA);
+      static constexpr auto EQP   = static_cast<size_t>(GenPwFluxDecayInternalVariables::EQP);
+      static constexpr auto KSAT  = static_cast<size_t>(GenPwFluxDecayInternalVariables::KSAT);
+      static constexpr auto TE    = static_cast<size_t>(GenPwFluxDecayInternalVariables::TE);
+      static constexpr auto ID    = static_cast<size_t>(GenPwFluxDecayInternalVariables::ID);
+      static constexpr auto IQ    = static_cast<size_t>(GenPwFluxDecayInternalVariables::IQ);
+      static constexpr auto Y_IR  = static_cast<size_t>(GenPwFluxDecayInternalVariables::IR);
+      static constexpr auto Y_II  = static_cast<size_t>(GenPwFluxDecayInternalVariables::II);
+      static constexpr auto IFD   = static_cast<size_t>(GenPwFluxDecayInternalVariables::IFD);
+      static constexpr auto PE    = static_cast<size_t>(GenPwFluxDecayInternalVariables::PE);
 
-      int setGridKitComponentID(IdxT component_id) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      static constexpr auto PMECH = static_cast<size_t>(GenPwFluxDecayExternalVariables::PMECH);
+      static constexpr auto EFD   = static_cast<size_t>(GenPwFluxDecayExternalVariables::EFD);
+      static constexpr auto VR    = static_cast<size_t>(GenPwFluxDecayExternalVariables::VR);
+      static constexpr auto VI    = static_cast<size_t>(GenPwFluxDecayExternalVariables::VI);
+
+      static constexpr auto H_IR = static_cast<size_t>(GenPwFluxDecayCouplingTerms::IR);
+      static constexpr auto H_II = static_cast<size_t>(GenPwFluxDecayCouplingTerms::II);
+
+      bool in_service_{true};
+
+    public:
+      static constexpr const auto& manifest = GENPWFLUXDECAY_MANIFEST;
+
+      explicit GenPwFluxDecay(const ModelDataT& data);
+      ~GenPwFluxDecay() override;
+
+      int  allocate() override final;
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setIndices() override final;
+      void gather() override final;
+      void scatter() override final;
+      int  evaluateResidual() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
-      int                        setSignalIndices() override final;
 
       BusPortsT& getBusPorts()
       {
@@ -119,14 +136,13 @@ namespace GridKit
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f);
 
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       h);
 
     private:
@@ -134,16 +150,13 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      ScalarT& Vr();
-      ScalarT& Vi();
-      ScalarT& Ir();
-      ScalarT& Ii();
-
-      static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-      static void            logTimeConstantWarning();
-
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT speed_{ZERO<RealT>};
+      RealT ifd_{ZERO<RealT>};
+      RealT pelec_{ZERO<RealT>};
+      RealT pmech_{ZERO<RealT>};
+      RealT efd_{ZERO<RealT>};
       RealT H_{static_cast<RealT>(3.0)};
       RealT D_{static_cast<RealT>(2.0)};
       RealT Ra_{ZERO<RealT>};
@@ -160,10 +173,6 @@ namespace GridKit
       RealT SA_{ZERO<RealT>};
       RealT SB_{ZERO<RealT>};
       RealT spd_on_{ZERO<RealT>};
-
-      /// Values of unattached signal inputs
-      ScalarT pmech_set_{ZERO<RealT>};
-      ScalarT efd_set_{ZERO<RealT>};
 
       BusPortsT                 bus_ports_;
       SignalPortsT              ports_;

@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the W2301 governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "W2301Impl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Governor
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int W2301<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class W2301<DependencyTracking::Variable, long int>;
       template class W2301<DependencyTracking::Variable, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Governor::W2301, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

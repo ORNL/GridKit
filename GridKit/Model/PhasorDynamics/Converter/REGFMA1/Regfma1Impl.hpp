@@ -7,18 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGFMA1/Regfma1.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGFMA1/Regfma1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -40,25 +37,16 @@ namespace GridKit
       Regfma1<scalar_type, index_type>::Regfma1(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Regfma1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Regfma1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Regfma1CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Regfma1InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Regfma1<scalar_type, index_type>::~Regfma1()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Regfma1<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Regfma1<scalar_type, index_type>::~Regfma1() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -66,69 +54,35 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regfma1<scalar_type, index_type>::allocate()
       {
-        const auto OMEGA = static_cast<size_t>(Regfma1InternalVariables::OMEGA);
-        const auto IR    = static_cast<size_t>(Regfma1InternalVariables::IR);
-        const auto II    = static_cast<size_t>(Regfma1InternalVariables::II);
-        const auto PBR   = static_cast<size_t>(Regfma1InternalVariables::PBR);
-        const auto QBR   = static_cast<size_t>(Regfma1InternalVariables::QBR);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-        h_.resize(2);
-        h_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Regfma1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Regfma1SignalOutputs::speed>())
         {
-          port.link(&y[OMEGA], &(this->getVariableIndex(static_cast<IdxT>(OMEGA))));
+          port.link(&y[OMEGA], &indices[OMEGA]);
         }
         if (auto port = ports_.out.template get<Regfma1SignalOutputs::ir>())
         {
-          port.link(&y[IR], &(this->getVariableIndex(static_cast<IdxT>(IR))));
+          port.link(&y[Y_IR], &indices[Y_IR]);
         }
         if (auto port = ports_.out.template get<Regfma1SignalOutputs::ii>())
         {
-          port.link(&y[II], &(this->getVariableIndex(static_cast<IdxT>(II))));
+          port.link(&y[Y_II], &indices[Y_II]);
         }
         if (auto port = ports_.out.template get<Regfma1SignalOutputs::pbranch>())
         {
-          port.link(&y[PBR], &(this->getVariableIndex(static_cast<IdxT>(PBR))));
+          port.link(&y[PBR], &indices[PBR]);
         }
         if (auto port = ports_.out.template get<Regfma1SignalOutputs::qbranch>())
         {
-          port.link(&y[QBR], &(this->getVariableIndex(static_cast<IdxT>(QBR))));
+          port.link(&y[QBR], &indices[QBR]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the REGFMA1 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -137,7 +91,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Regfma1");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Xe_ >= static_cast<RealT>(1.0e-4), "Xe must be at least 1e-4");
@@ -147,173 +101,74 @@ namespace GridKit
         checks.check(Mp_ > ZERO<RealT>, "Mp must be positive");
         checks.check(Kiv_ > ZERO<RealT>, "Kiv must be positive");
 
-        auto check_attached_signal = [&]<Regfma1SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Regfma1SignalInputs::pref>("pref");
-        check_attached_signal.template operator()<Regfma1SignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Regfma1SignalInputs::qref>("qref");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Regfma1<scalar_type, index_type>::initialize()
       {
-        const auto DELTA = static_cast<size_t>(Regfma1InternalVariables::DELTA);
-        const auto XE    = static_cast<size_t>(Regfma1InternalVariables::XE);
-        const auto PM    = static_cast<size_t>(Regfma1InternalVariables::PM);
-        const auto QM    = static_cast<size_t>(Regfma1InternalVariables::QM);
-        const auto VM    = static_cast<size_t>(Regfma1InternalVariables::VM);
-        const auto XPMAX = static_cast<size_t>(Regfma1InternalVariables::XPMAX);
-        const auto XPMIN = static_cast<size_t>(Regfma1InternalVariables::XPMIN);
-        const auto XQMAX = static_cast<size_t>(Regfma1InternalVariables::XQMAX);
-        const auto XQMIN = static_cast<size_t>(Regfma1InternalVariables::XQMIN);
-        const auto OMEGA = static_cast<size_t>(Regfma1InternalVariables::OMEGA);
-        const auto E     = static_cast<size_t>(Regfma1InternalVariables::E);
-        const auto IR    = static_cast<size_t>(Regfma1InternalVariables::IR);
-        const auto II    = static_cast<size_t>(Regfma1InternalVariables::II);
-        const auto PBR   = static_cast<size_t>(Regfma1InternalVariables::PBR);
-        const auto QBR   = static_cast<size_t>(Regfma1InternalVariables::QBR);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Regfma1: cannot initialize with invalid configuration\n";
           return 1;
         }
-
-        auto* y = y_.getData();
-
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
+        if (!in_service_)
         {
-          Log::error() << "Regfma1: initial values must be finite\n";
-          return 1;
+          return this->initializeOutOfService();
         }
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Regfma1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT pm  = this->toComponentBase(pbr);
-        const RealT qm  = this->toComponentBase(qbr);
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
+        const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+        const ScalarT ir{ir_};
+        const ScalarT ii{ii_};
+        const ScalarT pbr{pbranch_};
+        const ScalarT qbr{qbranch_};
 
-        ret = pm > Pmin_ && pm < Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Regfma1: initial active power is outside the limits\n";
-          return 1;
-        }
+        const ScalarT iiu = this->toComponentBase(ii);
+        const ScalarT iru = this->toComponentBase(ir);
+        const ScalarT evi = vi + Xe_ * iru + Re_ * iiu;
+        const ScalarT evr = vr + Re_ * iru - Xe_ * iiu;
+        const ScalarT e   = std::sqrt(evr * evr + evi * evi);
 
-        ret = qm > Qmin_ && qm < Qmax_;
-        if (!ret)
-        {
-          Log::error() << "Regfma1: initial reactive power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vm  = ec;
-        RealT       iur = this->toComponentBase(ir);
-        RealT       iui = this->toComponentBase(ii);
-        if (Imax_ > ZERO<RealT>)
-        {
-          const RealT limit  = Imax_ * Imax_;
-          const RealT square = iur * iur + iui * iui;
-          ret                = square < limit;
-          if (!ret)
-          {
-            Log::error() << "Regfma1: initial terminal current exceeds Imax\n";
-            return 1;
-          }
-          if (square > ZERO<RealT>)
-          {
-            // Square of the unlimited current whose limited value is the terminal current
-            const RealT upper   = limit + Math::ramp(ZERO<RealT>) * square / (limit - square);
-            const RealT source  = bisect(square, upper, [limit, square](RealT value)
-                                        { return value * limit - square * (limit + Math::ramp(value - limit)); });
-            iur                *= std::sqrt(source / square);
-            iui                *= std::sqrt(source / square);
-          }
-        }
-        const RealT er    = vr + Re_ * iur - Xe_ * iui;
-        const RealT ei    = vi + Xe_ * iur + Re_ * iui;
-        const RealT delta = std::atan2(ei, er);
-        const RealT e     = std::sqrt(er * er + ei * ei);
-
-        ret = e > Emin_ && e < Emax_;
-        if (!ret)
-        {
-          Log::error() << "Regfma1: initial internal voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xe    = inverseClamp(e, Emin_, Emax_);
-        const RealT vcmd  = xe + vpi_on_ * (vm - xe);
-        const RealT xpmax = -TIME_CONSTANT_MINIMUM * RP_ * inverseMin(ZERO<RealT>, Pmax_ - pm, ONE<RealT>);
-        const RealT xpmin = -TIME_CONSTANT_MINIMUM * RP_ * inverseMax(ZERO<RealT>, Pmin_ - pm, ONE<RealT>);
-        const RealT xqmax = -TIME_CONSTANT_MINIMUM * RQ_ * inverseMin(ZERO<RealT>, Qmax_ - qm, ONE<RealT>);
-        const RealT xqmin = -TIME_CONSTANT_MINIMUM * RQ_ * inverseMax(ZERO<RealT>, Qmin_ - qm, ONE<RealT>);
-        const RealT omega = ZERO<RealT>;
-        const RealT upmax = SP_ * Math::min((Kppmax_ * (Pmax_ - pm) + xpmax) / SP_, ZERO<RealT>);
-        const RealT upmin = SP_ * Math::max((Kppmax_ * (Pmin_ - pm) + xpmin) / SP_, ZERO<RealT>);
-        const RealT uqmax = SQ_ * Math::min((Kpqmax_ * (Qmax_ - qm) + xqmax) / SQ_, ZERO<RealT>);
-        const RealT uqmin = SQ_ * Math::max((Kpqmax_ * (Qmin_ - qm) + xqmin) / SQ_, ZERO<RealT>);
-        const RealT qset  = qref_on_ * qm;
-
-        y[DELTA] = delta;
-        y[XE]    = xe;
-        y[PM]    = pm;
-        y[QM]    = qm;
-        y[VM]    = vm;
-        y[XPMAX] = xpmax;
-        y[XPMIN] = xpmin;
-        y[XQMAX] = xqmax;
-        y[XQMIN] = xqmin;
-        y[OMEGA] = omega;
+        y[DELTA] = std::atan2(evi, evr);
+        y[XE]    = e;
+        y[PM]    = this->toComponentBase(pbr);
+        y[QM]    = this->toComponentBase(qbr);
+        y[VM]    = ec;
+        y[XPMAX] = ZERO<RealT>;
+        y[XPMIN] = ZERO<RealT>;
+        y[XQMAX] = ZERO<RealT>;
+        y[XQMIN] = ZERO<RealT>;
+        y[OMEGA] = speed_;
         y[E]     = e;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
+        y[Y_IR]  = ir_;
+        y[Y_II]  = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
 
-        pref_set_ = this->toSystemBase(pm - (upmax + upmin) / Mp_);
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        qref_set_ = this->toSystemBase(qset);
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        vref_set_ = vcmd - Mq_ * (qset - qm) - uqmax - uqmin;
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        w[PREF] = ScalarT{pref_};
+        w[VREF] = ScalarT{vref_};
+        w[QREF] = ScalarT{qref_};
 
+        w_.setDataUpdated();
+        auto* h = h_.getData();
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
+        h_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -332,116 +187,59 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regfma1<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto DELTA = static_cast<size_t>(Regfma1InternalVariables::DELTA);
-        const auto XE    = static_cast<size_t>(Regfma1InternalVariables::XE);
-        const auto PM    = static_cast<size_t>(Regfma1InternalVariables::PM);
-        const auto QM    = static_cast<size_t>(Regfma1InternalVariables::QM);
-        const auto VM    = static_cast<size_t>(Regfma1InternalVariables::VM);
-        const auto XPMAX = static_cast<size_t>(Regfma1InternalVariables::XPMAX);
-        const auto XPMIN = static_cast<size_t>(Regfma1InternalVariables::XPMIN);
-        const auto XQMAX = static_cast<size_t>(Regfma1InternalVariables::XQMAX);
-        const auto XQMIN = static_cast<size_t>(Regfma1InternalVariables::XQMIN);
-
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[DELTA] = true;
-        tag_[XE]    = true;
-        tag_[PM]    = true;
-        tag_[QM]    = true;
-        tag_[VM]    = true;
-        tag_[XPMAX] = true;
-        tag_[XPMIN] = true;
-        tag_[XQMAX] = true;
-        tag_[XQMIN] = true;
+        tag_[DELTA] = in_service_;
+        tag_[XE]    = in_service_;
+        tag_[PM]    = in_service_;
+        tag_[QM]    = in_service_;
+        tag_[VM]    = in_service_;
+        tag_[XPMAX] = in_service_;
+        tag_[XPMIN] = in_service_;
+        tag_[XQMAX] = in_service_;
+        tag_[XQMIN] = in_service_;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Regfma1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Regfma1<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        auto*       h_indices = h_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+        h_indices_.setDataUpdated();
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Regfma1<scalar_type, index_type>::setSignalIndices()
+      void Regfma1<scalar_type, index_type>::gather()
       {
-        const auto PREF = static_cast<size_t>(Regfma1ExternalVariables::PREF);
-        const auto VREF = static_cast<size_t>(Regfma1ExternalVariables::VREF);
-        const auto QREF = static_cast<size_t>(Regfma1ExternalVariables::QREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
+      template <typename scalar_type, typename index_type>
+      void Regfma1<scalar_type, index_type>::scatter()
+      {
+        const auto* h   = h_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        if (bus.canScatter())
+        {
+          bus->Ir() += h[H_IR];
+          bus->Ii() += h[H_II];
+        }
+      }
+
       template <typename scalar_type, typename index_type>
       int Regfma1<scalar_type, index_type>::evaluateResidual()
       {
-        const auto PREF = static_cast<size_t>(Regfma1ExternalVariables::PREF);
-        const auto VREF = static_cast<size_t>(Regfma1ExternalVariables::VREF);
-        const auto QREF = static_cast<size_t>(Regfma1ExternalVariables::QREF);
-
-        auto* ws = ws_.getData();
-
-        ws[PREF] = pref_set_;
-        ws[VREF] = vref_set_;
-        ws[QREF] = qref_set_;
-
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        auto* h = h_.getData();
-        evaluateBusResidual(y, yp, wb, h);
-        Ir() += h[0];
-        Ii() += h[1];
-        if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-        {
-          bus->getResidual().setDataUpdated();
-        }
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -450,44 +248,17 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Regfma1<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto DELTA = static_cast<size_t>(Regfma1InternalVariables::DELTA);
-        const auto XE    = static_cast<size_t>(Regfma1InternalVariables::XE);
-        const auto PM    = static_cast<size_t>(Regfma1InternalVariables::PM);
-        const auto QM    = static_cast<size_t>(Regfma1InternalVariables::QM);
-        const auto VM    = static_cast<size_t>(Regfma1InternalVariables::VM);
-        const auto XPMAX = static_cast<size_t>(Regfma1InternalVariables::XPMAX);
-        const auto XPMIN = static_cast<size_t>(Regfma1InternalVariables::XPMIN);
-        const auto XQMAX = static_cast<size_t>(Regfma1InternalVariables::XQMAX);
-        const auto XQMIN = static_cast<size_t>(Regfma1InternalVariables::XQMIN);
-        const auto OMEGA = static_cast<size_t>(Regfma1InternalVariables::OMEGA);
-        const auto E     = static_cast<size_t>(Regfma1InternalVariables::E);
-        const auto IR    = static_cast<size_t>(Regfma1InternalVariables::IR);
-        const auto II    = static_cast<size_t>(Regfma1InternalVariables::II);
-        const auto PBR   = static_cast<size_t>(Regfma1InternalVariables::PBR);
-        const auto QBR   = static_cast<size_t>(Regfma1InternalVariables::QBR);
-
-        const auto PREF = static_cast<size_t>(Regfma1ExternalVariables::PREF);
-        const auto VREF = static_cast<size_t>(Regfma1ExternalVariables::VREF);
-        const auto QREF = static_cast<size_t>(Regfma1ExternalVariables::QREF);
+        if (!in_service_)
+        {
+          return this->evaluateOutOfService(y, f);
+        }
 
         const ScalarT delta = y[DELTA];
         const ScalarT xe    = y[XE];
@@ -500,8 +271,8 @@ namespace GridKit
         const ScalarT xqmin = y[XQMIN];
         const ScalarT omega = y[OMEGA];
         const ScalarT e     = y[E];
-        const ScalarT ir    = y[IR];
-        const ScalarT ii    = y[II];
+        const ScalarT ir    = y[Y_IR];
+        const ScalarT ii    = y[Y_II];
         const ScalarT pbr   = y[PBR];
         const ScalarT qbr   = y[QBR];
 
@@ -515,13 +286,13 @@ namespace GridKit
         const ScalarT xqmax_dot = yp[XQMAX];
         const ScalarT xqmin_dot = yp[XQMIN];
 
-        const ScalarT pref = this->toComponentBase(ws[PREF]);
-        const ScalarT vref = ws[VREF];
-        const ScalarT qref = this->toComponentBase(ws[QREF]);
+        const ScalarT pref = this->toComponentBase(w[PREF]);
+        const ScalarT vref = w[VREF];
+        const ScalarT qref = this->toComponentBase(w[QREF]);
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
 
         const ScalarT upmax = SP_ * Math::min((Kppmax_ * (Pmax_ - pm) + xpmax) / SP_, ZERO<RealT>);
         const ScalarT upmin = SP_ * Math::max((Kppmax_ * (Pmin_ - pm) + xpmin) / SP_, ZERO<RealT>);
@@ -539,41 +310,28 @@ namespace GridKit
         f[PM]    = -pm_dot + (this->toComponentBase(pbr) - pm) / TPf_;
         f[QM]    = -qm_dot + (this->toComponentBase(qbr) - qm) / TQf_;
         f[VM]    = -vm_dot + (ec - vm) / TVf_;
-        f[XPMAX] = -xpmax_dot + Kipmax_ * Math::min(Pmax_ - pm, -xpmax / (TIME_CONSTANT_MINIMUM * RP_));
-        f[XPMIN] = -xpmin_dot + Kipmax_ * Math::max(Pmin_ - pm, -xpmin / (TIME_CONSTANT_MINIMUM * RP_));
-        f[XQMAX] = -xqmax_dot + Kiqmax_ * Math::min(Qmax_ - qm, -xqmax / (TIME_CONSTANT_MINIMUM * RQ_));
-        f[XQMIN] = -xqmin_dot + Kiqmax_ * Math::max(Qmin_ - qm, -xqmin / (TIME_CONSTANT_MINIMUM * RQ_));
+        f[XPMAX] = -xpmax_dot + Kipmax_ * Math::min(Pmax_ - pm, -xpmax / (TIME_CONSTANT_MINIMUM<RealT> * RP_));
+        f[XPMIN] = -xpmin_dot + Kipmax_ * Math::max(Pmin_ - pm, -xpmin / (TIME_CONSTANT_MINIMUM<RealT> * RP_));
+        f[XQMAX] = -xqmax_dot + Kiqmax_ * Math::min(Qmax_ - qm, -xqmax / (TIME_CONSTANT_MINIMUM<RealT> * RQ_));
+        f[XQMIN] = -xqmin_dot + Kiqmax_ * Math::max(Qmin_ - qm, -xqmin / (TIME_CONSTANT_MINIMUM<RealT> * RQ_));
         f[OMEGA] = -omega + Mp_ * (pref - pm) + upmax + upmin;
         f[E]     = -e + Math::clamp(vcmd + vpi_on_ * (Kpv_ * (vcmd - vm) + xe - vcmd), Emin_, Emax_);
-        f[IR]    = -this->toComponentBase(ir) + scale * iur;
-        f[II]    = -this->toComponentBase(ii) + scale * iui;
+        f[Y_IR]  = -this->toComponentBase(ir) + scale * iur;
+        f[Y_II]  = -this->toComponentBase(ii) + scale * iui;
         f[PBR]   = -pbr + vr * ir + vi * ii;
         f[QBR]   = -qbr + vi * ir - vr * ii;
-
         return 0;
       }
 
-      /**
-       * @brief Evaluate the terminal-current contribution to the bus
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[out] h Bus-current contributions on system base.
-       */
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Regfma1<scalar_type, index_type>::evaluateBusResidual(
-          const ScalarT*                  y,
-          [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* wb,
-          ScalarT*                        h)
+      __attribute__((always_inline)) inline int Regfma1<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT*,
+          ScalarT* h)
       {
-        const auto IR = static_cast<size_t>(Regfma1InternalVariables::IR);
-        const auto II = static_cast<size_t>(Regfma1InternalVariables::II);
-
-        h[0] = y[IR];
-        h[1] = y[II];
-
+        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
         return 0;
       }
 
@@ -582,118 +340,9 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
@@ -704,10 +353,18 @@ namespace GridKit
         using InitialValue = typename ModelDataT::InitialValues;
 
         const Model::InitialValueReader initial_values(data, "Regfma1");
-        const Model::ParameterReader    reader(data, "Regfma1");
+        in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+        const Model::ParameterReader reader(data, "Regfma1");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+        ii_      = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+        speed_   = initial_values.requireReal(InitialValue::speed);
+        pbranch_ = initial_values.requireReal(InitialValue::pbranch);
+        qbranch_ = initial_values.requireReal(InitialValue::qbranch);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         TPf_    = reader.readNonNegative(Params::TPf).value_or(TPf_);
         TQf_    = reader.readNonNegative(Params::TQf).value_or(TQf_);
@@ -744,30 +401,19 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::ir, [this]
-                      { return y_.getData()[static_cast<size_t>(Regfma1InternalVariables::IR)]; });
+                      { return y_.getData()[Y_IR]; });
         monitor_->set(Variable::ii, [this]
-                      { return y_.getData()[static_cast<size_t>(Regfma1InternalVariables::II)]; });
+                      { return y_.getData()[Y_II]; });
         monitor_->set(Variable::p, [this]
-                      { return y_.getData()[static_cast<size_t>(Regfma1InternalVariables::PBR)]; });
+                      { return y_.getData()[PBR]; });
         monitor_->set(Variable::q, [this]
-                      { return y_.getData()[static_cast<size_t>(Regfma1InternalVariables::QBR)]; });
+                      { return y_.getData()[QBR]; });
         monitor_->set(Variable::speed, [this]
-                      { return y_.getData()[static_cast<size_t>(Regfma1InternalVariables::OMEGA)]; });
+                      { return y_.getData()[OMEGA]; });
         monitor_->set(Variable::delta, [this]
-                      { return y_.getData()[static_cast<size_t>(Regfma1InternalVariables::DELTA)]; });
+                      { return y_.getData()[DELTA]; });
         monitor_->set(Variable::e, [this]
-                      { return y_.getData()[static_cast<size_t>(Regfma1InternalVariables::E)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Regfma1<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Regfma1: TPf, TQf, and TVf below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[E]; });
       }
 
       /**
@@ -776,18 +422,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Regfma1<scalar_type, index_type>::setDerivedParameters()
       {
-        if (TPf_ < TIME_CONSTANT_MINIMUM || TQf_ < TIME_CONSTANT_MINIMUM || TVf_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        TPf_ = std::max(TPf_, TIME_CONSTANT_MINIMUM);
-        TQf_ = std::max(TQf_, TIME_CONSTANT_MINIMUM);
-        TVf_ = std::max(TVf_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<REGFMA1_MANIFEST>({&TPf_, &TQf_, &TVf_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -806,35 +441,8 @@ namespace GridKit
         {
           vpi_on_ = ONE<RealT>;
         }
-        if (!QVflag_)
-        {
-          qref_on_ = ONE<RealT>;
-        }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regfma1<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regfma1<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regfma1<scalar_type, index_type>::Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regfma1<scalar_type, index_type>::Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
     } // namespace Converter
   } // namespace PhasorDynamics
 } // namespace GridKit

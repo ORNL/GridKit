@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/OEL5C/Oel5cData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Oel5c`.
@@ -39,12 +35,16 @@ namespace GridKit
         VOEL, ///< \f$V_\mathrm{oel}\f$ Limiter output
       };
 
-      /// External signal variables of a `Oel5c`.
+      /// External variables of a `Oel5c`.
       enum class Oel5cExternalVariables : size_t
       {
         IFD, ///< \f$I_\mathrm{fd}\f$ Machine field current
         EFD, ///< \f$E_\mathrm{fd}\f$ Machine field voltage
         VFE, ///< \f$V_\mathrm{FE}\f$ Exciter field-current signal
+      };
+
+      enum class Oel5cCouplingTerms : size_t
+      {
       };
 
       /**
@@ -56,46 +56,54 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Oel5c : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Oel5cData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Oel5cData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Oel5c, Oel5cData>;
 
-      public:
-        explicit Oel5c(const ModelDataT& data);
-        ~Oel5c();
+        static constexpr auto IPU  = static_cast<size_t>(Oel5cInternalVariables::IPU);
+        static constexpr auto VFEF = static_cast<size_t>(Oel5cInternalVariables::VFEF);
+        static constexpr auto XLL  = static_cast<size_t>(Oel5cInternalVariables::XLL);
+        static constexpr auto XPI  = static_cast<size_t>(Oel5cInternalVariables::XPI);
+        static constexpr auto XV   = static_cast<size_t>(Oel5cInternalVariables::XV);
+        static constexpr auto XT   = static_cast<size_t>(Oel5cInternalVariables::XT);
+        static constexpr auto EI   = static_cast<size_t>(Oel5cInternalVariables::EI);
+        static constexpr auto VPI  = static_cast<size_t>(Oel5cInternalVariables::VPI);
+        static constexpr auto VVFE = static_cast<size_t>(Oel5cInternalVariables::VVFE);
+        static constexpr auto VOEL = static_cast<size_t>(Oel5cInternalVariables::VOEL);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IFD = static_cast<size_t>(Oel5cExternalVariables::IFD);
+        static constexpr auto EFD = static_cast<size_t>(Oel5cExternalVariables::EFD);
+        static constexpr auto VFE = static_cast<size_t>(Oel5cExternalVariables::VFE);
+
+      public:
+        static constexpr const auto& manifest = OEL5C_MANIFEST;
+
+        explicit Oel5c(const ModelDataT& data);
+        ~Oel5c() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -107,8 +115,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -116,15 +123,10 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Smooth anti-windup derivative with a narrow transition.
-        static __attribute__((always_inline)) inline ScalarT sharpAntiwindup(ScalarT x, ScalarT f, RealT lower, RealT upper);
-
-        /// Smooth clamp with a narrow transition.
-        static __attribute__((always_inline)) inline ScalarT sharpClamp(ScalarT x, RealT lower, RealT upper);
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT voel_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT efd_{ZERO<RealT>};
+        RealT vfe_{ZERO<RealT>};
         IdxT  OELInput_{0};
         RealT IFDpu_{static_cast<RealT>(1.05)};
         RealT IFDlim_{static_cast<RealT>(5.0)};
@@ -162,11 +164,6 @@ namespace GridKit
         RealT sq_on_{ZERO<RealT>};
         RealT reg_on_{ZERO<RealT>};
         RealT kT_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT efd_set_{ZERO<RealT>};
-        ScalarT vfe_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

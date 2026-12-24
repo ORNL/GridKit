@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the BPATYPELB load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "BpatypelbImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Bpatypelb<double, long int>;
     template class Bpatypelb<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Bpatypelb, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

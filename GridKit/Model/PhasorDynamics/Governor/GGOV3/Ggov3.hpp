@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GGOV3/Ggov3Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `Ggov3`.
@@ -46,7 +42,7 @@ namespace GridKit
         PMECH,  ///< \f$P_\mathrm{m}\f$ Mechanical power (system base)
       };
 
-      /// External signal variables of a `Ggov3`.
+      /// External variables of a `Ggov3`.
       enum class Ggov3ExternalVariables : size_t
       {
         PREF,   ///< \f$P_\mathrm{ref}\f$ Governor reference on system base
@@ -55,6 +51,10 @@ namespace GridKit
         PELEC,  ///< \f$P_\mathrm{elec}\f$ Electrical active power on system base
         LDREF,  ///< \f$L_\mathrm{dref}^\mathrm{ext}\f$ External load reference on system base
         OMEGA,  ///< \f$\omega\f$ Machine speed deviation
+      };
+
+      enum class Ggov3CouplingTerms : size_t
+      {
       };
 
       /**
@@ -66,48 +66,66 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Ggov3 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Ggov3Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Ggov3Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Ggov3, Ggov3Data>;
 
-      public:
-        explicit Ggov3(const ModelDataT& data);
-        ~Ggov3();
+        static constexpr auto PMEAS  = static_cast<size_t>(Ggov3InternalVariables::PMEAS);
+        static constexpr auto XD     = static_cast<size_t>(Ggov3InternalVariables::XD);
+        static constexpr auto XI     = static_cast<size_t>(Ggov3InternalVariables::XI);
+        static constexpr auto XACT   = static_cast<size_t>(Ggov3InternalVariables::XACT);
+        static constexpr auto XTURB  = static_cast<size_t>(Ggov3InternalVariables::XTURB);
+        static constexpr auto XLOAD  = static_cast<size_t>(Ggov3InternalVariables::XLOAD);
+        static constexpr auto XLDINT = static_cast<size_t>(Ggov3InternalVariables::XLDINT);
+        static constexpr auto XMW    = static_cast<size_t>(Ggov3InternalVariables::XMW);
+        static constexpr auto XACC   = static_cast<size_t>(Ggov3InternalVariables::XACC);
+        static constexpr auto XTEMP  = static_cast<size_t>(Ggov3InternalVariables::XTEMP);
+        static constexpr auto XTRACK = static_cast<size_t>(Ggov3InternalVariables::XTRACK);
+        static constexpr auto EG     = static_cast<size_t>(Ggov3InternalVariables::EG);
+        static constexpr auto FSRN   = static_cast<size_t>(Ggov3InternalVariables::FSRN);
+        static constexpr auto FSRA   = static_cast<size_t>(Ggov3InternalVariables::FSRA);
+        static constexpr auto FSRT   = static_cast<size_t>(Ggov3InternalVariables::FSRT);
+        static constexpr auto FSR    = static_cast<size_t>(Ggov3InternalVariables::FSR);
+        static constexpr auto PMECH  = static_cast<size_t>(Ggov3InternalVariables::PMECH);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PREF   = static_cast<size_t>(Ggov3ExternalVariables::PREF);
+        static constexpr auto PAUX   = static_cast<size_t>(Ggov3ExternalVariables::PAUX);
+        static constexpr auto PMWSET = static_cast<size_t>(Ggov3ExternalVariables::PMWSET);
+        static constexpr auto PELEC  = static_cast<size_t>(Ggov3ExternalVariables::PELEC);
+        static constexpr auto LDREF  = static_cast<size_t>(Ggov3ExternalVariables::LDREF);
+        static constexpr auto OMEGA  = static_cast<size_t>(Ggov3ExternalVariables::OMEGA);
+
+      public:
+        static constexpr const auto& manifest = GGOV3_MANIFEST;
+
+        explicit Ggov3(const ModelDataT& data);
+        ~Ggov3() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -119,8 +137,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -128,31 +145,19 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
         /// Apply the deadband and the limits to the governor error.
         __attribute__((always_inline)) inline ScalarT limitError(ScalarT error) const;
-
-        /// Invert the deadband and the limits of the governor error.
-        RealT inverseError(RealT value) const;
 
         /// Apply the nonlinear speed filter and its limits.
         __attribute__((always_inline)) inline ScalarT filterSpeed(ScalarT omega) const;
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pmech_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
+        RealT pmwset_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT ldref_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
         IdxT  Rselect_{1};
         IdxT  Flag_{1};
         RealT R_{static_cast<RealT>(0.04)};
@@ -219,14 +224,6 @@ namespace GridKit
         RealT damping_{ZERO<RealT>};
         RealT exponent_{ZERO<RealT>};
         RealT ldref_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
-        ScalarT pmwset_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT ldref_set_{ZERO<RealT>};
-        ScalarT omega_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

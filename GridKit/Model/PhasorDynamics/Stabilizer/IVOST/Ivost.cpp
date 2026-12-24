@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the IVOST stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "IvostImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ivost<double, long int>;
       template class Ivost<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Ivost, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

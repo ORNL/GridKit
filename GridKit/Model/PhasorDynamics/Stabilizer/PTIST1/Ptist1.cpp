@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the PTIST1 stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Ptist1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ptist1<double, long int>;
       template class Ptist1<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Ptist1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

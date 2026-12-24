@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the PSS1A stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Pss1aImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Pss1a<double, long int>;
       template class Pss1a<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Pss1a, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

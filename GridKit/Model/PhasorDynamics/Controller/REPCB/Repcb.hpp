@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCB/RepcbData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Repcb`.
@@ -64,7 +57,7 @@ namespace GridKit
         PEXT,  ///< \f$P^\mathrm{ext}\f$ Plant active-power command (system base)
       };
 
-      /// External signal variables of a `Repcb`.
+      /// External variables of a `Repcb`.
       enum class RepcbExternalVariables : size_t
       {
         IR,      ///< \f$I_r\f$ Branch current, real component on system base
@@ -100,6 +93,12 @@ namespace GridKit
         PREF8,   ///< \f$P_{8}^\mathrm{ref}\f$ Active-command offset of device 8
         PREF9,   ///< \f$P_{9}^\mathrm{ref}\f$ Active-command offset of device 9
         PREF10,  ///< \f$P_{10}^\mathrm{ref}\f$ Active-command offset of device 10
+        VR,
+        VI,
+      };
+
+      enum class RepcbCouplingTerms : size_t
+      {
       };
 
       /**
@@ -111,50 +110,110 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Repcb : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = RepcbData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename RepcbData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Repcb, RepcbData>;
 
-      public:
-        explicit Repcb(const ModelDataT& data);
-        ~Repcb();
+        static constexpr auto VMEAS = static_cast<size_t>(RepcbInternalVariables::VMEAS);
+        static constexpr auto QMEAS = static_cast<size_t>(RepcbInternalVariables::QMEAS);
+        static constexpr auto XPIQ  = static_cast<size_t>(RepcbInternalVariables::XPIQ);
+        static constexpr auto XQLAG = static_cast<size_t>(RepcbInternalVariables::XQLAG);
+        static constexpr auto PMEAS = static_cast<size_t>(RepcbInternalVariables::PMEAS);
+        static constexpr auto XPIP  = static_cast<size_t>(RepcbInternalVariables::XPIP);
+        static constexpr auto PLAG  = static_cast<size_t>(RepcbInternalVariables::PLAG);
+        static constexpr auto WO1   = static_cast<size_t>(RepcbInternalVariables::WO1);
+        static constexpr auto WO2   = static_cast<size_t>(RepcbInternalVariables::WO2);
+        static constexpr auto WO3   = static_cast<size_t>(RepcbInternalVariables::WO3);
+        static constexpr auto WO4   = static_cast<size_t>(RepcbInternalVariables::WO4);
+        static constexpr auto WO5   = static_cast<size_t>(RepcbInternalVariables::WO5);
+        static constexpr auto WO6   = static_cast<size_t>(RepcbInternalVariables::WO6);
+        static constexpr auto WO7   = static_cast<size_t>(RepcbInternalVariables::WO7);
+        static constexpr auto WO8   = static_cast<size_t>(RepcbInternalVariables::WO8);
+        static constexpr auto WO9   = static_cast<size_t>(RepcbInternalVariables::WO9);
+        static constexpr auto WO10  = static_cast<size_t>(RepcbInternalVariables::WO10);
+        static constexpr auto PO1   = static_cast<size_t>(RepcbInternalVariables::PO1);
+        static constexpr auto PO2   = static_cast<size_t>(RepcbInternalVariables::PO2);
+        static constexpr auto PO3   = static_cast<size_t>(RepcbInternalVariables::PO3);
+        static constexpr auto PO4   = static_cast<size_t>(RepcbInternalVariables::PO4);
+        static constexpr auto PO5   = static_cast<size_t>(RepcbInternalVariables::PO5);
+        static constexpr auto PO6   = static_cast<size_t>(RepcbInternalVariables::PO6);
+        static constexpr auto PO7   = static_cast<size_t>(RepcbInternalVariables::PO7);
+        static constexpr auto PO8   = static_cast<size_t>(RepcbInternalVariables::PO8);
+        static constexpr auto PO9   = static_cast<size_t>(RepcbInternalVariables::PO9);
+        static constexpr auto PO10  = static_cast<size_t>(RepcbInternalVariables::PO10);
+        static constexpr auto QPI   = static_cast<size_t>(RepcbInternalVariables::QPI);
+        static constexpr auto PPI   = static_cast<size_t>(RepcbInternalVariables::PPI);
+        static constexpr auto WEXT  = static_cast<size_t>(RepcbInternalVariables::WEXT);
+        static constexpr auto PEXT  = static_cast<size_t>(RepcbInternalVariables::PEXT);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IR      = static_cast<size_t>(RepcbExternalVariables::IR);
+        static constexpr auto II      = static_cast<size_t>(RepcbExternalVariables::II);
+        static constexpr auto PMW     = static_cast<size_t>(RepcbExternalVariables::PMW);
+        static constexpr auto QMV     = static_cast<size_t>(RepcbExternalVariables::QMV);
+        static constexpr auto FREQ    = static_cast<size_t>(RepcbExternalVariables::FREQ);
+        static constexpr auto VAUX    = static_cast<size_t>(RepcbExternalVariables::VAUX);
+        static constexpr auto QAUX    = static_cast<size_t>(RepcbExternalVariables::QAUX);
+        static constexpr auto PAUX    = static_cast<size_t>(RepcbExternalVariables::PAUX);
+        static constexpr auto VREF    = static_cast<size_t>(RepcbExternalVariables::VREF);
+        static constexpr auto QREF    = static_cast<size_t>(RepcbExternalVariables::QREF);
+        static constexpr auto PFAREF  = static_cast<size_t>(RepcbExternalVariables::PFAREF);
+        static constexpr auto PREF    = static_cast<size_t>(RepcbExternalVariables::PREF);
+        static constexpr auto FREQREF = static_cast<size_t>(RepcbExternalVariables::FREQREF);
+        static constexpr auto WREF1   = static_cast<size_t>(RepcbExternalVariables::WREF1);
+        static constexpr auto WREF2   = static_cast<size_t>(RepcbExternalVariables::WREF2);
+        static constexpr auto WREF3   = static_cast<size_t>(RepcbExternalVariables::WREF3);
+        static constexpr auto WREF4   = static_cast<size_t>(RepcbExternalVariables::WREF4);
+        static constexpr auto WREF5   = static_cast<size_t>(RepcbExternalVariables::WREF5);
+        static constexpr auto WREF6   = static_cast<size_t>(RepcbExternalVariables::WREF6);
+        static constexpr auto WREF7   = static_cast<size_t>(RepcbExternalVariables::WREF7);
+        static constexpr auto WREF8   = static_cast<size_t>(RepcbExternalVariables::WREF8);
+        static constexpr auto WREF9   = static_cast<size_t>(RepcbExternalVariables::WREF9);
+        static constexpr auto WREF10  = static_cast<size_t>(RepcbExternalVariables::WREF10);
+        static constexpr auto PREF1   = static_cast<size_t>(RepcbExternalVariables::PREF1);
+        static constexpr auto PREF2   = static_cast<size_t>(RepcbExternalVariables::PREF2);
+        static constexpr auto PREF3   = static_cast<size_t>(RepcbExternalVariables::PREF3);
+        static constexpr auto PREF4   = static_cast<size_t>(RepcbExternalVariables::PREF4);
+        static constexpr auto PREF5   = static_cast<size_t>(RepcbExternalVariables::PREF5);
+        static constexpr auto PREF6   = static_cast<size_t>(RepcbExternalVariables::PREF6);
+        static constexpr auto PREF7   = static_cast<size_t>(RepcbExternalVariables::PREF7);
+        static constexpr auto PREF8   = static_cast<size_t>(RepcbExternalVariables::PREF8);
+        static constexpr auto PREF9   = static_cast<size_t>(RepcbExternalVariables::PREF9);
+        static constexpr auto PREF10  = static_cast<size_t>(RepcbExternalVariables::PREF10);
+        static constexpr auto VR      = static_cast<size_t>(RepcbExternalVariables::VR);
+        static constexpr auto VI      = static_cast<size_t>(RepcbExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = REPCB_MANIFEST;
+
+        explicit Repcb(const ModelDataT& data);
+        ~Repcb() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -171,8 +230,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -180,25 +238,59 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Smooth asymmetric frequency-droop response.
-        static __attribute__((always_inline)) inline ScalarT droop(ScalarT error, RealT down, RealT up);
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Invert the smooth offset deadband.
-        static RealT inverseDeadband(RealT value, RealT lower, RealT upper);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT wo1_{ZERO<RealT>};
+        RealT wo2_{ZERO<RealT>};
+        RealT wo3_{ZERO<RealT>};
+        RealT wo4_{ZERO<RealT>};
+        RealT wo5_{ZERO<RealT>};
+        RealT wo6_{ZERO<RealT>};
+        RealT wo7_{ZERO<RealT>};
+        RealT wo8_{ZERO<RealT>};
+        RealT wo9_{ZERO<RealT>};
+        RealT wo10_{ZERO<RealT>};
+        RealT po1_{ZERO<RealT>};
+        RealT po2_{ZERO<RealT>};
+        RealT po3_{ZERO<RealT>};
+        RealT po4_{ZERO<RealT>};
+        RealT po5_{ZERO<RealT>};
+        RealT po6_{ZERO<RealT>};
+        RealT po7_{ZERO<RealT>};
+        RealT po8_{ZERO<RealT>};
+        RealT po9_{ZERO<RealT>};
+        RealT po10_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT p_{ZERO<RealT>};
+        RealT q_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT vaux_{ZERO<RealT>};
+        RealT qaux_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
+        RealT pfaref_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT freqref_{ZERO<RealT>};
+        RealT wref1_{ZERO<RealT>};
+        RealT wref2_{ZERO<RealT>};
+        RealT wref3_{ZERO<RealT>};
+        RealT wref4_{ZERO<RealT>};
+        RealT wref5_{ZERO<RealT>};
+        RealT wref6_{ZERO<RealT>};
+        RealT wref7_{ZERO<RealT>};
+        RealT wref8_{ZERO<RealT>};
+        RealT wref9_{ZERO<RealT>};
+        RealT wref10_{ZERO<RealT>};
+        RealT pref1_{ZERO<RealT>};
+        RealT pref2_{ZERO<RealT>};
+        RealT pref3_{ZERO<RealT>};
+        RealT pref4_{ZERO<RealT>};
+        RealT pref5_{ZERO<RealT>};
+        RealT pref6_{ZERO<RealT>};
+        RealT pref7_{ZERO<RealT>};
+        RealT pref8_{ZERO<RealT>};
+        RealT pref9_{ZERO<RealT>};
+        RealT pref10_{ZERO<RealT>};
         RealT MVABase_{static_cast<RealT>(100.0)};
         IdxT  RefFlag_{1};
         bool  VcompFlag_{true};
@@ -271,41 +363,6 @@ namespace GridKit
         RealT intq_{ZERO<RealT>};
         RealT ratep_{ZERO<RealT>};
         RealT intp_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT pmw_set_{ZERO<RealT>};
-        ScalarT qmv_set_{ZERO<RealT>};
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT vaux_set_{ZERO<RealT>};
-        ScalarT qaux_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
-        ScalarT pfaref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT freqref_set_{ZERO<RealT>};
-        ScalarT wref1_set_{ZERO<RealT>};
-        ScalarT wref2_set_{ZERO<RealT>};
-        ScalarT wref3_set_{ZERO<RealT>};
-        ScalarT wref4_set_{ZERO<RealT>};
-        ScalarT wref5_set_{ZERO<RealT>};
-        ScalarT wref6_set_{ZERO<RealT>};
-        ScalarT wref7_set_{ZERO<RealT>};
-        ScalarT wref8_set_{ZERO<RealT>};
-        ScalarT wref9_set_{ZERO<RealT>};
-        ScalarT wref10_set_{ZERO<RealT>};
-        ScalarT pref1_set_{ZERO<RealT>};
-        ScalarT pref2_set_{ZERO<RealT>};
-        ScalarT pref3_set_{ZERO<RealT>};
-        ScalarT pref4_set_{ZERO<RealT>};
-        ScalarT pref5_set_{ZERO<RealT>};
-        ScalarT pref6_set_{ZERO<RealT>};
-        ScalarT pref7_set_{ZERO<RealT>};
-        ScalarT pref8_set_{ZERO<RealT>};
-        ScalarT pref9_set_{ZERO<RealT>};
-        ScalarT pref10_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

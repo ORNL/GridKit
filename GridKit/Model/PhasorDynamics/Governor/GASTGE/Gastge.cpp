@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GASTGE governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GastgeImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Gastge<double, long int>;
       template class Gastge<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Gastge, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

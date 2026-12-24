@@ -37,13 +37,19 @@ namespace GridKit
       /// Connect this component's ports using the signal IDs in its model data.
       void connect(const ModelDataT& data, SignalConnectorSetT& signal_connectors)
       {
-        for (auto& [variable, id] : data.signal_inputs)
+        for (auto key : Utilities::enum_values<SignalInletEnumT>())
         {
-          in[variable].connect(signal_connectors[id]);
+          if (data.signal_inputs.contains(key))
+          {
+            in[key].connect(signal_connectors[data.signal_inputs.at(key)]);
+          }
         }
-        for (auto& [variable, id] : data.signal_outputs)
+        for (auto key : Utilities::enum_values<SignalOutletEnumT>())
         {
-          out[variable].connect(signal_connectors[id]);
+          if (data.signal_outputs.contains(key))
+          {
+            out[key].connect(signal_connectors[data.signal_outputs.at(key)]);
+          }
         }
       }
     };

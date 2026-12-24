@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the EXDC2PTI exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Exdc2ptiImpl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Exciter
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Exdc2pti<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Exdc2pti<DependencyTracking::Variable, long int>;
       template class Exdc2pti<DependencyTracking::Variable, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Exciter::Exdc2pti, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the DERA converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "DeraImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Dera<double, long int>;
       template class Dera<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Dera, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

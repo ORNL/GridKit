@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the CIMW load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "CimwImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Cimw<double, long int>;
     template class Cimw<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Cimw, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -5,6 +5,7 @@
  */
 
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
 
 #include "ReecbImpl.hpp"
 
@@ -121,5 +122,7 @@ namespace GridKit
       template class Reecb<double, long int>;
       template class Reecb<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Reecb, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

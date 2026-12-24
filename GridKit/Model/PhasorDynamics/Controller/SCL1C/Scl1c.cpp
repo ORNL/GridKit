@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the SCL1C limiter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Scl1cImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Scl1c<double, long int>;
       template class Scl1c<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Scl1c, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -7,17 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <numbers>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROE/Genroe.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROE/GenroeData.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
     Genroe<scalar_type, index_type>::Genroe(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<GenroeInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<GenroeExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<GenroeCouplingTerms>());
+
       initializeParameters(data);
       initializeMonitor();
-      size_ = static_cast<IdxT>(Utilities::enum_size<GenroeInternalVariables>());
     }
 
     template <typename scalar_type, typename index_type>
-    Genroe<scalar_type, index_type>::~Genroe()
-    {
-    }
-
-    /**
-     * @brief Set the component ID
-     */
-    template <typename scalar_type, typename index_type>
-    int Genroe<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-    {
-      gridkit_component_id_ = component_id;
-      return 0;
-    }
+    Genroe<scalar_type, index_type>::~Genroe() = default;
 
     /**
      * @brief Allocate the model vectors and link the output signals
@@ -63,69 +52,35 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Genroe<scalar_type, index_type>::allocate()
     {
-      const auto OMEGA = static_cast<size_t>(GenroeInternalVariables::OMEGA);
-      const auto IR    = static_cast<size_t>(GenroeInternalVariables::IR);
-      const auto II    = static_cast<size_t>(GenroeInternalVariables::II);
-      const auto IFD   = static_cast<size_t>(GenroeInternalVariables::IFD);
-      const auto PE    = static_cast<size_t>(GenroeInternalVariables::PE);
-
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<size_t>(size_);
-
-      tag_.assign(size, false);
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      wb_.resize(2);
-      wb_.setToZero();
-      h_.resize(2);
-      h_.setToZero();
-
-      const auto signal_size = Utilities::enum_size<GenroeExternalVariables>();
-      ws_.resize(static_cast<IdxT>(signal_size));
-      ws_.setToZero();
-      ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      auto* y = y_.getData();
+      this->allocateVectors();
+      auto* y       = y_.getData();
+      auto* indices = y_indices_.getData();
 
       if (auto port = ports_.out.template get<GenroeSignalOutputs::speed>())
       {
-        port.link(&y[OMEGA], &(this->getVariableIndex(static_cast<IdxT>(OMEGA))));
+        port.link(&y[OMEGA], &indices[OMEGA]);
       }
       if (auto port = ports_.out.template get<GenroeSignalOutputs::ifd>())
       {
-        port.link(&y[IFD], &(this->getVariableIndex(static_cast<IdxT>(IFD))));
+        port.link(&y[IFD], &indices[IFD]);
       }
       if (auto port = ports_.out.template get<GenroeSignalOutputs::pelec>())
       {
-        port.link(&y[PE], &(this->getVariableIndex(static_cast<IdxT>(PE))));
+        port.link(&y[PE], &indices[PE]);
       }
       if (auto port = ports_.out.template get<GenroeSignalOutputs::ir>())
       {
-        port.link(&y[IR], &(this->getVariableIndex(static_cast<IdxT>(IR))));
+        port.link(&y[Y_IR], &indices[Y_IR]);
       }
       if (auto port = ports_.out.template get<GenroeSignalOutputs::ii>())
       {
-        port.link(&y[II], &(this->getVariableIndex(static_cast<IdxT>(II))));
+        port.link(&y[Y_II], &indices[Y_II]);
       }
-
-      allocated_ = true;
       return 0;
     }
 
     /**
      * @brief Validate the GENROE configuration
-     *
-     * Operating-point feasibility is checked by initialize().
      *
      * @return The configuration checks; passed() when valid.
      */
@@ -134,7 +89,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Genroe");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
       checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
       checks.check(H_ > ZERO<RealT>, "H must be positive");
@@ -144,132 +99,84 @@ namespace GridKit
       checks.check(Xl_ < Xd_, "Xl must be less than Xd");
       checks.check((S10_ == ZERO<RealT> && S12_ == ZERO<RealT>) || (S10_ > ZERO<RealT> && S10_ < S12_), "S10 must be positive and less than S12 when saturation is enabled");
 
-      auto check_attached_signal = [&]<GenroeSignalInputs variable>(const char* name)
-      {
-        if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-        {
-          checks.fail(std::format("{} signal attached with no linked source", name));
-        }
-      };
-
-      check_attached_signal.template operator()<GenroeSignalInputs::pmech>("pmech");
-      check_attached_signal.template operator()<GenroeSignalInputs::efd>("efd");
+      this->verifySignalInputs(ports_, checks);
 
       return checks;
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Genroe<scalar_type, index_type>::initialize()
     {
-      const auto DELTA  = static_cast<size_t>(GenroeInternalVariables::DELTA);
-      const auto OMEGA  = static_cast<size_t>(GenroeInternalVariables::OMEGA);
-      const auto EQP    = static_cast<size_t>(GenroeInternalVariables::EQP);
-      const auto PSIDP  = static_cast<size_t>(GenroeInternalVariables::PSIDP);
-      const auto PSIQP  = static_cast<size_t>(GenroeInternalVariables::PSIQP);
-      const auto EDP    = static_cast<size_t>(GenroeInternalVariables::EDP);
-      const auto PSIDPP = static_cast<size_t>(GenroeInternalVariables::PSIDPP);
-      const auto PSIQPP = static_cast<size_t>(GenroeInternalVariables::PSIQPP);
-      const auto KSAT   = static_cast<size_t>(GenroeInternalVariables::KSAT);
-      const auto TE     = static_cast<size_t>(GenroeInternalVariables::TE);
-      const auto ID     = static_cast<size_t>(GenroeInternalVariables::ID);
-      const auto IQ     = static_cast<size_t>(GenroeInternalVariables::IQ);
-      const auto IR     = static_cast<size_t>(GenroeInternalVariables::IR);
-      const auto II     = static_cast<size_t>(GenroeInternalVariables::II);
-      const auto IFD    = static_cast<size_t>(GenroeInternalVariables::IFD);
-      const auto PE     = static_cast<size_t>(GenroeInternalVariables::PE);
-
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Genroe: cannot initialize with invalid configuration\n";
         return 1;
       }
-
-      auto* y = y_.getData();
-
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ir = ir_;
-      const RealT ii = ii_;
-
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
+      if (!in_service_)
       {
-        Log::error() << "Genroe: initial values must be finite\n";
-        return 1;
+        return this->initializeOutOfService();
       }
 
-      ret = vr * vr + vi * vi > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Genroe: initial bus voltage must be nonzero\n";
-        return 1;
-      }
+      auto*       y   = y_.getData();
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
 
-      const RealT irm   = this->toComponentBase(ir);
-      const RealT iim   = this->toComponentBase(ii);
-      const RealT vsr   = vr + Ra_ * irm - Xdpp_ * iim;
-      const RealT vsi   = vi + Ra_ * iim + Xdpp_ * irm;
-      const RealT psipp = std::sqrt(vsr * vsr + vsi * vsi);
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = psipp > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Genroe: initial sub-transient flux must be nonzero\n";
-        return 1;
-      }
-
-      const RealT ksat   = S10_ * std::exp(nsat_ * std::log(psipp));
-      const RealT kq     = ONE<RealT> + Xqd_ * ksat;
-      const RealT xqs    = Xdpp_ + (Xq_ - Xdpp_) / kq;
-      const RealT delta  = std::atan2(vi + Ra_ * iim + xqs * irm, vr + Ra_ * irm - xqs * iim);
-      const RealT omega  = ZERO<RealT>;
-      const RealT id     = irm * std::sin(delta) - iim * std::cos(delta);
-      const RealT iq     = irm * std::cos(delta) + iim * std::sin(delta);
-      const RealT vqt    = vr * std::cos(delta) + vi * std::sin(delta);
-      const RealT psidpp = vqt + Ra_ * iq + Xdpp_ * id;
-      const RealT psiqpp = -(Xq_ - Xdpp_) * iq / kq;
-      const RealT psidp  = psidpp - (Xdpp_ - Xl_) * id;
-      const RealT eqp    = psidp + Xd2_ * id;
-      const RealT edp    = Xq1_ * iq + Xqd_ * psiqpp * ksat;
-      const RealT psiqp  = edp + Xq2_ * iq;
-      const RealT te     = psidpp * iq - psiqpp * id;
-      const RealT ifd    = eqp + Xd1_ * id + psidpp * ksat;
-      const RealT pe     = vr * ir + vi * ii;
+      const ScalarT iim    = this->toComponentBase(ii);
+      const ScalarT irm    = this->toComponentBase(ir);
+      const ScalarT vsi    = vi + Ra_ * iim + Xdpp_ * irm;
+      const ScalarT vsr    = vr + Ra_ * irm - Xdpp_ * iim;
+      const ScalarT psipp  = std::sqrt(vsr * vsr + vsi * vsi);
+      const ScalarT ksat   = S10_ * std::exp(nsat_ * std::log(psipp));
+      const ScalarT kq     = ONE<RealT> + Xqd_ * ksat;
+      const ScalarT xqs    = Xdpp_ + (Xq_ - Xdpp_) / kq;
+      const ScalarT delta  = std::atan2(vi + Ra_ * iim + xqs * irm, vr + Ra_ * irm - xqs * iim);
+      const ScalarT cosd   = std::cos(delta);
+      const ScalarT sind   = std::sin(delta);
+      const ScalarT id     = this->toComponentBase(ir * sind - ii * cosd);
+      const ScalarT iq     = this->toComponentBase(ir * cosd + ii * sind);
+      const ScalarT vqt    = vr * cosd + vi * sind;
+      const ScalarT psidpp = vqt + Ra_ * iq + Xdpp_ * id;
+      const ScalarT psiqpp = -(Xq_ - Xdpp_) * iq / kq;
+      const ScalarT psidp  = psidpp - (Xdpp_ - Xl_) * id;
+      const ScalarT edp    = Xq1_ * iq + Xqd_ * psiqpp * ksat;
 
       y[DELTA]  = delta;
-      y[OMEGA]  = omega;
-      y[EQP]    = eqp;
+      y[OMEGA]  = speed_;
+      y[EQP]    = psidp + Xd2_ * id;
       y[PSIDP]  = psidp;
-      y[PSIQP]  = psiqp;
+      y[PSIQP]  = edp + Xq2_ * iq;
       y[EDP]    = edp;
       y[PSIDPP] = psidpp;
       y[PSIQPP] = psiqpp;
       y[KSAT]   = ksat;
-      y[TE]     = te;
+      y[TE]     = psidpp * iq - psiqpp * id;
       y[ID]     = id;
       y[IQ]     = iq;
-      y[IR]     = ir;
-      y[II]     = ii;
-      y[IFD]    = ifd;
-      y[PE]     = pe;
+      y[Y_IR]   = ir_;
+      y[Y_II]   = ii_;
+      y[IFD]    = ifd_;
+      y[PE]     = pelec_;
 
-      pmech_set_ = this->toSystemBase(te);
-      if (auto port = ports_.in.template get<GenroeSignalInputs::pmech>())
-      {
-        port.writeValue(pmech_set_);
-      }
-      efd_set_ = ifd;
-      if (auto port = ports_.in.template get<GenroeSignalInputs::efd>())
-      {
-        port.writeValue(efd_set_);
-      }
+      w[PMECH] = ScalarT{pmech_};
+      w[EFD]   = ScalarT{efd_};
 
+      w_.setDataUpdated();
+      auto* h = h_.getData();
+      h[H_IR] = y[Y_IR];
+      h[H_II] = y[Y_II];
+      h_.setDataUpdated();
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -288,99 +195,56 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Genroe<scalar_type, index_type>::tagDifferentiable()
     {
-      const auto DELTA = static_cast<size_t>(GenroeInternalVariables::DELTA);
-      const auto OMEGA = static_cast<size_t>(GenroeInternalVariables::OMEGA);
-      const auto EQP   = static_cast<size_t>(GenroeInternalVariables::EQP);
-      const auto PSIDP = static_cast<size_t>(GenroeInternalVariables::PSIDP);
-      const auto PSIQP = static_cast<size_t>(GenroeInternalVariables::PSIQP);
-      const auto EDP   = static_cast<size_t>(GenroeInternalVariables::EDP);
-
       std::fill(tag_.begin(), tag_.end(), false);
-      tag_[DELTA] = true;
-      tag_[OMEGA] = true;
-      tag_[EQP]   = true;
-      tag_[PSIDP] = true;
-      tag_[PSIQP] = true;
-      tag_[EDP]   = true;
+      tag_[DELTA] = in_service_;
+      tag_[OMEGA] = in_service_;
+      tag_[EQP]   = in_service_;
+      tag_[PSIDP] = in_service_;
+      tag_[PSIQP] = in_service_;
+      tag_[EDP]   = in_service_;
       return 0;
     }
 
-    /**
-     * @brief Set every absolute tolerance to the solver relative tolerance
-     */
     template <typename scalar_type, typename index_type>
-    int Genroe<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int Genroe<scalar_type, index_type>::setIndices()
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-      return 0;
+      this->setInputIndices(ports_);
+      auto*       w_indices = w_indices_.getData();
+      auto*       h_indices = h_indices_.getData();
+      const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+      h_indices_.setDataUpdated();
+      return w_indices_.setDataUpdated();
     }
 
-    /**
-     * @brief Set the system variable indices of the connected signal inputs
-     */
     template <typename scalar_type, typename index_type>
-    int Genroe<scalar_type, index_type>::setSignalIndices()
+    void Genroe<scalar_type, index_type>::gather()
     {
-      const auto PMECH = static_cast<size_t>(GenroeExternalVariables::PMECH);
-      const auto EFD   = static_cast<size_t>(GenroeExternalVariables::EFD);
-
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<GenroeSignalInputs::pmech>())
-      {
-        ws_indices_[PMECH] = port.signalVariableIndex();
-      }
-      if (auto port = ports_.in.template get<GenroeSignalInputs::efd>())
-      {
-        ws_indices_[EFD] = port.signalVariableIndex();
-      }
-
-      return 0;
+      this->gatherInputs(ports_);
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
     }
 
-    /**
-     * @brief Refresh the interface values and evaluate the residuals
-     */
+    template <typename scalar_type, typename index_type>
+    void Genroe<scalar_type, index_type>::scatter()
+    {
+      const auto* h   = h_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      if (bus.canScatter())
+      {
+        bus->Ir() += h[H_IR];
+        bus->Ii() += h[H_II];
+      }
+    }
+
     template <typename scalar_type, typename index_type>
     int Genroe<scalar_type, index_type>::evaluateResidual()
     {
-      const auto PMECH = static_cast<size_t>(GenroeExternalVariables::PMECH);
-      const auto EFD   = static_cast<size_t>(GenroeExternalVariables::EFD);
-
-      auto* ws = ws_.getData();
-
-      ws[PMECH] = pmech_set_;
-      ws[EFD]   = efd_set_;
-
-      if (auto port = ports_.in.template get<GenroeSignalInputs::pmech>())
-      {
-        ws[PMECH] = port.readSignal();
-      }
-      if (auto port = ports_.in.template get<GenroeSignalInputs::efd>())
-      {
-        ws[EFD] = port.readSignal();
-      }
-
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-
-      evaluateInternalResidual(y, yp, wb, ws, f);
-      f_.setDataUpdated();
-
-      auto* h = h_.getData();
-      evaluateBusResidual(y, yp, wb, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>
@@ -389,44 +253,17 @@ namespace GridKit
       return monitor_.get();
     }
 
-    /**
-     * @brief Evaluate the internal residual
-     *
-     * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[in] ws Signal values.
-     * @param[out] f Internal residuals.
-     */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) inline int Genroe<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT* y,
         const ScalarT* yp,
-        const ScalarT* wb,
-        const ScalarT* ws,
+        const ScalarT* w,
         ScalarT*       f)
     {
-      const auto DELTA  = static_cast<size_t>(GenroeInternalVariables::DELTA);
-      const auto OMEGA  = static_cast<size_t>(GenroeInternalVariables::OMEGA);
-      const auto EQP    = static_cast<size_t>(GenroeInternalVariables::EQP);
-      const auto PSIDP  = static_cast<size_t>(GenroeInternalVariables::PSIDP);
-      const auto PSIQP  = static_cast<size_t>(GenroeInternalVariables::PSIQP);
-      const auto EDP    = static_cast<size_t>(GenroeInternalVariables::EDP);
-      const auto PSIDPP = static_cast<size_t>(GenroeInternalVariables::PSIDPP);
-      const auto PSIQPP = static_cast<size_t>(GenroeInternalVariables::PSIQPP);
-      const auto KSAT   = static_cast<size_t>(GenroeInternalVariables::KSAT);
-      const auto TE     = static_cast<size_t>(GenroeInternalVariables::TE);
-      const auto ID     = static_cast<size_t>(GenroeInternalVariables::ID);
-      const auto IQ     = static_cast<size_t>(GenroeInternalVariables::IQ);
-      const auto IR     = static_cast<size_t>(GenroeInternalVariables::IR);
-      const auto II     = static_cast<size_t>(GenroeInternalVariables::II);
-      const auto IFD    = static_cast<size_t>(GenroeInternalVariables::IFD);
-      const auto PE     = static_cast<size_t>(GenroeInternalVariables::PE);
-
-      const auto PMECH = static_cast<size_t>(GenroeExternalVariables::PMECH);
-      const auto EFD   = static_cast<size_t>(GenroeExternalVariables::EFD);
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
 
       const ScalarT delta  = y[DELTA];
       const ScalarT omega  = y[OMEGA];
@@ -440,8 +277,8 @@ namespace GridKit
       const ScalarT te     = y[TE];
       const ScalarT id     = y[ID];
       const ScalarT iq     = y[IQ];
-      const ScalarT ir     = y[IR];
-      const ScalarT ii     = y[II];
+      const ScalarT ir     = y[Y_IR];
+      const ScalarT ii     = y[Y_II];
       const ScalarT ifd    = y[IFD];
       const ScalarT pe     = y[PE];
 
@@ -452,11 +289,11 @@ namespace GridKit
       const ScalarT psiqp_dot = yp[PSIQP];
       const ScalarT edp_dot   = yp[EDP];
 
-      const ScalarT pmech = this->toComponentBase(ws[PMECH]);
-      const ScalarT efd   = ws[EFD];
+      const ScalarT pmech = this->toComponentBase(w[PMECH]);
+      const ScalarT efd   = w[EFD];
 
-      const ScalarT vr = wb[0];
-      const ScalarT vi = wb[1];
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
 
       const ScalarT sind = std::sin(delta);
       const ScalarT cosd = std::cos(delta);
@@ -475,35 +312,22 @@ namespace GridKit
       f[TE]     = -te + psidpp * iq - psiqpp * id;
       f[ID]     = -id + this->toComponentBase(ir * sind - ii * cosd);
       f[IQ]     = -iq + this->toComponentBase(ir * cosd + ii * sind);
-      f[IR]     = -vdt + (ONE<RealT> + omega) * -psiqpp - Ra_ * id + Xdpp_ * iq;
-      f[II]     = -vqt + (ONE<RealT> + omega) * psidpp - Ra_ * iq - Xdpp_ * id;
+      f[Y_IR]   = -vdt + (ONE<RealT> + omega) * -psiqpp - Ra_ * id + Xdpp_ * iq;
+      f[Y_II]   = -vqt + (ONE<RealT> + omega) * psidpp - Ra_ * iq - Xdpp_ * id;
       f[IFD]    = -ifd + eqp + Xd1_ * (id + Xd3_ * (eqp - psidp - Xd2_ * id)) + psidpp * ksat;
       f[PE]     = -pe + vr * ir + vi * ii;
-
       return 0;
     }
 
-    /**
-     * @brief Evaluate the terminal-current contribution to the bus
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] h Bus-current contributions on system base.
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Genroe<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+    __attribute__((always_inline)) inline int Genroe<scalar_type, index_type>::evaluateCouplingResidual(
+        const ScalarT* y,
+        const ScalarT*,
+        const ScalarT*,
+        ScalarT* h)
     {
-      const auto IR = static_cast<size_t>(GenroeInternalVariables::IR);
-      const auto II = static_cast<size_t>(GenroeInternalVariables::II);
-
-      h[0] = y[IR];
-      h[1] = y[II];
-
+      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
       return 0;
     }
 
@@ -512,9 +336,9 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
-     * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+     * Omitted parameters keep their defaults. The operating point supplies the required values.
      *
      * @param[in] data Parameters and monitored-variable selections.
      */
@@ -525,10 +349,17 @@ namespace GridKit
       using InitialValue = typename ModelDataT::InitialValues;
 
       const Model::InitialValueReader initial_values(data, "Genroe");
-      const Model::ParameterReader    reader(data, "Genroe");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      const Model::ParameterReader reader(data, "Genroe");
 
-      ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_    = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+      ii_    = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+      speed_ = initial_values.requireReal(InitialValue::speed);
+      ifd_   = initial_values.requireReal(InitialValue::ifd);
+      pelec_ = initial_values.requireReal(InitialValue::pelec);
+      pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+      efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
+
       H_     = reader.readReal(Params::H).value_or(H_);
       D_     = reader.readReal(Params::D).value_or(D_);
       Ra_    = reader.readNonNegative(Params::Ra).value_or(Ra_);
@@ -558,30 +389,19 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[static_cast<size_t>(GenroeInternalVariables::IR)]; });
+                    { return y_.getData()[Y_IR]; });
       monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[static_cast<size_t>(GenroeInternalVariables::II)]; });
+                    { return y_.getData()[Y_II]; });
       monitor_->set(Variable::p, [this]
-                    { return y_.getData()[static_cast<size_t>(GenroeInternalVariables::PE)]; });
+                    { return y_.getData()[PE]; });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[static_cast<size_t>(GenroeInternalVariables::IR)] - Vr() * y_.getData()[static_cast<size_t>(GenroeInternalVariables::II)]; });
+                    { return w_.getData()[VI] * y_.getData()[Y_IR] - w_.getData()[VR] * y_.getData()[Y_II]; });
       monitor_->set(Variable::delta, [this]
-                    { return y_.getData()[static_cast<size_t>(GenroeInternalVariables::DELTA)]; });
+                    { return y_.getData()[DELTA]; });
       monitor_->set(Variable::omega, [this]
-                    { return y_.getData()[static_cast<size_t>(GenroeInternalVariables::OMEGA)]; });
+                    { return y_.getData()[OMEGA]; });
       monitor_->set(Variable::ifd, [this]
-                    { return y_.getData()[static_cast<size_t>(GenroeInternalVariables::IFD)]; });
-    }
-
-    /**
-     * @brief Log the time constant warning
-     *
-     * @note Printed at most once per model type.
-     */
-    template <typename scalar_type, typename index_type>
-    void Genroe<scalar_type, index_type>::logTimeConstantWarning()
-    {
-      Log::warning() << "Genroe: Tdop, Tdopp, Tqop, and Tqopp below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                    { return y_.getData()[IFD]; });
     }
 
     /**
@@ -590,19 +410,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Genroe<scalar_type, index_type>::setDerivedParameters()
     {
-      if (Tdop_ < TIME_CONSTANT_MINIMUM || Tdopp_ < TIME_CONSTANT_MINIMUM || Tqop_ < TIME_CONSTANT_MINIMUM || Tqopp_ < TIME_CONSTANT_MINIMUM)
-      {
-        static std::atomic<bool> time_constant_warning_flag_{false};
-        if (!time_constant_warning_flag_.exchange(true))
-        {
-          logTimeConstantWarning();
-        }
-      }
-
-      Tdop_  = std::max(Tdop_, TIME_CONSTANT_MINIMUM);
-      Tdopp_ = std::max(Tdopp_, TIME_CONSTANT_MINIMUM);
-      Tqop_  = std::max(Tqop_, TIME_CONSTANT_MINIMUM);
-      Tqopp_ = std::max(Tqopp_, TIME_CONSTANT_MINIMUM);
+      floorTimeConstants<GENROE_MANIFEST>({&Tdop_, &Tdopp_, &Tqop_, &Tqopp_});
 
       this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -623,28 +431,5 @@ namespace GridKit
       }
     }
 
-    template <typename scalar_type, typename index_type>
-    scalar_type& Genroe<scalar_type, index_type>::Vr()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Genroe<scalar_type, index_type>::Vi()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Genroe<scalar_type, index_type>::Ir()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Genroe<scalar_type, index_type>::Ii()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-    }
   } // namespace PhasorDynamics
 } // namespace GridKit

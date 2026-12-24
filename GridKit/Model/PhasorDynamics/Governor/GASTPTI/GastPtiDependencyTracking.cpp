@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the GASTPTI governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GastPtiImpl.hpp"
 
 namespace GridKit
@@ -35,5 +37,7 @@ namespace GridKit
       template class GastPti<DependencyTracking::Variable, size_t>;
 
     } // namespace Governor
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Governor::GastPti, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

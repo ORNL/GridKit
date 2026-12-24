@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/TGOV5/Tgov5Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `Tgov5`.
@@ -44,7 +40,7 @@ namespace GridKit
         PMECHLP, ///< \f$P_\mathrm{m}^\mathrm{LP}\f$ Low-pressure mechanical power (system base)
       };
 
-      /// External signal variables of a `Tgov5`.
+      /// External variables of a `Tgov5`.
       enum class Tgov5ExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ High-pressure machine speed deviation
@@ -52,6 +48,10 @@ namespace GridKit
         PELEC, ///< \f$P_\mathrm{e}\f$ Machine electrical power on system base
         PREF,  ///< \f$P^\mathrm{ref}\f$ Active-power reference on system base
         PAUX,  ///< \f$P^\mathrm{aux}\f$ Auxiliary power input on system base
+      };
+
+      enum class Tgov5CouplingTerms : size_t
+      {
       };
 
       /**
@@ -63,47 +63,62 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Tgov5 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Tgov5Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Tgov5Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Tgov5, Tgov5Data>;
 
-      public:
-        explicit Tgov5(const ModelDataT& data);
-        ~Tgov5();
+        static constexpr auto VALVE   = static_cast<size_t>(Tgov5InternalVariables::VALVE);
+        static constexpr auto XLL     = static_cast<size_t>(Tgov5InternalVariables::XLL);
+        static constexpr auto MS      = static_cast<size_t>(Tgov5InternalVariables::MS);
+        static constexpr auto P5      = static_cast<size_t>(Tgov5InternalVariables::P5);
+        static constexpr auto P6      = static_cast<size_t>(Tgov5InternalVariables::P6);
+        static constexpr auto P7      = static_cast<size_t>(Tgov5InternalVariables::P7);
+        static constexpr auto PMEAS   = static_cast<size_t>(Tgov5InternalVariables::PMEAS);
+        static constexpr auto PO      = static_cast<size_t>(Tgov5InternalVariables::PO);
+        static constexpr auto XF      = static_cast<size_t>(Tgov5InternalVariables::XF);
+        static constexpr auto XW      = static_cast<size_t>(Tgov5InternalVariables::XW);
+        static constexpr auto XC      = static_cast<size_t>(Tgov5InternalVariables::XC);
+        static constexpr auto XI      = static_cast<size_t>(Tgov5InternalVariables::XI);
+        static constexpr auto PD      = static_cast<size_t>(Tgov5InternalVariables::PD);
+        static constexpr auto PMECH   = static_cast<size_t>(Tgov5InternalVariables::PMECH);
+        static constexpr auto PMECHLP = static_cast<size_t>(Tgov5InternalVariables::PMECHLP);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(Tgov5ExternalVariables::OMEGA);
+        static constexpr auto FREQ  = static_cast<size_t>(Tgov5ExternalVariables::FREQ);
+        static constexpr auto PELEC = static_cast<size_t>(Tgov5ExternalVariables::PELEC);
+        static constexpr auto PREF  = static_cast<size_t>(Tgov5ExternalVariables::PREF);
+        static constexpr auto PAUX  = static_cast<size_t>(Tgov5ExternalVariables::PAUX);
+
+      public:
+        static constexpr const auto& manifest = TGOV5_MANIFEST;
+
+        explicit Tgov5(const ModelDataT& data);
+        ~Tgov5() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -115,8 +130,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -124,16 +138,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pmech_{ZERO<RealT>};
+        RealT pmechlp_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT K_{static_cast<RealT>(20.0)};
         RealT T1_{static_cast<RealT>(0.2)};
@@ -187,17 +198,9 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT khp_{ZERO<RealT>};
-        RealT klp_{ZERO<RealT>};
         RealT elo_{ZERO<RealT>};
         RealT ehi_{ZERO<RealT>};
         RealT pset_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

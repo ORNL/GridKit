@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the BPAINDUCTIONMOTORI load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "BpainductionmotoriImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Bpainductionmotori<double, long int>;
     template class Bpainductionmotori<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Bpainductionmotori, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

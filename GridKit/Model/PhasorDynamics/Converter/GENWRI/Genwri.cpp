@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GENWRI induction generator model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenwriImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Genwri<double, long int>;
       template class Genwri<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Genwri, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

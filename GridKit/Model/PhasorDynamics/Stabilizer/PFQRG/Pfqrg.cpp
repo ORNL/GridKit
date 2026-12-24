@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the PFQRG regulator model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "PfqrgImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Pfqrg<double, long int>;
       template class Pfqrg<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Pfqrg, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

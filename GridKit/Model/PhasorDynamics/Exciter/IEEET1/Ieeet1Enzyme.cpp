@@ -5,6 +5,7 @@
  */
 
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
 
 #include "Ieeet1Impl.hpp"
 
@@ -130,5 +131,7 @@ namespace GridKit
       template class Ieeet1<double, size_t>;
 
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Ieeet1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

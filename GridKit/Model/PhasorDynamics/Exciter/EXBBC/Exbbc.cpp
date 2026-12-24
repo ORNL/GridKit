@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the EXBBC exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ExbbcImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Exbbc<double, long int>;
       template class Exbbc<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Exbbc, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the OEL1B limiter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Oel1bImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Oel1b<double, long int>;
       template class Oel1b<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Oel1b, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

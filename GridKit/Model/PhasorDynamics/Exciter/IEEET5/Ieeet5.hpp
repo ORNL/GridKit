@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET5/Ieeet5Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Ieeet5`.
@@ -35,13 +28,19 @@ namespace GridKit
         VC,  ///< \f$V_C\f$ Filtered terminal voltage
         VRH, ///< \f$V_\mathrm{RH}\f$ Rheostat setting
         EV,  ///< \f$e_V\f$ Voltage error
-        VR,  ///< \f$V_R\f$ Regulator output
+        VR,  ///< \f$VREAL\f$ Regulator output
       };
 
-      /// External signal variables of a `Ieeet5`.
+      /// External variables of a `Ieeet5`.
       enum class Ieeet5ExternalVariables : size_t
       {
         VREF, ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
+        VREAL,
+        VIMAG,
+      };
+
+      enum class Ieeet5CouplingTerms : size_t
+      {
       };
 
       /**
@@ -53,48 +52,50 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Ieeet5 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Ieeet5Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Ieeet5Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Ieeet5, Ieeet5Data>;
 
-      public:
-        explicit Ieeet5(const ModelDataT& data);
-        ~Ieeet5();
+        static constexpr auto EFD = static_cast<size_t>(Ieeet5InternalVariables::EFD);
+        static constexpr auto VC  = static_cast<size_t>(Ieeet5InternalVariables::VC);
+        static constexpr auto VRH = static_cast<size_t>(Ieeet5InternalVariables::VRH);
+        static constexpr auto EV  = static_cast<size_t>(Ieeet5InternalVariables::EV);
+        static constexpr auto VR  = static_cast<size_t>(Ieeet5InternalVariables::VR);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto VREF  = static_cast<size_t>(Ieeet5ExternalVariables::VREF);
+        static constexpr auto VREAL = static_cast<size_t>(Ieeet5ExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Ieeet5ExternalVariables::VIMAG);
+
+      public:
+        static constexpr const auto& manifest = IEEET5_MANIFEST;
+
+        explicit Ieeet5(const ModelDataT& data);
+        ~Ieeet5() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -111,8 +112,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -120,12 +120,8 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
         RealT Trh_{ONE<RealT>};
         RealT Kv_{static_cast<RealT>(0.05)};
         RealT Vrmax_{static_cast<RealT>(5.0)};
@@ -140,9 +136,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT SA_{ZERO<RealT>};
         RealT SB_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

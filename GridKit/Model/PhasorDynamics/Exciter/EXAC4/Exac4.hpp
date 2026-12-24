@@ -12,33 +12,26 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/EXAC4/Exac4Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Exac4`.
       enum class Exac4InternalVariables : size_t
       {
-        VR,  ///< \f$V_R\f$ Voltage-regulator output
+        VR,  ///< \f$VREAL\f$ Voltage-regulator output
         VC,  ///< \f$V_C\f$ Filtered terminal voltage
         XLL, ///< \f$x_\mathrm{LL}\f$ Lead-lag state
-        VI,  ///< \f$V_I\f$ Limited voltage error
+        VI,  ///< \f$VIMAG\f$ Limited voltage error
         EFD, ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `Exac4`.
+      /// External variables of a `Exac4`.
       enum class Exac4ExternalVariables : size_t
       {
         IFD,  ///< \f$I_\mathrm{fd}\f$ Machine field current
@@ -46,6 +39,12 @@ namespace GridKit
         VS,   ///< \f$V_S\f$ Stabilizer input signal
         VUEL, ///< \f$V_\mathrm{uel}\f$ Under-excitation limiter input
         VOEL, ///< \f$V_\mathrm{oel}\f$ Over-excitation limiter input
+        VREAL,
+        VIMAG,
+      };
+
+      enum class Exac4CouplingTerms : size_t
+      {
       };
 
       /**
@@ -57,48 +56,54 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Exac4 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Exac4Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Exac4Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Exac4, Exac4Data>;
 
-      public:
-        explicit Exac4(const ModelDataT& data);
-        ~Exac4();
+        static constexpr auto VR  = static_cast<size_t>(Exac4InternalVariables::VR);
+        static constexpr auto VC  = static_cast<size_t>(Exac4InternalVariables::VC);
+        static constexpr auto XLL = static_cast<size_t>(Exac4InternalVariables::XLL);
+        static constexpr auto VI  = static_cast<size_t>(Exac4InternalVariables::VI);
+        static constexpr auto EFD = static_cast<size_t>(Exac4InternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IFD   = static_cast<size_t>(Exac4ExternalVariables::IFD);
+        static constexpr auto VREF  = static_cast<size_t>(Exac4ExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(Exac4ExternalVariables::VS);
+        static constexpr auto VUEL  = static_cast<size_t>(Exac4ExternalVariables::VUEL);
+        static constexpr auto VOEL  = static_cast<size_t>(Exac4ExternalVariables::VOEL);
+        static constexpr auto VREAL = static_cast<size_t>(Exac4ExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Exac4ExternalVariables::VIMAG);
+
+      public:
+        static constexpr const auto& manifest = EXAC4_MANIFEST;
+
+        explicit Exac4(const ModelDataT& data);
+        ~Exac4() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -115,8 +120,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -124,15 +128,12 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
         RealT Tr_{ZERO<RealT>};
         RealT ViMax_{static_cast<RealT>(10.0)};
         RealT ViMin_{static_cast<RealT>(-10.0)};
@@ -147,13 +148,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT vuel_on_{ZERO<RealT>};
         RealT voel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
-        ScalarT voel_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

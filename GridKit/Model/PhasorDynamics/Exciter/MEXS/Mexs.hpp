@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/MEXS/MexsData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Mexs`.
@@ -35,12 +28,18 @@ namespace GridKit
         EFD, ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `Mexs`.
+      /// External variables of a `Mexs`.
       enum class MexsExternalVariables : size_t
       {
         IFD,  ///< \f$I_\mathrm{fd}\f$ Machine field current
         VREF, ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
         VS,   ///< \f$V_S\f$ Stabilizer input signal
+        VR,
+        VI,
+      };
+
+      enum class MexsCouplingTerms : size_t
+      {
       };
 
       /**
@@ -52,48 +51,49 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Mexs : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = MexsData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename MexsData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Mexs, MexsData>;
 
-      public:
-        explicit Mexs(const ModelDataT& data);
-        ~Mexs();
+        static constexpr auto VA  = static_cast<size_t>(MexsInternalVariables::VA);
+        static constexpr auto EFD = static_cast<size_t>(MexsInternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IFD  = static_cast<size_t>(MexsExternalVariables::IFD);
+        static constexpr auto VREF = static_cast<size_t>(MexsExternalVariables::VREF);
+        static constexpr auto VS   = static_cast<size_t>(MexsExternalVariables::VS);
+        static constexpr auto VR   = static_cast<size_t>(MexsExternalVariables::VR);
+        static constexpr auto VI   = static_cast<size_t>(MexsExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = MEXS_MANIFEST;
+
+        explicit Mexs(const ModelDataT& data);
+        ~Mexs() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -110,8 +110,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -119,20 +118,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
         RealT Ka_{ONE<RealT>};
         RealT Ta_{static_cast<RealT>(10.0)};
         RealT Rex_{static_cast<RealT>(0.1)};
-
-        /// Values of unattached signal inputs
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

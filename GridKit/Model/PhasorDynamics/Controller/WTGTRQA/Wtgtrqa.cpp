@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WTGTRQA torque-control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "WtgtrqaImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wtgtrqa<double, long int>;
       template class Wtgtrqa<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Wtgtrqa, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

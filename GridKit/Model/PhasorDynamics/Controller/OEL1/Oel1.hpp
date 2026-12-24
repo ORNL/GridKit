@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/OEL1/Oel1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Oel1`.
@@ -32,11 +28,15 @@ namespace GridKit
         VHARD, ///< \f$V_\mathrm{hard}\f$ Hard limit of the field voltage
       };
 
-      /// External signal variables of a `Oel1`.
+      /// External variables of a `Oel1`.
       enum class Oel1ExternalVariables : size_t
       {
         IFD, ///< \f$I_\mathrm{fd}\f$ Machine field current
         EFD, ///< \f$E_\mathrm{fd}\f$ Machine field voltage
+      };
+
+      enum class Oel1CouplingTerms : size_t
+      {
       };
 
       /**
@@ -48,46 +48,46 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Oel1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Oel1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Oel1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Oel1, Oel1Data>;
 
-      public:
-        explicit Oel1(const ModelDataT& data);
-        ~Oel1();
+        static constexpr auto XT    = static_cast<size_t>(Oel1InternalVariables::XT);
+        static constexpr auto VOEL  = static_cast<size_t>(Oel1InternalVariables::VOEL);
+        static constexpr auto VHARD = static_cast<size_t>(Oel1InternalVariables::VHARD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IFD = static_cast<size_t>(Oel1ExternalVariables::IFD);
+        static constexpr auto EFD = static_cast<size_t>(Oel1ExternalVariables::EFD);
+
+      public:
+        static constexpr const auto& manifest = OEL1_MANIFEST;
+
+        explicit Oel1(const ModelDataT& data);
+        ~Oel1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -99,8 +99,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -108,9 +107,10 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Smooth anti-windup derivative with a narrow transition.
-        static __attribute__((always_inline)) inline ScalarT sharpAntiwindup(ScalarT x, ScalarT f, RealT lower, RealT upper);
-
+        RealT voel_{ZERO<RealT>};
+        RealT vhard_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT efd_{ZERO<RealT>};
         IdxT  Vfdflag_{0};
         RealT Ifdset_{static_cast<RealT>(2.9)};
         RealT Ifdmax_{static_cast<RealT>(3.6)};
@@ -132,10 +132,6 @@ namespace GridKit
         RealT Ihard_{ZERO<RealT>};
         RealT Vopen_{ZERO<RealT>};
         RealT Thard_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT efd_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

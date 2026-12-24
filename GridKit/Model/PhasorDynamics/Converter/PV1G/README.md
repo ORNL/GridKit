@@ -63,15 +63,15 @@ Omitted parameters default to the typical value.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`ipcmd`   | Input  | Unknown | Active-current command
-`iqcmd`   | Input  | Unknown | Reactive-current command
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`ipcmd`   | Input  | Known | Active-current command
+`iqcmd`   | Input  | Known | Reactive-current command
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -159,12 +159,23 @@ Functions: [`linseg`](../../../../CommonMath.md#linear-segment), [`min`](../../.
 
 ## Initialization
 
+### Initial Values
+
+Symbol             | Units  | JSON         | Description                                                    | Default
+-------------------|--------|--------------|----------------------------------------------------------------|--------
+$I_r$              | [p.u.] | `ir`         | Initial real terminal current into the bus on system base      |
+$I_i$              | [p.u.] | `ii`         | Initial imaginary terminal current into the bus on system base |
+                   | -      | `in_service` | Initial service status                                         | `true`
+$P^\mathrm{br}$    | [p.u.] | `pbranch`    | Active power into the bus                                      |
+$Q^\mathrm{br}$    | [p.u.] | `qbranch`    | Reactive power into the bus                                    |
+$I_p^\mathrm{cmd}$ | [p.u.] | `ipcmd`      | Active-current command                                         | 0.0
+$I_q^\mathrm{cmd}$ | [p.u.] | `iqcmd`      | Reactive-current command                                       | 0.0
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -174,30 +185,12 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
   V_M &\leftarrow E_C \\
+  I_q &\leftarrow k_\mathrm{base} I_q^\mathrm{cmd} \\
   I_p &\leftarrow \dfrac{k_\mathrm{base} P^\mathrm{br}}{E_C\,\text{linseg}(E_C;\, V_{A0}, V_{A1}, 1)} \\
-  f_p &\leftarrow \text{root of } \dot I_p = 0 \\
-  I_q^\mathrm{extra} &\leftarrow \text{root of the } I_q^\mathrm{extra} \text{ equation} \\
-  I_q &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} + I_q^\mathrm{extra}
+  I_q^\mathrm{extra} &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects $E_C$ outside $[V_{A1}, V^{\lim})$ and, with LVPL
-enabled, $I_p$ above $I_L$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  I_p^\mathrm{cmd} &\leftarrow \dfrac{1}{k_\mathrm{base}}(I_p + T_g f_p) \\
-  I_q^\mathrm{cmd} &\leftarrow \dfrac{I_q}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

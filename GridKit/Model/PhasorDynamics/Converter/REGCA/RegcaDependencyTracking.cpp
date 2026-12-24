@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the REGCA converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "RegcaImpl.hpp"
 
 namespace GridKit
@@ -33,5 +35,7 @@ namespace GridKit
       template class Regca<DependencyTracking::Variable, size_t>;
 
     } // namespace Converter
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Converter::Regca, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -44,6 +44,11 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeest<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "Ieeest");
+        input_  = initial_values.readReal(InitialValue::input).value_or(input_);
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+
         using Parameter = typename ModelDataT::Parameters;
 
         const Model::ParameterReader reader(data, "Ieeest");
@@ -141,6 +146,7 @@ namespace GridKit
         return checks;
       }
 
+      /// Initialize from this device's operating point.
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::initialize()
       {
@@ -150,13 +156,9 @@ namespace GridKit
           return 1;
         }
 
-        auto          input_port = ports_.in.template get<IeeestSignalInputs::input>();
-        const ScalarT input      = input_port.readSignal();
-
         auto* y  = y_.getData();
-        auto* yp = yp_.getData();
-        auto* w  = w_.getData();
         auto* h  = h_.getData();
+        auto* yp = yp_.getData();
 
         for (IdxT i = 0; i < size_; ++i)
         {
@@ -164,19 +166,17 @@ namespace GridKit
           yp[static_cast<size_t>(i)] = 0.0;
         }
 
-        y[X1] = use_notch_ * input;
-        y[X5] = input;
-        y[X6] = input;
-        y[X7] = input;
-        y[V4] = input;
-        y[V5] = input;
-        y[V6] = input;
+        y[X1] = use_notch_ * input_;
+        y[X5] = input_;
+        y[X6] = input_;
+        y[X7] = input_;
+        y[V4] = input_;
+        y[V5] = input_;
+        y[V6] = input_;
 
         // Preserve the current T6 = 0 bypass behavior.
-        y[V7] = bypass_T6_block_ * Ks_ * input;
-
-        w[U]   = input;
-        h[VSS] = Math::clamp(y[V7], Lsmin_, Lsmax_);
+        y[V7]  = bypass_T6_block_ * Ks_ * input_;
+        h[VSS] = output_;
 
         // For DependencyTracking::Variable, set variable numbers
         if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
@@ -184,10 +184,12 @@ namespace GridKit
           this->initializeDependencyTrackingVariableNumbers();
         }
 
-        y_.setDataUpdated();
-        yp_.setDataUpdated();
+        auto* w = w_.getData();
+        w[U]    = input_;
         w_.setDataUpdated();
+        y_.setDataUpdated();
         h_.setDataUpdated();
+        yp_.setDataUpdated();
 
         return 0;
       }

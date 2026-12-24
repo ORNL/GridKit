@@ -47,9 +47,6 @@ namespace GridKit
 
       void addAllDevices();
 
-      template <class DeviceDataT>
-      void addDevices(const std::vector<DeviceDataT>& devices);
-
       DataT place(const PartitionDataT& partition);
 
       void buildSystem(const PartitionDataT& partition, DataT& system);
@@ -60,12 +57,6 @@ namespace GridKit
                       IdxT                     leaf);
 
       void fillSystem(IdxT leaf, DataT& system) const;
-
-      template <class DeviceDataT>
-      void copyDevices(const std::vector<DeviceDataT>& devices,
-                       IdxT                            leaf,
-                       std::vector<DeviceDataT>&       system_devices,
-                       IdxT&                           device) const;
 
       const DataT&               data_;   ///< Flat input data
       Model::ConfigurationChecks checks_; ///< Errors of a badly formed partition

@@ -18,9 +18,6 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
     /// Internal variables of a `Motor1`.
     enum class Motor1InternalVariables : size_t
     {
@@ -35,6 +32,18 @@ namespace GridKit
       II,    ///< \f$I_i\f$ Terminal current, imaginary component (system base)
     };
 
+    enum class Motor1ExternalVariables : size_t
+    {
+      VR,
+      VI,
+    };
+
+    enum class Motor1CouplingTerms : size_t
+    {
+      IR,
+      II,
+    };
+
     /**
      * @brief Squirrel-cage induction motor model with rotor flux dynamics and air-gap saturation.
      *
@@ -44,45 +53,58 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Motor1 : public Component<scalar_type, index_type>
     {
-      using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::allocated_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::freq_system_base_;
-      using Component<scalar_type, index_type>::va_component_base_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::wb_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
+      using Component<scalar_type, index_type>::freq_system_base_;
+      using Component<scalar_type, index_type>::va_component_base_;
 
     private:
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT = Motor1Data<RealT, IdxT>;
+      using ModelDataT = typename Motor1Data<RealT, IdxT>::View;
       using BusPortsT  = BusPorts<ScalarT, IdxT, ModelDataT>;
       using MonitorT   = Model::VariableMonitor<Motor1, Motor1Data>;
 
-    public:
-      explicit Motor1(const ModelDataT& data);
-      ~Motor1();
+      static constexpr auto E1R   = static_cast<size_t>(Motor1InternalVariables::E1R);
+      static constexpr auto E1I   = static_cast<size_t>(Motor1InternalVariables::E1I);
+      static constexpr auto E2R   = static_cast<size_t>(Motor1InternalVariables::E2R);
+      static constexpr auto E2I   = static_cast<size_t>(Motor1InternalVariables::E2I);
+      static constexpr auto OMEGA = static_cast<size_t>(Motor1InternalVariables::OMEGA);
+      static constexpr auto EMR   = static_cast<size_t>(Motor1InternalVariables::EMR);
+      static constexpr auto EMI   = static_cast<size_t>(Motor1InternalVariables::EMI);
+      static constexpr auto Y_IR  = static_cast<size_t>(Motor1InternalVariables::IR);
+      static constexpr auto Y_II  = static_cast<size_t>(Motor1InternalVariables::II);
 
-      int setGridKitComponentID(IdxT component_id) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      static constexpr auto VR = static_cast<size_t>(Motor1ExternalVariables::VR);
+      static constexpr auto VI = static_cast<size_t>(Motor1ExternalVariables::VI);
+
+      static constexpr auto H_IR = static_cast<size_t>(Motor1CouplingTerms::IR);
+      static constexpr auto H_II = static_cast<size_t>(Motor1CouplingTerms::II);
+
+      bool in_service_{true};
+
+    public:
+      static constexpr const auto& manifest = MOTOR1_MANIFEST;
+
+      explicit Motor1(const ModelDataT& data);
+      ~Motor1() override;
+
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setIndices() override final;
+      void gather() override final;
+      void scatter() override final;
+      int  evaluateResidual() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
 
@@ -96,13 +118,13 @@ namespace GridKit
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       f);
 
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       h);
 
     private:
@@ -110,17 +132,10 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      /// Bisect a bracketed nondecreasing residual to machine rounding.
-      template <typename FuncT>
-      static RealT bisect(RealT a, RealT b, FuncT residual);
-
-      ScalarT& Vr();
-      ScalarT& Vi();
-      ScalarT& Ir();
-      ScalarT& Ii();
-
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT speed_{ZERO<RealT>};
+      RealT bsh_{ZERO<RealT>};
       RealT mva_{static_cast<RealT>(100.0)};
       RealT Ls_{static_cast<RealT>(3.6)};
       RealT Lp_{static_cast<RealT>(0.17)};
@@ -145,7 +160,6 @@ namespace GridKit
       RealT G_{ZERO<RealT>};
       RealT B_{ZERO<RealT>};
       RealT Tload_{ZERO<RealT>};
-      RealT Bsh_{ZERO<RealT>};
 
       BusPortsT                 bus_ports_;
       std::unique_ptr<MonitorT> monitor_;

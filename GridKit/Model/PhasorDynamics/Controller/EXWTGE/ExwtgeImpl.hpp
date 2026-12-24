@@ -7,16 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/EXWTGE/Exwtge.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/EXWTGE/ExwtgeData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +36,16 @@ namespace GridKit
       Exwtge<scalar_type, index_type>::Exwtge(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<ExwtgeInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<ExwtgeExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<ExwtgeCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<ExwtgeInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Exwtge<scalar_type, index_type>::~Exwtge()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Exwtge<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Exwtge<scalar_type, index_type>::~Exwtge() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,52 +53,23 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Exwtge<scalar_type, index_type>::allocate()
       {
-        const auto EQCMD = static_cast<size_t>(ExwtgeInternalVariables::EQCMD);
-        const auto IPCMD = static_cast<size_t>(ExwtgeInternalVariables::IPCMD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<ExwtgeExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<ExwtgeSignalOutputs::eqcmd>())
         {
-          port.link(&y[EQCMD], &(this->getVariableIndex(static_cast<IdxT>(EQCMD))));
+          port.link(&y[EQCMD], &indices[EQCMD]);
         }
         if (auto port = ports_.out.template get<ExwtgeSignalOutputs::ipcmd>())
         {
-          port.link(&y[IPCMD], &(this->getVariableIndex(static_cast<IdxT>(IPCMD))));
+          port.link(&y[IPCMD], &indices[IPCMD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the EXWTGE configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -118,7 +78,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Exwtge");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(varflg_ == 0 || varflg_ == 1 || varflg_ == static_cast<IdxT>(-1), "varflg must be -1, 0 or 1");
@@ -134,189 +94,64 @@ namespace GridKit
         checks.check(ports_.in.template get<ExwtgeSignalInputs::pelec>().connected(), "pelec input signal must be assigned");
         checks.check(ports_.in.template get<ExwtgeSignalInputs::qelec>().connected(), "qelec input signal must be assigned");
 
-        auto check_attached_signal = [&]<ExwtgeSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<ExwtgeSignalInputs::pelec>("pelec");
-        check_attached_signal.template operator()<ExwtgeSignalInputs::qelec>("qelec");
-        check_attached_signal.template operator()<ExwtgeSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<ExwtgeSignalInputs::qref>("qref");
-        check_attached_signal.template operator()<ExwtgeSignalInputs::pfaref>("pfaref");
-        check_attached_signal.template operator()<ExwtgeSignalInputs::qext>("qext");
-        check_attached_signal.template operator()<ExwtgeSignalInputs::pord>("pord");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Exwtge<scalar_type, index_type>::initialize()
       {
-        const auto VQ    = static_cast<size_t>(ExwtgeInternalVariables::VQ);
-        const auto EQCMD = static_cast<size_t>(ExwtgeInternalVariables::EQCMD);
-        const auto XPV   = static_cast<size_t>(ExwtgeInternalVariables::XPV);
-        const auto VM    = static_cast<size_t>(ExwtgeInternalVariables::VM);
-        const auto XIV   = static_cast<size_t>(ExwtgeInternalVariables::XIV);
-        const auto QORD  = static_cast<size_t>(ExwtgeInternalVariables::QORD);
-        const auto PM    = static_cast<size_t>(ExwtgeInternalVariables::PM);
-        const auto QF    = static_cast<size_t>(ExwtgeInternalVariables::QF);
-        const auto QCMD  = static_cast<size_t>(ExwtgeInternalVariables::QCMD);
-        const auto IPCMD = static_cast<size_t>(ExwtgeInternalVariables::IPCMD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Exwtge: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT eqcmd = static_cast<RealT>(y[EQCMD]);
-        const RealT ipcmd = static_cast<RealT>(y[IPCMD]);
-        const RealT ec    = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT qelec{this->toComponentBase(qelec_)};
+        const ScalarT vref{vref_};
+        const ScalarT qref{this->toComponentBase(qref_)};
+        const ScalarT pfaref{pfaref_};
+        const ScalarT qext{this->toComponentBase(qext_)};
 
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ev   = Math::clamp(vref - Kqd_ * qelec - ec, VerMn_, VerMx_) / Fn_;
+        const ScalarT xpv  = Kpv_ * ev;
+        const ScalarT xiv  = qelec - xpv;
+        const ScalarT qord = Math::clamp(xpv + xiv, Qmin_, Qmax_);
 
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::qelec>())
-        {
-          qelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[VQ]    = ec;
+        y[EQCMD] = eqcmd_;
+        y[XPV]   = xpv;
+        y[VM]    = ec;
+        y[XIV]   = xiv;
+        y[QORD]  = qord;
+        y[PM]    = pelec;
+        y[QF]    = qelec;
+        y[QCMD]  = Math::clamp(qset_on_ * qref + plant_on_ * qord + pf_on_ * pelec * std::tan(pfaref) + ext_on_ * qext, Qmin_, Qmax_);
+        y[IPCMD] = ipcmd_;
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT qelec = this->toComponentBase(static_cast<RealT>(qelec_set_));
+        w[PELEC]  = ScalarT{pelec_};
+        w[QELEC]  = ScalarT{qelec_};
+        w[VREF]   = ScalarT{vref_};
+        w[QREF]   = ScalarT{qref_};
+        w[PFAREF] = ScalarT{pfaref_};
+        w[QEXT]   = ScalarT{qext_};
+        w[PORD]   = ScalarT{pord_};
 
-        ret = std::isfinite(eqcmd) && std::isfinite(ipcmd) && std::isfinite(ec) && std::isfinite(pelec) && std::isfinite(qelec);
-        if (!ret)
-        {
-          Log::error() << "Exwtge: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exwtge: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vm   = ec;
-        const RealT xpv  = ZERO<RealT>;
-        const RealT pm   = pelec;
-        const RealT qf   = qelec;
-        const RealT qcmd = qelec;
-
-        ret = qcmd > Qmin_ && qcmd < Qmax_;
-        if (!ret)
-        {
-          Log::error() << "Exwtge: initial reactive power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT qsel = inverseClamp(qcmd, Qmin_, Qmax_);
-
-        ret = plant_on_ == ZERO<RealT> || (qsel > Qmin_ && qsel < Qmax_);
-        if (!ret)
-        {
-          Log::error() << "Exwtge: initial plant reactive-power order is outside the limits\n";
-          return 1;
-        }
-
-        ret = pf_on_ == ZERO<RealT> || pm > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exwtge: power-factor control needs positive initial active power\n";
-          return 1;
-        }
-
-        RealT integral = qcmd;
-        if (plant_on_ > ZERO<RealT>)
-        {
-          integral = inverseClamp(qsel, Qmin_, Qmax_);
-        }
-        RealT angle = ZERO<RealT>;
-        if (pm > ZERO<RealT>)
-        {
-          angle = std::atan(qsel / pm);
-        }
-        const RealT xiv  = integral;
-        const RealT qord = Math::clamp(xiv, Qmin_, Qmax_);
-        const RealT ip   = this->toComponentBase(ipcmd);
-        const RealT eqlo = ec + XIqmin_;
-        const RealT eqhi = ec + XIqmax_;
-
-        ret = eqcmd > eqlo && eqcmd < eqhi;
-        if (!ret)
-        {
-          Log::error() << "Exwtge: initial internal voltage command is outside the limits\n";
-          return 1;
-        }
-
-        ret = ip < Ipmax_;
-        if (!ret)
-        {
-          Log::error() << "Exwtge: initial active current exceeds Ipmax\n";
-          return 1;
-        }
-
-        const RealT vq = ec + inverseClamp(ZERO<RealT>, (eqlo - eqcmd) / TIME_CONSTANT_MINIMUM, (eqhi - eqcmd) / TIME_CONSTANT_MINIMUM) / Kvi_;
-
-        ret = vq >= Vmin_ && vq <= Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Exwtge: initial terminal voltage reference is outside Vmin and Vmax\n";
-          return 1;
-        }
-
-        const RealT order = Math::max(ec, Vdiv_) * inverseMin(ip, Ipmax_, ONE<RealT>);
-
-        y[VQ]   = vq;
-        y[XPV]  = xpv;
-        y[VM]   = vm;
-        y[XIV]  = xiv;
-        y[QORD] = qord;
-        y[PM]   = pm;
-        y[QF]   = qf;
-        y[QCMD] = qcmd;
-
-        vref_set_ = vm + Kqd_ * qf + inverseClamp(ZERO<RealT>, VerMn_, VerMx_);
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        qref_set_ = this->toSystemBase(qsel);
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        pfaref_set_ = angle;
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::pfaref>())
-        {
-          port.writeValue(pfaref_set_);
-        }
-        qext_set_ = this->toSystemBase(qsel);
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::qext>())
-        {
-          port.writeValue(qext_set_);
-        }
-        pord_set_ = this->toSystemBase(order);
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::pord>())
-        {
-          port.writeValue(pord_set_);
-        }
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -335,15 +170,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Exwtge<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VQ    = static_cast<size_t>(ExwtgeInternalVariables::VQ);
-        const auto EQCMD = static_cast<size_t>(ExwtgeInternalVariables::EQCMD);
-        const auto XPV   = static_cast<size_t>(ExwtgeInternalVariables::XPV);
-        const auto VM    = static_cast<size_t>(ExwtgeInternalVariables::VM);
-        const auto XIV   = static_cast<size_t>(ExwtgeInternalVariables::XIV);
-        const auto QORD  = static_cast<size_t>(ExwtgeInternalVariables::QORD);
-        const auto PM    = static_cast<size_t>(ExwtgeInternalVariables::PM);
-        const auto QF    = static_cast<size_t>(ExwtgeInternalVariables::QF);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VQ]    = true;
         tag_[EQCMD] = true;
@@ -356,128 +182,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Exwtge<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Exwtge<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Exwtge<scalar_type, index_type>::setSignalIndices()
+      void Exwtge<scalar_type, index_type>::gather()
       {
-        const auto PELEC  = static_cast<size_t>(ExwtgeExternalVariables::PELEC);
-        const auto QELEC  = static_cast<size_t>(ExwtgeExternalVariables::QELEC);
-        const auto VREF   = static_cast<size_t>(ExwtgeExternalVariables::VREF);
-        const auto QREF   = static_cast<size_t>(ExwtgeExternalVariables::QREF);
-        const auto PFAREF = static_cast<size_t>(ExwtgeExternalVariables::PFAREF);
-        const auto QEXT   = static_cast<size_t>(ExwtgeExternalVariables::QEXT);
-        const auto PORD   = static_cast<size_t>(ExwtgeExternalVariables::PORD);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::qelec>())
-        {
-          ws_indices_[QELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::qext>())
-        {
-          ws_indices_[QEXT] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::pord>())
-        {
-          ws_indices_[PORD] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Exwtge<scalar_type, index_type>::evaluateResidual()
       {
-        const auto PELEC  = static_cast<size_t>(ExwtgeExternalVariables::PELEC);
-        const auto QELEC  = static_cast<size_t>(ExwtgeExternalVariables::QELEC);
-        const auto VREF   = static_cast<size_t>(ExwtgeExternalVariables::VREF);
-        const auto QREF   = static_cast<size_t>(ExwtgeExternalVariables::QREF);
-        const auto PFAREF = static_cast<size_t>(ExwtgeExternalVariables::PFAREF);
-        const auto QEXT   = static_cast<size_t>(ExwtgeExternalVariables::QEXT);
-        const auto PORD   = static_cast<size_t>(ExwtgeExternalVariables::PORD);
-
-        auto* ws = ws_.getData();
-
-        ws[PELEC]  = pelec_set_;
-        ws[QELEC]  = qelec_set_;
-        ws[VREF]   = vref_set_;
-        ws[QREF]   = qref_set_;
-        ws[PFAREF] = pfaref_set_;
-        ws[QEXT]   = qext_set_;
-        ws[PORD]   = pord_set_;
-
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::qelec>())
-        {
-          ws[QELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::pfaref>())
-        {
-          ws[PFAREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::qext>())
-        {
-          ws[QEXT] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExwtgeSignalInputs::pord>())
-        {
-          ws[PORD] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -486,44 +215,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Exwtge<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VQ    = static_cast<size_t>(ExwtgeInternalVariables::VQ);
-        const auto EQCMD = static_cast<size_t>(ExwtgeInternalVariables::EQCMD);
-        const auto XPV   = static_cast<size_t>(ExwtgeInternalVariables::XPV);
-        const auto VM    = static_cast<size_t>(ExwtgeInternalVariables::VM);
-        const auto XIV   = static_cast<size_t>(ExwtgeInternalVariables::XIV);
-        const auto QORD  = static_cast<size_t>(ExwtgeInternalVariables::QORD);
-        const auto PM    = static_cast<size_t>(ExwtgeInternalVariables::PM);
-        const auto QF    = static_cast<size_t>(ExwtgeInternalVariables::QF);
-        const auto QCMD  = static_cast<size_t>(ExwtgeInternalVariables::QCMD);
-        const auto IPCMD = static_cast<size_t>(ExwtgeInternalVariables::IPCMD);
-
-        const auto PELEC  = static_cast<size_t>(ExwtgeExternalVariables::PELEC);
-        const auto QELEC  = static_cast<size_t>(ExwtgeExternalVariables::QELEC);
-        const auto VREF   = static_cast<size_t>(ExwtgeExternalVariables::VREF);
-        const auto QREF   = static_cast<size_t>(ExwtgeExternalVariables::QREF);
-        const auto PFAREF = static_cast<size_t>(ExwtgeExternalVariables::PFAREF);
-        const auto QEXT   = static_cast<size_t>(ExwtgeExternalVariables::QEXT);
-        const auto PORD   = static_cast<size_t>(ExwtgeExternalVariables::PORD);
-
         const ScalarT vq    = y[VQ];
         const ScalarT eqcmd = y[EQCMD];
         const ScalarT xpv   = y[XPV];
@@ -544,15 +242,15 @@ namespace GridKit
         const ScalarT pm_dot    = yp[PM];
         const ScalarT qf_dot    = yp[QF];
 
-        const ScalarT pelec  = this->toComponentBase(ws[PELEC]);
-        const ScalarT qelec  = this->toComponentBase(ws[QELEC]);
-        const ScalarT vref   = ws[VREF];
-        const ScalarT qref   = this->toComponentBase(ws[QREF]);
-        const ScalarT pfaref = ws[PFAREF];
-        const ScalarT qext   = this->toComponentBase(ws[QEXT]);
-        const ScalarT pord   = this->toComponentBase(ws[PORD]);
+        const ScalarT pelec  = this->toComponentBase(w[PELEC]);
+        const ScalarT qelec  = this->toComponentBase(w[QELEC]);
+        const ScalarT vref   = w[VREF];
+        const ScalarT qref   = this->toComponentBase(w[QREF]);
+        const ScalarT pfaref = w[PFAREF];
+        const ScalarT qext   = this->toComponentBase(w[QEXT]);
+        const ScalarT pord   = this->toComponentBase(w[PORD]);
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
 
         const ScalarT ev   = Math::clamp(vref - Kqd_ * qf - vm, VerMn_, VerMx_) / Fn_;
         const ScalarT thaw = Math::above(ec, Vfrz_);
@@ -560,7 +258,7 @@ namespace GridKit
         const ScalarT eqhi = ec + XIqmax_;
 
         f[VQ]    = -vq_dot + Math::antiwindup(vq, Kqi_ * (qcmd - qelec), Vmin_, Vmax_);
-        f[EQCMD] = -eqcmd_dot + Math::clamp(Kvi_ * (vq - ec), (eqlo - eqcmd) / TIME_CONSTANT_MINIMUM, (eqhi - eqcmd) / TIME_CONSTANT_MINIMUM);
+        f[EQCMD] = -eqcmd_dot + Math::clamp(Kvi_ * (vq - ec), (eqlo - eqcmd) / TIME_CONSTANT_MINIMUM<RealT>, (eqhi - eqcmd) / TIME_CONSTANT_MINIMUM<RealT>);
         f[XPV]   = -xpv_dot + (Kpv_ * ev - xpv) / Tv_;
         f[VM]    = -vm_dot + (ec - vm) / Tr_;
         f[XIV]   = -xiv_dot + plant_on_ * Kiv_ * thaw * ev;
@@ -578,70 +276,30 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exwtge<scalar_type, index_type>::RealT Exwtge<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exwtge<scalar_type, index_type>::RealT Exwtge<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exwtge<scalar_type, index_type>::RealT Exwtge<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Exwtge<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Exwtge");
+        const Model::InitialValueReader initial_values(data, "Exwtge");
+        const Model::ParameterReader    reader(data, "Exwtge");
+
+        eqcmd_  = initial_values.requireReal(InitialValue::eqcmd);
+        ipcmd_  = initial_values.requireReal(InitialValue::ipcmd);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        qelec_  = initial_values.readReal(InitialValue::qelec).value_or(qelec_);
+        vref_   = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        qref_   = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        pfaref_ = initial_values.readReal(InitialValue::pfaref).value_or(pfaref_);
+        qext_   = initial_values.readReal(InitialValue::qext).value_or(qext_);
+        pord_   = initial_values.readReal(InitialValue::pord).value_or(pord_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         varflg_ = reader.readInteger(Params::varflg).value_or(varflg_);
@@ -680,24 +338,13 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::eqcmd, [this]
-                      { return y_.getData()[static_cast<size_t>(ExwtgeInternalVariables::EQCMD)]; });
+                      { return y_.getData()[EQCMD]; });
         monitor_->set(Variable::ipcmd, [this]
-                      { return y_.getData()[static_cast<size_t>(ExwtgeInternalVariables::IPCMD)]; });
+                      { return y_.getData()[IPCMD]; });
         monitor_->set(Variable::qcmd, [this]
-                      { return y_.getData()[static_cast<size_t>(ExwtgeInternalVariables::QCMD)]; });
+                      { return y_.getData()[QCMD]; });
         monitor_->set(Variable::vqref, [this]
-                      { return y_.getData()[static_cast<size_t>(ExwtgeInternalVariables::VQ)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Exwtge<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Exwtge: Tr, Tc, Tv, Tp, and Tlpqd below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[VQ]; });
       }
 
       /**
@@ -706,20 +353,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Exwtge<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Tc_ < TIME_CONSTANT_MINIMUM || Tv_ < TIME_CONSTANT_MINIMUM || Tp_ < TIME_CONSTANT_MINIMUM || Tlpqd_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tr_    = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Tc_    = std::max(Tc_, TIME_CONSTANT_MINIMUM);
-        Tv_    = std::max(Tv_, TIME_CONSTANT_MINIMUM);
-        Tp_    = std::max(Tp_, TIME_CONSTANT_MINIMUM);
-        Tlpqd_ = std::max(Tlpqd_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<EXWTGE_MANIFEST>({&Tr_, &Tc_, &Tv_, &Tp_, &Tlpqd_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -742,17 +376,6 @@ namespace GridKit
         Vdiv_ = static_cast<RealT>(0.01);
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Exwtge<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Exwtge<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Controller
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -10,18 +10,14 @@
 #include <memory>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/STAB1/Stab1Data.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Stabilizer
     {
       /// Internal variables of a `Stab1`.
@@ -33,10 +29,14 @@ namespace GridKit
         VSS, ///< \f$V_\mathrm{ss}\f$ Limited stabilizer signal
       };
 
-      /// External signal variables of a `Stab1`.
+      /// External variables of a `Stab1`.
       enum class Stab1ExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
+      };
+
+      enum class Stab1CouplingTerms : size_t
+      {
       };
 
       /**
@@ -48,46 +48,46 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Stab1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Stab1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Stab1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Stab1, Stab1Data>;
 
-      public:
-        explicit Stab1(const ModelDataT& data);
-        ~Stab1();
+        static constexpr auto X1  = static_cast<size_t>(Stab1InternalVariables::X1);
+        static constexpr auto X2  = static_cast<size_t>(Stab1InternalVariables::X2);
+        static constexpr auto X3  = static_cast<size_t>(Stab1InternalVariables::X3);
+        static constexpr auto VSS = static_cast<size_t>(Stab1InternalVariables::VSS);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(Stab1ExternalVariables::OMEGA);
+
+      public:
+        static constexpr const auto& manifest = STAB1_MANIFEST;
+
+        explicit Stab1(const ModelDataT& data);
+        ~Stab1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -99,8 +99,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -108,9 +107,8 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT output_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
         RealT K_T_{static_cast<RealT>(2.0)};
         RealT T_{static_cast<RealT>(10.0)};
         RealT T1_T3_{static_cast<RealT>(6.0)};
@@ -118,9 +116,6 @@ namespace GridKit
         RealT T2_T4_{static_cast<RealT>(6.0)};
         RealT T4_{static_cast<RealT>(0.025)};
         RealT Hlim_{static_cast<RealT>(0.1)};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

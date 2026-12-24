@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the REPCB plant control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "RepcbImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Repcb<double, long int>;
       template class Repcb<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Repcb, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

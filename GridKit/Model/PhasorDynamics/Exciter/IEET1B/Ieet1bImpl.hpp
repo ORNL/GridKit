@@ -7,9 +7,7 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <limits>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
@@ -17,7 +15,8 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEET1B/Ieet1b.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEET1B/Ieet1bData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -39,25 +38,16 @@ namespace GridKit
       Ieet1b<scalar_type, index_type>::Ieet1b(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Ieet1bInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Ieet1bExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Ieet1bCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Ieet1bInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Ieet1b<scalar_type, index_type>::~Ieet1b()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Ieet1b<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Ieet1b<scalar_type, index_type>::~Ieet1b() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -65,47 +55,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieet1b<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(Ieet1bInternalVariables::EFD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Ieet1bExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Ieet1bSignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&y[EFD], &indices[EFD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the IEET1B configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -114,7 +76,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Ieet1b");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Ka_ > ZERO<RealT>, "Ka must be positive");
@@ -129,132 +91,65 @@ namespace GridKit
         checks.check(sb_disabled || (E1_ > ZERO<RealT> && E2_ > ZERO<RealT> && sb_ordered), "E1/E2 must be positive and ordered consistently with SE1/SE2");
         checks.check(ports_.out.template get<Ieet1bSignalOutputs::efd>().connected(), "efd output signal must be assigned");
 
-        auto check_attached_signal = [&]<Ieet1bSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Ieet1bSignalInputs::ir>("ir");
-        check_attached_signal.template operator()<Ieet1bSignalInputs::ii>("ii");
-        check_attached_signal.template operator()<Ieet1bSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Ieet1bSignalInputs::bias>("bias");
-        check_attached_signal.template operator()<Ieet1bSignalInputs::vs>("vs");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ieet1b<scalar_type, index_type>::initialize()
       {
-        const auto EFD  = static_cast<size_t>(Ieet1bInternalVariables::EFD);
-        const auto VT   = static_cast<size_t>(Ieet1bInternalVariables::VT);
-        const auto VR   = static_cast<size_t>(Ieet1bInternalVariables::VR);
-        const auto VREG = static_cast<size_t>(Ieet1bInternalVariables::VREG);
-        const auto XF   = static_cast<size_t>(Ieet1bInternalVariables::XF);
-        const auto EV   = static_cast<size_t>(Ieet1bInternalVariables::EV);
-        const auto VFE  = static_cast<size_t>(Ieet1bInternalVariables::VFE);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ieet1b: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
+        const ScalarT efd{efd_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT vref{vref_};
 
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT imag       = std::sqrt(ir * ir + ii * ii + std::numeric_limits<RealT>::epsilon());
+        const ScalarT vt         = ec + Xe_ * imag;
+        const ScalarT saturation = SB_ * Math::qramp(efd - SA_);
 
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT vs = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Ieet1b: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ieet1b: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT imag = std::sqrt(ir * ir + ii * ii + std::numeric_limits<RealT>::epsilon());
-
-        ret = Ke_ != ZERO<RealT> || efd > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ieet1b: initial field voltage must be positive when Ke is zero\n";
-          return 1;
-        }
-
-        const RealT saturation = SB_ * Math::qramp(efd - SA_);
-        Keff_                  = Ke_;
+        Keff_ = Ke_;
         if (Ke_ == ZERO<RealT>)
         {
-          Keff_ = (Vrmax_ / static_cast<RealT>(10.0) - saturation) / efd;
-        }
-        const RealT vfe = Keff_ * efd + saturation;
-        const RealT vr  = vfe;
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Ieet1b: initial voltage-regulator output is outside the limits\n";
-          return 1;
+          Keff_ = static_cast<RealT>((Vrmax_ / static_cast<RealT>(10.0) - saturation) / efd);
         }
 
-        const RealT vreg = vr;
-        const RealT xf   = efd + (ONE<RealT> - sw_on_) * (vreg - efd);
-        const RealT ev   = ZERO<RealT>;
-        const RealT vt   = ec + Xe_ * imag;
+        const ScalarT vfe    = Keff_ * efd + SB_ * Math::qramp(efd - SA_);
+        const ScalarT source = vfe + sw_on_ * (efd - vfe);
 
+        y[EFD]  = efd_;
         y[VT]   = vt;
-        y[VR]   = vr;
-        y[VREG] = vreg;
-        y[XF]   = xf;
-        y[EV]   = ev;
+        y[VR]   = vfe;
+        y[VREG] = vfe;
+        y[XF]   = source;
+        y[EV]   = Math::clamp(vref - vt, Vsmin_, Vsmax_);
         y[VFE]  = vfe;
 
-        vref_set_ = inverseClamp(ev, Vsmin_, Vsmax_) + vt;
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        bias_set_ = vr / Ka_ - vs;
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::bias>())
-        {
-          port.writeValue(bias_set_);
-        }
+        w[IR]   = ScalarT{ir_};
+        w[II]   = ScalarT{ii_};
+        w[VREF] = ScalarT{vref_};
+        w[BIAS] = ScalarT{bias_};
+        w[VS]   = ScalarT{vs_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -273,12 +168,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieet1b<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto EFD  = static_cast<size_t>(Ieet1bInternalVariables::EFD);
-        const auto VT   = static_cast<size_t>(Ieet1bInternalVariables::VT);
-        const auto VR   = static_cast<size_t>(Ieet1bInternalVariables::VR);
-        const auto VREG = static_cast<size_t>(Ieet1bInternalVariables::VREG);
-        const auto XF   = static_cast<size_t>(Ieet1bInternalVariables::XF);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[EFD]  = true;
         tag_[VT]   = true;
@@ -288,106 +177,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Ieet1b<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Ieet1b<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Ieet1b<scalar_type, index_type>::setSignalIndices()
+      void Ieet1b<scalar_type, index_type>::gather()
       {
-        const auto IR   = static_cast<size_t>(Ieet1bExternalVariables::IR);
-        const auto II   = static_cast<size_t>(Ieet1bExternalVariables::II);
-        const auto VREF = static_cast<size_t>(Ieet1bExternalVariables::VREF);
-        const auto BIAS = static_cast<size_t>(Ieet1bExternalVariables::BIAS);
-        const auto VS   = static_cast<size_t>(Ieet1bExternalVariables::VS);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::bias>())
-        {
-          ws_indices_[BIAS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Ieet1b<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IR   = static_cast<size_t>(Ieet1bExternalVariables::IR);
-        const auto II   = static_cast<size_t>(Ieet1bExternalVariables::II);
-        const auto VREF = static_cast<size_t>(Ieet1bExternalVariables::VREF);
-        const auto BIAS = static_cast<size_t>(Ieet1bExternalVariables::BIAS);
-        const auto VS   = static_cast<size_t>(Ieet1bExternalVariables::VS);
-
-        auto* ws = ws_.getData();
-
-        ws[IR]   = ir_set_;
-        ws[II]   = ii_set_;
-        ws[VREF] = vref_set_;
-        ws[BIAS] = bias_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::bias>())
-        {
-          ws[BIAS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieet1bSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -396,39 +210,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Ieet1b<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto EFD  = static_cast<size_t>(Ieet1bInternalVariables::EFD);
-        const auto VT   = static_cast<size_t>(Ieet1bInternalVariables::VT);
-        const auto VR   = static_cast<size_t>(Ieet1bInternalVariables::VR);
-        const auto VREG = static_cast<size_t>(Ieet1bInternalVariables::VREG);
-        const auto XF   = static_cast<size_t>(Ieet1bInternalVariables::XF);
-        const auto EV   = static_cast<size_t>(Ieet1bInternalVariables::EV);
-        const auto VFE  = static_cast<size_t>(Ieet1bInternalVariables::VFE);
-
-        const auto IR   = static_cast<size_t>(Ieet1bExternalVariables::IR);
-        const auto II   = static_cast<size_t>(Ieet1bExternalVariables::II);
-        const auto VREF = static_cast<size_t>(Ieet1bExternalVariables::VREF);
-        const auto BIAS = static_cast<size_t>(Ieet1bExternalVariables::BIAS);
-        const auto VS   = static_cast<size_t>(Ieet1bExternalVariables::VS);
-
         const ScalarT efd  = y[EFD];
         const ScalarT vt   = y[VT];
         const ScalarT vr   = y[VR];
@@ -443,13 +231,13 @@ namespace GridKit
         const ScalarT vreg_dot = yp[VREG];
         const ScalarT xf_dot   = yp[XF];
 
-        const ScalarT ir   = this->toComponentBase(ws[IR]);
-        const ScalarT ii   = this->toComponentBase(ws[II]);
-        const ScalarT vref = ws[VREF];
-        const ScalarT bias = ws[BIAS];
-        const ScalarT vs   = ws[VS];
+        const ScalarT ir   = this->toComponentBase(w[IR]);
+        const ScalarT ii   = this->toComponentBase(w[II]);
+        const ScalarT vref = w[VREF];
+        const ScalarT bias = w[BIAS];
+        const ScalarT vs   = w[VS];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
 
         const ScalarT imag   = std::sqrt(ir * ir + ii * ii + std::numeric_limits<RealT>::epsilon());
         const ScalarT source = vreg + sw_on_ * (efd - vreg);
@@ -471,35 +259,27 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ieet1b<scalar_type, index_type>::RealT Ieet1b<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Ieet1b<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ieet1b");
+        const Model::InitialValueReader initial_values(data, "Ieet1b");
+        const Model::ParameterReader    reader(data, "Ieet1b");
+
+        efd_  = initial_values.requireReal(InitialValue::efd);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        bias_ = initial_values.readReal(InitialValue::bias).value_or(bias_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);
@@ -533,22 +313,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(Ieet1bInternalVariables::EFD)]; });
+                      { return y_.getData()[EFD]; });
         monitor_->set(Variable::vr, [this]
-                      { return y_.getData()[static_cast<size_t>(Ieet1bInternalVariables::VR)]; });
+                      { return y_.getData()[VR]; });
         monitor_->set(Variable::ev, [this]
-                      { return y_.getData()[static_cast<size_t>(Ieet1bInternalVariables::EV)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Ieet1b<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Ieet1b: Tr, Ta1, Ta2, Tf1, and Te below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[EV]; });
       }
 
       /**
@@ -557,40 +326,11 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieet1b<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Ta1_ < TIME_CONSTANT_MINIMUM || Ta2_ < TIME_CONSTANT_MINIMUM || Tf1_ < TIME_CONSTANT_MINIMUM || Te_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tr_  = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Ta1_ = std::max(Ta1_, TIME_CONSTANT_MINIMUM);
-        Ta2_ = std::max(Ta2_, TIME_CONSTANT_MINIMUM);
-        Tf1_ = std::max(Tf1_, TIME_CONSTANT_MINIMUM);
-        Te_  = std::max(Te_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<IEET1B_MANIFEST>({&Tr_, &Ta1_, &Ta2_, &Tf1_, &Te_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
-        // E S(E) = SB qramp(E - SA) through both points; zero when disabled or rejected by verify()
-        if (SE1_ == ZERO<RealT> && E2_ != E1_)
-        {
-          SA_ = E1_;
-          SB_ = SE2_ * E2_ / ((E2_ - E1_) * (E2_ - E1_));
-        }
-        else if (SE2_ == ZERO<RealT> && E2_ != E1_)
-        {
-          SA_ = E2_;
-          SB_ = SE1_ * E1_ / ((E2_ - E1_) * (E2_ - E1_));
-        }
-        else if (SE1_ * E1_ > ZERO<RealT> && SE2_ * E2_ > ZERO<RealT> && SE1_ * E1_ != SE2_ * E2_)
-        {
-          const RealT ratio = std::sqrt(SE2_ * E2_ / (SE1_ * E1_));
-          SA_               = (ratio * E1_ - E2_) / (ratio - ONE<RealT>);
-          SB_               = SE1_ * E1_ / ((E1_ - SA_) * (E1_ - SA_));
-        }
+        std::tie(SA_, SB_) = saturationCoefficients(E1_, SE1_, E2_, SE2_);
 
         if (Switch_ == static_cast<IdxT>(1))
         {
@@ -598,17 +338,6 @@ namespace GridKit
         }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Ieet1b<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Ieet1b<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

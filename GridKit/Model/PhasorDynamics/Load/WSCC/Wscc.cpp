@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WSCC load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "WsccImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Wscc<double, long int>;
     template class Wscc<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Wscc, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

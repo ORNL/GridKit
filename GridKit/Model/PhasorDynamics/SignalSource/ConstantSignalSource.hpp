@@ -40,11 +40,13 @@ namespace GridKit
       using ScalarT             = scalar_type;
       using IdxT                = index_type;
       using RealT               = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT          = ConstantSignalSourceData<RealT, IdxT>;
+      using ModelDataT          = typename ConstantSignalSourceData<RealT, IdxT>::View;
       using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
       using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
 
     public:
+      static constexpr const auto& manifest = CONSTANT_SIGNAL_SOURCE_MANIFEST;
+
       explicit ConstantSignalSource(const ModelDataT& data);
       ~ConstantSignalSource();
 

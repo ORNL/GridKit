@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the REGCA converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "RegcaImpl.hpp"
 
 namespace GridKit
@@ -25,5 +27,7 @@ namespace GridKit
       template class Regca<double, long int>;
       template class Regca<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Regca, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

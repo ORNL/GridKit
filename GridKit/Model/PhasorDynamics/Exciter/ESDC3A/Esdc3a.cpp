@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the ESDC3A exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Esdc3aImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Esdc3a<double, long int>;
       template class Esdc3a<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Esdc3a, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

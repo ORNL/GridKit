@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/DERA/DeraData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Converter
     {
       /// Internal variables of a `Dera`.
@@ -50,7 +43,7 @@ namespace GridKit
         QBR,   ///< \f$Q^\mathrm{br}\f$ Reactive power into the bus (system base)
       };
 
-      /// External signal variables of a `Dera`.
+      /// External variables of a `Dera`.
       enum class DeraExternalVariables : size_t
       {
         FREQ,    ///< \f$f\f$ Bus frequency, absolute per unit
@@ -58,6 +51,14 @@ namespace GridKit
         PREF,    ///< \f$P_\mathrm{ref}\f$ Active-power reference on system base
         QREF,    ///< \f$Q_\mathrm{ref}\f$ Reactive-power reference on system base
         PFAREF,  ///< \f$\phi_\mathrm{ref}\f$ Power-factor angle reference
+        VR,
+        VI,
+      };
+
+      enum class DeraCouplingTerms : size_t
+      {
+        IR,
+        II,
       };
 
       /**
@@ -69,51 +70,76 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Dera : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = DeraData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename DeraData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Dera, DeraData>;
 
-      public:
-        explicit Dera(const ModelDataT& data);
-        ~Dera();
+        static constexpr auto VMEAS = static_cast<size_t>(DeraInternalVariables::VMEAS);
+        static constexpr auto PMEAS = static_cast<size_t>(DeraInternalVariables::PMEAS);
+        static constexpr auto QV    = static_cast<size_t>(DeraInternalVariables::QV);
+        static constexpr auto IQ    = static_cast<size_t>(DeraInternalVariables::IQ);
+        static constexpr auto MULT  = static_cast<size_t>(DeraInternalVariables::MULT);
+        static constexpr auto FMEAS = static_cast<size_t>(DeraInternalVariables::FMEAS);
+        static constexpr auto XPI   = static_cast<size_t>(DeraInternalVariables::XPI);
+        static constexpr auto DPORD = static_cast<size_t>(DeraInternalVariables::DPORD);
+        static constexpr auto PORD  = static_cast<size_t>(DeraInternalVariables::PORD);
+        static constexpr auto IP    = static_cast<size_t>(DeraInternalVariables::IP);
+        static constexpr auto PPI   = static_cast<size_t>(DeraInternalVariables::PPI);
+        static constexpr auto IPCMD = static_cast<size_t>(DeraInternalVariables::IPCMD);
+        static constexpr auto IQCMD = static_cast<size_t>(DeraInternalVariables::IQCMD);
+        static constexpr auto Y_IR  = static_cast<size_t>(DeraInternalVariables::IR);
+        static constexpr auto Y_II  = static_cast<size_t>(DeraInternalVariables::II);
+        static constexpr auto PBR   = static_cast<size_t>(DeraInternalVariables::PBR);
+        static constexpr auto QBR   = static_cast<size_t>(DeraInternalVariables::QBR);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto FREQ    = static_cast<size_t>(DeraExternalVariables::FREQ);
+        static constexpr auto FREQREF = static_cast<size_t>(DeraExternalVariables::FREQREF);
+        static constexpr auto PREF    = static_cast<size_t>(DeraExternalVariables::PREF);
+        static constexpr auto QREF    = static_cast<size_t>(DeraExternalVariables::QREF);
+        static constexpr auto PFAREF  = static_cast<size_t>(DeraExternalVariables::PFAREF);
+        static constexpr auto VR      = static_cast<size_t>(DeraExternalVariables::VR);
+        static constexpr auto VI      = static_cast<size_t>(DeraExternalVariables::VI);
+
+        static constexpr auto H_IR = static_cast<size_t>(DeraCouplingTerms::IR);
+        static constexpr auto H_II = static_cast<size_t>(DeraCouplingTerms::II);
+
+        bool in_service_{true};
+
+      public:
+        static constexpr const auto& manifest = DERA_MANIFEST;
+
+        explicit Dera(const ModelDataT& data);
+        ~Dera() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        void scatter() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -130,14 +156,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
+            const ScalarT* w,
             ScalarT*       h);
 
       private:
@@ -145,31 +170,15 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Smooth clamp between moving limits.
-        static __attribute__((always_inline)) inline ScalarT clampMoving(ScalarT x, ScalarT lower, ScalarT upper);
-
-        /// Smooth nonnegative square root.
-        static __attribute__((always_inline)) inline ScalarT sqrtramp(ScalarT x);
-
-        /// Smooth rate limit in the direction that increases the magnitude.
-        static __attribute__((always_inline)) inline ScalarT rrpwr(ScalarT x, ScalarT f, RealT rate);
-
-        /// Smooth asymmetric frequency-droop response.
-        static __attribute__((always_inline)) inline ScalarT droop(ScalarT error, RealT down, RealT up);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT freqref_{ONE<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
+        RealT pfaref_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         bool  PfFlag_{false};
         bool  FreqFlag_{false};
@@ -221,13 +230,6 @@ namespace GridKit
         RealT Vdmin_{ZERO<RealT>};
         RealT Trl_{ZERO<RealT>};
         RealT W0_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT freqref_set_{ONE<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
-        ScalarT pfaref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

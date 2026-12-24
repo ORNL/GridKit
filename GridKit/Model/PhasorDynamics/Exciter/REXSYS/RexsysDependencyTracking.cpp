@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the REXSYS exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "RexsysImpl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Exciter
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Rexsys<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Rexsys<DependencyTracking::Variable, long int>;
       template class Rexsys<DependencyTracking::Variable, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Exciter::Rexsys, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

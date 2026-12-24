@@ -5,6 +5,7 @@
  */
 
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
 
 #include "GenrouImpl.hpp"
 
@@ -127,5 +128,6 @@ namespace GridKit
     template class Genrou<double, long int>;
     template class Genrou<double, size_t>;
 
+    template DeviceEntry<double, size_t> deviceEntry<Genrou, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

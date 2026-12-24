@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/WT2E/Wt2eData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Wt2e`.
@@ -34,11 +30,15 @@ namespace GridKit
         REXT, ///< \f$R_\mathrm{ext}\f$ External rotor resistance (component base)
       };
 
-      /// External signal variables of a `Wt2e`.
+      /// External variables of a `Wt2e`.
       enum class Wt2eExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Generator speed deviation
         PELEC, ///< \f$P_\mathrm{e}\f$ Electrical power on system base
+      };
+
+      enum class Wt2eCouplingTerms : size_t
+      {
       };
 
       /**
@@ -50,47 +50,49 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Wt2e : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Wt2eData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Wt2eData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Wt2e, Wt2eData>;
 
-      public:
-        explicit Wt2e(const ModelDataT& data);
-        ~Wt2e();
+        static constexpr auto XR   = static_cast<size_t>(Wt2eInternalVariables::XR);
+        static constexpr auto SF   = static_cast<size_t>(Wt2eInternalVariables::SF);
+        static constexpr auto PF   = static_cast<size_t>(Wt2eInternalVariables::PF);
+        static constexpr auto ERR  = static_cast<size_t>(Wt2eInternalVariables::ERR);
+        static constexpr auto REXT = static_cast<size_t>(Wt2eInternalVariables::REXT);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(Wt2eExternalVariables::OMEGA);
+        static constexpr auto PELEC = static_cast<size_t>(Wt2eExternalVariables::PELEC);
+
+      public:
+        static constexpr const auto& manifest = WT2E_MANIFEST;
+
+        explicit Wt2e(const ModelDataT& data);
+        ~Wt2e() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -102,8 +104,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -111,15 +112,12 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp on its closed range.
-        RealT limiterInput(RealT value, RealT lower, RealT upper) const;
-
         /// Power reference of the power-slip curve.
         __attribute__((always_inline)) inline ScalarT powerSlip(ScalarT slip) const;
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT rext_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Tw_{static_cast<RealT>(0.05)};
         RealT Kw_{ONE<RealT>};
@@ -142,10 +140,6 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT dR_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

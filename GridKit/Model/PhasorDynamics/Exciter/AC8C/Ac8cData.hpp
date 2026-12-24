@@ -108,6 +108,7 @@ namespace GridKit
         vscluel, ///< Stator-current limiter under-excitation gate input
         vscloel, ///< Stator-current limiter over-excitation gate input
         vref,    ///< Voltage-control reference
+        ve,      ///< Alternator voltage behind commutation
       };
 
       /**
@@ -218,6 +219,7 @@ namespace GridKit
               {Ac8cInitialValues::vscluel, "p.u.", "Stator-current limiter under-excitation gate input"},
               {Ac8cInitialValues::vscloel, "p.u.", "Stator-current limiter over-excitation gate input"},
               {Ac8cInitialValues::vref, "p.u.", "Voltage-control reference"},
+              {Ac8cInitialValues::ve, "p.u.", "Alternator voltage behind commutation"},
           }},
       };
 

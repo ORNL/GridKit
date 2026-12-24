@@ -10,18 +10,14 @@
 #include <memory>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PSS3B/Pss3bData.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Stabilizer
     {
       /// Internal variables of a `Pss3b`.
@@ -39,11 +35,15 @@ namespace GridKit
         VSS, ///< \f$V_\mathrm{ss}\f$ Limited stabilizer signal
       };
 
-      /// External signal variables of a `Pss3b`.
+      /// External variables of a `Pss3b`.
       enum class Pss3bExternalVariables : size_t
       {
         INPUT1, ///< \f$u_1\f$ First stabilizer input
         INPUT2, ///< \f$u_2\f$ Second stabilizer input
+      };
+
+      enum class Pss3bCouplingTerms : size_t
+      {
       };
 
       /**
@@ -55,46 +55,53 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Pss3b : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Pss3bData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Pss3bData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Pss3b, Pss3bData>;
 
-      public:
-        explicit Pss3b(const ModelDataT& data);
-        ~Pss3b();
+        static constexpr auto X1  = static_cast<size_t>(Pss3bInternalVariables::X1);
+        static constexpr auto X2  = static_cast<size_t>(Pss3bInternalVariables::X2);
+        static constexpr auto X3  = static_cast<size_t>(Pss3bInternalVariables::X3);
+        static constexpr auto X4  = static_cast<size_t>(Pss3bInternalVariables::X4);
+        static constexpr auto X5  = static_cast<size_t>(Pss3bInternalVariables::X5);
+        static constexpr auto X6  = static_cast<size_t>(Pss3bInternalVariables::X6);
+        static constexpr auto X7  = static_cast<size_t>(Pss3bInternalVariables::X7);
+        static constexpr auto X8  = static_cast<size_t>(Pss3bInternalVariables::X8);
+        static constexpr auto X9  = static_cast<size_t>(Pss3bInternalVariables::X9);
+        static constexpr auto VSS = static_cast<size_t>(Pss3bInternalVariables::VSS);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto INPUT1 = static_cast<size_t>(Pss3bExternalVariables::INPUT1);
+        static constexpr auto INPUT2 = static_cast<size_t>(Pss3bExternalVariables::INPUT2);
+
+      public:
+        static constexpr const auto& manifest = PSS3B_MANIFEST;
+
+        explicit Pss3b(const ModelDataT& data);
+        ~Pss3b() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -106,8 +113,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -115,9 +121,9 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT output_{ZERO<RealT>};
+        RealT input1_{ZERO<RealT>};
+        RealT input2_{ZERO<RealT>};
         RealT K1_{static_cast<RealT>(-0.3)};
         RealT T1_{static_cast<RealT>(0.012)};
         RealT Tw1_{static_cast<RealT>(0.3)};
@@ -148,10 +154,6 @@ namespace GridKit
         RealT f20_on_{ZERO<RealT>};
         RealT R22_{ZERO<RealT>};
         RealT R21_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT input1_set_{ZERO<RealT>};
-        ScalarT input2_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

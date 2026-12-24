@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the VAR1 var controller model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Var1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Var1<double, long int>;
       template class Var1<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Var1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

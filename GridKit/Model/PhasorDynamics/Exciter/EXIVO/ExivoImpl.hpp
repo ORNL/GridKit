@@ -7,16 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/EXIVO/Exivo.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/EXIVO/ExivoData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +36,16 @@ namespace GridKit
       Exivo<scalar_type, index_type>::Exivo(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<ExivoInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<ExivoExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<ExivoCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<ExivoInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Exivo<scalar_type, index_type>::~Exivo()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Exivo<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Exivo<scalar_type, index_type>::~Exivo() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,47 +53,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Exivo<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(ExivoInternalVariables::EFD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<ExivoExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<ExivoSignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&y[EFD], &indices[EFD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the EXIVO configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -113,7 +74,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Exivo");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(K1_ > ZERO<RealT> && K3_ > ZERO<RealT> && K5_ > ZERO<RealT>, "K1, K3, and K5 must be positive");
         checks.check(A1_ > ZERO<RealT> && A3_ > ZERO<RealT> && A5_ > ZERO<RealT>, "A1, A3, and A5 must be positive");
@@ -122,134 +83,67 @@ namespace GridKit
         checks.check(VMin5_ < VMax5_, "VMin5 must be less than VMax5");
         checks.check(ports_.out.template get<ExivoSignalOutputs::efd>().connected(), "efd output signal must be assigned");
 
-        auto check_attached_signal = [&]<ExivoSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<ExivoSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<ExivoSignalInputs::vs>("vs");
-        check_attached_signal.template operator()<ExivoSignalInputs::vuel>("vuel");
-        check_attached_signal.template operator()<ExivoSignalInputs::voel>("voel");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Exivo<scalar_type, index_type>::initialize()
       {
-        const auto X1  = static_cast<size_t>(ExivoInternalVariables::X1);
-        const auto VC  = static_cast<size_t>(ExivoInternalVariables::VC);
-        const auto X3  = static_cast<size_t>(ExivoInternalVariables::X3);
-        const auto X5  = static_cast<size_t>(ExivoInternalVariables::X5);
-        const auto EV  = static_cast<size_t>(ExivoInternalVariables::EV);
-        const auto V1  = static_cast<size_t>(ExivoInternalVariables::V1);
-        const auto V3  = static_cast<size_t>(ExivoInternalVariables::V3);
-        const auto EFD = static_cast<size_t>(ExivoInternalVariables::EFD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Exivo: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vs>())
+        if (ports_.in.template get<ExivoSignalInputs::vuel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vuel>())
+        if (ports_.in.template get<ExivoSignalInputs::voel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ExivoSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        const ScalarT ev = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
+        const ScalarT v3 = A6_ / (A5_ * K5_) * efd;
+        const ScalarT v1 = A4_ / (A3_ * K3_) * v3;
 
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
+        y[X1]  = v1 - K1_ * T1_ / T2_ * ev;
+        y[VC]  = ec;
+        y[X3]  = v3 - K3_ * T3_ / T4_ * v1;
+        y[X5]  = efd - K5_ * T5_ / T6_ * v3;
+        y[EV]  = ev;
+        y[V1]  = v1;
+        y[V3]  = v3;
+        y[EFD] = efd_;
 
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial values must be finite\n";
-          return 1;
-        }
+        w[VREF] = ScalarT{vref_};
+        w[VS]   = ScalarT{vs_};
+        w[VUEL] = ScalarT{vuel_};
+        w[VOEL] = ScalarT{voel_};
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > VMin5_ && efd < VMax5_;
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT u5 = inverseClamp(efd, VMin5_, VMax5_);
-        const RealT v3 = A6_ / (A5_ * K5_) * u5;
-        const RealT x5 = u5 - K5_ * T5_ / T6_ * v3;
-
-        ret = v3 > VMin3_ && v3 < VMax3_;
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial second stage output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT u3 = inverseClamp(v3, VMin3_, VMax3_);
-        const RealT v1 = A4_ / (A3_ * K3_) * u3;
-        const RealT x3 = u3 - K3_ * T3_ / T4_ * v1;
-
-        ret = v1 > VMin1_ && v1 < VMax1_;
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial first stage output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT u1 = inverseClamp(v1, VMin1_, VMax1_);
-        const RealT ev = A2_ / (A1_ * K1_) * u1;
-        const RealT x1 = u1 - K1_ * T1_ / T2_ * ev;
-        const RealT vc = ec;
-
-        y[X1] = x1;
-        y[VC] = vc;
-        y[X3] = x3;
-        y[X5] = x5;
-        y[EV] = ev;
-        y[V1] = v1;
-        y[V3] = v3;
-
-        vref_set_ = ev + vc - vs - vuel - voel;
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -268,11 +162,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Exivo<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto X1 = static_cast<size_t>(ExivoInternalVariables::X1);
-        const auto VC = static_cast<size_t>(ExivoInternalVariables::VC);
-        const auto X3 = static_cast<size_t>(ExivoInternalVariables::X3);
-        const auto X5 = static_cast<size_t>(ExivoInternalVariables::X5);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[X1] = true;
         tag_[VC] = true;
@@ -281,95 +170,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Exivo<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Exivo<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Exivo<scalar_type, index_type>::setSignalIndices()
+      void Exivo<scalar_type, index_type>::gather()
       {
-        const auto VREF = static_cast<size_t>(ExivoExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(ExivoExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(ExivoExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(ExivoExternalVariables::VOEL);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Exivo<scalar_type, index_type>::evaluateResidual()
       {
-        const auto VREF = static_cast<size_t>(ExivoExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(ExivoExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(ExivoExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(ExivoExternalVariables::VOEL);
-
-        auto* ws = ws_.getData();
-
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -378,39 +203,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Exivo<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto X1  = static_cast<size_t>(ExivoInternalVariables::X1);
-        const auto VC  = static_cast<size_t>(ExivoInternalVariables::VC);
-        const auto X3  = static_cast<size_t>(ExivoInternalVariables::X3);
-        const auto X5  = static_cast<size_t>(ExivoInternalVariables::X5);
-        const auto EV  = static_cast<size_t>(ExivoInternalVariables::EV);
-        const auto V1  = static_cast<size_t>(ExivoInternalVariables::V1);
-        const auto V3  = static_cast<size_t>(ExivoInternalVariables::V3);
-        const auto EFD = static_cast<size_t>(ExivoInternalVariables::EFD);
-
-        const auto VREF = static_cast<size_t>(ExivoExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(ExivoExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(ExivoExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(ExivoExternalVariables::VOEL);
-
         const ScalarT x1  = y[X1];
         const ScalarT vc  = y[VC];
         const ScalarT x3  = y[X3];
@@ -425,12 +224,12 @@ namespace GridKit
         const ScalarT x3_dot = yp[X3];
         const ScalarT x5_dot = yp[X5];
 
-        const ScalarT vref = ws[VREF];
-        const ScalarT vs   = ws[VS];
-        const ScalarT vuel = ws[VUEL];
-        const ScalarT voel = ws[VOEL];
+        const ScalarT vref = w[VREF];
+        const ScalarT vs   = w[VS];
+        const ScalarT vuel = w[VUEL];
+        const ScalarT voel = w[VOEL];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
 
         const ScalarT u1 = x1 + K1_ * T1_ / T2_ * ev;
         const ScalarT u3 = x3 + K3_ * T3_ / T4_ * v1;
@@ -452,35 +251,26 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exivo<scalar_type, index_type>::RealT Exivo<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Exivo<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Exivo");
+        const Model::InitialValueReader initial_values(data, "Exivo");
+        const Model::ParameterReader    reader(data, "Exivo");
+
+        efd_  = initial_values.requireReal(InitialValue::efd);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         K1_    = reader.readReal(Params::K1).value_or(K1_);
@@ -517,22 +307,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(ExivoInternalVariables::EFD)]; });
+                      { return y_.getData()[EFD]; });
         monitor_->set(Variable::v1, [this]
-                      { return y_.getData()[static_cast<size_t>(ExivoInternalVariables::V1)]; });
+                      { return y_.getData()[V1]; });
         monitor_->set(Variable::v3, [this]
-                      { return y_.getData()[static_cast<size_t>(ExivoInternalVariables::V3)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Exivo<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Exivo: Tr, T2, T4, and T6 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[V3]; });
       }
 
       /**
@@ -541,32 +320,9 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Exivo<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || T2_ < TIME_CONSTANT_MINIMUM || T4_ < TIME_CONSTANT_MINIMUM || T6_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tr_ = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        T2_ = std::max(T2_, TIME_CONSTANT_MINIMUM);
-        T4_ = std::max(T4_, TIME_CONSTANT_MINIMUM);
-        T6_ = std::max(T6_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<EXIVO_MANIFEST>({&Tr_, &T2_, &T4_, &T6_});
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Exivo<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Exivo<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

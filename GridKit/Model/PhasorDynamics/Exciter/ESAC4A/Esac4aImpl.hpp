@@ -7,16 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESAC4A/Esac4a.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESAC4A/Esac4aData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +36,16 @@ namespace GridKit
       Esac4a<scalar_type, index_type>::Esac4a(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Esac4aInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Esac4aExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Esac4aCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Esac4aInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Esac4a<scalar_type, index_type>::~Esac4a()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Esac4a<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Esac4a<scalar_type, index_type>::~Esac4a() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,47 +53,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Esac4a<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(Esac4aInternalVariables::EFD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Esac4aExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Esac4aSignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&y[EFD], &indices[EFD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the ESAC4A configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -113,7 +74,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Esac4a");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(Ka_ > ZERO<RealT>, "Ka must be positive");
         checks.check(ViMin_ < ViMax_, "ViMin must be less than ViMax");
@@ -121,133 +82,63 @@ namespace GridKit
         checks.check(Kc_ == ZERO<RealT> || ports_.in.template get<Esac4aSignalInputs::ifd>().connected(), "ifd signal is required when Kc is nonzero");
         checks.check(ports_.out.template get<Esac4aSignalOutputs::efd>().connected(), "efd output signal must be assigned");
 
-        auto check_attached_signal = [&]<Esac4aSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Esac4aSignalInputs::ifd>("ifd");
-        check_attached_signal.template operator()<Esac4aSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Esac4aSignalInputs::vs>("vs");
-        check_attached_signal.template operator()<Esac4aSignalInputs::vuel>("vuel");
-        check_attached_signal.template operator()<Esac4aSignalInputs::voel>("voel");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Esac4a<scalar_type, index_type>::initialize()
       {
-        const auto VR  = static_cast<size_t>(Esac4aInternalVariables::VR);
-        const auto VC  = static_cast<size_t>(Esac4aInternalVariables::VC);
-        const auto XLL = static_cast<size_t>(Esac4aInternalVariables::XLL);
-        const auto VI  = static_cast<size_t>(Esac4aInternalVariables::VI);
-        const auto EFD = static_cast<size_t>(Esac4aInternalVariables::EFD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Esac4a: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::ifd>())
+        if (ports_.in.template get<Esac4aSignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::vs>())
+        if (ports_.in.template get<Esac4aSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
+        const ScalarT vi  = Math::clamp(vref + vs + voel_on_ * voel - ec, ViMin_, ViMax_);
+        const ScalarT vhv = vi + vuel_on_ * (Math::max(vi, vuel) - vi);
 
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Esac4a: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esac4a: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT ceiling = Vrmax_ - Kc_ * ifd;
-
-        ret = efd > Vrmin_ && efd < ceiling;
-        if (!ret)
-        {
-          Log::error() << "Esac4a: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vr  = inverseClamp(efd, Vrmin_, ceiling);
-        const RealT vhv = vr / Ka_;
-
-        ret = vuel_on_ == ZERO<RealT> || vhv > vuel;
-        if (!ret)
-        {
-          Log::error() << "Esac4a: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vi = inverseMax(vhv, vuel, vuel_on_);
-
-        ret = vi > ViMin_ && vi < ViMax_;
-        if (!ret)
-        {
-          Log::error() << "Esac4a: initial voltage error is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xll = vi;
-        const RealT ev  = inverseClamp(vi, ViMin_, ViMax_);
-        const RealT vc  = ec;
-
-        y[VR]  = vr;
-        y[VC]  = vc;
-        y[XLL] = xll;
+        y[VR]  = Ka_ * vhv;
+        y[VC]  = ec;
+        y[XLL] = vi;
         y[VI]  = vi;
+        y[EFD] = efd_;
 
-        vref_set_ = ev + vc - vs - voel_on_ * voel;
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        w[IFD]  = ScalarT{ifd_};
+        w[VREF] = ScalarT{vref_};
+        w[VS]   = ScalarT{vs_};
+        w[VUEL] = ScalarT{vuel_};
+        w[VOEL] = ScalarT{voel_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -266,10 +157,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Esac4a<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VR  = static_cast<size_t>(Esac4aInternalVariables::VR);
-        const auto VC  = static_cast<size_t>(Esac4aInternalVariables::VC);
-        const auto XLL = static_cast<size_t>(Esac4aInternalVariables::XLL);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VR]  = true;
         tag_[VC]  = true;
@@ -277,106 +164,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Esac4a<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Esac4a<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Esac4a<scalar_type, index_type>::setSignalIndices()
+      void Esac4a<scalar_type, index_type>::gather()
       {
-        const auto IFD  = static_cast<size_t>(Esac4aExternalVariables::IFD);
-        const auto VREF = static_cast<size_t>(Esac4aExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(Esac4aExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(Esac4aExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(Esac4aExternalVariables::VOEL);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Esac4a<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IFD  = static_cast<size_t>(Esac4aExternalVariables::IFD);
-        const auto VREF = static_cast<size_t>(Esac4aExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(Esac4aExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(Esac4aExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(Esac4aExternalVariables::VOEL);
-
-        auto* ws = ws_.getData();
-
-        ws[IFD]  = ifd_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac4aSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -385,37 +197,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Esac4a<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VR  = static_cast<size_t>(Esac4aInternalVariables::VR);
-        const auto VC  = static_cast<size_t>(Esac4aInternalVariables::VC);
-        const auto XLL = static_cast<size_t>(Esac4aInternalVariables::XLL);
-        const auto VI  = static_cast<size_t>(Esac4aInternalVariables::VI);
-        const auto EFD = static_cast<size_t>(Esac4aInternalVariables::EFD);
-
-        const auto IFD  = static_cast<size_t>(Esac4aExternalVariables::IFD);
-        const auto VREF = static_cast<size_t>(Esac4aExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(Esac4aExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(Esac4aExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(Esac4aExternalVariables::VOEL);
-
         const ScalarT vr  = y[VR];
         const ScalarT vc  = y[VC];
         const ScalarT xll = y[XLL];
@@ -426,13 +214,13 @@ namespace GridKit
         const ScalarT vc_dot  = yp[VC];
         const ScalarT xll_dot = yp[XLL];
 
-        const ScalarT ifd  = ws[IFD];
-        const ScalarT vref = ws[VREF];
-        const ScalarT vs   = ws[VS];
-        const ScalarT vuel = ws[VUEL];
-        const ScalarT voel = ws[VOEL];
+        const ScalarT ifd  = w[IFD];
+        const ScalarT vref = w[VREF];
+        const ScalarT vs   = w[VS];
+        const ScalarT vuel = w[VUEL];
+        const ScalarT voel = w[VOEL];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
 
         const ScalarT vll = Math::leadlag(vi, xll, Tc_, Tb_);
         const ScalarT vhv = vll + vuel_on_ * (Math::max(vll, vuel) - vll);
@@ -451,70 +239,27 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esac4a<scalar_type, index_type>::RealT Esac4a<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esac4a<scalar_type, index_type>::RealT Esac4a<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esac4a<scalar_type, index_type>::RealT Esac4a<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Esac4a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Esac4a");
+        const Model::InitialValueReader initial_values(data, "Esac4a");
+        const Model::ParameterReader    reader(data, "Esac4a");
+
+        efd_  = initial_values.requireReal(InitialValue::efd);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         ViMax_ = reader.readReal(Params::ViMax).value_or(ViMax_);
@@ -539,22 +284,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(Esac4aInternalVariables::EFD)]; });
+                      { return y_.getData()[EFD]; });
         monitor_->set(Variable::vr, [this]
-                      { return y_.getData()[static_cast<size_t>(Esac4aInternalVariables::VR)]; });
+                      { return y_.getData()[VR]; });
         monitor_->set(Variable::vi, [this]
-                      { return y_.getData()[static_cast<size_t>(Esac4aInternalVariables::VI)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Esac4a<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Esac4a: Tr, Tb, and Ta below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[VI]; });
       }
 
       /**
@@ -563,31 +297,9 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esac4a<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Tb_ < TIME_CONSTANT_MINIMUM || Ta_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tr_ = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Tb_ = std::max(Tb_, TIME_CONSTANT_MINIMUM);
-        Ta_ = std::max(Ta_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<ESAC4A_MANIFEST>({&Tr_, &Tb_, &Ta_});
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Esac4a<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Esac4a<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

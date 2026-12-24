@@ -1,3 +1,4 @@
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -58,6 +59,13 @@ namespace GridKit
         // Terminal current of 1 + j0.05013 p.u. at a 1 + j0 bus
         data.initial_values[InitialValue::ir] = RealT{1.0};
         data.initial_values[InitialValue::ii] = RealT{-0.05013};
+
+        // At rest, E = V + j Xq I = 1.025065 + j0.5 and Efd = |E| + (Xd - Xq) Id
+        const RealT e  = std::hypot(RealT{1.025065}, RealT{0.5});
+        const RealT id = (RealT{0.5} + RealT{0.05013} * RealT{1.025065}) / e;
+
+        data.initial_values[InitialValue::pmech] = RealT{1.0};
+        data.initial_values[InitialValue::efd]   = e + RealT{1.6} * id;
 
         return data;
       }

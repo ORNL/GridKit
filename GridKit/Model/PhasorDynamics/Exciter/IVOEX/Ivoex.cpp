@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the IVOEX exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "IvoexImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ivoex<double, long int>;
       template class Ivoex<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Ivoex, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

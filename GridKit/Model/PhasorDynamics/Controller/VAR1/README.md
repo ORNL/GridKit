@@ -6,8 +6,8 @@ reactive power meets its reference within a band.
 
 ## Notes
 
-- The parameter `QREF` is replaced by the signal `qref`, which initializes to
-  the machine reactive power.
+- The parameter `QREF` is replaced by the signal `qref`, which is the machine
+  reactive power at rest.
 - The pulse generator and the delay of the controller logic are functions of
   time. The model requires `VADJF` = true, which bypasses the pulse generator,
   and `TVARC` = 0. `Ton` and `Toff` are not used.
@@ -85,16 +85,16 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|--------------------------------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`ir`   | Input  | Known   | Machine terminal current, real component; required
-`ii`   | Input  | Known   | Machine terminal current, imaginary component; required
-`vuel` | Input  | Known   | Under-excitation limiter output
-`voel` | Input  | Known   | Over-excitation limiter output
-`vscl` | Input  | Known   | Stator current limiter output
-`qref` | Input  | Unknown | Reactive power reference
-`vref` | Output | Known   | Exciter voltage reference output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|--------------------------------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`ir`   | Input  | Known | Machine terminal current, real component; required
+`ii`   | Input  | Known | Machine terminal current, imaginary component; required
+`vuel` | Input  | Known | Under-excitation limiter output
+`voel` | Input  | Known | Over-excitation limiter output
+`vscl` | Input  | Known | Stator current limiter output
+`qref` | Input  | Known | Reactive power reference
+`vref` | Output | Known | Exciter voltage reference output; required
 
 ## Model Variables
 
@@ -173,17 +173,23 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+Symbol           | Units  | JSON   | Description                                   | Default
+-----------------|--------|--------|-----------------------------------------------|--------
+$V_\mathrm{ref}$ | [p.u.] | `vref` | Exciter voltage reference output              |
+$I_r$            | [p.u.] | `ir`   | Machine terminal current, real component      | 0.0
+$I_i$            | [p.u.] | `ii`   | Machine terminal current, imaginary component | 0.0
+$V_\mathrm{uel}$ | [p.u.] | `vuel` | Under-excitation limiter output               | 0.0
+$V_\mathrm{oel}$ | [p.u.] | `voel` | Over-excitation limiter output                | 0.0
+$V_\mathrm{scl}$ | [p.u.] | `vscl` | Stator current limiter output                 | 0.0
+$Q^\mathrm{ref}$ | [p.u.] | `qref` | Reactive power reference                      | 0.0
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  V_\mathrm{ref} &\leftarrow \text{exciter voltage reference} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter output} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter output} \\
-  V_\mathrm{scl} &\leftarrow \text{stator current limiter output}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -199,20 +205,6 @@ All internal derivatives initialize to zero.
   V_\mathrm{scl}^\mathrm{init} &\leftarrow V_\mathrm{scl}
 \end{aligned}
 ```
-
-Initialization rejects $V_\mathrm{ref}$ outside $[V_\mathrm{ref}^{\min},
-V_\mathrm{ref}^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  Q^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}} Q_T
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

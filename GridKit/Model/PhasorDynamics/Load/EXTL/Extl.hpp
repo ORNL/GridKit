@@ -18,9 +18,6 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
     /// Internal variables of a `Extl`.
     enum class ExtlInternalVariables : size_t
     {
@@ -28,6 +25,18 @@ namespace GridKit
       QMULT, ///< \f$m_Q\f$ Reactive-power multiplier
       IR,    ///< \f$I_r\f$ Terminal current, real component (system base)
       II,    ///< \f$I_i\f$ Terminal current, imaginary component (system base)
+    };
+
+    enum class ExtlExternalVariables : size_t
+    {
+      VR,
+      VI,
+    };
+
+    enum class ExtlCouplingTerms : size_t
+    {
+      IR,
+      II,
     };
 
     /**
@@ -39,43 +48,51 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Extl : public Component<scalar_type, index_type>
     {
-      using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::allocated_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::wb_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
 
     private:
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT = ExtlData<RealT, IdxT>;
+      using ModelDataT = typename ExtlData<RealT, IdxT>::View;
       using BusPortsT  = BusPorts<ScalarT, IdxT, ModelDataT>;
       using MonitorT   = Model::VariableMonitor<Extl, ExtlData>;
 
-    public:
-      explicit Extl(const ModelDataT& data);
-      ~Extl();
+      static constexpr auto PMULT = static_cast<size_t>(ExtlInternalVariables::PMULT);
+      static constexpr auto QMULT = static_cast<size_t>(ExtlInternalVariables::QMULT);
+      static constexpr auto Y_IR  = static_cast<size_t>(ExtlInternalVariables::IR);
+      static constexpr auto Y_II  = static_cast<size_t>(ExtlInternalVariables::II);
 
-      int setGridKitComponentID(IdxT component_id) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      static constexpr auto VR = static_cast<size_t>(ExtlExternalVariables::VR);
+      static constexpr auto VI = static_cast<size_t>(ExtlExternalVariables::VI);
+
+      static constexpr auto H_IR = static_cast<size_t>(ExtlCouplingTerms::IR);
+      static constexpr auto H_II = static_cast<size_t>(ExtlCouplingTerms::II);
+
+      bool in_service_{true};
+
+    public:
+      static constexpr const auto& manifest = EXTL_MANIFEST;
+
+      explicit Extl(const ModelDataT& data);
+      ~Extl() override;
+
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setIndices() override final;
+      void gather() override final;
+      void scatter() override final;
+      int  evaluateResidual() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
 
@@ -89,23 +106,18 @@ namespace GridKit
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       f);
 
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       h);
 
     private:
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
-
-      ScalarT& Vr();
-      ScalarT& Vi();
-      ScalarT& Ir();
-      ScalarT& Ii();
 
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};

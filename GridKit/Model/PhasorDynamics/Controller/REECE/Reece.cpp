@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the REECE electrical control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ReeceImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Reece<double, long int>;
       template class Reece<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Reece, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

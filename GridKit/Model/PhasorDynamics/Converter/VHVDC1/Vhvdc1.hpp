@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/VHVDC1/Vhvdc1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Converter
     {
       /// Internal variables of a `Vhvdc1`.
@@ -87,13 +80,25 @@ namespace GridKit
         II2,    ///< \f$I_{i2}\f$ Imaginary current into bus 2 (system base)
       };
 
-      /// External signal variables of a `Vhvdc1`.
+      /// External variables of a `Vhvdc1`.
       enum class Vhvdc1ExternalVariables : size_t
       {
         PREF,   ///< \f$P^\mathrm{ref}\f$ Active power reference of the inverter on system base
         UDCREF, ///< \f$U_\mathrm{dc}^\mathrm{ref}\f$ DC voltage reference of the rectifier
         VQREF1, ///< \f$X_1^\mathrm{ref}\f$ Reactive control reference of bus 1
         VQREF2, ///< \f$X_2^\mathrm{ref}\f$ Reactive control reference of bus 2
+        VR1,
+        VI1,
+        VR2,
+        VI2,
+      };
+
+      enum class Vhvdc1CouplingTerms : size_t
+      {
+        IR1,
+        II1,
+        IR2,
+        II2,
       };
 
       /**
@@ -105,50 +110,113 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Vhvdc1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Vhvdc1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Vhvdc1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Vhvdc1, Vhvdc1Data>;
 
-      public:
-        explicit Vhvdc1(const ModelDataT& data);
-        ~Vhvdc1();
+        static constexpr auto UCAP   = static_cast<size_t>(Vhvdc1InternalVariables::UCAP);
+        static constexpr auto ILINE  = static_cast<size_t>(Vhvdc1InternalVariables::ILINE);
+        static constexpr auto XDCV   = static_cast<size_t>(Vhvdc1InternalVariables::XDCV);
+        static constexpr auto XDCI   = static_cast<size_t>(Vhvdc1InternalVariables::XDCI);
+        static constexpr auto VM1    = static_cast<size_t>(Vhvdc1InternalVariables::VM1);
+        static constexpr auto VM2    = static_cast<size_t>(Vhvdc1InternalVariables::VM2);
+        static constexpr auto XV1    = static_cast<size_t>(Vhvdc1InternalVariables::XV1);
+        static constexpr auto XV2    = static_cast<size_t>(Vhvdc1InternalVariables::XV2);
+        static constexpr auto PM1    = static_cast<size_t>(Vhvdc1InternalVariables::PM1);
+        static constexpr auto PM2    = static_cast<size_t>(Vhvdc1InternalVariables::PM2);
+        static constexpr auto XQ1    = static_cast<size_t>(Vhvdc1InternalVariables::XQ1);
+        static constexpr auto XQ2    = static_cast<size_t>(Vhvdc1InternalVariables::XQ2);
+        static constexpr auto QM1    = static_cast<size_t>(Vhvdc1InternalVariables::QM1);
+        static constexpr auto QM2    = static_cast<size_t>(Vhvdc1InternalVariables::QM2);
+        static constexpr auto PRATE  = static_cast<size_t>(Vhvdc1InternalVariables::PRATE);
+        static constexpr auto VTR1   = static_cast<size_t>(Vhvdc1InternalVariables::VTR1);
+        static constexpr auto VTR2   = static_cast<size_t>(Vhvdc1InternalVariables::VTR2);
+        static constexpr auto VTI1   = static_cast<size_t>(Vhvdc1InternalVariables::VTI1);
+        static constexpr auto VTI2   = static_cast<size_t>(Vhvdc1InternalVariables::VTI2);
+        static constexpr auto PCAP   = static_cast<size_t>(Vhvdc1InternalVariables::PCAP);
+        static constexpr auto PDCREF = static_cast<size_t>(Vhvdc1InternalVariables::PDCREF);
+        static constexpr auto BDC    = static_cast<size_t>(Vhvdc1InternalVariables::BDC);
+        static constexpr auto PTR    = static_cast<size_t>(Vhvdc1InternalVariables::PTR);
+        static constexpr auto IDCREF = static_cast<size_t>(Vhvdc1InternalVariables::IDCREF);
+        static constexpr auto UINV   = static_cast<size_t>(Vhvdc1InternalVariables::UINV);
+        static constexpr auto IINV   = static_cast<size_t>(Vhvdc1InternalVariables::IINV);
+        static constexpr auto URECT  = static_cast<size_t>(Vhvdc1InternalVariables::URECT);
+        static constexpr auto IRECT  = static_cast<size_t>(Vhvdc1InternalVariables::IRECT);
+        static constexpr auto P1     = static_cast<size_t>(Vhvdc1InternalVariables::P1);
+        static constexpr auto Q1     = static_cast<size_t>(Vhvdc1InternalVariables::Q1);
+        static constexpr auto IP1    = static_cast<size_t>(Vhvdc1InternalVariables::IP1);
+        static constexpr auto ICIR1  = static_cast<size_t>(Vhvdc1InternalVariables::ICIR1);
+        static constexpr auto UREF1  = static_cast<size_t>(Vhvdc1InternalVariables::UREF1);
+        static constexpr auto EQ1    = static_cast<size_t>(Vhvdc1InternalVariables::EQ1);
+        static constexpr auto QMAX1  = static_cast<size_t>(Vhvdc1InternalVariables::QMAX1);
+        static constexpr auto QMIN1  = static_cast<size_t>(Vhvdc1InternalVariables::QMIN1);
+        static constexpr auto QSEL1  = static_cast<size_t>(Vhvdc1InternalVariables::QSEL1);
+        static constexpr auto QCMD1  = static_cast<size_t>(Vhvdc1InternalVariables::QCMD1);
+        static constexpr auto IQX1   = static_cast<size_t>(Vhvdc1InternalVariables::IQX1);
+        static constexpr auto P2     = static_cast<size_t>(Vhvdc1InternalVariables::P2);
+        static constexpr auto Q2     = static_cast<size_t>(Vhvdc1InternalVariables::Q2);
+        static constexpr auto IP2    = static_cast<size_t>(Vhvdc1InternalVariables::IP2);
+        static constexpr auto ICIR2  = static_cast<size_t>(Vhvdc1InternalVariables::ICIR2);
+        static constexpr auto UREF2  = static_cast<size_t>(Vhvdc1InternalVariables::UREF2);
+        static constexpr auto EQ2    = static_cast<size_t>(Vhvdc1InternalVariables::EQ2);
+        static constexpr auto QMAX2  = static_cast<size_t>(Vhvdc1InternalVariables::QMAX2);
+        static constexpr auto QMIN2  = static_cast<size_t>(Vhvdc1InternalVariables::QMIN2);
+        static constexpr auto QSEL2  = static_cast<size_t>(Vhvdc1InternalVariables::QSEL2);
+        static constexpr auto QCMD2  = static_cast<size_t>(Vhvdc1InternalVariables::QCMD2);
+        static constexpr auto IQX2   = static_cast<size_t>(Vhvdc1InternalVariables::IQX2);
+        static constexpr auto Y_IR1  = static_cast<size_t>(Vhvdc1InternalVariables::IR1);
+        static constexpr auto Y_II1  = static_cast<size_t>(Vhvdc1InternalVariables::II1);
+        static constexpr auto Y_IR2  = static_cast<size_t>(Vhvdc1InternalVariables::IR2);
+        static constexpr auto Y_II2  = static_cast<size_t>(Vhvdc1InternalVariables::II2);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PREF   = static_cast<size_t>(Vhvdc1ExternalVariables::PREF);
+        static constexpr auto UDCREF = static_cast<size_t>(Vhvdc1ExternalVariables::UDCREF);
+        static constexpr auto VQREF1 = static_cast<size_t>(Vhvdc1ExternalVariables::VQREF1);
+        static constexpr auto VQREF2 = static_cast<size_t>(Vhvdc1ExternalVariables::VQREF2);
+        static constexpr auto VR1    = static_cast<size_t>(Vhvdc1ExternalVariables::VR1);
+        static constexpr auto VI1    = static_cast<size_t>(Vhvdc1ExternalVariables::VI1);
+        static constexpr auto VR2    = static_cast<size_t>(Vhvdc1ExternalVariables::VR2);
+        static constexpr auto VI2    = static_cast<size_t>(Vhvdc1ExternalVariables::VI2);
+
+        static constexpr auto H_IR1 = static_cast<size_t>(Vhvdc1CouplingTerms::IR1);
+        static constexpr auto H_II1 = static_cast<size_t>(Vhvdc1CouplingTerms::II1);
+        static constexpr auto H_IR2 = static_cast<size_t>(Vhvdc1CouplingTerms::IR2);
+        static constexpr auto H_II2 = static_cast<size_t>(Vhvdc1CouplingTerms::II2);
+
+        bool in_service_{true};
+
+      public:
+        static constexpr const auto& manifest = VHVDC1_MANIFEST;
+
+        explicit Vhvdc1(const ModelDataT& data);
+        ~Vhvdc1() override;
+
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        void scatter() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -165,14 +233,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
+            const ScalarT* w,
             ScalarT*       h);
 
       private:
@@ -180,36 +247,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        /// Smooth clamp between moving limits.
-        static __attribute__((always_inline)) inline ScalarT clampMoving(ScalarT x, ScalarT lower, ScalarT upper);
-
         /// Smooth anti-windup derivative between moving limits.
         static __attribute__((always_inline)) inline ScalarT awmoving(ScalarT x, ScalarT f, ScalarT lower, ScalarT upper);
 
-        /// Smooth nonnegative square root.
-        static __attribute__((always_inline)) inline ScalarT sqrtramp(ScalarT x);
-
-        ScalarT& Vr1();
-        ScalarT& Vi1();
-        ScalarT& Ir1();
-        ScalarT& Ii1();
-        ScalarT& Vr2();
-        ScalarT& Vi2();
-        ScalarT& Ir2();
-        ScalarT& Ii2();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pref_{ZERO<RealT>};
+        RealT udcref_{ZERO<RealT>};
+        RealT vqref1_{ZERO<RealT>};
+        RealT vqref2_{ZERO<RealT>};
         RealT ir1_{ZERO<RealT>};
         RealT ii1_{ZERO<RealT>};
         RealT ir2_{ZERO<RealT>};
@@ -334,16 +378,8 @@ namespace GridKit
         RealT effrect_{ZERO<RealT>};
         RealT effinv_{ZERO<RealT>};
 
-        /// Values of unattached signal inputs
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT udcref_set_{ZERO<RealT>};
-        ScalarT vqref1_set_{ZERO<RealT>};
-        ScalarT vqref2_set_{ZERO<RealT>};
-
         BusPortsT bus_ports_;
 
-        std::vector<IdxT>         wb_indices_; ///< Global indices of the bus voltages
-        std::vector<IdxT>         h_indices_;  ///< Global indices of the bus residuals
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
       };

@@ -82,7 +82,7 @@ namespace GridKit
         using ScalarT             = scalar_type;
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT          = GastPtiData<RealT, IdxT>;
+        using ModelDataT          = typename GastPtiData<RealT, IdxT>::View;
         using MonitorT            = Model::VariableMonitor<GastPti, GastPtiData>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
@@ -100,6 +100,8 @@ namespace GridKit
         static constexpr auto PMECH = static_cast<size_t>(GastPtiCouplingTerms::PMECH);
 
       public:
+        static constexpr const auto& manifest = GASTPTI_MANIFEST;
+
         explicit GastPti(const ModelDataT& data);
         ~GastPti();
 
@@ -140,8 +142,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static RealT iramp(RealT value);
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
@@ -156,10 +156,13 @@ namespace GridKit
         RealT Dturb_{ZERO<RealT>};
         RealT s_valve_{ONE<RealT>};
 
-        ScalarT pref_set_{0};
-
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        /// Device operating point on system base.
+        RealT pmech_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
       };
     } // namespace Governor
   } // namespace PhasorDynamics

@@ -10,18 +10,14 @@
 #include <memory>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/STAB4/Stab4Data.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Stabilizer
     {
       /// Internal variables of a `Stab4`.
@@ -36,10 +32,14 @@ namespace GridKit
         VSS, ///< \f$V_\mathrm{ss}\f$ Limited stabilizer signal
       };
 
-      /// External signal variables of a `Stab4`.
+      /// External variables of a `Stab4`.
       enum class Stab4ExternalVariables : size_t
       {
         PELEC, ///< \f$P_\mathrm{e}\f$ Machine electrical power on system base
+      };
+
+      enum class Stab4CouplingTerms : size_t
+      {
       };
 
       /**
@@ -51,47 +51,50 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Stab4 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Stab4Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Stab4Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Stab4, Stab4Data>;
 
-      public:
-        explicit Stab4(const ModelDataT& data);
-        ~Stab4();
+        static constexpr auto X1  = static_cast<size_t>(Stab4InternalVariables::X1);
+        static constexpr auto X2  = static_cast<size_t>(Stab4InternalVariables::X2);
+        static constexpr auto X3  = static_cast<size_t>(Stab4InternalVariables::X3);
+        static constexpr auto X4  = static_cast<size_t>(Stab4InternalVariables::X4);
+        static constexpr auto X5  = static_cast<size_t>(Stab4InternalVariables::X5);
+        static constexpr auto X6  = static_cast<size_t>(Stab4InternalVariables::X6);
+        static constexpr auto VSS = static_cast<size_t>(Stab4InternalVariables::VSS);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PELEC = static_cast<size_t>(Stab4ExternalVariables::PELEC);
+
+      public:
+        static constexpr const auto& manifest = STAB4_MANIFEST;
+
+        explicit Stab4(const ModelDataT& data);
+        ~Stab4() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -103,8 +106,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -112,9 +114,8 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT output_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Kx_{ONE<RealT>};
         RealT Tt_{static_cast<RealT>(0.02)};
@@ -130,9 +131,6 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT Pref_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pelec_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

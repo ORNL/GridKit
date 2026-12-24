@@ -3,44 +3,4 @@
 #    - Luke Lowery <lukel@tamu.edu>
 # ]]
 
-set(_install_headers Repca.hpp RepcaData.hpp)
-
-if(GRIDKIT_ENABLE_ENZYME)
-  gridkit_add_library(
-    phasor_dynamics_controller_repca
-    SOURCES RepcaEnzyme.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals
-      PRIVATE
-      $<BUILD_INTERFACE:GridKit::enzyme>)
-else()
-  gridkit_add_library(
-    phasor_dynamics_controller_repca
-    SOURCES Repca.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals)
-endif()
-
-gridkit_add_library(
-  phasor_dynamics_controller_repca_dependency_tracking
-  SOURCES RepcaDependencyTracking.cpp
-  LINK_LIBRARIES
-    PUBLIC
-    GridKit::phasor_dynamics_core
-    PUBLIC
-    GridKit::signals_dependency_tracking)
-
-target_link_libraries(
-  phasor_dynamics_components
-  INTERFACE GridKit::phasor_dynamics_controller_repca)
-target_link_libraries(
-  phasor_dynamics_components_dependency_tracking
-  INTERFACE GridKit::phasor_dynamics_controller_repca_dependency_tracking)
+gridkit_add_phasor_model(phasor_dynamics_controller_repca Repca SIGNALS)

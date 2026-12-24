@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the AC5C exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Ac5cImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ac5c<double, long int>;
       template class Ac5c<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Ac5c, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

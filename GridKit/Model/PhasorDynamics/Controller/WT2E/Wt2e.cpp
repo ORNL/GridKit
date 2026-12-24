@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WT2E rotor-resistance control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Wt2eImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wt2e<double, long int>;
       template class Wt2e<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Wt2e, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

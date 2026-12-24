@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the CSVGN1 converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Csvgn1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Csvgn1<double, long int>;
       template class Csvgn1<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Csvgn1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

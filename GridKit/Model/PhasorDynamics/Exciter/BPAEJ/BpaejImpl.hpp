@@ -7,16 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/BPAEJ/Bpaej.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/BPAEJ/BpaejData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +36,16 @@ namespace GridKit
       Bpaej<scalar_type, index_type>::Bpaej(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<BpaejInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<BpaejExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<BpaejCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<BpaejInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Bpaej<scalar_type, index_type>::~Bpaej()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Bpaej<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Bpaej<scalar_type, index_type>::~Bpaej() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,47 +53,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Bpaej<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(BpaejInternalVariables::EFD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<BpaejExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<BpaejSignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&y[EFD], &indices[EFD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the BPAEJ configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -113,108 +74,57 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Bpaej");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(Ka_ > ZERO<RealT>, "Ka must be positive");
         checks.check(Vrmin_ < Vrmax_, "Vrmin must be less than Vrmax");
         checks.check(Efdmin_ < Efdmax_, "Efdmin must be less than Efdmax");
         checks.check(ports_.out.template get<BpaejSignalOutputs::efd>().connected(), "efd output signal must be assigned");
 
-        auto check_attached_signal = [&]<BpaejSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<BpaejSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<BpaejSignalInputs::vs>("vs");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Bpaej<scalar_type, index_type>::initialize()
       {
-        const auto VR  = static_cast<size_t>(BpaejInternalVariables::VR);
-        const auto VC  = static_cast<size_t>(BpaejInternalVariables::VC);
-        const auto VA  = static_cast<size_t>(BpaejInternalVariables::VA);
-        const auto XF  = static_cast<size_t>(BpaejInternalVariables::XF);
-        const auto EV  = static_cast<size_t>(BpaejInternalVariables::EV);
-        const auto EFD = static_cast<size_t>(BpaejInternalVariables::EFD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Bpaej: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<BpaejSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vr = efd / ec;
+        const ScalarT ev = vref + vs - ec;
 
-        const RealT vs = static_cast<RealT>(vs_set_);
+        y[VR]  = vr;
+        y[VC]  = ec;
+        y[VA]  = Ka_ * ev;
+        y[XF]  = vr;
+        y[EV]  = ev;
+        y[EFD] = efd_;
 
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Bpaej: initial values must be finite\n";
-          return 1;
-        }
+        w[VREF] = ScalarT{vref_};
+        w[VS]   = ScalarT{vs_};
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Bpaej: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > ec * Efdmin_ && efd < ec * Efdmax_;
-        if (!ret)
-        {
-          Log::error() << "Bpaej: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vr = inverseClamp(efd / ec, Efdmin_, Efdmax_);
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Bpaej: initial voltage-regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT va = vr;
-        const RealT ev = va / Ka_;
-        const RealT xf = vr;
-        const RealT vc = ec;
-
-        y[VR] = vr;
-        y[VC] = vc;
-        y[VA] = va;
-        y[XF] = xf;
-        y[EV] = ev;
-
-        vref_set_ = ev + vc - vs;
-        if (auto port = ports_.in.template get<BpaejSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -233,11 +143,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Bpaej<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VR = static_cast<size_t>(BpaejInternalVariables::VR);
-        const auto VC = static_cast<size_t>(BpaejInternalVariables::VC);
-        const auto VA = static_cast<size_t>(BpaejInternalVariables::VA);
-        const auto XF = static_cast<size_t>(BpaejInternalVariables::XF);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VR] = true;
         tag_[VC] = true;
@@ -246,73 +151,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Bpaej<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Bpaej<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Bpaej<scalar_type, index_type>::setSignalIndices()
+      void Bpaej<scalar_type, index_type>::gather()
       {
-        const auto VREF = static_cast<size_t>(BpaejExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(BpaejExternalVariables::VS);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<BpaejSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpaejSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Bpaej<scalar_type, index_type>::evaluateResidual()
       {
-        const auto VREF = static_cast<size_t>(BpaejExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(BpaejExternalVariables::VS);
-
-        auto* ws = ws_.getData();
-
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<BpaejSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpaejSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -321,35 +184,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Bpaej<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VR  = static_cast<size_t>(BpaejInternalVariables::VR);
-        const auto VC  = static_cast<size_t>(BpaejInternalVariables::VC);
-        const auto VA  = static_cast<size_t>(BpaejInternalVariables::VA);
-        const auto XF  = static_cast<size_t>(BpaejInternalVariables::XF);
-        const auto EV  = static_cast<size_t>(BpaejInternalVariables::EV);
-        const auto EFD = static_cast<size_t>(BpaejInternalVariables::EFD);
-
-        const auto VREF = static_cast<size_t>(BpaejExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(BpaejExternalVariables::VS);
-
         const ScalarT vr  = y[VR];
         const ScalarT vc  = y[VC];
         const ScalarT va  = y[VA];
@@ -362,10 +203,10 @@ namespace GridKit
         const ScalarT va_dot = yp[VA];
         const ScalarT xf_dot = yp[XF];
 
-        const ScalarT vref = ws[VREF];
-        const ScalarT vs   = ws[VS];
+        const ScalarT vref = w[VREF];
+        const ScalarT vs   = w[VS];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
 
         const ScalarT vf = Kf_ / Tf_ * (vr - xf);
 
@@ -384,35 +225,24 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Bpaej<scalar_type, index_type>::RealT Bpaej<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Bpaej<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Bpaej");
+        const Model::InitialValueReader initial_values(data, "Bpaej");
+        const Model::ParameterReader    reader(data, "Bpaej");
+
+        efd_  = initial_values.requireReal(InitialValue::efd);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
 
         Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Ka_     = reader.readReal(Params::Ka).value_or(Ka_);
@@ -437,22 +267,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(BpaejInternalVariables::EFD)]; });
+                      { return y_.getData()[EFD]; });
         monitor_->set(Variable::vr, [this]
-                      { return y_.getData()[static_cast<size_t>(BpaejInternalVariables::VR)]; });
+                      { return y_.getData()[VR]; });
         monitor_->set(Variable::va, [this]
-                      { return y_.getData()[static_cast<size_t>(BpaejInternalVariables::VA)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Bpaej<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Bpaej: Tr, Ta, Ta1, and Tf below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[VA]; });
       }
 
       /**
@@ -461,32 +280,9 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Bpaej<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Ta_ < TIME_CONSTANT_MINIMUM || Ta1_ < TIME_CONSTANT_MINIMUM || Tf_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tr_  = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Ta_  = std::max(Ta_, TIME_CONSTANT_MINIMUM);
-        Ta1_ = std::max(Ta1_, TIME_CONSTANT_MINIMUM);
-        Tf_  = std::max(Tf_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<BPAEJ_MANIFEST>({&Tr_, &Ta_, &Ta1_, &Tf_});
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Bpaej<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Bpaej<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/EXPIC1/Expic1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Expic1`.
@@ -40,14 +33,14 @@ namespace GridKit
         XF2,  ///< \f$x_\mathrm{F2}\f$ Second rate feedback state
         EV,   ///< \f$e_V\f$ Voltage error
         VA,   ///< \f$V_A\f$ Limited PI regulator output
-        VR,   ///< \f$V_R\f$ Limited regulator output
+        VR,   ///< \f$VREAL\f$ Limited regulator output
         SE,   ///< \f$s_E\f$ Exciter saturation contribution
         VSRC, ///< \f$V_\mathrm{src}\f$ Magnitude of the potential and current source
         FEX,  ///< \f$F_\mathrm{ex}\f$ Rectifier loading factor
         VB,   ///< \f$V_B\f$ Rectified source voltage
       };
 
-      /// External signal variables of a `Expic1`.
+      /// External variables of a `Expic1`.
       enum class Expic1ExternalVariables : size_t
       {
         VREF, ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
@@ -57,6 +50,12 @@ namespace GridKit
         IR,   ///< \f$I_r\f$ Machine terminal current, real component on system base
         II,   ///< \f$I_i\f$ Machine terminal current, imaginary component on system base
         IFD,  ///< \f$I_\mathrm{fd}\f$ Machine field current
+        VREAL,
+        VIMAG,
+      };
+
+      enum class Expic1CouplingTerms : size_t
+      {
       };
 
       /**
@@ -68,49 +67,66 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Expic1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Expic1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Expic1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Expic1, Expic1Data>;
 
-      public:
-        explicit Expic1(const ModelDataT& data);
-        ~Expic1();
+        static constexpr auto EFD  = static_cast<size_t>(Expic1InternalVariables::EFD);
+        static constexpr auto ET   = static_cast<size_t>(Expic1InternalVariables::ET);
+        static constexpr auto XA   = static_cast<size_t>(Expic1InternalVariables::XA);
+        static constexpr auto XR1  = static_cast<size_t>(Expic1InternalVariables::XR1);
+        static constexpr auto XR2  = static_cast<size_t>(Expic1InternalVariables::XR2);
+        static constexpr auto VF1  = static_cast<size_t>(Expic1InternalVariables::VF1);
+        static constexpr auto XF2  = static_cast<size_t>(Expic1InternalVariables::XF2);
+        static constexpr auto EV   = static_cast<size_t>(Expic1InternalVariables::EV);
+        static constexpr auto VA   = static_cast<size_t>(Expic1InternalVariables::VA);
+        static constexpr auto VR   = static_cast<size_t>(Expic1InternalVariables::VR);
+        static constexpr auto SE   = static_cast<size_t>(Expic1InternalVariables::SE);
+        static constexpr auto VSRC = static_cast<size_t>(Expic1InternalVariables::VSRC);
+        static constexpr auto FEX  = static_cast<size_t>(Expic1InternalVariables::FEX);
+        static constexpr auto VB   = static_cast<size_t>(Expic1InternalVariables::VB);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto VREF  = static_cast<size_t>(Expic1ExternalVariables::VREF);
+        static constexpr auto VUEL  = static_cast<size_t>(Expic1ExternalVariables::VUEL);
+        static constexpr auto VS    = static_cast<size_t>(Expic1ExternalVariables::VS);
+        static constexpr auto VOEL  = static_cast<size_t>(Expic1ExternalVariables::VOEL);
+        static constexpr auto IR    = static_cast<size_t>(Expic1ExternalVariables::IR);
+        static constexpr auto II    = static_cast<size_t>(Expic1ExternalVariables::II);
+        static constexpr auto IFD   = static_cast<size_t>(Expic1ExternalVariables::IFD);
+        static constexpr auto VREAL = static_cast<size_t>(Expic1ExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Expic1ExternalVariables::VIMAG);
+
+      public:
+        static constexpr const auto& manifest = EXPIC1_MANIFEST;
+
+        explicit Expic1(const ModelDataT& data);
+        ~Expic1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -127,8 +143,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -136,18 +151,14 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Rectifier loading factor.
-        static __attribute__((always_inline)) inline ScalarT rectifier(ScalarT in);
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Tr_{ZERO<RealT>};
         RealT Ka_{static_cast<RealT>(3.15)};
@@ -182,15 +193,6 @@ namespace GridKit
         RealT Tex_{ZERO<RealT>};
         RealT vuel_on_{ZERO<RealT>};
         RealT voel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT voel_set_{ZERO<RealT>};
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT ifd_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

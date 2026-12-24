@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WTGTA drive-train model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "WtgtaImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wtgta<double, long int>;
       template class Wtgta<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Wtgta, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -5,8 +5,8 @@ until the generator power meets its setpoint, with an optional frequency bias.
 
 ## Notes
 
-- The parameter `Pmwset` is replaced by the signal `pmwset`, which initializes
-  to the generator power with the frequency bias.
+- The parameter `Pmwset` is replaced by the signal `pmwset`, which is the
+  generator power with the frequency bias at rest.
 - The output drives the `pref` input of the governor. Set `mva` to the rating
   of that governor.
 - `PowerControlFlag` = false opens the error path, including the frequency
@@ -71,12 +71,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|-------------------------------------
-`pelec`  | Input  | Known   | Generator electrical power; required
-`freq`   | Input  | Known   | Bus frequency, absolute per unit
-`pmwset` | Input  | Unknown | Generator power setpoint
-`pref`   | Output | Known   | Governor reference output; required
+Name     | Port   | Init  | Description
+---------|--------|-------|-------------------------------------
+`pelec`  | Input  | Known | Generator electrical power; required
+`freq`   | Input  | Known | Bus frequency, absolute per unit
+`pmwset` | Input  | Known | Generator power setpoint
+`pref`   | Output | Known | Governor reference output; required
 
 ## Model Variables
 
@@ -146,15 +146,14 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \text{governor reference} \\
-  P_\mathrm{e} &\leftarrow \text{generator electrical power} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
-\end{aligned}
-```
+Symbol             | Units  | JSON     | Description                      | Default
+-------------------|--------|----------|----------------------------------|--------
+$P^\mathrm{ref}$   | [p.u.] | `pref`   | Governor reference output        |
+$P_\mathrm{e}$     | [p.u.] | `pelec`  | Generator electrical power       | 0.0
+$f$                | [p.u.] | `freq`   | Bus frequency, absolute per unit | 1.0
+$P_\mathrm{mwset}$ | [p.u.] | `pmwset` | Generator power setpoint         | 0.0
 
 ### Internal Initialization
 
@@ -163,21 +162,12 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   P_\mathrm{f} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
-  x_I, e &\leftarrow 0 \\
-  P_\mathrm{ref0} &\leftarrow \dfrac{k_\mathrm{base}P^\mathrm{ref}}{K_\mathrm{out}}
+  e_P &\leftarrow s_P\left[k_\mathrm{base}P_\mathrm{mwset} - s_f F_b(1 - f) - P_\mathrm{f}\right] \\
+  e &\leftarrow e^{\max}\,\text{clamp}\left(\text{deadband2}\left(\dfrac{e_P}{e^{\max}};\, -\dfrac{D_b}{e^{\max}}, \dfrac{D_b}{e^{\max}}\right);\, -1, 1\right) \\
+  P_\mathrm{ref0} &\leftarrow \dfrac{k_\mathrm{base}P^\mathrm{ref}}{K_\mathrm{out}} \\
+  x_I &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{mwset} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P_\mathrm{f} + s_f F_b(1 - f)\right]
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the TGOV1D governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Tgov1dImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Tgov1d<double, long int>;
       template class Tgov1d<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Tgov1d, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

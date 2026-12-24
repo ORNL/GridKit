@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the EXBAS exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ExbasImpl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Exciter
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Exbas<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Exbas<DependencyTracking::Variable, long int>;
       template class Exbas<DependencyTracking::Variable, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Exciter::Exbas, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

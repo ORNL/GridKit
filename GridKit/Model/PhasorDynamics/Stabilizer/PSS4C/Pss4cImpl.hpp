@@ -7,15 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PSS4C/Pss4c.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PSS4C/Pss4cData.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
       Pss4c<scalar_type, index_type>::Pss4c(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Pss4cInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Pss4cExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Pss4cCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Pss4cInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Pss4c<scalar_type, index_type>::~Pss4c()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Pss4c<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Pss4c<scalar_type, index_type>::~Pss4c() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Pss4c<scalar_type, index_type>::allocate()
       {
-        const auto VSS = static_cast<size_t>(Pss4cInternalVariables::VSS);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Pss4cExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Pss4cSignalOutputs::output>())
         {
-          port.link(&y[VSS], &(this->getVariableIndex(static_cast<IdxT>(VSS))));
+          port.link(&y[VSS], &indices[VSS]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the PSS4C configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -125,187 +89,91 @@ namespace GridKit
         checks.check(ports_.in.template get<Pss4cSignalInputs::speed>().connected(), "speed input signal must be assigned");
         checks.check(ports_.in.template get<Pss4cSignalInputs::pelec>().connected(), "pelec input signal must be assigned");
 
-        auto check_attached_signal = [&]<Pss4cSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Pss4cSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<Pss4cSignalInputs::pelec>("pelec");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pss4c<scalar_type, index_type>::initialize()
       {
-        const auto X1  = static_cast<size_t>(Pss4cInternalVariables::X1);
-        const auto X2  = static_cast<size_t>(Pss4cInternalVariables::X2);
-        const auto X3  = static_cast<size_t>(Pss4cInternalVariables::X3);
-        const auto X4  = static_cast<size_t>(Pss4cInternalVariables::X4);
-        const auto X5  = static_cast<size_t>(Pss4cInternalVariables::X5);
-        const auto X6  = static_cast<size_t>(Pss4cInternalVariables::X6);
-        const auto X7  = static_cast<size_t>(Pss4cInternalVariables::X7);
-        const auto X8  = static_cast<size_t>(Pss4cInternalVariables::X8);
-        const auto X9  = static_cast<size_t>(Pss4cInternalVariables::X9);
-        const auto X10 = static_cast<size_t>(Pss4cInternalVariables::X10);
-        const auto X11 = static_cast<size_t>(Pss4cInternalVariables::X11);
-        const auto X12 = static_cast<size_t>(Pss4cInternalVariables::X12);
-        const auto X13 = static_cast<size_t>(Pss4cInternalVariables::X13);
-        const auto X14 = static_cast<size_t>(Pss4cInternalVariables::X14);
-        const auto X15 = static_cast<size_t>(Pss4cInternalVariables::X15);
-        const auto X16 = static_cast<size_t>(Pss4cInternalVariables::X16);
-        const auto X17 = static_cast<size_t>(Pss4cInternalVariables::X17);
-        const auto X18 = static_cast<size_t>(Pss4cInternalVariables::X18);
-        const auto X19 = static_cast<size_t>(Pss4cInternalVariables::X19);
-        const auto X20 = static_cast<size_t>(Pss4cInternalVariables::X20);
-        const auto X21 = static_cast<size_t>(Pss4cInternalVariables::X21);
-        const auto X22 = static_cast<size_t>(Pss4cInternalVariables::X22);
-        const auto X23 = static_cast<size_t>(Pss4cInternalVariables::X23);
-        const auto X24 = static_cast<size_t>(Pss4cInternalVariables::X24);
-        const auto X25 = static_cast<size_t>(Pss4cInternalVariables::X25);
-        const auto X26 = static_cast<size_t>(Pss4cInternalVariables::X26);
-        const auto X27 = static_cast<size_t>(Pss4cInternalVariables::X27);
-        const auto X28 = static_cast<size_t>(Pss4cInternalVariables::X28);
-        const auto X29 = static_cast<size_t>(Pss4cInternalVariables::X29);
-        const auto X30 = static_cast<size_t>(Pss4cInternalVariables::X30);
-        const auto X31 = static_cast<size_t>(Pss4cInternalVariables::X31);
-        const auto X32 = static_cast<size_t>(Pss4cInternalVariables::X32);
-        const auto X33 = static_cast<size_t>(Pss4cInternalVariables::X33);
-        const auto X34 = static_cast<size_t>(Pss4cInternalVariables::X34);
-        const auto X35 = static_cast<size_t>(Pss4cInternalVariables::X35);
-        const auto X36 = static_cast<size_t>(Pss4cInternalVariables::X36);
-        const auto X37 = static_cast<size_t>(Pss4cInternalVariables::X37);
-        const auto X38 = static_cast<size_t>(Pss4cInternalVariables::X38);
-        const auto WLI = static_cast<size_t>(Pss4cInternalVariables::WLI);
-        const auto WH  = static_cast<size_t>(Pss4cInternalVariables::WH);
-        const auto VSS = static_cast<size_t>(Pss4cInternalVariables::VSS);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pss4c: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        if (auto port = ports_.in.template get<Pss4cSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Pss4cSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT x32 = -pelec;
+        const ScalarT x2  = KL1_ * omega;
+        const ScalarT v2  = KL11_ * x2 + TL1_ / TL2_ * (KL1_ * omega - x2);
+        const ScalarT x5  = KL2_ * omega;
+        const ScalarT v5  = KL17_ * x5 + TL7_ / TL8_ * (KL2_ * omega - x5);
+        const ScalarT x8  = KI1_ * omega;
+        const ScalarT v8  = KI11_ * x8 + TI1_ / TI2_ * (KI1_ * omega - x8);
+        const ScalarT x11 = KI2_ * omega;
+        const ScalarT v11 = KI17_ * x11 + TI7_ / TI8_ * (KI2_ * omega - x11);
+        const ScalarT x33 = KVL1_ * omega;
+        const ScalarT v33 = KVL11_ * x33 + TVL1_ / TVL2_ * (KVL1_ * omega - x33);
+        const ScalarT x36 = KVL2_ * omega;
+        const ScalarT v36 = KVL17_ * x36 + TVL7_ / TVL8_ * (KVL2_ * omega - x36);
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-
-        ret = std::isfinite(omega) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Pss4c: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT x21 = omega;
-        const RealT x20 = ZERO<RealT>;
-        const RealT x23 = ZERO<RealT>;
-        const RealT x25 = ZERO<RealT>;
-        const RealT x22 = BWLI1_ * omega;
-        const RealT x24 = BWLI2_ * omega;
-        const RealT wli = omega;
-        const RealT x32 = -pelec;
-        const RealT x27 = x32;
-        const RealT x26 = ZERO<RealT>;
-        const RealT x1  = ZERO<RealT>;
-        const RealT x28 = ZERO<RealT>;
-        const RealT x29 = ZERO<RealT>;
-        const RealT x30 = ZERO<RealT>;
-        const RealT x31 = ZERO<RealT>;
-        const RealT wh  = ZERO<RealT>;
-        const RealT x2  = KL1_ * wli;
-        const RealT x3  = KL11_ * x2;
-        const RealT x4  = x3;
-        const RealT x5  = KL2_ * wli;
-        const RealT x6  = KL17_ * x5;
-        const RealT x7  = x6;
-        const RealT vl  = Math::clamp(KL_ * (x4 - x7), VLmin_, VLmax_);
-        const RealT x8  = KI1_ * wli;
-        const RealT x9  = KI11_ * x8;
-        const RealT x10 = x9;
-        const RealT x11 = KI2_ * wli;
-        const RealT x12 = KI17_ * x11;
-        const RealT x13 = x12;
-        const RealT vi  = Math::clamp(KI_ * (x10 - x13), VImin_, VImax_);
-        const RealT x14 = KH1_ * wh;
-        const RealT x15 = KH11_ * x14;
-        const RealT x16 = x15;
-        const RealT x17 = KH2_ * wh;
-        const RealT x18 = KH17_ * x17;
-        const RealT x19 = x18;
-        const RealT vh  = Math::clamp(KH_ * (x16 - x19), VHmin_, VHmax_);
-        const RealT x33 = KVL1_ * wli;
-        const RealT x34 = KVL11_ * x33;
-        const RealT x35 = x34;
-        const RealT x36 = KVL2_ * wli;
-        const RealT x37 = KVL17_ * x36;
-        const RealT x38 = x37;
-        const RealT vvl = Math::clamp(KVL_ * (x35 - x38), VVLmin_, VVLmax_);
-        const RealT vss = Math::clamp(vvl + vl + vi + vh, VSTmin_, VSTmax_);
-
-        y[X1]  = x1;
+        y[X1]  = ZERO<RealT>;
         y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
+        y[X3]  = v2;
+        y[X4]  = v2;
         y[X5]  = x5;
-        y[X6]  = x6;
-        y[X7]  = x7;
+        y[X6]  = v5;
+        y[X7]  = v5;
         y[X8]  = x8;
-        y[X9]  = x9;
-        y[X10] = x10;
+        y[X9]  = v8;
+        y[X10] = v8;
         y[X11] = x11;
-        y[X12] = x12;
-        y[X13] = x13;
-        y[X14] = x14;
-        y[X15] = x15;
-        y[X16] = x16;
-        y[X17] = x17;
-        y[X18] = x18;
-        y[X19] = x19;
-        y[X20] = x20;
-        y[X21] = x21;
-        y[X22] = x22;
-        y[X23] = x23;
-        y[X24] = x24;
-        y[X25] = x25;
-        y[X26] = x26;
-        y[X27] = x27;
-        y[X28] = x28;
-        y[X29] = x29;
-        y[X30] = x30;
-        y[X31] = x31;
+        y[X12] = v11;
+        y[X13] = v11;
+        y[X14] = ZERO<RealT>;
+        y[X15] = ZERO<RealT>;
+        y[X16] = ZERO<RealT>;
+        y[X17] = ZERO<RealT>;
+        y[X18] = ZERO<RealT>;
+        y[X19] = ZERO<RealT>;
+        y[X20] = ZERO<RealT>;
+        y[X21] = omega;
+        y[X22] = BWLI1_ * omega;
+        y[X23] = ZERO<RealT>;
+        y[X24] = BWLI2_ * omega;
+        y[X25] = ZERO<RealT>;
+        y[X26] = ZERO<RealT>;
+        y[X27] = x32;
+        y[X28] = ZERO<RealT>;
+        y[X29] = ZERO<RealT>;
+        y[X30] = ZERO<RealT>;
+        y[X31] = ZERO<RealT>;
         y[X32] = x32;
         y[X33] = x33;
-        y[X34] = x34;
-        y[X35] = x35;
+        y[X34] = v33;
+        y[X35] = v33;
         y[X36] = x36;
-        y[X37] = x37;
-        y[X38] = x38;
-        y[WLI] = wli;
-        y[WH]  = wh;
-        y[VSS] = vss;
+        y[X37] = v36;
+        y[X38] = v36;
+        y[WLI] = omega;
+        y[WH]  = ZERO<RealT>;
+        y[VSS] = output_;
 
+        w[OMEGA] = ScalarT{speed_};
+        w[PELEC] = ScalarT{pelec_};
+
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -324,45 +192,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Pss4c<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto X1  = static_cast<size_t>(Pss4cInternalVariables::X1);
-        const auto X2  = static_cast<size_t>(Pss4cInternalVariables::X2);
-        const auto X3  = static_cast<size_t>(Pss4cInternalVariables::X3);
-        const auto X4  = static_cast<size_t>(Pss4cInternalVariables::X4);
-        const auto X5  = static_cast<size_t>(Pss4cInternalVariables::X5);
-        const auto X6  = static_cast<size_t>(Pss4cInternalVariables::X6);
-        const auto X7  = static_cast<size_t>(Pss4cInternalVariables::X7);
-        const auto X8  = static_cast<size_t>(Pss4cInternalVariables::X8);
-        const auto X9  = static_cast<size_t>(Pss4cInternalVariables::X9);
-        const auto X10 = static_cast<size_t>(Pss4cInternalVariables::X10);
-        const auto X11 = static_cast<size_t>(Pss4cInternalVariables::X11);
-        const auto X12 = static_cast<size_t>(Pss4cInternalVariables::X12);
-        const auto X13 = static_cast<size_t>(Pss4cInternalVariables::X13);
-        const auto X14 = static_cast<size_t>(Pss4cInternalVariables::X14);
-        const auto X15 = static_cast<size_t>(Pss4cInternalVariables::X15);
-        const auto X16 = static_cast<size_t>(Pss4cInternalVariables::X16);
-        const auto X17 = static_cast<size_t>(Pss4cInternalVariables::X17);
-        const auto X18 = static_cast<size_t>(Pss4cInternalVariables::X18);
-        const auto X19 = static_cast<size_t>(Pss4cInternalVariables::X19);
-        const auto X20 = static_cast<size_t>(Pss4cInternalVariables::X20);
-        const auto X21 = static_cast<size_t>(Pss4cInternalVariables::X21);
-        const auto X22 = static_cast<size_t>(Pss4cInternalVariables::X22);
-        const auto X23 = static_cast<size_t>(Pss4cInternalVariables::X23);
-        const auto X24 = static_cast<size_t>(Pss4cInternalVariables::X24);
-        const auto X25 = static_cast<size_t>(Pss4cInternalVariables::X25);
-        const auto X26 = static_cast<size_t>(Pss4cInternalVariables::X26);
-        const auto X27 = static_cast<size_t>(Pss4cInternalVariables::X27);
-        const auto X28 = static_cast<size_t>(Pss4cInternalVariables::X28);
-        const auto X29 = static_cast<size_t>(Pss4cInternalVariables::X29);
-        const auto X30 = static_cast<size_t>(Pss4cInternalVariables::X30);
-        const auto X31 = static_cast<size_t>(Pss4cInternalVariables::X31);
-        const auto X32 = static_cast<size_t>(Pss4cInternalVariables::X32);
-        const auto X33 = static_cast<size_t>(Pss4cInternalVariables::X33);
-        const auto X34 = static_cast<size_t>(Pss4cInternalVariables::X34);
-        const auto X35 = static_cast<size_t>(Pss4cInternalVariables::X35);
-        const auto X36 = static_cast<size_t>(Pss4cInternalVariables::X36);
-        const auto X37 = static_cast<size_t>(Pss4cInternalVariables::X37);
-        const auto X38 = static_cast<size_t>(Pss4cInternalVariables::X38);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[X1]  = true;
         tag_[X2]  = true;
@@ -405,69 +234,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Pss4c<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Pss4c<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Pss4c<scalar_type, index_type>::setSignalIndices()
+      void Pss4c<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(Pss4cExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(Pss4cExternalVariables::PELEC);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pss4cSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pss4cSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Pss4c<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(Pss4cExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(Pss4cExternalVariables::PELEC);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Pss4cSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pss4cSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -476,70 +260,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Pss4c<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto X1  = static_cast<size_t>(Pss4cInternalVariables::X1);
-        const auto X2  = static_cast<size_t>(Pss4cInternalVariables::X2);
-        const auto X3  = static_cast<size_t>(Pss4cInternalVariables::X3);
-        const auto X4  = static_cast<size_t>(Pss4cInternalVariables::X4);
-        const auto X5  = static_cast<size_t>(Pss4cInternalVariables::X5);
-        const auto X6  = static_cast<size_t>(Pss4cInternalVariables::X6);
-        const auto X7  = static_cast<size_t>(Pss4cInternalVariables::X7);
-        const auto X8  = static_cast<size_t>(Pss4cInternalVariables::X8);
-        const auto X9  = static_cast<size_t>(Pss4cInternalVariables::X9);
-        const auto X10 = static_cast<size_t>(Pss4cInternalVariables::X10);
-        const auto X11 = static_cast<size_t>(Pss4cInternalVariables::X11);
-        const auto X12 = static_cast<size_t>(Pss4cInternalVariables::X12);
-        const auto X13 = static_cast<size_t>(Pss4cInternalVariables::X13);
-        const auto X14 = static_cast<size_t>(Pss4cInternalVariables::X14);
-        const auto X15 = static_cast<size_t>(Pss4cInternalVariables::X15);
-        const auto X16 = static_cast<size_t>(Pss4cInternalVariables::X16);
-        const auto X17 = static_cast<size_t>(Pss4cInternalVariables::X17);
-        const auto X18 = static_cast<size_t>(Pss4cInternalVariables::X18);
-        const auto X19 = static_cast<size_t>(Pss4cInternalVariables::X19);
-        const auto X20 = static_cast<size_t>(Pss4cInternalVariables::X20);
-        const auto X21 = static_cast<size_t>(Pss4cInternalVariables::X21);
-        const auto X22 = static_cast<size_t>(Pss4cInternalVariables::X22);
-        const auto X23 = static_cast<size_t>(Pss4cInternalVariables::X23);
-        const auto X24 = static_cast<size_t>(Pss4cInternalVariables::X24);
-        const auto X25 = static_cast<size_t>(Pss4cInternalVariables::X25);
-        const auto X26 = static_cast<size_t>(Pss4cInternalVariables::X26);
-        const auto X27 = static_cast<size_t>(Pss4cInternalVariables::X27);
-        const auto X28 = static_cast<size_t>(Pss4cInternalVariables::X28);
-        const auto X29 = static_cast<size_t>(Pss4cInternalVariables::X29);
-        const auto X30 = static_cast<size_t>(Pss4cInternalVariables::X30);
-        const auto X31 = static_cast<size_t>(Pss4cInternalVariables::X31);
-        const auto X32 = static_cast<size_t>(Pss4cInternalVariables::X32);
-        const auto X33 = static_cast<size_t>(Pss4cInternalVariables::X33);
-        const auto X34 = static_cast<size_t>(Pss4cInternalVariables::X34);
-        const auto X35 = static_cast<size_t>(Pss4cInternalVariables::X35);
-        const auto X36 = static_cast<size_t>(Pss4cInternalVariables::X36);
-        const auto X37 = static_cast<size_t>(Pss4cInternalVariables::X37);
-        const auto X38 = static_cast<size_t>(Pss4cInternalVariables::X38);
-        const auto WLI = static_cast<size_t>(Pss4cInternalVariables::WLI);
-        const auto WH  = static_cast<size_t>(Pss4cInternalVariables::WH);
-        const auto VSS = static_cast<size_t>(Pss4cInternalVariables::VSS);
-
-        const auto OMEGA = static_cast<size_t>(Pss4cExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(Pss4cExternalVariables::PELEC);
-
         const ScalarT x1  = y[X1];
         const ScalarT x2  = y[X2];
         const ScalarT x3  = y[X3];
@@ -621,8 +348,8 @@ namespace GridKit
         const ScalarT x37_dot = yp[X37];
         const ScalarT x38_dot = yp[X38];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT pelec = this->toComponentBase(ws[PELEC]);
+        const ScalarT omega = w[OMEGA];
+        const ScalarT pelec = this->toComponentBase(w[PELEC]);
 
         const ScalarT d20 = (omega - x21 - BLI_ * x20) / ALI_;
         const ScalarT n1  = x21 + DLI_ * x20 + CLI_ * d20 - li1_on_ * x23;
@@ -707,18 +434,24 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Pss4c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pss4c");
+        const Model::InitialValueReader initial_values(data, "Pss4c");
+        const Model::ParameterReader    reader(data, "Pss4c");
+
+        output_ = initial_values.requireReal(InitialValue::output);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         CLI_    = reader.readReal(Params::CLI).value_or(CLI_);
@@ -828,22 +561,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::vss, [this]
-                      { return y_.getData()[static_cast<size_t>(Pss4cInternalVariables::VSS)]; });
+                      { return y_.getData()[VSS]; });
         monitor_->set(Variable::wli, [this]
-                      { return y_.getData()[static_cast<size_t>(Pss4cInternalVariables::WLI)]; });
+                      { return y_.getData()[WLI]; });
         monitor_->set(Variable::wh, [this]
-                      { return y_.getData()[static_cast<size_t>(Pss4cInternalVariables::WH)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Pss4c<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Pss4c: TH, TL2, TL4, TL6, TL8, TL10, TL12, TI2, TI4, TI6, TI8, TI10, TI12, TH2, TH4, TH6, TH8, TH10, TH12, TVL2, TVL4, TVL6, TVL8, TVL10, and TVL12 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[WH]; });
       }
 
       /**
@@ -852,40 +574,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pss4c<scalar_type, index_type>::setDerivedParameters()
       {
-        if (TH_ < TIME_CONSTANT_MINIMUM || TL2_ < TIME_CONSTANT_MINIMUM || TL4_ < TIME_CONSTANT_MINIMUM || TL6_ < TIME_CONSTANT_MINIMUM || TL8_ < TIME_CONSTANT_MINIMUM || TL10_ < TIME_CONSTANT_MINIMUM || TL12_ < TIME_CONSTANT_MINIMUM || TI2_ < TIME_CONSTANT_MINIMUM || TI4_ < TIME_CONSTANT_MINIMUM || TI6_ < TIME_CONSTANT_MINIMUM || TI8_ < TIME_CONSTANT_MINIMUM || TI10_ < TIME_CONSTANT_MINIMUM || TI12_ < TIME_CONSTANT_MINIMUM || TH2_ < TIME_CONSTANT_MINIMUM || TH4_ < TIME_CONSTANT_MINIMUM || TH6_ < TIME_CONSTANT_MINIMUM || TH8_ < TIME_CONSTANT_MINIMUM || TH10_ < TIME_CONSTANT_MINIMUM || TH12_ < TIME_CONSTANT_MINIMUM || TVL2_ < TIME_CONSTANT_MINIMUM || TVL4_ < TIME_CONSTANT_MINIMUM || TVL6_ < TIME_CONSTANT_MINIMUM || TVL8_ < TIME_CONSTANT_MINIMUM || TVL10_ < TIME_CONSTANT_MINIMUM || TVL12_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        TH_    = std::max(TH_, TIME_CONSTANT_MINIMUM);
-        TL2_   = std::max(TL2_, TIME_CONSTANT_MINIMUM);
-        TL4_   = std::max(TL4_, TIME_CONSTANT_MINIMUM);
-        TL6_   = std::max(TL6_, TIME_CONSTANT_MINIMUM);
-        TL8_   = std::max(TL8_, TIME_CONSTANT_MINIMUM);
-        TL10_  = std::max(TL10_, TIME_CONSTANT_MINIMUM);
-        TL12_  = std::max(TL12_, TIME_CONSTANT_MINIMUM);
-        TI2_   = std::max(TI2_, TIME_CONSTANT_MINIMUM);
-        TI4_   = std::max(TI4_, TIME_CONSTANT_MINIMUM);
-        TI6_   = std::max(TI6_, TIME_CONSTANT_MINIMUM);
-        TI8_   = std::max(TI8_, TIME_CONSTANT_MINIMUM);
-        TI10_  = std::max(TI10_, TIME_CONSTANT_MINIMUM);
-        TI12_  = std::max(TI12_, TIME_CONSTANT_MINIMUM);
-        TH2_   = std::max(TH2_, TIME_CONSTANT_MINIMUM);
-        TH4_   = std::max(TH4_, TIME_CONSTANT_MINIMUM);
-        TH6_   = std::max(TH6_, TIME_CONSTANT_MINIMUM);
-        TH8_   = std::max(TH8_, TIME_CONSTANT_MINIMUM);
-        TH10_  = std::max(TH10_, TIME_CONSTANT_MINIMUM);
-        TH12_  = std::max(TH12_, TIME_CONSTANT_MINIMUM);
-        TVL2_  = std::max(TVL2_, TIME_CONSTANT_MINIMUM);
-        TVL4_  = std::max(TVL4_, TIME_CONSTANT_MINIMUM);
-        TVL6_  = std::max(TVL6_, TIME_CONSTANT_MINIMUM);
-        TVL8_  = std::max(TVL8_, TIME_CONSTANT_MINIMUM);
-        TVL10_ = std::max(TVL10_, TIME_CONSTANT_MINIMUM);
-        TVL12_ = std::max(TVL12_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<PSS4C_MANIFEST>({&TH_, &TL2_, &TL4_, &TL6_, &TL8_, &TL10_, &TL12_, &TI2_, &TI4_, &TI6_, &TI8_, &TI10_, &TI12_, &TH2_, &TH4_, &TH6_, &TH8_, &TH10_, &TH12_, &TVL2_, &TVL4_, &TVL6_, &TVL8_, &TVL10_, &TVL12_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 

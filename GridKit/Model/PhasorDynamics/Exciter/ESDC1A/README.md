@@ -319,22 +319,21 @@ $E_{\mathrm{fd}}$  | [p.u.] | `efd`   | Field voltage (machine base)     |
   V_r, V_i
     &\leftarrow \text{terminal-bus voltage} \\
   E_{\mathrm{fd}}
-    &\leftarrow \text{machine field voltage} \\
+    &\leftarrow \text{state field voltage} \\
   \omega
-    &\leftarrow \text{machine speed deviation or }0 \\
+    &\leftarrow \text{state speed deviation} \\
   V_S
-    &\leftarrow \text{stabilizer signal or }0 \\
+    &\leftarrow \text{state stabilizer signal} \\
   V_{\mathrm{uel}}
-    &\leftarrow \text{under-excitation limiter input or }0
+    &\leftarrow \text{state under-excitation limiter input} \\
+  V_{\mathrm{ref}}
+    &\leftarrow \text{state voltage-control reference}
 \end{aligned}
 ```
 
-Initialization never replaces the seeded value held in $E_{\mathrm{fd}}$.
-
 ### Internal Initialization
 
-All internal derivatives initialize to zero. The UEL high-value gate uses the
-inverse smooth [ramp](../../../../CommonMath.md#ramp) $\rho^{-1}$:
+All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
@@ -348,57 +347,25 @@ inverse smooth [ramp](../../../../CommonMath.md#ramp) $\rho^{-1}$:
   V_{\mathrm{FE}}
     &\leftarrow K_E^{\mathrm{eff}} E_{\mathrm{fd}}' + s_e \\
   V_R
-    &\leftarrow V_{\mathrm{FE}} \\
-  V_{\mathrm{HV}}
-    &\leftarrow \dfrac{V_R}{K_A} \\
-  V_{\mathrm{LL}}
-    &\leftarrow
-      \begin{cases}
-        V_{\mathrm{uel}}
-          + \rho^{-1}
-            (V_{\mathrm{HV}}-V_{\mathrm{uel}})
-          & s_{\mathrm{uel}} = 0 \\
-        V_{\mathrm{HV}}
-          & s_{\mathrm{uel}} = 1
-      \end{cases} \\
+    &\leftarrow \min\!\left(\max\!\left(V_{\mathrm{FE}},\,V_R^{\min}\right),\,V_R^{\max}\right) \\
   V_F
     &\leftarrow 0 \\
   e_V
-    &\leftarrow V_{\mathrm{LL}} \\
-  x_{\mathrm{LL}}
-    &\leftarrow e_V
-\end{aligned}
-```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_{\mathrm{ref}}
     &\leftarrow
-      e_V
-      + V_C
-      + V_F
-      - V_S
-      - s_{\mathrm{uel}}V_{\mathrm{uel}}
+      V_{\mathrm{ref}}
+      + V_S
+      + s_{\mathrm{uel}}V_{\mathrm{uel}}
+      - V_C \\
+  x_{\mathrm{LL}}, V_{\mathrm{LL}}
+    &\leftarrow e_V \\
+  V_{\mathrm{HV}}
+    &\leftarrow
+      s_{\mathrm{uel}}V_{\mathrm{LL}}
+      + (1-s_{\mathrm{uel}})\,\text{max}(V_{\mathrm{LL}},V_{\mathrm{uel}})
 \end{aligned}
 ```
 
-ESDC1A writes the resolved voltage-control reference to an attached `vref`
-signal input. If no controller is connected, that value is used as a constant
-reference input.
-
-### Initialization Validation
-
-Initialization rejects a non-finite or zero bus-voltage magnitude, a
-non-finite field-voltage seed, non-finite `speed`, `vs`, or `vuel` inputs, a nonpositive
-speed multiplier $1 + s_{\mathrm{spd}}\omega$, $E_{\mathrm{fd}}'<0$ while
-$s_{\mathrm{lim}}=1$, initial $V_R$ outside $[V_R^{\min},V_R^{\max}]$,
-and high-value-gate active
-starts with $s_{\mathrm{uel}} = 0$ and
-$V_{\mathrm{HV}}\le V_{\mathrm{uel}}$.
-
-A rejected initialization leaves states and signals unchanged.
+A regulator output outside its limits starts at the nearest limit.
 
 ## Monitors
 

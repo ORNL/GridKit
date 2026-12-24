@@ -48,6 +48,10 @@ namespace GridKit
 
       const Model::ParameterReader    parameters(data, "Genrou");
       const Model::InitialValueReader initial_values(data, "Genrou");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      pmech_      = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+      efd_        = initial_values.readReal(InitialValue::efd).value_or(efd_);
+      speed_      = initial_values.readReal(InitialValue::speed).value_or(speed_);
 
       ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
       ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
@@ -197,19 +201,24 @@ namespace GridKit
       return checks;
     }
 
-    /**
-     * Initialization of the branch model
-     *
-     */
+    /// Initialize from this device's operating point and bus voltages.
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::initialize()
     {
+      if (!this->verifyAndLog())
+      {
+        return 1;
+      }
+      if (!in_service_)
+      {
+        return this->initializeOutOfService();
+      }
+
       // Network Frame Terminal Values
-      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
-      const auto& vr  = bus->Vr();
-      const auto& vi  = bus->Vi();
-      ScalarT     ir  = this->toComponentBase(static_cast<ScalarT>(ir_));
-      ScalarT     ii  = this->toComponentBase(static_cast<ScalarT>(ii_));
+      ScalarT vr = bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
+      ScalarT vi = bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
+      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
+      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
 
       // The subtransient-flux magnitude is invariant under the rotor-frame
       // rotation, so saturation is available directly from network quantities.
@@ -231,11 +240,10 @@ namespace GridKit
       ScalarT psidp = vq - (Xdpp_ - Xl_) * id;
       ScalarT Eqp   = psidp + (Xdp_ - Xl_) * id;
 
-      ScalarT omega(0.0);
-
-      auto* y  = y_.getData();
-      auto* yp = yp_.getData();
-      auto* h  = h_.getData();
+      const ScalarT omega{speed_};
+      auto*         y  = y_.getData();
+      auto*         h  = h_.getData();
+      auto*         yp = yp_.getData();
 
       y[DELTA]       = delta;
       y[OMEGA]       = omega;
@@ -256,35 +264,21 @@ namespace GridKit
       y[TE]          = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
       y[ID]          = id;
       y[IQ]          = iq;
-
-      h[IR] = this->toSystemBase(ir);
-      h[II] = this->toSystemBase(ii);
-
-      // TODO: Writing to an input signal seems very wrong. Check to see if this
-      //       could be handled differently
-
-      // Convert Te to system base for governor PM signal.
-      ScalarT Te = y[TE];
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
-      {
-        pmech_port.writeValue(pmech_set_);
-      }
-
-      efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat);
-      if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
-      {
-        efd_port.writeValue(efd_set_);
-      }
+      h[IR]          = ir_;
+      h[II]          = ii_;
 
       for (IdxT i = 0; i < size_; ++i)
       {
         yp[static_cast<size_t>(i)] = 0.0;
       }
 
+      auto* w = w_.getData();
+      w[PM]   = pmech_;
+      w[EFD]  = efd_;
+      w_.setDataUpdated();
       y_.setDataUpdated();
-      yp_.setDataUpdated();
       h_.setDataUpdated();
+      yp_.setDataUpdated();
 
       // For DependencyTracking::Variable, set variable numbers
       if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
@@ -303,7 +297,7 @@ namespace GridKit
     {
       for (IdxT i = 0; i < size_; ++i)
       {
-        tag_[static_cast<size_t>(i)] = i < 6;
+        tag_[static_cast<size_t>(i)] = in_service_ && i < 6;
       }
       return 0;
     }
@@ -338,6 +332,11 @@ namespace GridKit
         const ScalarT* w,
         ScalarT*       f)
     {
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
+
       /* Read variables */
       ScalarT delta  = y[DELTA];
       ScalarT omega  = y[OMEGA];
@@ -407,6 +406,13 @@ namespace GridKit
         const ScalarT*                  w,
         ScalarT*                        h)
     {
+      if (!in_service_)
+      {
+        h[IR] = ScalarT{0};
+        h[II] = ScalarT{0};
+        return 0;
+      }
+
       const ScalarT delta = y[DELTA];
       const ScalarT vr    = w[VR];
       const ScalarT vi    = w[VI];
@@ -466,14 +472,12 @@ namespace GridKit
       w[VI] = bus->Vi();
 
       // Mechanical Power
-      w[PM] = pmech_set_;
       if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {
         w[PM] = pmech_port.readSignal();
       }
 
       // Exciter Efield
-      w[EFD] = efd_set_;
       if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
       {
         w[EFD] = efd_port.readSignal();

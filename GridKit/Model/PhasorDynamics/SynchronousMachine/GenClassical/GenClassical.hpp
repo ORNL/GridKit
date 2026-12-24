@@ -72,7 +72,7 @@ namespace GridKit
       using ScalarT      = scalar_type;
       using IdxT         = index_type;
       using RealT        = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT   = GenClassicalData<RealT, IdxT>;
+      using ModelDataT   = typename GenClassicalData<RealT, IdxT>::View;
       using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
       using MonitorT     = Model::VariableMonitor<GenClassical, GenClassicalData>;
 
@@ -89,6 +89,8 @@ namespace GridKit
       static constexpr auto II = static_cast<size_t>(GenClassicalCouplingTerms::II);
 
     public:
+      static constexpr const auto& manifest = GENCLASSICAL_MANIFEST;
+
       explicit GenClassical(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -160,11 +162,15 @@ namespace GridKit
       RealT B_;
 
       /* Setpoints for control variables (determined at initialization) */
-      ScalarT pmech_set_{0.0};
-      ScalarT efd_set_{0.0};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
+
+      /// Device operating point on system base.
+      RealT pmech_{0.0};
+      RealT efd_{0.0};
+      RealT speed_{ZERO<RealT>};
+      bool  in_service_{true};
     };
 
   } // namespace PhasorDynamics

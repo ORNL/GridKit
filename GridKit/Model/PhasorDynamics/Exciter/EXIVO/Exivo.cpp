@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the EXIVO exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ExivoImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Exivo<double, long int>;
       template class Exivo<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Exivo, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

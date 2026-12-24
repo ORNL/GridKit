@@ -74,7 +74,7 @@ namespace GridKit
         using ScalarT             = scalar_type;
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT          = IeeestData<RealT, IdxT>;
+        using ModelDataT          = typename IeeestData<RealT, IdxT>::View;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Ieeest, IeeestData>;
@@ -96,6 +96,8 @@ namespace GridKit
         static constexpr auto VSS = static_cast<size_t>(IeeestCouplingTerms::VSS);
 
       public:
+        static constexpr const auto& manifest = IEEEST_MANIFEST;
+
         explicit Ieeest(const ModelDataT& data);
         ~Ieeest();
 
@@ -178,6 +180,10 @@ namespace GridKit
 
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
+
+        /// Device operating point on system base.
+        RealT input_{0};
+        RealT output_{ZERO<RealT>};
       };
 
     } // namespace Stabilizer

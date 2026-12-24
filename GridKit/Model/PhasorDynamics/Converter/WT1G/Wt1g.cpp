@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WT1G induction generator model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Wt1gImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wt1g<double, long int>;
       template class Wt1g<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Wt1g, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

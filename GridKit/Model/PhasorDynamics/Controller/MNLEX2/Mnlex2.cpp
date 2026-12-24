@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the MNLEX2 limiter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Mnlex2Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Mnlex2<double, long int>;
       template class Mnlex2<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Mnlex2, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

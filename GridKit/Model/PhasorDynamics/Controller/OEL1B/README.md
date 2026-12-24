@@ -149,13 +149,12 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  I_\mathrm{fd} &\leftarrow \text{machine field current}
-\end{aligned}
-```
+Symbol           | Units  | JSON   | Description                  | Default
+-----------------|--------|--------|------------------------------|--------
+$V_\mathrm{oel}$ | [p.u.] | `voel` | Ceiling of the field voltage |
+$I_\mathrm{fd}$  | [p.u.] | `ifd`  | Machine field current        | 0.0
 
 ### Internal Initialization
 
@@ -165,19 +164,9 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   I_\mathrm{pu} &\leftarrow \dfrac{I_\mathrm{fd}}{I_\mathrm{fd}^\mathrm{rate}} \\
   r_T &\leftarrow \text{above}(I_\mathrm{pu};\, I_\mathrm{TF}) - K_\mathrm{CD}\,\text{ramp}(I_\mathrm{TF} - I_\mathrm{pu}) \\
-  x_T &\leftarrow -0.01 \\
-  V_\mathrm{oel} &\leftarrow \text{min}\left(I_\mathrm{fd}^\mathrm{rate}\,\text{min}(V_\mathrm{inst}, V_\mathrm{timed}), V^\mathrm{open}\right)
+  x_T &\leftarrow -0.01
 \end{aligned}
 ```
-
-The offset 0.01 closes the sharp limiter, so the timer starts at rest just
-below 0.
-
-Initialization rejects $I_\mathrm{pu}$ at or above $I_\mathrm{TF}$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

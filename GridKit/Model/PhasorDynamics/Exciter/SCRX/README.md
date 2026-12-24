@@ -156,37 +156,21 @@ $E_{\mathrm{fd}}$  | [p.u.] | `efd`  | Field voltage (machine base)            |
 
 ### Internal Initialization
 
-SCRX computes the reference from the machine field voltage $E_{\mathrm{fd}}$
-and sets all internal derivatives to zero.
+Use the bus voltage magnitude for each unconnected voltage input. The state
+supplies the reference and field voltage. Set all derivatives to zero.
 
 ```math
 \begin{aligned}
-  M_{\mathrm{src}} &\leftarrow (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}} \\
-  E_{\mathrm{fd}}' &\leftarrow \dfrac{E_{\mathrm{fd}}}{M_{\mathrm{src}}} \\
-  V_{\mathrm{LL}} &\leftarrow \dfrac{1}{K}
-    \begin{cases}
-      E_{\mathrm{fd}}'
-        & T_E > 0 \\
-      \text{iclamp}\!(
-        E_{\mathrm{fd}}'; E_{\mathrm{fd}}^{\min}, E_{\mathrm{fd}}^{\max}
-      )
-        & T_E = 0
-    \end{cases} \\
-  e_V &\leftarrow V_{\mathrm{LL}} \\
-  x_{\mathrm{LL}} &\leftarrow e_V \\
-  V_{\mathrm{ref}}
-    &\leftarrow e_V + E_C
-       - V_{\mathrm{uel}} - V_S - V_{\mathrm{oel}}
+  M_{\mathrm{src}} &\leftarrow (1-C_{\mathrm{sw}})E_T+C_{\mathrm{sw}} \\
+  E'_{\mathrm{fd}} &\leftarrow E_{\mathrm{fd}}/M_{\mathrm{src}} \\
+  e_V &\leftarrow V_{\mathrm{ref}} + V_{\mathrm{uel}} + V_S + V_{\mathrm{oel}} - E_C \\
+  x_{\mathrm{LL}}, V_{\mathrm{LL}} &\leftarrow e_V
 \end{aligned}
 ```
 
-`iclamp` inverts the smooth clamp. At either limit it returns a finite
-input that reproduces $E_{\mathrm{fd}}'$ to roundoff.
-
-### Initialization Validation
-
-Initialization requires $M_{\mathrm{src}}\ne 0$ and
-$E_{\mathrm{fd}}^{\min}\le E_{\mathrm{fd}}'\le E_{\mathrm{fd}}^{\max}$.
+Use zero for disconnected limiter inputs. The source multiplier must be
+finite and nonzero, and the initial field voltage before source scaling
+must lie within its configured limits.
 
 ## Monitors
 

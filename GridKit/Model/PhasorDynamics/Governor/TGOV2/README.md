@@ -58,13 +58,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|----------------------------------
-`speed`  | Input  | Known   | Machine speed deviation
-`ivalve` | Input  | Known   | Intercept valve position
-`pref`   | Input  | Unknown | Speed-load reference
-`paux`   | Input  | Known   | Auxiliary power input
-`pmech`  | Output | Known   | Mechanical power output; required
+Name     | Port   | Init  | Description
+---------|--------|-------|----------------------------------
+`speed`  | Input  | Known | Machine speed deviation
+`ivalve` | Input  | Known | Intercept valve position
+`pref`   | Input  | Known | Speed-load reference
+`paux`   | Input  | Known | Auxiliary power input
+`pmech`  | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -129,16 +129,15 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  v &\leftarrow \text{intercept valve position or 1.0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
-\end{aligned}
-```
+Symbol           | Units  | JSON     | Description              | Default
+-----------------|--------|----------|--------------------------|--------
+$P_\mathrm{m}$   | [p.u.] | `pmech`  | Mechanical power output  |
+$\omega$         | [p.u.] | `speed`  | Machine speed deviation  | 0.0
+$v$              | [p.u.] | `ivalve` | Intercept valve position | 1.0
+$P^\mathrm{aux}$ | [p.u.] | `paux`   | Auxiliary power input    | 0.0
+$P^\mathrm{ref}$ | [p.u.] | `pref`   | Speed-load reference     | 0.0
 
 ### Internal Initialization
 
@@ -146,25 +145,13 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  s_v &\leftarrow K + v(1 - K) \\
-  V &\leftarrow \dfrac{1}{s_v}\left[k_\mathrm{base}P_\mathrm{m} + D_\mathrm{t}\omega\right] \\
+  V &\leftarrow \min\left(\max\left(\dfrac{k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega}{R}, V^{\min}\right), V^{\max}\right) \\
   P_\mathrm{RH} &\leftarrow (1 - K)V \\
   P_\mathrm{IV} &\leftarrow v P_\mathrm{RH}
 \end{aligned}
 ```
 
-Initialization rejects $s_v \le 0$ and $V$ outside $[V^{\min}, V^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[R V + \omega\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

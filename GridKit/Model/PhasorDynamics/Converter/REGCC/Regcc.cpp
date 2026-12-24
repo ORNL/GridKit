@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the REGCC converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "RegccImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Regcc<double, long int>;
       template class Regcc<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Regcc, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -6,10 +6,13 @@
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassicalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -35,10 +38,6 @@ namespace GridKit
 
       TestStatus compare(const SystemModelDataT& a, const SystemModelDataT& b)
       {
-        using namespace GridKit::PhasorDynamics;
-        using namespace GridKit::PhasorDynamics::Governor;
-        using namespace GridKit::PhasorDynamics::Exciter;
-
         TestStatus success = true;
 
         success *= a.bus.size() == b.bus.size();
@@ -62,144 +61,17 @@ namespace GridKit
           success *= as.signal_id == bs.signal_id;
         }
 
-        success *= a.branch.size() == b.branch.size();
-        for (std::size_t i = 0; i < a.branch.size(); ++i)
+        success *= a.devices.size() == b.devices.size();
+        for (std::size_t i = 0; i < a.devices.size() && i < b.devices.size(); ++i)
         {
-          using Param = BranchParameters;
-
-          const auto& abr = a.branch[i];
-          const auto& bbr = b.branch[i];
-
-          success *= abr.buses.at(BranchBuses::bus1) == bbr.buses.at(BranchBuses::bus1);
-          success *= abr.buses.at(BranchBuses::bus2) == bbr.buses.at(BranchBuses::bus2);
-          success *= abr.parameters.at(Param::R) == bbr.parameters.at(Param::R);
-          success *= abr.parameters.at(Param::X) == bbr.parameters.at(Param::X);
-          success *= abr.parameters.at(Param::G) == bbr.parameters.at(Param::G);
-          success *= abr.parameters.at(Param::B) == bbr.parameters.at(Param::B);
-        }
-
-        success *= a.genrou.size() == b.genrou.size();
-        for (std::size_t i = 0; i < a.genrou.size(); ++i)
-        {
-          constexpr auto BUS = GenrouBuses::bus;
-          using Param        = GenrouParameters;
-
-          const auto& ag = a.genrou[i];
-          const auto& bg = b.genrou[i];
-
-          success *= ag.buses.at(BUS) == bg.buses.at(BUS);
-          success *= ag.parameters.at(Param::H) == bg.parameters.at(Param::H);
-          success *= ag.parameters.at(Param::D) == bg.parameters.at(Param::D);
-          success *= ag.parameters.at(Param::Ra) == bg.parameters.at(Param::Ra);
-          success *= ag.parameters.at(Param::Tdop) == bg.parameters.at(Param::Tdop);
-          success *= ag.parameters.at(Param::Tdopp) == bg.parameters.at(Param::Tdopp);
-          success *= ag.parameters.at(Param::Tqopp) == bg.parameters.at(Param::Tqopp);
-          success *= ag.parameters.at(Param::Tqop) == bg.parameters.at(Param::Tqop);
-          success *= ag.parameters.at(Param::Xd) == bg.parameters.at(Param::Xd);
-          success *= ag.parameters.at(Param::Xdp) == bg.parameters.at(Param::Xdp);
-          success *= ag.parameters.at(Param::Xdpp) == bg.parameters.at(Param::Xdpp);
-          success *= ag.parameters.at(Param::Xq) == bg.parameters.at(Param::Xq);
-          success *= ag.parameters.at(Param::Xqp) == bg.parameters.at(Param::Xqp);
-          success *= ag.parameters.at(Param::Xqpp) == bg.parameters.at(Param::Xqpp);
-          success *= ag.parameters.at(Param::Xl) == bg.parameters.at(Param::Xl);
-          success *= ag.parameters.at(Param::S10) == bg.parameters.at(Param::S10);
-          success *= ag.parameters.at(Param::S12) == bg.parameters.at(Param::S12);
-        }
-
-        success *= a.genclassical.size() == b.genclassical.size();
-        for (std::size_t i = 0; i < a.genclassical.size(); ++i)
-        {
-          constexpr auto BUS = GenClassicalBuses::bus;
-          using Param        = GenClassicalParameters;
-
-          const auto& ag = a.genclassical[i];
-          const auto& bg = b.genclassical[i];
-
-          success *= ag.buses.at(BUS) == bg.buses.at(BUS);
-          success *= ag.parameters.at(Param::H) == bg.parameters.at(Param::H);
-          success *= ag.parameters.at(Param::D) == bg.parameters.at(Param::D);
-          success *= ag.parameters.at(Param::Ra) == bg.parameters.at(Param::Ra);
-          success *= ag.parameters.at(Param::Xdp) == bg.parameters.at(Param::Xdp);
-        }
-
-        success *= a.gov.size() == b.gov.size();
-        for (std::size_t i = 0; i < a.gov.size(); ++i)
-        {
-          using SignalIn  = Tgov1SignalInputs;
-          using SignalOut = Tgov1SignalOutputs;
-          using Param     = Tgov1Parameters;
-
-          const auto& ag = a.gov[i];
-          const auto& bg = b.gov[i];
-
-          success *= ag.signal_inputs.count(SignalIn::speed) == bg.signal_inputs.count(SignalIn::speed);
-          if (ag.signal_inputs.count(SignalIn::speed))
-          {
-            success *= ag.signal_inputs.at(SignalIn::speed) == bg.signal_inputs.at(SignalIn::speed);
-          }
-          success *= ag.signal_outputs.count(SignalOut::pmech) == bg.signal_outputs.count(SignalOut::pmech);
-          if (ag.signal_outputs.count(SignalOut::pmech))
-          {
-            success *= ag.signal_outputs.at(SignalOut::pmech) == bg.signal_outputs.at(SignalOut::pmech);
-          }
-          success *= ag.parameters.at(Param::Trate) == bg.parameters.at(Param::Trate);
-          success *= ag.parameters.at(Param::R) == bg.parameters.at(Param::R);
-          success *= ag.parameters.at(Param::Pvmin) == bg.parameters.at(Param::Pvmin);
-          success *= ag.parameters.at(Param::Pvmax) == bg.parameters.at(Param::Pvmax);
-          success *= ag.parameters.at(Param::T1) == bg.parameters.at(Param::T1);
-          success *= ag.parameters.at(Param::T2) == bg.parameters.at(Param::T2);
-          success *= ag.parameters.at(Param::T3) == bg.parameters.at(Param::T3);
-          success *= ag.parameters.at(Param::Dt) == bg.parameters.at(Param::Dt);
-        }
-
-        success *= a.exciter.size() == b.exciter.size();
-        for (std::size_t i = 0; i < a.exciter.size(); ++i)
-        {
-          using SignalIn  = Ieeet1SignalInputs;
-          using SignalOut = Ieeet1SignalOutputs;
-          using Param     = Ieeet1Parameters;
-
-          const auto& ae = a.exciter[i];
-          const auto& be = b.exciter[i];
-
-          success *= ae.buses.at(Ieeet1Buses::bus) == be.buses.at(Ieeet1Buses::bus);
-          success *= ae.signal_inputs.count(SignalIn::speed) == be.signal_inputs.count(SignalIn::speed);
-          if (ae.signal_inputs.count(SignalIn::speed))
-          {
-            success *= ae.signal_inputs.at(SignalIn::speed) == be.signal_inputs.at(SignalIn::speed);
-          }
-          success *= ae.signal_outputs.count(SignalOut::efd) == be.signal_outputs.count(SignalOut::efd);
-          if (ae.signal_outputs.count(SignalOut::efd))
-          {
-            success *= ae.signal_outputs.at(SignalOut::efd) == be.signal_outputs.at(SignalOut::efd);
-          }
-          success *= ae.parameters.at(Param::Tr) == be.parameters.at(Param::Tr);
-          success *= ae.parameters.at(Param::Ka) == be.parameters.at(Param::Ka);
-          success *= ae.parameters.at(Param::Ta) == be.parameters.at(Param::Ta);
-          success *= ae.parameters.at(Param::Ke) == be.parameters.at(Param::Ke);
-          success *= ae.parameters.at(Param::Te) == be.parameters.at(Param::Te);
-          success *= ae.parameters.at(Param::Kf) == be.parameters.at(Param::Kf);
-          success *= ae.parameters.at(Param::Tf) == be.parameters.at(Param::Tf);
-          success *= ae.parameters.at(Param::Vrmin) == be.parameters.at(Param::Vrmin);
-          success *= ae.parameters.at(Param::Vrmax) == be.parameters.at(Param::Vrmax);
-          success *= ae.parameters.at(Param::E1) == be.parameters.at(Param::E1);
-          success *= ae.parameters.at(Param::E2) == be.parameters.at(Param::E2);
-          success *= ae.parameters.at(Param::Se1) == be.parameters.at(Param::Se1);
-          success *= ae.parameters.at(Param::Se2) == be.parameters.at(Param::Se2);
-          success *= ae.parameters.at(Param::Ispdlim) == be.parameters.at(Param::Ispdlim);
-        }
-
-        success *= a.loadz.size() == b.loadz.size();
-        for (std::size_t i = 0; i < a.loadz.size(); ++i)
-        {
-          using Param = LoadZParameters;
-
-          const auto& al = a.loadz[i];
-          const auto& bl = b.loadz[i];
-
-          success *= al.buses.at(LoadZBuses::bus) == bl.buses.at(LoadZBuses::bus);
-          success *= al.parameters.at(Param::R) == bl.parameters.at(Param::R);
-          success *= al.parameters.at(Param::X) == bl.parameters.at(Param::X);
+          const auto& lhs  = a.devices[i];
+          const auto& rhs  = b.devices[i];
+          success         *= lhs.device_class == rhs.device_class;
+          success         *= lhs.disambiguation_string == rhs.disambiguation_string;
+          success         *= lhs.parameters == rhs.parameters;
+          success         *= lhs.buses == rhs.buses;
+          success         *= lhs.signal_inputs == rhs.signal_inputs;
+          success         *= lhs.signal_outputs == rhs.signal_outputs;
         }
 
         return success;
@@ -271,37 +143,39 @@ namespace GridKit
         set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0;
         set_data.bus[1].initial_values[BusInitialValues::Vi] = 0.0;
 
-        set_data.branch.resize(1);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.1;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.0;
+        auto branch = set_data.add(BRANCH_MANIFEST, "BR1");
+        branch.set(BranchBuses::bus1, set_data.bus[0].bus_id);
+        branch.set(BranchBuses::bus2, set_data.bus[1].bus_id);
+        branch.set(BranchParameters::R, 0.0);
+        branch.set(BranchParameters::X, 0.1);
+        branch.set(BranchParameters::G, 0.0);
+        branch.set(BranchParameters::B, 0.0);
 
-        set_data.genrou.resize(1);
-        set_data.genrou[0].buses[GenrouBuses::bus]             = 0;
-        set_data.genrou[0].parameters[GenrouParameters::H]     = 3.;
-        set_data.genrou[0].parameters[GenrouParameters::D]     = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Ra]    = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdop]  = 7.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdopp] = .04;
-        set_data.genrou[0].parameters[GenrouParameters::Tqopp] = .05;
-        set_data.genrou[0].parameters[GenrouParameters::Tqop]  = .75;
-        set_data.genrou[0].parameters[GenrouParameters::Xd]    = 2.1;
-        set_data.genrou[0].parameters[GenrouParameters::Xdp]   = 0.2;
-        set_data.genrou[0].parameters[GenrouParameters::Xdpp]  = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xq]    = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqp]   = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqpp]  = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xl]    = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::S10]   = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::S12]   = 0.;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
+        auto machine = set_data.add(GENROU_MANIFEST, "DV1");
+        machine.set(GenrouBuses::bus, 0);
+        machine.set(GenrouParameters::H, 3.);
+        machine.set(GenrouParameters::D, 0.);
+        machine.set(GenrouParameters::Ra, 0.);
+        machine.set(GenrouParameters::Tdop, 7.);
+        machine.set(GenrouParameters::Tdopp, .04);
+        machine.set(GenrouParameters::Tqopp, .05);
+        machine.set(GenrouParameters::Tqop, .75);
+        machine.set(GenrouParameters::Xd, 2.1);
+        machine.set(GenrouParameters::Xdp, 0.2);
+        machine.set(GenrouParameters::Xdpp, 0.18);
+        machine.set(GenrouParameters::Xq, 0.5);
+        machine.set(GenrouParameters::Xqp, 0.5);
+        machine.set(GenrouParameters::Xqpp, 0.18);
+        machine.set(GenrouParameters::Xl, 0.15);
+        machine.set(GenrouParameters::S10, 0.);
+        machine.set(GenrouParameters::S12, 0.);
+        machine.monitor(GenrouVar::speed);
 
         // Terminal current of 1 + j0.05013 p.u. at bus 0
-        set_data.genrou[0].initial_values[GenrouInitialValues::ir] = 1.0;
-        set_data.genrou[0].initial_values[GenrouInitialValues::ii] = 0.05012562893380035;
+        machine.set(GenrouInitialValues::ir, 1.0);
+        machine.set(GenrouInitialValues::ii, 0.05012562893380035);
+        machine.set(GenrouInitialValues::pmech, 1.0);
+        machine.set(GenrouInitialValues::efd, 1.9140319990757353);
 
         std::string      in_file   = "TwoBusBasic/TwoBusBasic.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -353,69 +227,69 @@ namespace GridKit
         set_data.signal[2].name      = "Excitation Field";
         set_data.signal[2].signal_id = 2;
 
-        set_data.branch.resize(1);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.1;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.0;
+        auto branch = set_data.add(BRANCH_MANIFEST, "BR1");
+        branch.set(BranchBuses::bus1, set_data.bus[0].bus_id);
+        branch.set(BranchBuses::bus2, set_data.bus[1].bus_id);
+        branch.set(BranchParameters::R, 0.0);
+        branch.set(BranchParameters::X, 0.1);
+        branch.set(BranchParameters::G, 0.0);
+        branch.set(BranchParameters::B, 0.0);
 
-        set_data.genrou.resize(1);
-        set_data.genrou[0].buses[GenrouBuses::bus]                    = 0;
-        set_data.genrou[0].signal_outputs[GenrouSignalOutputs::speed] = 0;
-        set_data.genrou[0].signal_inputs[GenrouSignalInputs::pmech]   = 1;
-        set_data.genrou[0].signal_inputs[GenrouSignalInputs::efd]     = 2;
-        set_data.genrou[0].parameters[GenrouParameters::H]            = 3.;
-        set_data.genrou[0].parameters[GenrouParameters::D]            = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Ra]           = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdop]         = 7.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdopp]        = .04;
-        set_data.genrou[0].parameters[GenrouParameters::Tqopp]        = .05;
-        set_data.genrou[0].parameters[GenrouParameters::Tqop]         = .75;
-        set_data.genrou[0].parameters[GenrouParameters::Xd]           = 2.1;
-        set_data.genrou[0].parameters[GenrouParameters::Xdp]          = 0.2;
-        set_data.genrou[0].parameters[GenrouParameters::Xdpp]         = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xq]           = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqp]          = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqpp]         = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xl]           = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::S10]          = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::S12]          = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::mva]          = 100.0;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
+        auto machine = set_data.add(GENROU_MANIFEST, "DV1");
+        machine.set(GenrouBuses::bus, 0);
+        machine.set(GenrouSignalOutputs::speed, 0);
+        machine.set(GenrouSignalInputs::pmech, 1);
+        machine.set(GenrouSignalInputs::efd, 2);
+        machine.set(GenrouParameters::H, 3.);
+        machine.set(GenrouParameters::D, 0.);
+        machine.set(GenrouParameters::Ra, 0.);
+        machine.set(GenrouParameters::Tdop, 7.);
+        machine.set(GenrouParameters::Tdopp, .04);
+        machine.set(GenrouParameters::Tqopp, .05);
+        machine.set(GenrouParameters::Tqop, .75);
+        machine.set(GenrouParameters::Xd, 2.1);
+        machine.set(GenrouParameters::Xdp, 0.2);
+        machine.set(GenrouParameters::Xdpp, 0.18);
+        machine.set(GenrouParameters::Xq, 0.5);
+        machine.set(GenrouParameters::Xqp, 0.5);
+        machine.set(GenrouParameters::Xqpp, 0.18);
+        machine.set(GenrouParameters::Xl, 0.15);
+        machine.set(GenrouParameters::S10, 0.);
+        machine.set(GenrouParameters::S12, 0.);
+        machine.set(GenrouParameters::mva, 100.0);
+        machine.monitor(GenrouVar::speed);
 
-        set_data.gov.resize(1);
-        set_data.gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
-        set_data.gov[0].signal_outputs[Tgov1SignalOutputs::pmech] = 1;
-        set_data.gov[0].parameters[Tgov1Parameters::Trate]        = 100.0;
-        set_data.gov[0].parameters[Tgov1Parameters::R]            = 0.05;
-        set_data.gov[0].parameters[Tgov1Parameters::Pvmin]        = 0.0;
-        set_data.gov[0].parameters[Tgov1Parameters::Pvmax]        = 1.0;
-        set_data.gov[0].parameters[Tgov1Parameters::T1]           = 0.5;
-        set_data.gov[0].parameters[Tgov1Parameters::T2]           = 2.5;
-        set_data.gov[0].parameters[Tgov1Parameters::T3]           = 7.5;
-        set_data.gov[0].parameters[Tgov1Parameters::Dt]           = 0.0;
+        auto tgov1 = set_data.add(Governor::TGOV1_MANIFEST, "DV2");
+        tgov1.set(Tgov1SignalInputs::speed, 0);
+        tgov1.set(Tgov1SignalOutputs::pmech, 1);
+        tgov1.set(Tgov1Parameters::Trate, 100.0);
+        tgov1.set(Tgov1Parameters::R, 0.05);
+        tgov1.set(Tgov1Parameters::Pvmin, 0.0);
+        tgov1.set(Tgov1Parameters::Pvmax, 1.0);
+        tgov1.set(Tgov1Parameters::T1, 0.5);
+        tgov1.set(Tgov1Parameters::T2, 2.5);
+        tgov1.set(Tgov1Parameters::T3, 7.5);
+        tgov1.set(Tgov1Parameters::Dt, 0.0);
 
-        set_data.exciter.resize(1);
-        set_data.exciter[0].buses[Ieeet1Buses::bus]                  = 0;
-        set_data.exciter[0].signal_inputs[Ieeet1SignalInputs::speed] = 0;
-        set_data.exciter[0].signal_outputs[Ieeet1SignalOutputs::efd] = 2;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Tr]         = 0.0;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Ka]         = 50.;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Ta]         = 0.04;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Ke]         = -0.06;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Te]         = 0.6;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Kf]         = 0.09;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Tf]         = 1.46;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Vrmin]      = -1.;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Vrmax]      = 1.;
-        set_data.exciter[0].parameters[Ieeet1Parameters::E1]         = 2.8;
-        set_data.exciter[0].parameters[Ieeet1Parameters::E2]         = 3.373;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Se1]        = 0.04;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Se2]        = 0.33;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Ispdlim]    = 0.;
-        set_data.exciter[0].monitored_variables.insert(Ieeet1Var::efd);
+        auto ieeet1 = set_data.add(Exciter::IEEET1_MANIFEST, "DV3");
+        ieeet1.set(Ieeet1Buses::bus, 0);
+        ieeet1.set(Ieeet1SignalInputs::speed, 0);
+        ieeet1.set(Ieeet1SignalOutputs::efd, 2);
+        ieeet1.set(Ieeet1Parameters::Tr, 0.0);
+        ieeet1.set(Ieeet1Parameters::Ka, 50.);
+        ieeet1.set(Ieeet1Parameters::Ta, 0.04);
+        ieeet1.set(Ieeet1Parameters::Ke, -0.06);
+        ieeet1.set(Ieeet1Parameters::Te, 0.6);
+        ieeet1.set(Ieeet1Parameters::Kf, 0.09);
+        ieeet1.set(Ieeet1Parameters::Tf, 1.46);
+        ieeet1.set(Ieeet1Parameters::Vrmin, -1.);
+        ieeet1.set(Ieeet1Parameters::Vrmax, 1.);
+        ieeet1.set(Ieeet1Parameters::E1, 2.8);
+        ieeet1.set(Ieeet1Parameters::E2, 3.373);
+        ieeet1.set(Ieeet1Parameters::Se1, 0.04);
+        ieeet1.set(Ieeet1Parameters::Se2, 0.33);
+        ieeet1.set(Ieeet1Parameters::Ispdlim, 0.);
+        ieeet1.monitor(Ieeet1Var::efd);
 
         std::string      in_file   = "TwoBusIeeet1/TwoBusIeeet1.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -455,48 +329,48 @@ namespace GridKit
         set_data.signal[1].name      = "Mechanical Power";
         set_data.signal[1].signal_id = 1;
 
-        set_data.branch.resize(1);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.1;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.0;
+        auto branch = set_data.add(BRANCH_MANIFEST, "BR1");
+        branch.set(BranchBuses::bus1, set_data.bus[0].bus_id);
+        branch.set(BranchBuses::bus2, set_data.bus[1].bus_id);
+        branch.set(BranchParameters::R, 0.0);
+        branch.set(BranchParameters::X, 0.1);
+        branch.set(BranchParameters::G, 0.0);
+        branch.set(BranchParameters::B, 0.0);
 
-        set_data.genrou.resize(1);
-        set_data.genrou[0].buses[GenrouBuses::bus]                    = 0;
-        set_data.genrou[0].signal_outputs[GenrouSignalOutputs::speed] = 0;
-        set_data.genrou[0].signal_inputs[GenrouSignalInputs::pmech]   = 1;
-        set_data.genrou[0].parameters[GenrouParameters::H]            = 3.;
-        set_data.genrou[0].parameters[GenrouParameters::D]            = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Ra]           = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdop]         = 7.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdopp]        = .04;
-        set_data.genrou[0].parameters[GenrouParameters::Tqopp]        = .05;
-        set_data.genrou[0].parameters[GenrouParameters::Tqop]         = .75;
-        set_data.genrou[0].parameters[GenrouParameters::Xd]           = 2.1;
-        set_data.genrou[0].parameters[GenrouParameters::Xdp]          = 0.2;
-        set_data.genrou[0].parameters[GenrouParameters::Xdpp]         = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xq]           = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqp]          = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqpp]         = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xl]           = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::S10]          = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::S12]          = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::mva]          = 100.0;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
+        auto machine = set_data.add(GENROU_MANIFEST, "DV1");
+        machine.set(GenrouBuses::bus, 0);
+        machine.set(GenrouSignalOutputs::speed, 0);
+        machine.set(GenrouSignalInputs::pmech, 1);
+        machine.set(GenrouParameters::H, 3.);
+        machine.set(GenrouParameters::D, 0.);
+        machine.set(GenrouParameters::Ra, 0.);
+        machine.set(GenrouParameters::Tdop, 7.);
+        machine.set(GenrouParameters::Tdopp, .04);
+        machine.set(GenrouParameters::Tqopp, .05);
+        machine.set(GenrouParameters::Tqop, .75);
+        machine.set(GenrouParameters::Xd, 2.1);
+        machine.set(GenrouParameters::Xdp, 0.2);
+        machine.set(GenrouParameters::Xdpp, 0.18);
+        machine.set(GenrouParameters::Xq, 0.5);
+        machine.set(GenrouParameters::Xqp, 0.5);
+        machine.set(GenrouParameters::Xqpp, 0.18);
+        machine.set(GenrouParameters::Xl, 0.15);
+        machine.set(GenrouParameters::S10, 0.);
+        machine.set(GenrouParameters::S12, 0.);
+        machine.set(GenrouParameters::mva, 100.0);
+        machine.monitor(GenrouVar::speed);
 
-        set_data.gov.resize(1);
-        set_data.gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
-        set_data.gov[0].signal_outputs[Tgov1SignalOutputs::pmech] = 1;
-        set_data.gov[0].parameters[Tgov1Parameters::Trate]        = 100.0;
-        set_data.gov[0].parameters[Tgov1Parameters::R]            = 0.05;
-        set_data.gov[0].parameters[Tgov1Parameters::Pvmin]        = 0.0;
-        set_data.gov[0].parameters[Tgov1Parameters::Pvmax]        = 1.0;
-        set_data.gov[0].parameters[Tgov1Parameters::T1]           = 0.5;
-        set_data.gov[0].parameters[Tgov1Parameters::T2]           = 2.5;
-        set_data.gov[0].parameters[Tgov1Parameters::T3]           = 7.5;
-        set_data.gov[0].parameters[Tgov1Parameters::Dt]           = 0.0;
+        auto tgov1 = set_data.add(Governor::TGOV1_MANIFEST, "DV2");
+        tgov1.set(Tgov1SignalInputs::speed, 0);
+        tgov1.set(Tgov1SignalOutputs::pmech, 1);
+        tgov1.set(Tgov1Parameters::Trate, 100.0);
+        tgov1.set(Tgov1Parameters::R, 0.05);
+        tgov1.set(Tgov1Parameters::Pvmin, 0.0);
+        tgov1.set(Tgov1Parameters::Pvmax, 1.0);
+        tgov1.set(Tgov1Parameters::T1, 0.5);
+        tgov1.set(Tgov1Parameters::T2, 2.5);
+        tgov1.set(Tgov1Parameters::T3, 7.5);
+        tgov1.set(Tgov1Parameters::Dt, 0.0);
 
         std::string      in_file   = "TwoBusTgov1/TwoBusTgov1.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -535,68 +409,74 @@ namespace GridKit
         set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
-        set_data.branch.resize(3);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.05;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.21;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.1;
-        set_data.branch[1].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[1].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
-        set_data.branch[1].parameters[BranchParameters::R] = 0.06;
-        set_data.branch[1].parameters[BranchParameters::X] = 0.15;
-        set_data.branch[1].parameters[BranchParameters::G] = 0.;
-        set_data.branch[1].parameters[BranchParameters::B] = 0.12;
-        set_data.branch[2].buses[BranchBuses::bus1]        = set_data.bus[1].bus_id;
-        set_data.branch[2].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
-        set_data.branch[2].parameters[BranchParameters::R] = 0.08;
-        set_data.branch[2].parameters[BranchParameters::X] = 0.27;
-        set_data.branch[2].parameters[BranchParameters::G] = 0.;
-        set_data.branch[2].parameters[BranchParameters::B] = 0.45;
+        auto branch1 = set_data.add(BRANCH_MANIFEST, "BR_0_1");
+        branch1.set(BranchBuses::bus1, set_data.bus[0].bus_id);
+        branch1.set(BranchBuses::bus2, set_data.bus[1].bus_id);
+        branch1.set(BranchParameters::R, 0.05);
+        branch1.set(BranchParameters::X, 0.21);
+        branch1.set(BranchParameters::G, 0.0);
+        branch1.set(BranchParameters::B, 0.1);
 
-        set_data.genrou.resize(2);
-        set_data.genrou[0].buses[GenrouBuses::bus]             = 1;
-        set_data.genrou[0].parameters[GenrouParameters::H]     = 2.7;
-        set_data.genrou[0].parameters[GenrouParameters::D]     = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Ra]    = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdop]  = 7.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdopp] = .04;
-        set_data.genrou[0].parameters[GenrouParameters::Tqopp] = .05;
-        set_data.genrou[0].parameters[GenrouParameters::Tqop]  = .75;
-        set_data.genrou[0].parameters[GenrouParameters::Xd]    = 1.9;
-        set_data.genrou[0].parameters[GenrouParameters::Xdp]   = 0.17;
-        set_data.genrou[0].parameters[GenrouParameters::Xdpp]  = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::Xq]    = 0.4;
-        set_data.genrou[0].parameters[GenrouParameters::Xqp]   = 0.35;
-        set_data.genrou[0].parameters[GenrouParameters::Xqpp]  = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::Xl]    = 0.14999;
-        set_data.genrou[0].parameters[GenrouParameters::S10]   = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::S12]   = 0.;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
-        set_data.genrou[1].buses[GenrouBuses::bus]             = 2;
-        set_data.genrou[1].parameters[GenrouParameters::H]     = 1.6;
-        set_data.genrou[1].parameters[GenrouParameters::D]     = 0.;
-        set_data.genrou[1].parameters[GenrouParameters::Ra]    = 0.;
-        set_data.genrou[1].parameters[GenrouParameters::Tdop]  = 7.5;
-        set_data.genrou[1].parameters[GenrouParameters::Tdopp] = .04;
-        set_data.genrou[1].parameters[GenrouParameters::Tqopp] = .05;
-        set_data.genrou[1].parameters[GenrouParameters::Tqop]  = .75;
-        set_data.genrou[1].parameters[GenrouParameters::Xd]    = 2.3;
-        set_data.genrou[1].parameters[GenrouParameters::Xdp]   = 0.2;
-        set_data.genrou[1].parameters[GenrouParameters::Xdpp]  = 0.18;
-        set_data.genrou[1].parameters[GenrouParameters::Xq]    = 0.5;
-        set_data.genrou[1].parameters[GenrouParameters::Xqp]   = 0.5;
-        set_data.genrou[1].parameters[GenrouParameters::Xqpp]  = 0.18;
-        set_data.genrou[1].parameters[GenrouParameters::Xl]    = 0.15;
-        set_data.genrou[1].parameters[GenrouParameters::S10]   = 0.;
-        set_data.genrou[1].parameters[GenrouParameters::S12]   = 0.;
-        set_data.genrou[1].monitored_variables.insert(GenrouVar::speed);
+        auto branch2 = set_data.add(BRANCH_MANIFEST, "BR_0_2");
+        branch2.set(BranchBuses::bus1, set_data.bus[0].bus_id);
+        branch2.set(BranchBuses::bus2, set_data.bus[2].bus_id);
+        branch2.set(BranchParameters::R, 0.06);
+        branch2.set(BranchParameters::X, 0.15);
+        branch2.set(BranchParameters::G, 0.);
+        branch2.set(BranchParameters::B, 0.12);
 
-        set_data.loadz.resize(1);
-        set_data.loadz[0].buses[LoadZBuses::bus]         = 2;
-        set_data.loadz[0].parameters[LoadZParameters::R] = 0.4447197839297772;
-        set_data.loadz[0].parameters[LoadZParameters::X] = 0.20330047265361242;
+        auto branch3 = set_data.add(BRANCH_MANIFEST, "BR_1_2");
+        branch3.set(BranchBuses::bus1, set_data.bus[1].bus_id);
+        branch3.set(BranchBuses::bus2, set_data.bus[2].bus_id);
+        branch3.set(BranchParameters::R, 0.08);
+        branch3.set(BranchParameters::X, 0.27);
+        branch3.set(BranchParameters::G, 0.);
+        branch3.set(BranchParameters::B, 0.45);
+
+        auto load = set_data.add(LOADZ_MANIFEST, "load_2_0");
+        load.set(LoadZBuses::bus, 2);
+        load.set(LoadZParameters::R, 0.4447197839297772);
+        load.set(LoadZParameters::X, 0.20330047265361242);
+
+        auto machine1 = set_data.add(GENROU_MANIFEST, "genrou_2_1");
+        machine1.set(GenrouBuses::bus, 1);
+        machine1.set(GenrouParameters::H, 2.7);
+        machine1.set(GenrouParameters::D, 0.);
+        machine1.set(GenrouParameters::Ra, 0.);
+        machine1.set(GenrouParameters::Tdop, 7.);
+        machine1.set(GenrouParameters::Tdopp, .04);
+        machine1.set(GenrouParameters::Tqopp, .05);
+        machine1.set(GenrouParameters::Tqop, .75);
+        machine1.set(GenrouParameters::Xd, 1.9);
+        machine1.set(GenrouParameters::Xdp, 0.17);
+        machine1.set(GenrouParameters::Xdpp, 0.15);
+        machine1.set(GenrouParameters::Xq, 0.4);
+        machine1.set(GenrouParameters::Xqp, 0.35);
+        machine1.set(GenrouParameters::Xqpp, 0.15);
+        machine1.set(GenrouParameters::Xl, 0.14999);
+        machine1.set(GenrouParameters::S10, 0.);
+        machine1.set(GenrouParameters::S12, 0.);
+        machine1.monitor(GenrouVar::speed);
+
+        auto machine2 = set_data.add(GENROU_MANIFEST, "genrou_3_1");
+        machine2.set(GenrouBuses::bus, 2);
+        machine2.set(GenrouParameters::H, 1.6);
+        machine2.set(GenrouParameters::D, 0.);
+        machine2.set(GenrouParameters::Ra, 0.);
+        machine2.set(GenrouParameters::Tdop, 7.5);
+        machine2.set(GenrouParameters::Tdopp, .04);
+        machine2.set(GenrouParameters::Tqopp, .05);
+        machine2.set(GenrouParameters::Tqop, .75);
+        machine2.set(GenrouParameters::Xd, 2.3);
+        machine2.set(GenrouParameters::Xdp, 0.2);
+        machine2.set(GenrouParameters::Xdpp, 0.18);
+        machine2.set(GenrouParameters::Xq, 0.5);
+        machine2.set(GenrouParameters::Xqp, 0.5);
+        machine2.set(GenrouParameters::Xqpp, 0.18);
+        machine2.set(GenrouParameters::Xl, 0.15);
+        machine2.set(GenrouParameters::S10, 0.);
+        machine2.set(GenrouParameters::S12, 0.);
+        machine2.monitor(GenrouVar::speed);
 
         std::string      in_file   = "ThreeBusBasic/ThreeBusBasic.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -635,44 +515,50 @@ namespace GridKit
         set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
-        set_data.branch.resize(3);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.05;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.21;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.1;
-        set_data.branch[1].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[1].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
-        set_data.branch[1].parameters[BranchParameters::R] = 0.06;
-        set_data.branch[1].parameters[BranchParameters::X] = 0.15;
-        set_data.branch[1].parameters[BranchParameters::G] = 0.;
-        set_data.branch[1].parameters[BranchParameters::B] = 0.12;
-        set_data.branch[2].buses[BranchBuses::bus1]        = set_data.bus[1].bus_id;
-        set_data.branch[2].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
-        set_data.branch[2].parameters[BranchParameters::R] = 0.08;
-        set_data.branch[2].parameters[BranchParameters::X] = 0.27;
-        set_data.branch[2].parameters[BranchParameters::G] = 0.;
-        set_data.branch[2].parameters[BranchParameters::B] = 0.45;
+        auto branch1 = set_data.add(BRANCH_MANIFEST, "BR_1_2");
+        branch1.set(BranchBuses::bus1, set_data.bus[0].bus_id);
+        branch1.set(BranchBuses::bus2, set_data.bus[1].bus_id);
+        branch1.set(BranchParameters::R, 0.05);
+        branch1.set(BranchParameters::X, 0.21);
+        branch1.set(BranchParameters::G, 0.0);
+        branch1.set(BranchParameters::B, 0.1);
 
-        set_data.genclassical.resize(2);
-        set_data.genclassical[0].buses[GenClassicalBuses::bus]           = set_data.bus[1].bus_id;
-        set_data.genclassical[0].parameters[GenClassicalParameters::H]   = 2.7;
-        set_data.genclassical[0].parameters[GenClassicalParameters::D]   = 0.;
-        set_data.genclassical[0].parameters[GenClassicalParameters::Ra]  = 0.;
-        set_data.genclassical[0].parameters[GenClassicalParameters::Xdp] = 0.17;
-        set_data.genclassical[0].monitored_variables.insert(GenVar::speed);
-        set_data.genclassical[1].buses[GenClassicalBuses::bus]           = set_data.bus[2].bus_id;
-        set_data.genclassical[1].parameters[GenClassicalParameters::H]   = 1.6;
-        set_data.genclassical[1].parameters[GenClassicalParameters::D]   = 0.;
-        set_data.genclassical[1].parameters[GenClassicalParameters::Ra]  = 0.;
-        set_data.genclassical[1].parameters[GenClassicalParameters::Xdp] = 0.2;
-        set_data.genclassical[1].monitored_variables.insert(GenVar::speed);
+        auto branch2 = set_data.add(BRANCH_MANIFEST, "BR_1_3");
+        branch2.set(BranchBuses::bus1, set_data.bus[0].bus_id);
+        branch2.set(BranchBuses::bus2, set_data.bus[2].bus_id);
+        branch2.set(BranchParameters::R, 0.06);
+        branch2.set(BranchParameters::X, 0.15);
+        branch2.set(BranchParameters::G, 0.);
+        branch2.set(BranchParameters::B, 0.12);
 
-        set_data.loadz.resize(1);
-        set_data.loadz[0].buses[LoadZBuses::bus]         = 2;
-        set_data.loadz[0].parameters[LoadZParameters::R] = 0.4447197839297772;
-        set_data.loadz[0].parameters[LoadZParameters::X] = 0.20330047265361242;
+        auto branch3 = set_data.add(BRANCH_MANIFEST, "BR_2_3");
+        branch3.set(BranchBuses::bus1, set_data.bus[1].bus_id);
+        branch3.set(BranchBuses::bus2, set_data.bus[2].bus_id);
+        branch3.set(BranchParameters::R, 0.08);
+        branch3.set(BranchParameters::X, 0.27);
+        branch3.set(BranchParameters::G, 0.);
+        branch3.set(BranchParameters::B, 0.45);
+
+        auto load = set_data.add(LOADZ_MANIFEST, "load_3_1");
+        load.set(LoadZBuses::bus, 2);
+        load.set(LoadZParameters::R, 0.4447197839297772);
+        load.set(LoadZParameters::X, 0.20330047265361242);
+
+        auto machine1 = set_data.add(GENCLASSICAL_MANIFEST, "genrou_2_1");
+        machine1.set(GenClassicalBuses::bus, set_data.bus[1].bus_id);
+        machine1.set(GenClassicalParameters::H, 2.7);
+        machine1.set(GenClassicalParameters::D, 0.);
+        machine1.set(GenClassicalParameters::Ra, 0.);
+        machine1.set(GenClassicalParameters::Xdp, 0.17);
+        machine1.monitor(GenVar::speed);
+
+        auto machine2 = set_data.add(GENCLASSICAL_MANIFEST, "genrou_3_1");
+        machine2.set(GenClassicalBuses::bus, set_data.bus[2].bus_id);
+        machine2.set(GenClassicalParameters::H, 1.6);
+        machine2.set(GenClassicalParameters::D, 0.);
+        machine2.set(GenClassicalParameters::Ra, 0.);
+        machine2.set(GenClassicalParameters::Xdp, 0.2);
+        machine2.monitor(GenVar::speed);
 
         std::string      in_file   = "ThreeBusClassical/ThreeBusClassical.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -751,67 +637,85 @@ namespace GridKit
                        {"Active Power Command", signalId(LoopSignal::PEXT)},
                        {"Plant Active Power Reference", signalId(LoopSignal::PLANT_PREF)}};
 
-        auto& converter                                       = data.regca.emplace_back();
-        converter.buses[RegcaBuses::bus]                      = RENEWABLE_BUS_ID;
-        converter.signal_inputs[RegcaSignalInputs::ipcmd]     = signalId(LoopSignal::IPCMD);
-        converter.signal_inputs[RegcaSignalInputs::iqcmd]     = signalId(LoopSignal::IQCMD);
-        converter.signal_outputs[RegcaSignalOutputs::ir]      = signalId(LoopSignal::IR);
-        converter.signal_outputs[RegcaSignalOutputs::ii]      = signalId(LoopSignal::II);
-        converter.signal_outputs[RegcaSignalOutputs::pbranch] = signalId(LoopSignal::PBRANCH);
-        converter.signal_outputs[RegcaSignalOutputs::qbranch] = signalId(LoopSignal::QBRANCH);
-        converter.parameters[RegcaParameters::mva]            = COMPONENT_MVA;
-        converter.parameters[RegcaParameters::Tg]             = FAST_TIME_CONSTANT;
-        converter.parameters[RegcaParameters::TM]             = FAST_TIME_CONSTANT;
-        converter.parameters[RegcaParameters::Rqmax]          = static_cast<RealT>(999.0);
-        converter.parameters[RegcaParameters::Rqmin]          = static_cast<RealT>(-999.0);
-        converter.parameters[RegcaParameters::Rpmax]          = static_cast<RealT>(999.0);
-        converter.parameters[RegcaParameters::sL]             = true;
-        converter.parameters[RegcaParameters::IL1]            = static_cast<RealT>(1.1);
-        converter.parameters[RegcaParameters::VL0]            = static_cast<RealT>(0.4);
-        converter.parameters[RegcaParameters::VL1]            = static_cast<RealT>(0.9);
-        converter.parameters[RegcaParameters::VA0]            = static_cast<RealT>(0.4);
-        converter.parameters[RegcaParameters::VA1]            = static_cast<RealT>(0.9);
-        converter.parameters[RegcaParameters::Vhvmax]         = static_cast<RealT>(1.2);
+        auto converter = data.add(PhasorDynamics::Converter::REGCA_MANIFEST, "converter");
+        converter.set(RegcaBuses::bus, RENEWABLE_BUS_ID);
+        converter.set(RegcaSignalInputs::ipcmd, signalId(LoopSignal::IPCMD));
+        converter.set(RegcaSignalInputs::iqcmd, signalId(LoopSignal::IQCMD));
+        converter.set(RegcaSignalOutputs::ir, signalId(LoopSignal::IR));
+        converter.set(RegcaSignalOutputs::ii, signalId(LoopSignal::II));
+        converter.set(RegcaSignalOutputs::pbranch, signalId(LoopSignal::PBRANCH));
+        converter.set(RegcaSignalOutputs::qbranch, signalId(LoopSignal::QBRANCH));
+        converter.set(RegcaParameters::mva, COMPONENT_MVA);
+        converter.set(RegcaParameters::Tg, FAST_TIME_CONSTANT);
+        converter.set(RegcaParameters::TM, FAST_TIME_CONSTANT);
+        converter.set(RegcaParameters::Rqmax, static_cast<RealT>(999.0));
+        converter.set(RegcaParameters::Rqmin, static_cast<RealT>(-999.0));
+        converter.set(RegcaParameters::Rpmax, static_cast<RealT>(999.0));
+        converter.set(RegcaParameters::sL, true);
+        converter.set(RegcaParameters::IL1, static_cast<RealT>(1.1));
+        converter.set(RegcaParameters::VL0, static_cast<RealT>(0.4));
+        converter.set(RegcaParameters::VL1, static_cast<RealT>(0.9));
+        converter.set(RegcaParameters::VA0, static_cast<RealT>(0.4));
+        converter.set(RegcaParameters::VA1, static_cast<RealT>(0.9));
+        converter.set(RegcaParameters::Vhvmax, static_cast<RealT>(1.2));
 
         // The bus is at 1 + j0, where the terminal current is P - jQ.
-        converter.initial_values[RegcaInitialValues::ir] = INITIAL_ACTIVE_POWER;
-        converter.initial_values[RegcaInitialValues::ii] = -INITIAL_REACTIVE_POWER;
+        converter.set(RegcaInitialValues::ir, INITIAL_ACTIVE_POWER);
+        converter.set(RegcaInitialValues::ii, -INITIAL_REACTIVE_POWER);
 
-        auto& controller                                     = data.reecb.emplace_back();
-        controller.buses[ReecbBuses::bus]                    = RENEWABLE_BUS_ID;
-        controller.signal_inputs[ReecbSignalInputs::pe]      = signalId(LoopSignal::PBRANCH);
-        controller.signal_inputs[ReecbSignalInputs::qgen]    = signalId(LoopSignal::QBRANCH);
-        controller.signal_inputs[ReecbSignalInputs::qext]    = signalId(LoopSignal::QEXT);
-        controller.signal_inputs[ReecbSignalInputs::pref]    = signalId(LoopSignal::PEXT);
-        controller.signal_outputs[ReecbSignalOutputs::ipcmd] = signalId(LoopSignal::IPCMD);
-        controller.signal_outputs[ReecbSignalOutputs::iqcmd] = signalId(LoopSignal::IQCMD);
-        controller.parameters[ReecbParameters::mva]          = COMPONENT_MVA;
-        controller.parameters[ReecbParameters::Trv]          = FAST_TIME_CONSTANT;
-        controller.parameters[ReecbParameters::Tp]           = FAST_TIME_CONSTANT;
-        controller.parameters[ReecbParameters::Kvi]          = static_cast<RealT>(5.0);
-        controller.parameters[ReecbParameters::QFlag]        = true;
-        controller.parameters[ReecbParameters::VFlag]        = true;
+        converter.set(RegcaInitialValues::ipcmd, INITIAL_ACTIVE_POWER);
+        converter.set(RegcaInitialValues::iqcmd, INITIAL_REACTIVE_POWER);
 
-        auto& plant                                    = data.repca.emplace_back();
-        plant.buses[RepcaBuses::bus]                   = RENEWABLE_BUS_ID;
-        plant.signal_inputs[RepcaSignalInputs::ir]     = signalId(LoopSignal::IR);
-        plant.signal_inputs[RepcaSignalInputs::ii]     = signalId(LoopSignal::II);
-        plant.signal_inputs[RepcaSignalInputs::p]      = signalId(LoopSignal::PBRANCH);
-        plant.signal_inputs[RepcaSignalInputs::q]      = signalId(LoopSignal::QBRANCH);
-        plant.signal_inputs[RepcaSignalInputs::pref]   = signalId(LoopSignal::PLANT_PREF);
-        plant.signal_outputs[RepcaSignalOutputs::qext] = signalId(LoopSignal::QEXT);
-        plant.signal_outputs[RepcaSignalOutputs::pext] = signalId(LoopSignal::PEXT);
-        plant.parameters[RepcaParameters::mva]         = COMPONENT_MVA;
-        plant.parameters[RepcaParameters::Freqflag]    = true;
-        plant.parameters[RepcaParameters::Ddn]         = ZERO<RealT>;
-        plant.parameters[RepcaParameters::Dup]         = ZERO<RealT>;
-        plant.parameters[RepcaParameters::Tp]          = FAST_TIME_CONSTANT;
-        plant.parameters[RepcaParameters::Tlag]        = PLANT_TIME_CONSTANT;
+        auto controller = data.add(PhasorDynamics::Controller::REECB_MANIFEST, "controller");
+        controller.set(ReecbBuses::bus, RENEWABLE_BUS_ID);
+        controller.set(ReecbSignalInputs::pe, signalId(LoopSignal::PBRANCH));
+        controller.set(ReecbSignalInputs::qgen, signalId(LoopSignal::QBRANCH));
+        controller.set(ReecbSignalInputs::qext, signalId(LoopSignal::QEXT));
+        controller.set(ReecbSignalInputs::pref, signalId(LoopSignal::PEXT));
+        controller.set(ReecbSignalOutputs::ipcmd, signalId(LoopSignal::IPCMD));
+        controller.set(ReecbSignalOutputs::iqcmd, signalId(LoopSignal::IQCMD));
+        controller.set(ReecbParameters::mva, COMPONENT_MVA);
+        controller.set(ReecbParameters::Trv, FAST_TIME_CONSTANT);
+        controller.set(ReecbParameters::Tp, FAST_TIME_CONSTANT);
+        controller.set(ReecbParameters::Kvi, static_cast<RealT>(5.0));
+        controller.set(ReecbParameters::QFlag, true);
+        controller.set(ReecbParameters::VFlag, true);
 
-        auto& reference                                          = data.constant_source.emplace_back();
-        reference.parameters[ConstantSignalSourceParameters::Sr] = INITIAL_ACTIVE_POWER;
-        reference.signal_outputs[ConstantSignalSourceSignalOutputs::sr] =
-            signalId(LoopSignal::PLANT_PREF);
+        controller.set(ReecbInitialValues::ipcmd, INITIAL_ACTIVE_POWER);
+        controller.set(ReecbInitialValues::iqcmd, INITIAL_REACTIVE_POWER);
+        controller.set(ReecbInitialValues::pe, INITIAL_ACTIVE_POWER);
+        controller.set(ReecbInitialValues::qgen, INITIAL_REACTIVE_POWER);
+        controller.set(ReecbInitialValues::qext, INITIAL_REACTIVE_POWER);
+        controller.set(ReecbInitialValues::pref, INITIAL_ACTIVE_POWER);
+
+        auto plant = data.add(PhasorDynamics::Controller::REPCA_MANIFEST, "plant");
+        plant.set(RepcaBuses::bus, RENEWABLE_BUS_ID);
+        plant.set(RepcaSignalInputs::ir, signalId(LoopSignal::IR));
+        plant.set(RepcaSignalInputs::ii, signalId(LoopSignal::II));
+        plant.set(RepcaSignalInputs::p, signalId(LoopSignal::PBRANCH));
+        plant.set(RepcaSignalInputs::q, signalId(LoopSignal::QBRANCH));
+        plant.set(RepcaSignalInputs::pref, signalId(LoopSignal::PLANT_PREF));
+        plant.set(RepcaSignalOutputs::qext, signalId(LoopSignal::QEXT));
+        plant.set(RepcaSignalOutputs::pext, signalId(LoopSignal::PEXT));
+        plant.set(RepcaParameters::mva, COMPONENT_MVA);
+        plant.set(RepcaParameters::Freqflag, true);
+        plant.set(RepcaParameters::Ddn, ZERO<RealT>);
+        plant.set(RepcaParameters::Dup, ZERO<RealT>);
+        plant.set(RepcaParameters::Tp, FAST_TIME_CONSTANT);
+        plant.set(RepcaParameters::Tlag, PLANT_TIME_CONSTANT);
+
+        plant.set(RepcaInitialValues::ir, INITIAL_ACTIVE_POWER);
+        plant.set(RepcaInitialValues::ii, -INITIAL_REACTIVE_POWER);
+        plant.set(RepcaInitialValues::p, INITIAL_ACTIVE_POWER);
+        plant.set(RepcaInitialValues::q, INITIAL_REACTIVE_POWER);
+        plant.set(RepcaInitialValues::qext, INITIAL_REACTIVE_POWER);
+        plant.set(RepcaInitialValues::pext, INITIAL_ACTIVE_POWER);
+        plant.set(RepcaInitialValues::vref, ONE<RealT>);
+        plant.set(RepcaInitialValues::pref, INITIAL_ACTIVE_POWER);
+
+        auto reference = data.add(PhasorDynamics::CONSTANT_SIGNAL_SOURCE_MANIFEST, "reference");
+        reference.set(ConstantSignalSourceParameters::Sr, INITIAL_ACTIVE_POWER);
+        reference.set(ConstantSignalSourceSignalOutputs::sr, signalId(LoopSignal::PLANT_PREF));
 
         SystemModel<RealT, IdxT> system(data);
         success *= system.allocate() == 0;

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the ESAC8B exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Esac8bImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Esac8b<double, long int>;
       template class Esac8b<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Esac8b, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

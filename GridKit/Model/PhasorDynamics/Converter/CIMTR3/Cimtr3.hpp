@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/CIMTR3/Cimtr3Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Converter
     {
       /// Internal variables of a `Cimtr3`.
@@ -42,10 +35,18 @@ namespace GridKit
         QBR,   ///< \f$Q^\mathrm{br}\f$ Reactive power into the bus (system base)
       };
 
-      /// External signal variables of a `Cimtr3`.
+      /// External variables of a `Cimtr3`.
       enum class Cimtr3ExternalVariables : size_t
       {
         PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power on system base
+        VR,
+        VI,
+      };
+
+      enum class Cimtr3CouplingTerms : size_t
+      {
+        IR,
+        II,
       };
 
       /**
@@ -57,51 +58,64 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Cimtr3 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Cimtr3Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Cimtr3Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Cimtr3, Cimtr3Data>;
 
-      public:
-        explicit Cimtr3(const ModelDataT& data);
-        ~Cimtr3();
+        static constexpr auto EPR   = static_cast<size_t>(Cimtr3InternalVariables::EPR);
+        static constexpr auto EPI   = static_cast<size_t>(Cimtr3InternalVariables::EPI);
+        static constexpr auto EKR   = static_cast<size_t>(Cimtr3InternalVariables::EKR);
+        static constexpr auto EKI   = static_cast<size_t>(Cimtr3InternalVariables::EKI);
+        static constexpr auto OMEGA = static_cast<size_t>(Cimtr3InternalVariables::OMEGA);
+        static constexpr auto Y_IR  = static_cast<size_t>(Cimtr3InternalVariables::IR);
+        static constexpr auto Y_II  = static_cast<size_t>(Cimtr3InternalVariables::II);
+        static constexpr auto PBR   = static_cast<size_t>(Cimtr3InternalVariables::PBR);
+        static constexpr auto QBR   = static_cast<size_t>(Cimtr3InternalVariables::QBR);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PMECH = static_cast<size_t>(Cimtr3ExternalVariables::PMECH);
+        static constexpr auto VR    = static_cast<size_t>(Cimtr3ExternalVariables::VR);
+        static constexpr auto VI    = static_cast<size_t>(Cimtr3ExternalVariables::VI);
+
+        static constexpr auto H_IR = static_cast<size_t>(Cimtr3CouplingTerms::IR);
+        static constexpr auto H_II = static_cast<size_t>(Cimtr3CouplingTerms::II);
+
+        bool in_service_{true};
+
+      public:
+        static constexpr const auto& manifest = CIMTR3_MANIFEST;
+
+        explicit Cimtr3(const ModelDataT& data);
+        ~Cimtr3() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        void scatter() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -118,14 +132,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
+            const ScalarT* w,
             ScalarT*       h);
 
       private:
@@ -133,17 +146,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
-
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT bsh_{ZERO<RealT>};
+        RealT pmech_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Tp_{static_cast<RealT>(0.85)};
         RealT Tpp_{ZERO<RealT>};
@@ -168,10 +177,6 @@ namespace GridKit
         RealT c1_{ZERO<RealT>};
         RealT c2_{ZERO<RealT>};
         RealT g_{ZERO<RealT>};
-        RealT Bsh_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pmech_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

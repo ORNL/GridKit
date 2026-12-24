@@ -140,19 +140,17 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  P_\mathrm{s}^{(1)} &\leftarrow \text{mechanical power of source generator 1 or 0} \\
-  P_\mathrm{s}^{(2)} &\leftarrow \text{mechanical power of source generator 2 or 0} \\
-  P_\mathrm{s}^{(3)} &\leftarrow \text{mechanical power of source generator 3 or 0} \\
-  P_\mathrm{s}^{(4)} &\leftarrow \text{mechanical power of source generator 4 or 0} \\
-  P_\mathrm{s}^{(5)} &\leftarrow \text{mechanical power of source generator 5 or 0} \\
-  P_\mathrm{s}^{(6)} &\leftarrow \text{mechanical power of source generator 6 or 0}
-\end{aligned}
-```
+Symbol               | Units  | JSON       | Description                            | Default
+---------------------|--------|------------|----------------------------------------|--------
+$P_\mathrm{m}$       | [p.u.] | `pmech`    | Mechanical power output                |
+$P_\mathrm{s}^{(1)}$ | [p.u.] | `psource1` | Mechanical power of source generator 1 | 0.0
+$P_\mathrm{s}^{(2)}$ | [p.u.] | `psource2` | Mechanical power of source generator 2 | 0.0
+$P_\mathrm{s}^{(3)}$ | [p.u.] | `psource3` | Mechanical power of source generator 3 | 0.0
+$P_\mathrm{s}^{(4)}$ | [p.u.] | `psource4` | Mechanical power of source generator 4 | 0.0
+$P_\mathrm{s}^{(5)}$ | [p.u.] | `psource5` | Mechanical power of source generator 5 | 0.0
+$P_\mathrm{s}^{(6)}$ | [p.u.] | `psource6` | Mechanical power of source generator 6 | 0.0
 
 ### Internal Initialization
 
@@ -165,12 +163,6 @@ All internal derivatives initialize to zero.
   K_\mathrm{init} &\leftarrow \dfrac{x_P}{P_\Sigma}
 \end{aligned}
 ```
-
-Initialization rejects $x_P$ outside $[0, P^{\max}]$ and $P_\Sigma \le 0$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

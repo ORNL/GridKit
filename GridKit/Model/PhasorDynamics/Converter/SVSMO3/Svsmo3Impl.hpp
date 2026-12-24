@@ -7,16 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/SVSMO3/Svsmo3.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/SVSMO3/Svsmo3Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +37,16 @@ namespace GridKit
       Svsmo3<scalar_type, index_type>::Svsmo3(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Svsmo3InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Svsmo3ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Svsmo3CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Svsmo3InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Svsmo3<scalar_type, index_type>::~Svsmo3()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Svsmo3<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Svsmo3<scalar_type, index_type>::~Svsmo3() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,59 +54,27 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Svsmo3<scalar_type, index_type>::allocate()
       {
-        const auto IR  = static_cast<size_t>(Svsmo3InternalVariables::IR);
-        const auto II  = static_cast<size_t>(Svsmo3InternalVariables::II);
-        const auto QBR = static_cast<size_t>(Svsmo3InternalVariables::QBR);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-        h_.resize(2);
-        h_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Svsmo3ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Svsmo3SignalOutputs::ir>())
         {
-          port.link(&y[IR], &(this->getVariableIndex(static_cast<IdxT>(IR))));
+          port.link(&y[Y_IR], &indices[Y_IR]);
         }
         if (auto port = ports_.out.template get<Svsmo3SignalOutputs::ii>())
         {
-          port.link(&y[II], &(this->getVariableIndex(static_cast<IdxT>(II))));
+          port.link(&y[Y_II], &indices[Y_II]);
         }
         if (auto port = ports_.out.template get<Svsmo3SignalOutputs::qbranch>())
         {
-          port.link(&y[QBR], &(this->getVariableIndex(static_cast<IdxT>(QBR))));
+          port.link(&y[QBR], &indices[QBR]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the SVSMO3 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -125,7 +83,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Svsmo3");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "modbase must be positive");
         checks.check(dbd_ == ZERO<RealT>, "dbd must be zero; the voltage deadband is not modeled");
@@ -141,155 +99,69 @@ namespace GridKit
         checks.check(V2_ < V1_, "V2 must be less than V1");
         checks.check(Vrefmin_ < Vrefmax_, "Vrefmin must be less than Vrefmax");
 
-        auto check_attached_signal = [&]<Svsmo3SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Svsmo3SignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Svsmo3SignalInputs::vs>("vs");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Svsmo3<scalar_type, index_type>::initialize()
       {
-        const auto X1    = static_cast<size_t>(Svsmo3InternalVariables::X1);
-        const auto X2    = static_cast<size_t>(Svsmo3InternalVariables::X2);
-        const auto IT    = static_cast<size_t>(Svsmo3InternalVariables::IT);
-        const auto X4    = static_cast<size_t>(Svsmo3InternalVariables::X4);
-        const auto X5    = static_cast<size_t>(Svsmo3InternalVariables::X5);
-        const auto VM    = static_cast<size_t>(Svsmo3InternalVariables::VM);
-        const auto VCOMP = static_cast<size_t>(Svsmo3InternalVariables::VCOMP);
-        const auto VREFC = static_cast<size_t>(Svsmo3InternalVariables::VREFC);
-        const auto ILIM  = static_cast<size_t>(Svsmo3InternalVariables::ILIM);
-        const auto IORD  = static_cast<size_t>(Svsmo3InternalVariables::IORD);
-        const auto IR    = static_cast<size_t>(Svsmo3InternalVariables::IR);
-        const auto II    = static_cast<size_t>(Svsmo3InternalVariables::II);
-        const auto QBR   = static_cast<size_t>(Svsmo3InternalVariables::QBR);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Svsmo3: cannot initialize with invalid configuration\n";
           return 1;
         }
-
-        auto* y = y_.getData();
-
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
-
-        if (auto port = ports_.in.template get<Svsmo3SignalInputs::vs>())
+        if (!in_service_)
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          return this->initializeOutOfService();
         }
 
-        const RealT vs = static_cast<RealT>(vs_set_);
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Svsmo3: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT qbr{qbranch_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Svsmo3: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        const ScalarT ilim  = Imax1_ * (Math::linseg(ec, UV2_, UV1_, ONE<RealT>) - Math::linseg(ec, OV1_, OV2_, ONE<RealT>));
+        const ScalarT it    = this->toComponentBase(qbr / ec);
+        const ScalarT vcomp = ec + it * (Xc0_ + nl_on_ * (Xc1_ - Xc0_ + (Xc2_ - Xc1_) * Math::below(ec, V1_) + (Xc3_ - Xc2_) * Math::below(ec, V2_)));
+        const ScalarT ierr  = -Math::deadband2(it, -Idbd_, Idbd_);
+        const ScalarT vrefc = vref + slow_on_ * (Math::clamp(vref + Math::clamp(Kpr_ * ierr, Vrmin_, Vrmax_), Vrefmin_, Vrefmax_) - vref);
+        const ScalarT verr  = Math::clamp(vrefc + vs - vcomp, vemin_, vemax_);
 
-        ret = std::abs(this->toComponentBase(vr * ir + vi * ii)) <= Ptol_;
-        if (!ret)
-        {
-          Log::error() << "Svsmo3: initial active power must be zero\n";
-          return 1;
-        }
-
-        const RealT qbr  = vi * ir - vr * ii;
-        const RealT it   = this->toComponentBase(qbr / ec);
-        const RealT x1   = ec;
-        const RealT vm   = x1;
-        const RealT ilim = Imax1_ * (Math::linseg(vm, UV2_, UV1_, ONE<RealT>) - Math::linseg(vm, OV1_, OV2_, ONE<RealT>));
-
-        ret = std::abs(it) < ilim;
-        if (!ret)
-        {
-          Log::error() << "Svsmo3: initial reactive current is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x2 = inverseClamp(it, -ilim, ilim);
-
-        ret = (-ilim - x2) / TIME_CONSTANT_MINIMUM < -ONE<RealT> && (ilim - x2) / TIME_CONSTANT_MINIMUM > ONE<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Svsmo3: initial regulator state is outside the limits\n";
-          return 1;
-        }
-
-        const RealT iord = it;
-        const RealT x5   = ZERO<RealT>;
-        const RealT ierr = -Math::deadband2(it, -Idbd_, Idbd_);
-
-        ret = slow_on_ * Kir_ * std::abs(ierr) <= Rtol_;
-        if (!ret)
-        {
-          Log::error() << "Svsmo3: initial reactive current is outside the band of the slow reset\n";
-          return 1;
-        }
-
-        const RealT x4    = ZERO<RealT>;
-        const RealT vcomp = vm + it * (Xc0_ + nl_on_ * (Xc1_ - Xc0_ + (Xc2_ - Xc1_) * Math::below(vm, V1_) + (Xc3_ - Xc2_) * Math::below(vm, V2_)));
-        const RealT vrefc = inverseClamp(ZERO<RealT>, vemin_, vemax_) + vcomp - vs;
-
-        ret = slow_on_ == ZERO<RealT> || (vrefc > Vrefmin_ && vrefc < Vrefmax_);
-        if (!ret)
-        {
-          Log::error() << "Svsmo3: initial reference is outside Vrefmin and Vrefmax\n";
-          return 1;
-        }
-
-        RealT reference = vrefc;
-        if (slow_on_ > ZERO<RealT>)
-        {
-          reference = inverseClamp(vrefc, Vrefmin_, Vrefmax_) - Math::clamp(Kpr_ * ierr, Vrmin_, Vrmax_);
-        }
-
-        y[X1]    = x1;
-        y[X2]    = x2;
+        y[X1]    = ec;
+        y[X2]    = it;
         y[IT]    = it;
-        y[X4]    = x4;
-        y[X5]    = x5;
-        y[VM]    = vm;
+        y[X4]    = ZERO<RealT>;
+        y[X5]    = verr;
+        y[VM]    = ec;
         y[VCOMP] = vcomp;
         y[VREFC] = vrefc;
         y[ILIM]  = ilim;
-        y[IORD]  = iord;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[QBR]   = qbr;
+        y[IORD]  = Math::clamp(Kp_ * verr + it, -ilim, ilim);
+        y[Y_IR]  = ir_;
+        y[Y_II]  = ii_;
+        y[QBR]   = qbranch_;
 
-        vref_set_ = reference;
-        if (auto port = ports_.in.template get<Svsmo3SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        w[VREF] = ScalarT{vref_};
+        w[VS]   = ScalarT{vs_};
 
+        w_.setDataUpdated();
+        auto* h = h_.getData();
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
+        h_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -308,97 +180,55 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Svsmo3<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto X1 = static_cast<size_t>(Svsmo3InternalVariables::X1);
-        const auto X2 = static_cast<size_t>(Svsmo3InternalVariables::X2);
-        const auto IT = static_cast<size_t>(Svsmo3InternalVariables::IT);
-        const auto X4 = static_cast<size_t>(Svsmo3InternalVariables::X4);
-        const auto X5 = static_cast<size_t>(Svsmo3InternalVariables::X5);
-
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[X1] = true;
-        tag_[X2] = true;
-        tag_[IT] = true;
-        tag_[X4] = true;
-        tag_[X5] = true;
+        tag_[X1] = in_service_;
+        tag_[X2] = in_service_;
+        tag_[IT] = in_service_;
+        tag_[X4] = in_service_;
+        tag_[X5] = in_service_;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Svsmo3<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Svsmo3<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        auto*       h_indices = h_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+        h_indices_.setDataUpdated();
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Svsmo3<scalar_type, index_type>::setSignalIndices()
+      void Svsmo3<scalar_type, index_type>::gather()
       {
-        const auto VREF = static_cast<size_t>(Svsmo3ExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(Svsmo3ExternalVariables::VS);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Svsmo3SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Svsmo3SignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
+      template <typename scalar_type, typename index_type>
+      void Svsmo3<scalar_type, index_type>::scatter()
+      {
+        const auto* h   = h_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        if (bus.canScatter())
+        {
+          bus->Ir() += h[H_IR];
+          bus->Ii() += h[H_II];
+        }
+      }
+
       template <typename scalar_type, typename index_type>
       int Svsmo3<scalar_type, index_type>::evaluateResidual()
       {
-        const auto VREF = static_cast<size_t>(Svsmo3ExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(Svsmo3ExternalVariables::VS);
-
-        auto* ws = ws_.getData();
-
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<Svsmo3SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Svsmo3SignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        auto* h = h_.getData();
-        evaluateBusResidual(y, yp, wb, h);
-        Ir() += h[0];
-        Ii() += h[1];
-        if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-        {
-          bus->getResidual().setDataUpdated();
-        }
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -407,41 +237,17 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Svsmo3<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto X1    = static_cast<size_t>(Svsmo3InternalVariables::X1);
-        const auto X2    = static_cast<size_t>(Svsmo3InternalVariables::X2);
-        const auto IT    = static_cast<size_t>(Svsmo3InternalVariables::IT);
-        const auto X4    = static_cast<size_t>(Svsmo3InternalVariables::X4);
-        const auto X5    = static_cast<size_t>(Svsmo3InternalVariables::X5);
-        const auto VM    = static_cast<size_t>(Svsmo3InternalVariables::VM);
-        const auto VCOMP = static_cast<size_t>(Svsmo3InternalVariables::VCOMP);
-        const auto VREFC = static_cast<size_t>(Svsmo3InternalVariables::VREFC);
-        const auto ILIM  = static_cast<size_t>(Svsmo3InternalVariables::ILIM);
-        const auto IORD  = static_cast<size_t>(Svsmo3InternalVariables::IORD);
-        const auto IR    = static_cast<size_t>(Svsmo3InternalVariables::IR);
-        const auto II    = static_cast<size_t>(Svsmo3InternalVariables::II);
-        const auto QBR   = static_cast<size_t>(Svsmo3InternalVariables::QBR);
-
-        const auto VREF = static_cast<size_t>(Svsmo3ExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(Svsmo3ExternalVariables::VS);
+        if (!in_service_)
+        {
+          return this->evaluateOutOfService(y, f);
+        }
 
         const ScalarT x1    = y[X1];
         const ScalarT x2    = y[X2];
@@ -453,8 +259,8 @@ namespace GridKit
         const ScalarT vrefc = y[VREFC];
         const ScalarT ilim  = y[ILIM];
         const ScalarT iord  = y[IORD];
-        const ScalarT ir    = y[IR];
-        const ScalarT ii    = y[II];
+        const ScalarT ir    = y[Y_IR];
+        const ScalarT ii    = y[Y_II];
         const ScalarT qbr   = y[QBR];
 
         const ScalarT x1_dot = yp[X1];
@@ -463,18 +269,18 @@ namespace GridKit
         const ScalarT x4_dot = yp[X4];
         const ScalarT x5_dot = yp[X5];
 
-        const ScalarT vref = ws[VREF];
-        const ScalarT vs   = ws[VS];
+        const ScalarT vref = w[VREF];
+        const ScalarT vs   = w[VS];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
 
         const ScalarT ierr     = -Math::deadband2(it, -Idbd_, Idbd_);
         const ScalarT verr     = Math::clamp(vrefc + vs - vcomp, vemin_, vemax_);
         const ScalarT y5       = Math::leadlag(verr, x5, Tc2_, Tb2_);
-        const ScalarT rate_max = (ilim - x2) / TIME_CONSTANT_MINIMUM;
-        const ScalarT rate_min = (-ilim - x2) / TIME_CONSTANT_MINIMUM;
+        const ScalarT rate_max = (ilim - x2) / TIME_CONSTANT_MINIMUM<RealT>;
+        const ScalarT rate_min = (-ilim - x2) / TIME_CONSTANT_MINIMUM<RealT>;
 
         f[X1]    = -x1_dot + (ec - x1) / Tb1_;
         f[X2]    = -x2_dot + Math::min(Math::max(Ki_ * y5, rate_min), rate_max);
@@ -485,35 +291,22 @@ namespace GridKit
         f[VCOMP] = -vcomp + vm + it * (Xc0_ + nl_on_ * (Xc1_ - Xc0_ + (Xc2_ - Xc1_) * Math::below(vm, V1_) + (Xc3_ - Xc2_) * Math::below(vm, V2_)));
         f[VREFC] = -vrefc + vref + slow_on_ * (Math::clamp(vref + Math::clamp(Kpr_ * ierr + x4, Vrmin_, Vrmax_), Vrefmin_, Vrefmax_) - vref);
         f[ILIM]  = -ilim + Imax1_ * (Math::linseg(vm, UV2_, UV1_, ONE<RealT>) - Math::linseg(vm, OV1_, OV2_, ONE<RealT>));
-        f[IORD]  = -iord + clampMoving(Kp_ * y5 + x2, -ilim, ilim);
-        f[IR]    = -this->toComponentBase(ec * ir) + vi * it;
-        f[II]    = -this->toComponentBase(ec * ii) - vr * it;
+        f[IORD]  = -iord + Math::clamp(Kp_ * y5 + x2, -ilim, ilim);
+        f[Y_IR]  = -this->toComponentBase(ec * ir) + vi * it;
+        f[Y_II]  = -this->toComponentBase(ec * ii) - vr * it;
         f[QBR]   = -qbr + vi * ir - vr * ii;
-
         return 0;
       }
 
-      /**
-       * @brief Evaluate the terminal-current contribution to the bus
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[out] h Bus-current contributions on system base.
-       */
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Svsmo3<scalar_type, index_type>::evaluateBusResidual(
-          const ScalarT*                  y,
-          [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* wb,
-          ScalarT*                        h)
+      __attribute__((always_inline)) inline int Svsmo3<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT*,
+          ScalarT* h)
       {
-        const auto IR = static_cast<size_t>(Svsmo3InternalVariables::IR);
-        const auto II = static_cast<size_t>(Svsmo3InternalVariables::II);
-
-        h[0] = y[IR];
-        h[1] = y[II];
-
+        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
         return 0;
       }
 
@@ -522,42 +315,9 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Svsmo3<scalar_type, index_type>::RealT Svsmo3<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Smooth clamp between moving limits
-       *
-       * Math::clamp asserts the order of the limits, which solver iterates can violate.
-       *
-       * @param[in] x Argument.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Limited argument.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Svsmo3<scalar_type, index_type>::clampMoving(ScalarT x, ScalarT lower, ScalarT upper)
-      {
-        return lower + Math::ramp(x - lower) - Math::ramp(x - upper);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
@@ -568,10 +328,15 @@ namespace GridKit
         using InitialValue = typename ModelDataT::InitialValues;
 
         const Model::InitialValueReader initial_values(data, "Svsmo3");
-        const Model::ParameterReader    reader(data, "Svsmo3");
+        in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+        const Model::ParameterReader reader(data, "Svsmo3");
 
-        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+        ii_      = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+        qbranch_ = initial_values.requireReal(InitialValue::qbranch);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+
         modbase_ = reader.readReal(Params::modbase).value_or(modbase_);
         Xc0_     = reader.readNonNegative(Params::Xc0).value_or(Xc0_);
         Tc1_     = reader.readNonNegative(Params::Tc1).value_or(Tc1_);
@@ -619,26 +384,15 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::ir, [this]
-                      { return y_.getData()[static_cast<size_t>(Svsmo3InternalVariables::IR)]; });
+                      { return y_.getData()[Y_IR]; });
         monitor_->set(Variable::ii, [this]
-                      { return y_.getData()[static_cast<size_t>(Svsmo3InternalVariables::II)]; });
+                      { return y_.getData()[Y_II]; });
         monitor_->set(Variable::p, [this]
-                      { return Vr() * y_.getData()[static_cast<size_t>(Svsmo3InternalVariables::IR)] + Vi() * y_.getData()[static_cast<size_t>(Svsmo3InternalVariables::II)]; });
+                      { return w_.getData()[VR] * y_.getData()[Y_IR] + w_.getData()[VI] * y_.getData()[Y_II]; });
         monitor_->set(Variable::q, [this]
-                      { return y_.getData()[static_cast<size_t>(Svsmo3InternalVariables::QBR)]; });
+                      { return y_.getData()[QBR]; });
         monitor_->set(Variable::it, [this]
-                      { return y_.getData()[static_cast<size_t>(Svsmo3InternalVariables::IT)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Svsmo3<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Svsmo3: Tb1, To, and Tb2 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[IT]; });
       }
 
       /**
@@ -647,50 +401,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Svsmo3<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tb1_ < TIME_CONSTANT_MINIMUM || To_ < TIME_CONSTANT_MINIMUM || Tb2_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tb1_ = std::max(Tb1_, TIME_CONSTANT_MINIMUM);
-        To_  = std::max(To_, TIME_CONSTANT_MINIMUM);
-        Tb2_ = std::max(Tb2_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<SVSMO3_MANIFEST>({&Tb1_, &To_, &Tb2_});
 
         this->setComponentBase(modbase_ * static_cast<RealT>(1.0e6));
 
         nl_on_   = static_cast<RealT>(Flag2_);
         slow_on_ = static_cast<RealT>(Flag1_);
-        Ptol_    = static_cast<RealT>(1.0e-6);
-        Rtol_    = static_cast<RealT>(1.0e-6);
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Svsmo3<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Svsmo3<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Svsmo3<scalar_type, index_type>::Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Svsmo3<scalar_type, index_type>::Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
     } // namespace Converter
   } // namespace PhasorDynamics
 } // namespace GridKit

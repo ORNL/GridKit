@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the IEEET2 exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Ieeet2Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ieeet2<double, long int>;
       template class Ieeet2<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Ieeet2, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

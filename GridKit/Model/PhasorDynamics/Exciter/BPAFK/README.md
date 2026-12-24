@@ -67,15 +67,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|----------------------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`ir`   | Input  | Known   | Machine terminal current, real component
-`ii`   | Input  | Known   | Machine terminal current, imaginary component
-`ifd`  | Input  | Known   | Machine field current
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|----------------------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`ir`   | Input  | Known | Machine terminal current, real component
+`ii`   | Input  | Known | Machine terminal current, imaginary component
+`ifd`  | Input  | Known | Machine field current
+`vref` | Input  | Known | Voltage-control reference
+`vs`   | Input  | Known | Stabilizer input signal
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -157,16 +157,22 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+Symbol           | Units  | JSON   | Description                                   | Default
+-----------------|--------|--------|-----------------------------------------------|--------
+$E_\mathrm{fd}$  | [p.u.] | `efd`  | Field-voltage output                          |
+$I_r$            | [p.u.] | `ir`   | Machine terminal current, real component      | 0.0
+$I_i$            | [p.u.] | `ii`   | Machine terminal current, imaginary component | 0.0
+$I_\mathrm{fd}$  | [p.u.] | `ifd`  | Machine field current                         | 0.0
+$V_S$            | [p.u.] | `vs`   | Stabilizer input signal                       | 0.0
+$V_\mathrm{ref}$ | [p.u.] | `vref` | Voltage-control reference                     | 0.0
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component or 0} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component or 0} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -176,26 +182,17 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_A &\leftarrow \text{clamp}^{-1}(E_\mathrm{fd};\, E_C V_R^{\min} - K_C I_\mathrm{fd}, E_C V_R^{\max} - K_C I_\mathrm{fd}) \\
-  V_I &\leftarrow \dfrac{V_A}{K_A} \\
-  x_\mathrm{LL} &\leftarrow V_I \\
+  V_{\mathrm{comp},i} &\leftarrow V_i + k_\mathrm{base}(R_C I_i + X_C I_r) \\
+  V_{\mathrm{comp},r} &\leftarrow V_r + k_\mathrm{base}(R_C I_r - X_C I_i) \\
+  V_\mathrm{comp} &\leftarrow \sqrt{V_{\mathrm{comp},r}^2 + V_{\mathrm{comp},i}^2} \\
+  V_C &\leftarrow V_\mathrm{comp} \\
+  V_A &\leftarrow E_\mathrm{fd} \\
   x_F &\leftarrow V_A \\
-  V_C &\leftarrow V_\mathrm{comp}
+  V_F &\leftarrow 0 \\
+  V_I &\leftarrow \text{clamp}(V_\mathrm{ref} + V_S - V_C - V_F;\, V_I^{\min}, V_I^{\max}) \\
+  x_\mathrm{LL} &\leftarrow V_I
 \end{aligned}
 ```
-
-Initialization rejects $E_\mathrm{fd}$ or $V_I$ outside its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow \text{clamp}^{-1}(V_I;\, V_I^{\min}, V_I^{\max}) + V_C - V_S
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

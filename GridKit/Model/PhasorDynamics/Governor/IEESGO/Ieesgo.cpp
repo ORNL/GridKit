@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the IEESGO governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "IeesgoImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ieesgo<double, long int>;
       template class Ieesgo<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Ieesgo, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

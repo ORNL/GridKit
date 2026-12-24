@@ -227,13 +227,16 @@ $Q^\mathrm{br}$    | [p.u.]    | `qbranch`    | Branch reactive power          |
 ```math
 \begin{aligned}
   V_r,V_i &\leftarrow \text{terminal-bus voltage} \\
-  I_r,I_i &\leftarrow \text{state terminal current on system base}
+  I_r,I_i &\leftarrow \text{state terminal current on system base} \\
+  I_p^\mathrm{cmd},I_q^\mathrm{cmd} &\leftarrow \text{state current commands on system base}
 \end{aligned}
 ```
 
+These state values default to zero.
+
 ### Internal Initialization
 
-All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) defines `iramp`.
+All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
@@ -243,24 +246,11 @@ All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) def
   V_M &\leftarrow V_T \\
   I_L &\leftarrow \text{linseg}(V_T;V_{L0},V_{L1},I_{L1})
     +K_L\,\text{ramp}(V_T-V_{L1}) \\
-  I_p &\leftarrow \dfrac{k_\mathrm{base}P^\mathrm{br}}{V_T\,\text{linseg}(V_T;V_{A0},V_{A1},1)} \\
-  I_q^\mathrm{extra} &\leftarrow V_\mathrm{hv}^{\max}-V_T-\text{iramp}(V_\mathrm{hv}^{\max}-V_T) \\
-  I_q &\leftarrow \dfrac{k_\mathrm{base}Q^\mathrm{br}}{V_T}+I_q^\mathrm{extra}
+  I_p &\leftarrow k_\mathrm{base}I_p^\mathrm{cmd} \\
+  I_q &\leftarrow k_\mathrm{base}I_q^\mathrm{cmd} \\
+  I_q^\mathrm{extra} &\leftarrow I_q-\dfrac{k_\mathrm{base}Q^\mathrm{br}}{V_T}
 \end{aligned}
 ```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  I_p^\mathrm{cmd} &\leftarrow \dfrac{I_p}{k_\mathrm{base}} \\
-  I_q^\mathrm{cmd} &\leftarrow \dfrac{I_q}{k_\mathrm{base}}
-\end{aligned}
-```
-
-### Initialization Validation
-
-Initialization requires $V_{A1}\le V_T<V_\mathrm{hv}^{\max}$ and, with LVPL enabled, $I_p\le I_L$.
 
 ## Monitors
 

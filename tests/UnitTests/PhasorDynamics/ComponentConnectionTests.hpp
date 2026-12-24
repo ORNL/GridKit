@@ -13,11 +13,16 @@
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1aData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPti.hpp>
+#include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPtiData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/Gensal.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassical.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassicalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
@@ -46,9 +51,8 @@ namespace GridKit
       // The tolerance only absorbs floating-point roundoff.
       static constexpr RealT kTol = std::numeric_limits<RealT>::epsilon();
 
-      /// GENROU initializes first and writes the field voltage it needs to
-      /// the shared node. ESDC1A then initializes around that value and
-      /// must leave it unchanged at a steady state.
+      /// GENROU and ESDC1A initialize from their own values, and ESDC1A rests
+      /// at the field voltage that both share.
       TestOutcome genrouEsdc1a()
       {
         using ExciterParams = PhasorDynamics::Exciter::Esdc1aParameters;
@@ -66,6 +70,14 @@ namespace GridKit
         PhasorDynamics::Exciter::Esdc1aData<RealT, IdxT> exciter_data;
         exciter_data.parameters[ExciterParams::Tr] = static_cast<RealT>(0.02);
         exciter_data.parameters[ExciterParams::Tb] = static_cast<RealT>(0.5);
+
+        // The regulator input is an exact 2^-8 above the unit terminal voltage.
+        exciter_data.parameters[ExciterParams::Ka]  = static_cast<RealT>(32.0);
+        exciter_data.parameters[ExciterParams::Ke]  = static_cast<RealT>(0.125);
+        exciter_data.parameters[ExciterParams::UEL] = static_cast<IdxT>(2);
+
+        exciter_data.initial_values[PhasorDynamics::Exciter::Esdc1aInitialValues::efd]  = ONE<RealT>;
+        exciter_data.initial_values[PhasorDynamics::Exciter::Esdc1aInitialValues::vref] = static_cast<RealT>(1.00390625);
 
         PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> exciter(exciter_data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Esdc1aBuses::bus>().connect(&bus);
@@ -86,7 +98,7 @@ namespace GridKit
         success *= system.initialize() == 0;
         success *= system.evaluateResidual() == 0;
 
-        // At zero power the required field voltage equals the terminal voltage.
+        // At zero power the field voltage equals the terminal voltage.
         success *= isEqual(efd.read(), static_cast<ScalarT>(1.0), kTol);
 
         const auto* residual = exciter.getResidual().getData();
@@ -98,9 +110,8 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// GENROU initializes first and writes the mechanical power it needs to
-      /// the shared node. HYGOV then initializes around that value and must
-      /// leave it unchanged at a steady state. The speed port is left
+      /// GENROU and HYGOV initialize from their own values, and HYGOV rests at
+      /// the mechanical power that both share. The speed port is left
       /// unattached, so HYGOV reads the exactly zero deviation its
       /// initialization requires.
       TestOutcome genrouHygov()
@@ -121,6 +132,11 @@ namespace GridKit
         governor_data.parameters[GovernorParams::Trate] = static_cast<RealT>(100.0);
         governor_data.parameters[GovernorParams::Tnp]   = static_cast<RealT>(1.0);
 
+        // A 0.5 gate at the default droop of 0.04 carries the no-load flow.
+        governor_data.parameters[GovernorParams::Qnl] = static_cast<RealT>(0.5);
+
+        governor_data.initial_values[PhasorDynamics::Governor::HygovInitialValues::pref] = static_cast<RealT>(0.02);
+
         PhasorDynamics::Governor::Hygov<ScalarT, IdxT> governor(governor_data);
 
         machine.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
@@ -135,7 +151,7 @@ namespace GridKit
         success *= system.initialize() == 0;
         success *= system.evaluateResidual() == 0;
 
-        // At zero machine power the required mechanical power is zero.
+        // At zero machine power the mechanical power is zero.
         success *= isEqual(pmech.read(), static_cast<ScalarT>(0.0), kTol);
 
         const auto* residual = governor.getResidual().getData();
@@ -147,9 +163,8 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// GenClassical initializes first and writes the field voltage it needs
-      /// to the shared node. ESDC1A then initializes around that value and
-      /// must leave it unchanged at a steady state.
+      /// GenClassical and ESDC1A initialize from their own values, and ESDC1A
+      /// rests at the field voltage that both share.
       TestOutcome genClassicalEsdc1a()
       {
         using ExciterParams = PhasorDynamics::Exciter::Esdc1aParameters;
@@ -170,6 +185,14 @@ namespace GridKit
         exciter_data.parameters[ExciterParams::Tr] = static_cast<RealT>(0.02);
         exciter_data.parameters[ExciterParams::Tb] = static_cast<RealT>(0.5);
 
+        // The regulator input is an exact 2^-8 above the unit terminal voltage.
+        exciter_data.parameters[ExciterParams::Ka]  = static_cast<RealT>(32.0);
+        exciter_data.parameters[ExciterParams::Ke]  = static_cast<RealT>(0.125);
+        exciter_data.parameters[ExciterParams::UEL] = static_cast<IdxT>(2);
+
+        exciter_data.initial_values[PhasorDynamics::Exciter::Esdc1aInitialValues::efd]  = ONE<RealT>;
+        exciter_data.initial_values[PhasorDynamics::Exciter::Esdc1aInitialValues::vref] = static_cast<RealT>(1.00390625);
+
         PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> exciter(exciter_data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Esdc1aBuses::bus>().connect(&bus);
 
@@ -185,7 +208,7 @@ namespace GridKit
         success *= system.initialize() == 0;
         success *= system.evaluateResidual() == 0;
 
-        // At zero power the required field voltage equals the terminal voltage.
+        // At zero power the field voltage equals the terminal voltage.
         success *= isEqual(efd.read(), static_cast<ScalarT>(1.0), kTol);
 
         const auto* residual = exciter.getResidual().getData();
@@ -197,9 +220,8 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// GenClassical initializes first and writes the mechanical power it
-      /// needs to the shared node. HYGOV then initializes around that value
-      /// and must leave it unchanged at a steady state.
+      /// GenClassical and HYGOV initialize from their own values, and HYGOV
+      /// rests at the mechanical power that both share.
       TestOutcome genClassicalHygov()
       {
         using GovernorParams = PhasorDynamics::Governor::HygovParameters;
@@ -220,6 +242,11 @@ namespace GridKit
         governor_data.parameters[GovernorParams::Trate] = static_cast<RealT>(100.0);
         governor_data.parameters[GovernorParams::Tnp]   = static_cast<RealT>(1.0);
 
+        // A 0.5 gate at the default droop of 0.04 carries the no-load flow.
+        governor_data.parameters[GovernorParams::Qnl] = static_cast<RealT>(0.5);
+
+        governor_data.initial_values[PhasorDynamics::Governor::HygovInitialValues::pref] = static_cast<RealT>(0.02);
+
         PhasorDynamics::Governor::Hygov<ScalarT, IdxT> governor(governor_data);
 
         machine.getPorts().in.template get<PhasorDynamics::GenClassicalSignalInputs::pmech>().connect(&pmech);
@@ -234,7 +261,7 @@ namespace GridKit
         success *= system.initialize() == 0;
         success *= system.evaluateResidual() == 0;
 
-        // At zero machine power the required mechanical power is zero.
+        // At zero machine power the mechanical power is zero.
         success *= isEqual(pmech.read(), static_cast<ScalarT>(0.0), kTol);
 
         const auto* residual = governor.getResidual().getData();
@@ -246,13 +273,13 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// REGCA initializes first and publishes its branch current and power
-      /// to the four shared nodes. REPCA then initializes around those
-      /// measurements and must hold a steady state without a frequency input.
+      /// REGCA and REPCA initialize from their own values, and REPCA rests at
+      /// the branch current and power that both share, without a frequency input.
       TestOutcome regcaRepca()
       {
         using ConverterParams       = PhasorDynamics::Converter::RegcaParameters;
         using ConverterInitialValue = PhasorDynamics::Converter::RegcaInitialValues;
+        using PlantInitialValue     = PhasorDynamics::Controller::RepcaInitialValues;
         using PlantInternal         = PhasorDynamics::Controller::RepcaInternalVariables;
         using PlantParams           = PhasorDynamics::Controller::RepcaParameters;
 
@@ -286,9 +313,18 @@ namespace GridKit
         converter_data.initial_values[ConverterInitialValue::ir] = static_cast<RealT>(0.4);
         converter_data.initial_values[ConverterInitialValue::ii] = -static_cast<RealT>(0.1);
 
+        converter_data.initial_values[ConverterInitialValue::ipcmd] = static_cast<RealT>(0.4);
+        converter_data.initial_values[ConverterInitialValue::iqcmd] = static_cast<RealT>(0.1);
+
         PhasorDynamics::Controller::RepcaData<RealT, IdxT> plant_data;
         plant_data.parameters[PlantParams::mva] = static_cast<RealT>(50.0);
         plant_data.parameters[PlantParams::Tp]  = static_cast<RealT>(0.05);
+
+        plant_data.initial_values[PlantInitialValue::ir]   = static_cast<RealT>(0.4);
+        plant_data.initial_values[PlantInitialValue::ii]   = -static_cast<RealT>(0.1);
+        plant_data.initial_values[PlantInitialValue::p]    = static_cast<RealT>(0.4);
+        plant_data.initial_values[PlantInitialValue::q]    = static_cast<RealT>(0.1);
+        plant_data.initial_values[PlantInitialValue::vref] = ONE<RealT>;
 
         PhasorDynamics::Converter::Regca<ScalarT, IdxT> converter(converter_data);
         converter.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
@@ -339,15 +375,14 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// REGCA initializes first and publishes the current commands it
-      /// resolves to the shared nodes, alongside its branch powers. REECB
-      /// then initializes around all four published values and must leave
-      /// them unchanged at a steady state.
+      /// REGCA and REECB initialize from their own values, and REECB rests at
+      /// the current commands and branch powers that both share.
       TestOutcome regcaReecb()
       {
-        using ConverterParams       = PhasorDynamics::Converter::RegcaParameters;
-        using ConverterInitialValue = PhasorDynamics::Converter::RegcaInitialValues;
-        using ControllerParams      = PhasorDynamics::Controller::ReecbParameters;
+        using ConverterParams        = PhasorDynamics::Converter::RegcaParameters;
+        using ConverterInitialValue  = PhasorDynamics::Converter::RegcaInitialValues;
+        using ControllerInitialValue = PhasorDynamics::Controller::ReecbInitialValues;
+        using ControllerParams       = PhasorDynamics::Controller::ReecbParameters;
 
         TestStatus success = true;
 
@@ -381,6 +416,9 @@ namespace GridKit
         converter_data.initial_values[ConverterInitialValue::ir] = static_cast<RealT>(0.375);
         converter_data.initial_values[ConverterInitialValue::ii] = -static_cast<RealT>(0.0625);
 
+        converter_data.initial_values[ConverterInitialValue::ipcmd] = static_cast<RealT>(0.375);
+        converter_data.initial_values[ConverterInitialValue::iqcmd] = static_cast<RealT>(0.0625);
+
         PhasorDynamics::Converter::Regca<ScalarT, IdxT> converter(converter_data);
         converter.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
 
@@ -393,6 +431,13 @@ namespace GridKit
         controller_data.parameters[ControllerParams::Imax]   = static_cast<RealT>(0.625);
         controller_data.parameters[ControllerParams::Vmin]   = static_cast<RealT>(0.5);
         controller_data.parameters[ControllerParams::Vmax]   = static_cast<RealT>(1.5);
+
+        controller_data.initial_values[ControllerInitialValue::ipcmd] = static_cast<RealT>(0.375);
+        controller_data.initial_values[ControllerInitialValue::iqcmd] = static_cast<RealT>(0.0625);
+        controller_data.initial_values[ControllerInitialValue::pe]    = static_cast<RealT>(0.375);
+        controller_data.initial_values[ControllerInitialValue::qgen]  = static_cast<RealT>(0.0625);
+        controller_data.initial_values[ControllerInitialValue::qext]  = static_cast<RealT>(0.0625);
+        controller_data.initial_values[ControllerInitialValue::pref]  = static_cast<RealT>(0.375);
 
         PhasorDynamics::Controller::Reecb<ScalarT, IdxT> controller(controller_data);
         controller.getBusPorts().template get<GridKit::PhasorDynamics::Controller::ReecbBuses::bus>().connect(&bus);
@@ -613,15 +658,15 @@ namespace GridKit
                        {"Mechanical Power", kPmechSignalId},
                        {"Active Power Reference", kPrefSignalId}};
 
-        auto& governor                                       = data.gastpti.emplace_back();
-        governor.signal_inputs[GastPtiSignalInputs::speed]   = kSpeedSignalId;
-        governor.signal_inputs[GastPtiSignalInputs::pref]    = kPrefSignalId;
-        governor.signal_outputs[GastPtiSignalOutputs::pmech] = kPmechSignalId;
-        governor.parameters[GastPtiParameters::Trate]        = kTurbineRatingMw;
+        auto governor = data.add(PhasorDynamics::Governor::GASTPTI_MANIFEST, "governor");
+        governor.set(GastPtiSignalInputs::speed, kSpeedSignalId);
+        governor.set(GastPtiSignalInputs::pref, kPrefSignalId);
+        governor.set(GastPtiSignalOutputs::pmech, kPmechSignalId);
+        governor.set(GastPtiParameters::Trate, kTurbineRatingMw);
 
-        auto& source                                                 = data.constant_source.emplace_back();
-        source.signal_outputs[ConstantSignalSourceSignalOutputs::sr] = kPrefSignalId;
-        source.parameters[ConstantSignalSourceParameters::Sr]        = ZERO<RealT>;
+        auto source = data.add(PhasorDynamics::CONSTANT_SIGNAL_SOURCE_MANIFEST, "source");
+        source.set(ConstantSignalSourceSignalOutputs::sr, kPrefSignalId);
+        source.set(ConstantSignalSourceParameters::Sr, ZERO<RealT>);
 
         return data;
       }
@@ -632,31 +677,31 @@ namespace GridKit
 
         auto data = makeGastPtiCase();
 
-        auto& machine                                      = data.genrou.emplace_back();
-        machine.buses[GenrouBuses::bus]                    = kBusId;
-        machine.signal_outputs[GenrouSignalOutputs::speed] = kSpeedSignalId;
-        machine.signal_inputs[GenrouSignalInputs::pmech]   = kPmechSignalId;
-        machine.parameters[GenrouParameters::H]            = RealT{3.0};
-        machine.parameters[GenrouParameters::D]            = ZERO<RealT>;
-        machine.parameters[GenrouParameters::Ra]           = ZERO<RealT>;
-        machine.parameters[GenrouParameters::Tdop]         = RealT{7.0};
-        machine.parameters[GenrouParameters::Tdopp]        = RealT{0.04};
-        machine.parameters[GenrouParameters::Tqop]         = RealT{0.75};
-        machine.parameters[GenrouParameters::Tqopp]        = RealT{0.05};
-        machine.parameters[GenrouParameters::Xd]           = RealT{2.1};
-        machine.parameters[GenrouParameters::Xdp]          = RealT{0.2};
-        machine.parameters[GenrouParameters::Xdpp]         = RealT{0.18};
-        machine.parameters[GenrouParameters::Xq]           = RealT{0.5};
-        machine.parameters[GenrouParameters::Xqp]          = RealT{0.5};
-        machine.parameters[GenrouParameters::Xqpp]         = RealT{0.18};
-        machine.parameters[GenrouParameters::Xl]           = RealT{0.15};
-        machine.parameters[GenrouParameters::S10]          = ZERO<RealT>;
-        machine.parameters[GenrouParameters::S12]          = ZERO<RealT>;
-        machine.parameters[GenrouParameters::mva]          = kMachineBaseMva;
+        auto machine = data.add(PhasorDynamics::GENROU_MANIFEST, "machine");
+        machine.set(GenrouBuses::bus, kBusId);
+        machine.set(GenrouSignalOutputs::speed, kSpeedSignalId);
+        machine.set(GenrouSignalInputs::pmech, kPmechSignalId);
+        machine.set(GenrouParameters::H, RealT{3.0});
+        machine.set(GenrouParameters::D, ZERO<RealT>);
+        machine.set(GenrouParameters::Ra, ZERO<RealT>);
+        machine.set(GenrouParameters::Tdop, RealT{7.0});
+        machine.set(GenrouParameters::Tdopp, RealT{0.04});
+        machine.set(GenrouParameters::Tqop, RealT{0.75});
+        machine.set(GenrouParameters::Tqopp, RealT{0.05});
+        machine.set(GenrouParameters::Xd, RealT{2.1});
+        machine.set(GenrouParameters::Xdp, RealT{0.2});
+        machine.set(GenrouParameters::Xdpp, RealT{0.18});
+        machine.set(GenrouParameters::Xq, RealT{0.5});
+        machine.set(GenrouParameters::Xqp, RealT{0.5});
+        machine.set(GenrouParameters::Xqpp, RealT{0.18});
+        machine.set(GenrouParameters::Xl, RealT{0.15});
+        machine.set(GenrouParameters::S10, ZERO<RealT>);
+        machine.set(GenrouParameters::S12, ZERO<RealT>);
+        machine.set(GenrouParameters::mva, kMachineBaseMva);
 
         // The bus is at 1 + j0, where the terminal current is P - jQ.
-        machine.initial_values[GenrouInitialValues::ir] = kInitialActivePower;
-        machine.initial_values[GenrouInitialValues::ii] = -kInitialReactivePower;
+        machine.set(GenrouInitialValues::ir, kInitialActivePower);
+        machine.set(GenrouInitialValues::ii, -kInitialReactivePower);
 
         return data;
       }
@@ -667,15 +712,15 @@ namespace GridKit
 
         auto data = makeGastPtiCase();
 
-        auto& machine                                      = data.gensal.emplace_back();
-        machine.buses[GensalBuses::bus]                    = kBusId;
-        machine.signal_outputs[GensalSignalOutputs::speed] = kSpeedSignalId;
-        machine.signal_inputs[GensalSignalInputs::pmech]   = kPmechSignalId;
-        machine.parameters[GensalParameters::mva]          = kMachineBaseMva;
+        auto machine = data.add(PhasorDynamics::GENSAL_MANIFEST, "machine");
+        machine.set(GensalBuses::bus, kBusId);
+        machine.set(GensalSignalOutputs::speed, kSpeedSignalId);
+        machine.set(GensalSignalInputs::pmech, kPmechSignalId);
+        machine.set(GensalParameters::mva, kMachineBaseMva);
 
         // The bus is at 1 + j0, where the terminal current is P - jQ.
-        machine.initial_values[GensalInitialValues::ir] = kInitialActivePower;
-        machine.initial_values[GensalInitialValues::ii] = -kInitialReactivePower;
+        machine.set(GensalInitialValues::ir, kInitialActivePower);
+        machine.set(GensalInitialValues::ii, -kInitialReactivePower);
 
         return data;
       }
@@ -686,15 +731,15 @@ namespace GridKit
 
         auto data = makeGastPtiCase();
 
-        auto& machine                                            = data.genclassical.emplace_back();
-        machine.buses[GenClassicalBuses::bus]                    = kBusId;
-        machine.signal_outputs[GenClassicalSignalOutputs::speed] = kSpeedSignalId;
-        machine.signal_inputs[GenClassicalSignalInputs::pmech]   = kPmechSignalId;
-        machine.parameters[GenClassicalParameters::mva]          = kMachineBaseMva;
+        auto machine = data.add(PhasorDynamics::GENCLASSICAL_MANIFEST, "machine");
+        machine.set(GenClassicalBuses::bus, kBusId);
+        machine.set(GenClassicalSignalOutputs::speed, kSpeedSignalId);
+        machine.set(GenClassicalSignalInputs::pmech, kPmechSignalId);
+        machine.set(GenClassicalParameters::mva, kMachineBaseMva);
 
         // The bus is at 1 + j0, where the terminal current is P - jQ.
-        machine.initial_values[GenClassicalInitialValues::ir] = kInitialActivePower;
-        machine.initial_values[GenClassicalInitialValues::ii] = -kInitialReactivePower;
+        machine.set(GenClassicalInitialValues::ir, kInitialActivePower);
+        machine.set(GenClassicalInitialValues::ii, -kInitialReactivePower);
 
         return data;
       }

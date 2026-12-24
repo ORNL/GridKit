@@ -7,17 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <numbers>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENQEC/Genqec.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENQEC/GenqecData.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
     Genqec<scalar_type, index_type>::Genqec(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<GenqecInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<GenqecExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<GenqecCouplingTerms>());
+
       initializeParameters(data);
       initializeMonitor();
-      size_ = static_cast<IdxT>(Utilities::enum_size<GenqecInternalVariables>());
     }
 
     template <typename scalar_type, typename index_type>
-    Genqec<scalar_type, index_type>::~Genqec()
-    {
-    }
-
-    /**
-     * @brief Set the component ID
-     */
-    template <typename scalar_type, typename index_type>
-    int Genqec<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-    {
-      gridkit_component_id_ = component_id;
-      return 0;
-    }
+    Genqec<scalar_type, index_type>::~Genqec() = default;
 
     /**
      * @brief Allocate the model vectors and link the output signals
@@ -63,69 +52,35 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Genqec<scalar_type, index_type>::allocate()
     {
-      const auto OMEGA = static_cast<size_t>(GenqecInternalVariables::OMEGA);
-      const auto IR    = static_cast<size_t>(GenqecInternalVariables::IR);
-      const auto II    = static_cast<size_t>(GenqecInternalVariables::II);
-      const auto IFD   = static_cast<size_t>(GenqecInternalVariables::IFD);
-      const auto PE    = static_cast<size_t>(GenqecInternalVariables::PE);
-
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<size_t>(size_);
-
-      tag_.assign(size, false);
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      wb_.resize(2);
-      wb_.setToZero();
-      h_.resize(2);
-      h_.setToZero();
-
-      const auto signal_size = Utilities::enum_size<GenqecExternalVariables>();
-      ws_.resize(static_cast<IdxT>(signal_size));
-      ws_.setToZero();
-      ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      auto* y = y_.getData();
+      this->allocateVectors();
+      auto* y       = y_.getData();
+      auto* indices = y_indices_.getData();
 
       if (auto port = ports_.out.template get<GenqecSignalOutputs::speed>())
       {
-        port.link(&y[OMEGA], &(this->getVariableIndex(static_cast<IdxT>(OMEGA))));
+        port.link(&y[OMEGA], &indices[OMEGA]);
       }
       if (auto port = ports_.out.template get<GenqecSignalOutputs::ifd>())
       {
-        port.link(&y[IFD], &(this->getVariableIndex(static_cast<IdxT>(IFD))));
+        port.link(&y[IFD], &indices[IFD]);
       }
       if (auto port = ports_.out.template get<GenqecSignalOutputs::pelec>())
       {
-        port.link(&y[PE], &(this->getVariableIndex(static_cast<IdxT>(PE))));
+        port.link(&y[PE], &indices[PE]);
       }
       if (auto port = ports_.out.template get<GenqecSignalOutputs::ir>())
       {
-        port.link(&y[IR], &(this->getVariableIndex(static_cast<IdxT>(IR))));
+        port.link(&y[Y_IR], &indices[Y_IR]);
       }
       if (auto port = ports_.out.template get<GenqecSignalOutputs::ii>())
       {
-        port.link(&y[II], &(this->getVariableIndex(static_cast<IdxT>(II))));
+        port.link(&y[Y_II], &indices[Y_II]);
       }
-
-      allocated_ = true;
       return 0;
     }
 
     /**
      * @brief Validate the GENQEC configuration
-     *
-     * Operating-point feasibility is checked by initialize().
      *
      * @return The configuration checks; passed() when valid.
      */
@@ -134,7 +89,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Genqec");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
       checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
       checks.check(H_ > ZERO<RealT>, "H must be positive");
@@ -145,135 +100,87 @@ namespace GridKit
       checks.check((S10_ == ZERO<RealT> && S12_ == ZERO<RealT>) || S10_ < S12_, "S10 must be less than S12 when saturation is enabled");
       checks.check(S12_ == ZERO<RealT> || S10_ > ZERO<RealT> || SatFunc_ == 1 || SatFunc_ == 2, "S10 must be positive when exponential saturation is enabled");
 
-      auto check_attached_signal = [&]<GenqecSignalInputs variable>(const char* name)
-      {
-        if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-        {
-          checks.fail(std::format("{} signal attached with no linked source", name));
-        }
-      };
-
-      check_attached_signal.template operator()<GenqecSignalInputs::pmech>("pmech");
-      check_attached_signal.template operator()<GenqecSignalInputs::efd>("efd");
+      this->verifySignalInputs(ports_, checks);
 
       return checks;
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Genqec<scalar_type, index_type>::initialize()
     {
-      const auto DELTA  = static_cast<size_t>(GenqecInternalVariables::DELTA);
-      const auto OMEGA  = static_cast<size_t>(GenqecInternalVariables::OMEGA);
-      const auto EQP    = static_cast<size_t>(GenqecInternalVariables::EQP);
-      const auto PSIDP  = static_cast<size_t>(GenqecInternalVariables::PSIDP);
-      const auto EDP    = static_cast<size_t>(GenqecInternalVariables::EDP);
-      const auto PSIQP  = static_cast<size_t>(GenqecInternalVariables::PSIQP);
-      const auto PSIDPP = static_cast<size_t>(GenqecInternalVariables::PSIDPP);
-      const auto PSIQPP = static_cast<size_t>(GenqecInternalVariables::PSIQPP);
-      const auto KSAT   = static_cast<size_t>(GenqecInternalVariables::KSAT);
-      const auto TE     = static_cast<size_t>(GenqecInternalVariables::TE);
-      const auto ID     = static_cast<size_t>(GenqecInternalVariables::ID);
-      const auto IQ     = static_cast<size_t>(GenqecInternalVariables::IQ);
-      const auto IR     = static_cast<size_t>(GenqecInternalVariables::IR);
-      const auto II     = static_cast<size_t>(GenqecInternalVariables::II);
-      const auto IFD    = static_cast<size_t>(GenqecInternalVariables::IFD);
-      const auto PE     = static_cast<size_t>(GenqecInternalVariables::PE);
-
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Genqec: cannot initialize with invalid configuration\n";
         return 1;
       }
-
-      auto* y = y_.getData();
-
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ir = ir_;
-      const RealT ii = ii_;
-
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
+      if (!in_service_)
       {
-        Log::error() << "Genqec: initial values must be finite\n";
-        return 1;
+        return this->initializeOutOfService();
       }
 
-      ret = vr * vr + vi * vi > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Genqec: initial bus voltage must be nonzero\n";
-        return 1;
-      }
+      auto*       y   = y_.getData();
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
 
-      const RealT irm   = this->toComponentBase(ir);
-      const RealT iim   = this->toComponentBase(ii);
-      const RealT vagr  = vr + Ra_ * irm - Xl_ * iim;
-      const RealT vagi  = vi + Ra_ * iim + Xl_ * irm;
-      const RealT psiag = std::sqrt(vagr * vagr + vagi * vagi);
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = psiag > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Genqec: initial air-gap flux must be nonzero\n";
-        return 1;
-      }
-
-      const RealT ksat   = SE_ * std::exp(nsat_ * std::log(psiag)) + (SB_ + SC_ / psiag) * Math::qramp(psiag - SA_);
-      const RealT satd   = ONE<RealT> + ksat;
-      const RealT xds    = Xl_ + (Xdppm_ - Xl_) / satd;
-      const RealT xqs    = Xl_ + (Xqppm_ - Xl_) / satd;
-      const RealT xqss   = Xl_ + (Xq_ - Xl_) / satd;
-      const RealT delta  = std::atan2(vi + Ra_ * iim + xqss * irm, vr + Ra_ * irm - xqss * iim);
-      const RealT omega  = ZERO<RealT>;
-      const RealT id     = irm * std::sin(delta) - iim * std::cos(delta);
-      const RealT iq     = irm * std::cos(delta) + iim * std::sin(delta);
-      const RealT vqt    = vr * std::cos(delta) + vi * std::sin(delta);
-      const RealT psidpp = vqt + Ra_ * iq + xds * id;
-      const RealT psiqpp = -(Xq_ - Xqppm_) * iq / satd;
-      const RealT psidp  = psidpp - (Xdppm_ - Xl_) * id / satd;
-      const RealT eqp    = psidp + Xd2_ * id / satd;
-      const RealT edp    = Xq1_ * iq / satd;
-      const RealT psiqp  = edp + Xq2_ * iq / satd;
-      const RealT te     = (psidpp - xds * id) * iq - (psiqpp - xqs * iq) * id;
-      const RealT kidw   = Math::clamp(Kw_ * id, -static_cast<RealT>(0.4), static_cast<RealT>(0.4));
-      const RealT ifd    = (satd * eqp + Xd1_ * id) / (ONE<RealT> - kidw);
-      const RealT pe     = vr * ir + vi * ii;
+      const ScalarT iim    = this->toComponentBase(ii);
+      const ScalarT irm    = this->toComponentBase(ir);
+      const ScalarT vagi   = vi + Ra_ * iim + Xl_ * irm;
+      const ScalarT vagr   = vr + Ra_ * irm - Xl_ * iim;
+      const ScalarT psiag  = std::sqrt(vagr * vagr + vagi * vagi);
+      const ScalarT ksat   = SE_ * std::exp(nsat_ * std::log(psiag)) + (SB_ + SC_ / psiag) * Math::qramp(psiag - SA_);
+      const ScalarT satd   = ONE<RealT> + ksat;
+      const ScalarT xqss   = Xl_ + (Xq_ - Xl_) / satd;
+      const ScalarT delta  = std::atan2(vi + Ra_ * iim + xqss * irm, vr + Ra_ * irm - xqss * iim);
+      const ScalarT cosd   = std::cos(delta);
+      const ScalarT sind   = std::sin(delta);
+      const ScalarT id     = this->toComponentBase(ir * sind - ii * cosd);
+      const ScalarT iq     = this->toComponentBase(ir * cosd + ii * sind);
+      const ScalarT vqt    = vr * cosd + vi * sind;
+      const ScalarT xds    = Xl_ + (Xdppm_ - Xl_) / satd;
+      const ScalarT psidpp = vqt + Ra_ * iq + xds * id;
+      const ScalarT edp    = Xq1_ * iq / satd;
+      const ScalarT psiqp  = edp + Xq2_ * iq / satd;
+      const ScalarT psiqpp = -Xq5_ * edp - Xq4_ * psiqp;
+      const ScalarT xqs    = Xl_ + (Xqppm_ - Xl_) / satd;
+      const ScalarT psidp  = psidpp - (Xdppm_ - Xl_) * id / satd;
 
       y[DELTA]  = delta;
-      y[OMEGA]  = omega;
-      y[EQP]    = eqp;
+      y[OMEGA]  = speed_;
+      y[EQP]    = psidp + Xd2_ * id / satd;
       y[PSIDP]  = psidp;
       y[EDP]    = edp;
       y[PSIQP]  = psiqp;
       y[PSIDPP] = psidpp;
       y[PSIQPP] = psiqpp;
       y[KSAT]   = ksat;
-      y[TE]     = te;
+      y[TE]     = (psidpp - xds * id) * iq - (psiqpp - xqs * iq) * id;
       y[ID]     = id;
       y[IQ]     = iq;
-      y[IR]     = ir;
-      y[II]     = ii;
-      y[IFD]    = ifd;
-      y[PE]     = pe;
+      y[Y_IR]   = ir_;
+      y[Y_II]   = ii_;
+      y[IFD]    = ifd_;
+      y[PE]     = pelec_;
 
-      pmech_set_ = this->toSystemBase(te);
-      if (auto port = ports_.in.template get<GenqecSignalInputs::pmech>())
-      {
-        port.writeValue(pmech_set_);
-      }
-      efd_set_ = ifd;
-      if (auto port = ports_.in.template get<GenqecSignalInputs::efd>())
-      {
-        port.writeValue(efd_set_);
-      }
+      w[PMECH] = ScalarT{pmech_};
+      w[EFD]   = ScalarT{efd_};
 
+      w_.setDataUpdated();
+      auto* h = h_.getData();
+      h[H_IR] = y[Y_IR];
+      h[H_II] = y[Y_II];
+      h_.setDataUpdated();
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -292,99 +199,56 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Genqec<scalar_type, index_type>::tagDifferentiable()
     {
-      const auto DELTA = static_cast<size_t>(GenqecInternalVariables::DELTA);
-      const auto OMEGA = static_cast<size_t>(GenqecInternalVariables::OMEGA);
-      const auto EQP   = static_cast<size_t>(GenqecInternalVariables::EQP);
-      const auto PSIDP = static_cast<size_t>(GenqecInternalVariables::PSIDP);
-      const auto EDP   = static_cast<size_t>(GenqecInternalVariables::EDP);
-      const auto PSIQP = static_cast<size_t>(GenqecInternalVariables::PSIQP);
-
       std::fill(tag_.begin(), tag_.end(), false);
-      tag_[DELTA] = true;
-      tag_[OMEGA] = true;
-      tag_[EQP]   = true;
-      tag_[PSIDP] = true;
-      tag_[EDP]   = true;
-      tag_[PSIQP] = true;
+      tag_[DELTA] = in_service_;
+      tag_[OMEGA] = in_service_;
+      tag_[EQP]   = in_service_;
+      tag_[PSIDP] = in_service_;
+      tag_[EDP]   = in_service_;
+      tag_[PSIQP] = in_service_;
       return 0;
     }
 
-    /**
-     * @brief Set every absolute tolerance to the solver relative tolerance
-     */
     template <typename scalar_type, typename index_type>
-    int Genqec<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int Genqec<scalar_type, index_type>::setIndices()
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-      return 0;
+      this->setInputIndices(ports_);
+      auto*       w_indices = w_indices_.getData();
+      auto*       h_indices = h_indices_.getData();
+      const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+      h_indices_.setDataUpdated();
+      return w_indices_.setDataUpdated();
     }
 
-    /**
-     * @brief Set the system variable indices of the connected signal inputs
-     */
     template <typename scalar_type, typename index_type>
-    int Genqec<scalar_type, index_type>::setSignalIndices()
+    void Genqec<scalar_type, index_type>::gather()
     {
-      const auto PMECH = static_cast<size_t>(GenqecExternalVariables::PMECH);
-      const auto EFD   = static_cast<size_t>(GenqecExternalVariables::EFD);
-
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<GenqecSignalInputs::pmech>())
-      {
-        ws_indices_[PMECH] = port.signalVariableIndex();
-      }
-      if (auto port = ports_.in.template get<GenqecSignalInputs::efd>())
-      {
-        ws_indices_[EFD] = port.signalVariableIndex();
-      }
-
-      return 0;
+      this->gatherInputs(ports_);
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
     }
 
-    /**
-     * @brief Refresh the interface values and evaluate the residuals
-     */
+    template <typename scalar_type, typename index_type>
+    void Genqec<scalar_type, index_type>::scatter()
+    {
+      const auto* h   = h_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      if (bus.canScatter())
+      {
+        bus->Ir() += h[H_IR];
+        bus->Ii() += h[H_II];
+      }
+    }
+
     template <typename scalar_type, typename index_type>
     int Genqec<scalar_type, index_type>::evaluateResidual()
     {
-      const auto PMECH = static_cast<size_t>(GenqecExternalVariables::PMECH);
-      const auto EFD   = static_cast<size_t>(GenqecExternalVariables::EFD);
-
-      auto* ws = ws_.getData();
-
-      ws[PMECH] = pmech_set_;
-      ws[EFD]   = efd_set_;
-
-      if (auto port = ports_.in.template get<GenqecSignalInputs::pmech>())
-      {
-        ws[PMECH] = port.readSignal();
-      }
-      if (auto port = ports_.in.template get<GenqecSignalInputs::efd>())
-      {
-        ws[EFD] = port.readSignal();
-      }
-
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-
-      evaluateInternalResidual(y, yp, wb, ws, f);
-      f_.setDataUpdated();
-
-      auto* h = h_.getData();
-      evaluateBusResidual(y, yp, wb, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>
@@ -393,44 +257,17 @@ namespace GridKit
       return monitor_.get();
     }
 
-    /**
-     * @brief Evaluate the internal residual
-     *
-     * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[in] ws Signal values.
-     * @param[out] f Internal residuals.
-     */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) inline int Genqec<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT* y,
         const ScalarT* yp,
-        const ScalarT* wb,
-        const ScalarT* ws,
+        const ScalarT* w,
         ScalarT*       f)
     {
-      const auto DELTA  = static_cast<size_t>(GenqecInternalVariables::DELTA);
-      const auto OMEGA  = static_cast<size_t>(GenqecInternalVariables::OMEGA);
-      const auto EQP    = static_cast<size_t>(GenqecInternalVariables::EQP);
-      const auto PSIDP  = static_cast<size_t>(GenqecInternalVariables::PSIDP);
-      const auto EDP    = static_cast<size_t>(GenqecInternalVariables::EDP);
-      const auto PSIQP  = static_cast<size_t>(GenqecInternalVariables::PSIQP);
-      const auto PSIDPP = static_cast<size_t>(GenqecInternalVariables::PSIDPP);
-      const auto PSIQPP = static_cast<size_t>(GenqecInternalVariables::PSIQPP);
-      const auto KSAT   = static_cast<size_t>(GenqecInternalVariables::KSAT);
-      const auto TE     = static_cast<size_t>(GenqecInternalVariables::TE);
-      const auto ID     = static_cast<size_t>(GenqecInternalVariables::ID);
-      const auto IQ     = static_cast<size_t>(GenqecInternalVariables::IQ);
-      const auto IR     = static_cast<size_t>(GenqecInternalVariables::IR);
-      const auto II     = static_cast<size_t>(GenqecInternalVariables::II);
-      const auto IFD    = static_cast<size_t>(GenqecInternalVariables::IFD);
-      const auto PE     = static_cast<size_t>(GenqecInternalVariables::PE);
-
-      const auto PMECH = static_cast<size_t>(GenqecExternalVariables::PMECH);
-      const auto EFD   = static_cast<size_t>(GenqecExternalVariables::EFD);
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
 
       const ScalarT delta  = y[DELTA];
       const ScalarT omega  = y[OMEGA];
@@ -444,8 +281,8 @@ namespace GridKit
       const ScalarT te     = y[TE];
       const ScalarT id     = y[ID];
       const ScalarT iq     = y[IQ];
-      const ScalarT ir     = y[IR];
-      const ScalarT ii     = y[II];
+      const ScalarT ir     = y[Y_IR];
+      const ScalarT ii     = y[Y_II];
       const ScalarT ifd    = y[IFD];
       const ScalarT pe     = y[PE];
 
@@ -456,11 +293,11 @@ namespace GridKit
       const ScalarT edp_dot   = yp[EDP];
       const ScalarT psiqp_dot = yp[PSIQP];
 
-      const ScalarT pmech = this->toComponentBase(ws[PMECH]);
-      const ScalarT efd   = ws[EFD];
+      const ScalarT pmech = this->toComponentBase(w[PMECH]);
+      const ScalarT efd   = w[EFD];
 
-      const ScalarT vr = wb[0];
-      const ScalarT vi = wb[1];
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
 
       const ScalarT sind  = std::sin(delta);
       const ScalarT cosd  = std::cos(delta);
@@ -488,35 +325,22 @@ namespace GridKit
       f[TE]     = -te + (psidpp - xds * id) * iq - (psiqpp - xqs * iq) * id;
       f[ID]     = -id + this->toComponentBase(ir * sind - ii * cosd);
       f[IQ]     = -iq + this->toComponentBase(ir * cosd + ii * sind);
-      f[IR]     = -vdt + (ONE<RealT> + omega) * -psiqpp - Ra_ * id + xqs * iq;
-      f[II]     = -vqt + (ONE<RealT> + omega) * psidpp - Ra_ * iq - xds * id;
+      f[Y_IR]   = -vdt + (ONE<RealT> + omega) * -psiqpp - Ra_ * id + xqs * iq;
+      f[Y_II]   = -vqt + (ONE<RealT> + omega) * psidpp - Ra_ * iq - xds * id;
       f[IFD]    = -ifd + (satd * eqp + Xd1_ * (id + Xd3_ * fluxd)) / (ONE<RealT> - kidw);
       f[PE]     = -pe + vr * ir + vi * ii;
-
       return 0;
     }
 
-    /**
-     * @brief Evaluate the terminal-current contribution to the bus
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] h Bus-current contributions on system base.
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Genqec<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+    __attribute__((always_inline)) inline int Genqec<scalar_type, index_type>::evaluateCouplingResidual(
+        const ScalarT* y,
+        const ScalarT*,
+        const ScalarT*,
+        ScalarT* h)
     {
-      const auto IR = static_cast<size_t>(GenqecInternalVariables::IR);
-      const auto II = static_cast<size_t>(GenqecInternalVariables::II);
-
-      h[0] = y[IR];
-      h[1] = y[II];
-
+      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
       return 0;
     }
 
@@ -525,9 +349,9 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
-     * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+     * Omitted parameters keep their defaults. The operating point supplies the required values.
      *
      * @param[in] data Parameters and monitored-variable selections.
      */
@@ -538,10 +362,17 @@ namespace GridKit
       using InitialValue = typename ModelDataT::InitialValues;
 
       const Model::InitialValueReader initial_values(data, "Genqec");
-      const Model::ParameterReader    reader(data, "Genqec");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      const Model::ParameterReader reader(data, "Genqec");
 
-      ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_    = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+      ii_    = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+      speed_ = initial_values.requireReal(InitialValue::speed);
+      ifd_   = initial_values.requireReal(InitialValue::ifd);
+      pelec_ = initial_values.requireReal(InitialValue::pelec);
+      pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+      efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
+
       H_       = reader.readReal(Params::H).value_or(H_);
       D_       = reader.readReal(Params::D).value_or(D_);
       Ra_      = reader.readNonNegative(Params::Ra).value_or(Ra_);
@@ -574,30 +405,19 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[static_cast<size_t>(GenqecInternalVariables::IR)]; });
+                    { return y_.getData()[Y_IR]; });
       monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[static_cast<size_t>(GenqecInternalVariables::II)]; });
+                    { return y_.getData()[Y_II]; });
       monitor_->set(Variable::p, [this]
-                    { return y_.getData()[static_cast<size_t>(GenqecInternalVariables::PE)]; });
+                    { return y_.getData()[PE]; });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[static_cast<size_t>(GenqecInternalVariables::IR)] - Vr() * y_.getData()[static_cast<size_t>(GenqecInternalVariables::II)]; });
+                    { return w_.getData()[VI] * y_.getData()[Y_IR] - w_.getData()[VR] * y_.getData()[Y_II]; });
       monitor_->set(Variable::delta, [this]
-                    { return y_.getData()[static_cast<size_t>(GenqecInternalVariables::DELTA)]; });
+                    { return y_.getData()[DELTA]; });
       monitor_->set(Variable::omega, [this]
-                    { return y_.getData()[static_cast<size_t>(GenqecInternalVariables::OMEGA)]; });
+                    { return y_.getData()[OMEGA]; });
       monitor_->set(Variable::ifd, [this]
-                    { return y_.getData()[static_cast<size_t>(GenqecInternalVariables::IFD)]; });
-    }
-
-    /**
-     * @brief Log the time constant warning
-     *
-     * @note Printed at most once per model type.
-     */
-    template <typename scalar_type, typename index_type>
-    void Genqec<scalar_type, index_type>::logTimeConstantWarning()
-    {
-      Log::warning() << "Genqec: Tdop below " << TIME_CONSTANT_MINIMUM << " s is raised to that floor\n";
+                    { return y_.getData()[IFD]; });
     }
 
     /**
@@ -606,16 +426,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Genqec<scalar_type, index_type>::setDerivedParameters()
     {
-      if (Tdop_ < TIME_CONSTANT_MINIMUM)
-      {
-        static std::atomic<bool> time_constant_warning_flag_{false};
-        if (!time_constant_warning_flag_.exchange(true))
-        {
-          logTimeConstantWarning();
-        }
-      }
-
-      Tdop_ = std::max(Tdop_, TIME_CONSTANT_MINIMUM);
+      floorTimeConstants<GENQEC_MANIFEST>({&Tdop_});
 
       this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -632,9 +443,9 @@ namespace GridKit
       Xdppm_            = Xdp_ + damper * (Xdpp_ - Xdp_);
       Xqpm_             = Xq_ + rotorq * (Xqp_ - Xq_);
       Xqppm_            = Xq_ + damper * (Xqpp_ - Xq_);
-      Tdoppm_           = std::max(Tdopp_, TIME_CONSTANT_MINIMUM);
-      Tqopm_            = std::max(Tqop_, TIME_CONSTANT_MINIMUM);
-      Tqoppm_           = std::max(Tqopp_, TIME_CONSTANT_MINIMUM);
+      Tdoppm_           = std::max(Tdopp_, TIME_CONSTANT_MINIMUM<RealT>);
+      Tqopm_            = std::max(Tqop_, TIME_CONSTANT_MINIMUM<RealT>);
+      Tqoppm_           = std::max(Tqopp_, TIME_CONSTANT_MINIMUM<RealT>);
       Xd1_              = Xd_ - Xdp_;
       Xd2_              = Xdp_ - Xl_;
       Xd3_              = (Xdp_ - Xdppm_) / (Xd2_ * Xd2_);
@@ -665,28 +476,5 @@ namespace GridKit
       }
     }
 
-    template <typename scalar_type, typename index_type>
-    scalar_type& Genqec<scalar_type, index_type>::Vr()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Genqec<scalar_type, index_type>::Vi()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Genqec<scalar_type, index_type>::Ir()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Genqec<scalar_type, index_type>::Ii()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-    }
   } // namespace PhasorDynamics
 } // namespace GridKit

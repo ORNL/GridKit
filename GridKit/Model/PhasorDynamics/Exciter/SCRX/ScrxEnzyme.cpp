@@ -5,6 +5,7 @@
  */
 
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
 
 #include "ScrxImpl.hpp"
 
@@ -122,5 +123,7 @@ namespace GridKit
       template class Scrx<double, long int>;
       template class Scrx<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Scrx, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

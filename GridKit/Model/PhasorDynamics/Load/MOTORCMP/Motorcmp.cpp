@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the MOTORCMP load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "MotorcmpImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Motorcmp<double, long int>;
     template class Motorcmp<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Motorcmp, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

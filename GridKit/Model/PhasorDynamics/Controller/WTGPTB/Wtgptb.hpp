@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/WTGPTB/WtgptbData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Wtgptb`.
@@ -35,13 +31,17 @@ namespace GridKit
         THETAREF, ///< \f$\theta_\mathrm{ref}\f$ Pitch command
       };
 
-      /// External signal variables of a `Wtgptb`.
+      /// External variables of a `Wtgptb`.
       enum class WtgptbExternalVariables : size_t
       {
         OMEGAT, ///< \f$\omega_t\f$ Turbine speed, absolute per unit
         WREF,   ///< \f$\omega_\mathrm{ref}\f$ Speed reference, absolute per unit
         PORD,   ///< \f$P_\mathrm{ord}\f$ Active-power order on system base
         PREF,   ///< \f$P_\mathrm{ref}\f$ Active-power reference on system base
+      };
+
+      enum class WtgptbCouplingTerms : size_t
+      {
       };
 
       /**
@@ -53,47 +53,52 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Wtgptb : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = WtgptbData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename WtgptbData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Wtgptb, WtgptbData>;
 
-      public:
-        explicit Wtgptb(const ModelDataT& data);
-        ~Wtgptb();
+        static constexpr auto THETA    = static_cast<size_t>(WtgptbInternalVariables::THETA);
+        static constexpr auto XW       = static_cast<size_t>(WtgptbInternalVariables::XW);
+        static constexpr auto XC       = static_cast<size_t>(WtgptbInternalVariables::XC);
+        static constexpr auto EP       = static_cast<size_t>(WtgptbInternalVariables::EP);
+        static constexpr auto EW       = static_cast<size_t>(WtgptbInternalVariables::EW);
+        static constexpr auto THETAREF = static_cast<size_t>(WtgptbInternalVariables::THETAREF);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGAT = static_cast<size_t>(WtgptbExternalVariables::OMEGAT);
+        static constexpr auto WREF   = static_cast<size_t>(WtgptbExternalVariables::WREF);
+        static constexpr auto PORD   = static_cast<size_t>(WtgptbExternalVariables::PORD);
+        static constexpr auto PREF   = static_cast<size_t>(WtgptbExternalVariables::PREF);
+
+      public:
+        static constexpr const auto& manifest = WTGPTB_MANIFEST;
+
+        explicit Wtgptb(const ModelDataT& data);
+        ~Wtgptb() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -105,8 +110,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -114,12 +118,11 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp on its closed range.
-        RealT limiterInput(RealT value, RealT lower, RealT upper) const;
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT theta_{ZERO<RealT>};
+        RealT speedt_{ONE<RealT>};
+        RealT wref_{ONE<RealT>};
+        RealT pord_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
         RealT Tp_{static_cast<RealT>(0.3)};
         RealT Kpp_{static_cast<RealT>(150.0)};
         RealT Kip_{static_cast<RealT>(25.0)};
@@ -135,12 +138,6 @@ namespace GridKit
         RealT ThetaWMax_{static_cast<RealT>(27.0)};
         RealT ThetaCMin_{ZERO<RealT>};
         RealT ThetaCMax_{static_cast<RealT>(27.0)};
-
-        /// Values of unattached signal inputs
-        ScalarT omegat_set_{ONE<RealT>};
-        ScalarT wref_set_{ONE<RealT>};
-        ScalarT pord_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

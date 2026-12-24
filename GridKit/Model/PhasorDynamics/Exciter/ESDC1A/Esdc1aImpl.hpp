@@ -145,48 +145,16 @@ namespace GridKit
 
         // An attached port must resolve to writable signal storage. The
         // enumerator is a template argument, so each port names itself once.
-        auto check_attached_signal =
-            [&]<Esdc1aSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected()
-              && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Esdc1aSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<Esdc1aSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Esdc1aSignalInputs::vs>("vs");
-        check_attached_signal.template operator()<Esdc1aSignalInputs::vuel>("vuel");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
-      /**
-       * @brief Initialize ESDC1A from the field-voltage output
-       *
-       * Resolves the steady internal state and voltage reference while
-       * preserving the seeded `efd`, latches attached Known inputs, and
-       * publishes the reference to an attached `vref` signal.
-       *
-       * @warning IEEE Std 421.5-2016 states: “In some programs, if
-       *          \f$K_{E}\f$ is entered as zero, \f$K_{E}\f$ is automatically
-       *          calculated by the program to represent a self-excited shunt
-       *          field and a trimmed rheostat as its initial condition.” GridKit
-       *          preserves the configured \f$K_{E}\f$ and resolves
-       *          \f$K_{E}^{\mathrm{eff}}\f$ using the PSS/E-compatible
-       *          \f$V_R = V_R^{\max}/10 = 0.1 V_R^{\max}\f$ rule. The divisor
-       *          10 is unitless and represents 10% of the maximum regulator
-       *          output.
-       *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
-       */
+      /// Initialize from this device's operating point and bus voltages.
       template <typename scalar_type, typename index_type>
       int Esdc1a<scalar_type, index_type>::initialize()
       {
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Esdc1a: cannot initialize with invalid configuration\n";
           return 1;
@@ -195,139 +163,37 @@ namespace GridKit
         auto* y = y_.getData();
         auto* h = h_.getData();
 
-        // The assigned efd node aliases this entry after allocate(). Its
-        // seeded value remains untouched throughout initialization.
-        const ScalarT efd0 = h[EFD];
+        const ScalarT vc = std::sqrt(bus_ports_.template get<ModelDataT::Buses::bus>()->Vr() * bus_ports_.template get<ModelDataT::Buses::bus>()->Vr() + bus_ports_.template get<ModelDataT::Buses::bus>()->Vi() * bus_ports_.template get<ModelDataT::Buses::bus>()->Vi());
+        const ScalarT efdp{efd_ / (ONE<RealT> + spd_on_ * speed_)};
+        const ScalarT se = SB_ * Math::qramp(efdp - SA_);
 
-        ScalarT omega0{ZERO<RealT>};
-        if (auto omega_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
-        {
-          omega0 = omega_port.readSignal();
-        }
-
-        ScalarT vs0{ZERO<RealT>};
-        if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
-        {
-          vs0 = vs_port.readSignal();
-        }
-
-        ScalarT vuel0{ZERO<RealT>};
-        if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
-        {
-          vuel0 = vuel_port.readSignal();
-        }
-
-        const auto&   bus = bus_ports_.template get<ModelDataT::Buses::bus>();
-        const auto&   vr  = bus->Vr();
-        const auto&   vi  = bus->Vi();
-        const ScalarT vc0 = std::sqrt(vr * vr + vi * vi);
-
-        ret = std::isfinite(static_cast<RealT>(efd0))
-              && std::isfinite(static_cast<RealT>(vc0))
-              && vc0 > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initial bus-voltage magnitude must be finite and positive, "
-                          "and the field-voltage seed must be finite\n";
-          return 1;
-        }
-
-        ret = std::isfinite(static_cast<RealT>(omega0))
-              && std::isfinite(static_cast<RealT>(vs0))
-              && std::isfinite(static_cast<RealT>(vuel0));
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initial speed, stabilizer, and UEL inputs must be finite\n";
-          return 1;
-        }
-
-        const ScalarT speed_multiplier = ONE<RealT> + spd_on_ * omega0;
-
-        ret = std::isfinite(static_cast<RealT>(speed_multiplier))
-              && speed_multiplier > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: speed multiplier must be finite and positive at initialization\n";
-          return 1;
-        }
-
-        const ScalarT efdp0 = efd0 / speed_multiplier;
-
-        ret = !exclim_ || efdp0 >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initial Efd' is below its enabled zero limit\n";
-          return 1;
-        }
-
-        const ScalarT se0 = SB_ * Math::qramp(efdp0 - SA_);
-
+        Ke_eff_ = Ke_;
         if (Ke_ == ZERO<RealT>)
         {
-          Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(se0))
-                    / static_cast<RealT>(efdp0);
-        }
-        else
-        {
-          Ke_eff_ = Ke_;
+          Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(se)) / static_cast<RealT>(efdp);
         }
 
-        const ScalarT vfe0 = Ke_eff_ * efdp0 + se0;
-        const ScalarT vr0  = vfe0;
-        const ScalarT vhv0 = vr0 / Ka_;
+        const ScalarT vfe = Ke_eff_ * efdp + se;
+        const ScalarT ev  = vref_ + vs_ + uel_on_ * vuel_ - vc;
 
-        ret = vr0 >= Vrmin_ && vr0 <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initialized VR is outside limits\n";
-          return 1;
-        }
-
-        // An inactive high-value gate is seeded with the gate input, so the
-        // residual reproduces VHV through the same smooth maximum. UEL modes
-        // below 2 route VUEL through the gate; setDerivedParameters() derives
-        // the uel_on_ blend mask from the same threshold.
-        ScalarT vll0 = vhv0;
-        if (UEL_ < static_cast<IdxT>(2))
-        {
-          const RealT gate_margin0 = static_cast<RealT>(vhv0 - vuel0);
-
-          ret = gate_margin0 > ZERO<RealT>;
-          if (!ret)
-          {
-            Log::error() << "Esdc1a: smooth high-value gate is active at initialization\n";
-            return 1;
-          }
-          vll0 = vuel0 + inverseRamp(gate_margin0);
-        }
-
-        const ScalarT ev0   = vll0;
-        const ScalarT xll0  = ev0;
-        const ScalarT vref0 = ev0 + vc0 - vs0 - uel_on_ * vuel0;
-
-        y[EFDP] = efdp0;
-        y[VC]   = vc0;
-        y[VR]   = vr0;
+        y[EFDP] = efdp;
+        y[VC]   = vc;
+        y[VR]   = std::clamp(static_cast<RealT>(vfe), Vrmin_, Vrmax_);
         y[VF]   = ZERO<RealT>;
-        y[XLL]  = xll0;
-        y[EV]   = ev0;
-        y[VLL]  = vll0;
-        y[VHV]  = vhv0;
-        y[SE]   = se0;
-        y[VFE]  = vfe0;
+        y[XLL]  = ev;
+        y[EV]   = ev;
+        y[VLL]  = ev;
+        y[VHV]  = uel_on_ * ev + (ONE<RealT> - uel_on_) * Math::max(ev, vuel_);
+        y[SE]   = se;
+        y[VFE]  = vfe;
+        h[EFD]  = efd_;
 
-        h[EFD] = efd0;
-
-        omega_set_ = static_cast<RealT>(omega0);
-        vref_set_  = static_cast<RealT>(vref0);
-        vs_set_    = static_cast<RealT>(vs0);
-        vuel_set_  = static_cast<RealT>(vuel0);
-
-        if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
-        {
-          vref_port.writeValue(vref_set_);
-        }
-
+        auto* w  = w_.getData();
+        w[OMEGA] = speed_;
+        w[VREF]  = vref_;
+        w[VS]    = vs_;
+        w[VUEL]  = vuel_;
+        w_.setDataUpdated();
         y_.setDataUpdated();
         h_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -421,11 +287,6 @@ namespace GridKit
         auto* w = w_.getData();
 
         const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
-
-        w[OMEGA] = omega_set_;
-        w[VREF]  = vref_set_;
-        w[VS]    = vs_set_;
-        w[VUEL]  = vuel_set_;
 
         if (auto omega_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
         {
@@ -613,6 +474,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esdc1a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "Esdc1a");
+        efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        vs_    = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_  = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        vref_  = initial_values.readReal(InitialValue::vref).value_or(vref_);
+
         using Params = typename ModelDataT::Parameters;
 
         const Model::ParameterReader reader(data, "Esdc1a");
@@ -791,26 +660,6 @@ namespace GridKit
         const RealT C = std::sqrt(Se2_ * E2_ / (Se1_ * E1_));
         SA_           = (C * E1_ - E2_) / (C - ONE<RealT>);
         SB_           = Se1_ * E1_ / ((E1_ - SA_) * (E1_ - SA_));
-      }
-
-      /**
-       * @brief Invert the smooth CommonMath ramp
-       *
-       * Initialization seeds the inactive high-value gate with the gate
-       * *input*, so the residual reproduces the requested output through the
-       * same smooth ramp it evaluates.
-       *
-       * @param[in] ramp_output Strictly positive requested ramp output.
-       * @return The input the smooth ramp maps to the requested output.
-       *
-       * @pre @p ramp_output is finite and strictly positive.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esdc1a<scalar_type, index_type>::RealT
-      Esdc1a<scalar_type, index_type>::inverseRamp(RealT ramp_output) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return ramp_output + std::log(-std::expm1(-mu * ramp_output)) / mu;
       }
 
     } // namespace Exciter

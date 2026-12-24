@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the LD1PAC load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Ld1pacImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Ld1pac<double, long int>;
     template class Ld1pac<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Ld1pac, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

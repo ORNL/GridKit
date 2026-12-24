@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the LCFB1 turbine load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Lcfb1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Lcfb1<double, long int>;
       template class Lcfb1<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Lcfb1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

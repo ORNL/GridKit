@@ -121,13 +121,12 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation}
-\end{aligned}
-```
+Symbol          | Units  | JSON     | Description               | Default
+----------------|--------|----------|---------------------------|--------
+$V_\mathrm{ss}$ | [p.u.] | `output` | Limited stabilizer signal |
+$\omega$        | [p.u.] | `speed`  | Machine speed deviation   | 0.0
 
 ### Internal Initialization
 
@@ -136,13 +135,12 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   x_1 &\leftarrow \omega \\
-  x_2, x_3, V_\mathrm{ss} &\leftarrow 0
+  v_1 &\leftarrow 0 \\
+  x_2 &\leftarrow 0 \\
+  v_2 &\leftarrow 0 \\
+  x_3 &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

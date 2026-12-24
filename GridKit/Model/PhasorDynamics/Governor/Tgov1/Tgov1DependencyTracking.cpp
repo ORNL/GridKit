@@ -3,6 +3,8 @@
  *
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Tgov1Impl.hpp"
 
 namespace GridKit
@@ -34,5 +36,7 @@ namespace GridKit
       template class Tgov1<DependencyTracking::Variable, size_t>;
 
     } // namespace Governor
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Governor::Tgov1, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

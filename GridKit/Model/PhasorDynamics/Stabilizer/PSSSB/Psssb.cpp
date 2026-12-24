@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the PSSSB stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "PsssbImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Psssb<double, long int>;
       template class Psssb<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Psssb, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

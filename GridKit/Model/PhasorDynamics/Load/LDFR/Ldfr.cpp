@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the LDFR load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "LdfrImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Ldfr<double, long int>;
     template class Ldfr<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Ldfr, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the PSSSH stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "PssshImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Psssh<double, long int>;
       template class Psssh<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Psssh, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

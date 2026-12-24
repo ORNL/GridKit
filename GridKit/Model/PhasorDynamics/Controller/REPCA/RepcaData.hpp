@@ -64,10 +64,10 @@ namespace GridKit
         p,       ///< \f$P\f$ Required Known branch active-power input on system base [p.u.]
         q,       ///< \f$Q\f$ Required Known branch reactive-power input on system base [p.u.]
         freq,    ///< \f$f\f$ Optional Known frequency input [p.u.]
-        vref,    ///< \f$V^\mathrm{ref}\f$ Optional Unknown voltage-reference input [p.u.]
-        pref,    ///< \f$P_\mathrm{plant}^\mathrm{ref}\f$ Optional Unknown plant active-power reference on system base [p.u.]
-        qref,    ///< \f$Q^\mathrm{ref}\f$ Optional Unknown reactive-power reference on system base [p.u.]
-        freqref, ///< \f$f^\mathrm{ref}\f$ Optional Unknown frequency-reference input [p.u.]
+        vref,    ///< \f$V^\mathrm{ref}\f$ Optional Known voltage-reference input [p.u.]
+        pref,    ///< \f$P_\mathrm{plant}^\mathrm{ref}\f$ Optional Known plant active-power reference on system base [p.u.]
+        qref,    ///< \f$Q^\mathrm{ref}\f$ Optional Known reactive-power reference on system base [p.u.]
+        freqref, ///< \f$f^\mathrm{ref}\f$ Optional Known frequency-reference input [p.u.]
       };
 
       /// Signal outputs for `Repca`.

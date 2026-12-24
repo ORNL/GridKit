@@ -85,6 +85,7 @@ namespace GridKit
         vs,    ///< Stabilizer input signal
         vuel,  ///< Under-excitation limiter input
         vref,  ///< Voltage-control reference
+        ve,    ///< Alternator voltage behind commutation
       };
 
       /**
@@ -172,6 +173,7 @@ namespace GridKit
               {Esac6aInitialValues::vs, "p.u.", "Stabilizer input signal"},
               {Esac6aInitialValues::vuel, "p.u.", "Under-excitation limiter input"},
               {Esac6aInitialValues::vref, "p.u.", "Voltage-control reference"},
+              {Esac6aInitialValues::ve, "p.u.", "Alternator voltage behind commutation"},
           }},
       };
 

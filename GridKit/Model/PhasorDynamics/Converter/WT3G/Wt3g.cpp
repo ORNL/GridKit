@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WT3G converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Wt3gImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wt3g<double, long int>;
       template class Wt3g<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Wt3g, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the BBGOV1 governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Bbgov1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Bbgov1<double, long int>;
       template class Bbgov1<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Bbgov1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

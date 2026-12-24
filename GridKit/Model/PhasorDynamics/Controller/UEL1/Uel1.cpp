@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the UEL1 limiter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Uel1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Uel1<double, long int>;
       template class Uel1<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Uel1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

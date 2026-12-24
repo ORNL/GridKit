@@ -7,16 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/H6E/H6e.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/H6E/H6eData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +35,16 @@ namespace GridKit
       H6e<scalar_type, index_type>::H6e(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<H6eInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<H6eExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<H6eCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<H6eInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      H6e<scalar_type, index_type>::~H6e()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int H6e<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      H6e<scalar_type, index_type>::~H6e() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int H6e<scalar_type, index_type>::allocate()
       {
-        const auto PMECH = static_cast<size_t>(H6eInternalVariables::PMECH);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<H6eExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<H6eSignalOutputs::pmech>())
         {
-          port.link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
+          port.link(&y[PMECH], &indices[PMECH]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the H6E configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -126,185 +89,66 @@ namespace GridKit
         checks.check(ZERO<RealT> <= bgv0_ && bgv0_ <= bgv1_ && bgv1_ <= bgv2_ && bgv2_ <= bgv3_ && bgv3_ <= bgv4_ && bgv4_ <= bgv5_ && bgv5_ <= bgv6_ && bgv6_ <= bgv7_ && bgv7_ <= bgv8_ && bgv8_ <= bgv9_, "bgv points must be non-negative and non-decreasing");
         checks.check(ports_.out.template get<H6eSignalOutputs::pmech>().connected(), "pmech output signal must be assigned");
 
-        auto check_attached_signal = [&]<H6eSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<H6eSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<H6eSignalInputs::freq>("freq");
-        check_attached_signal.template operator()<H6eSignalInputs::pelec>("pelec");
-        check_attached_signal.template operator()<H6eSignalInputs::pref>("pref");
-        check_attached_signal.template operator()<H6eSignalInputs::paux>("paux");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int H6e<scalar_type, index_type>::initialize()
       {
-        const auto XE    = static_cast<size_t>(H6eInternalVariables::XE);
-        const auto XW    = static_cast<size_t>(H6eInternalVariables::XW);
-        const auto XI    = static_cast<size_t>(H6eInternalVariables::XI);
-        const auto XD    = static_cast<size_t>(H6eInternalVariables::XD);
-        const auto V     = static_cast<size_t>(H6eInternalVariables::V);
-        const auto G     = static_cast<size_t>(H6eInternalVariables::G);
-        const auto BH    = static_cast<size_t>(H6eInternalVariables::BH);
-        const auto BB    = static_cast<size_t>(H6eInternalVariables::BB);
-        const auto Q     = static_cast<size_t>(H6eInternalVariables::Q);
-        const auto XR    = static_cast<size_t>(H6eInternalVariables::XR);
-        const auto GC    = static_cast<size_t>(H6eInternalVariables::GC);
-        const auto BC    = static_cast<size_t>(H6eInternalVariables::BC);
-        const auto AF    = static_cast<size_t>(H6eInternalVariables::AF);
-        const auto HEAD  = static_cast<size_t>(H6eInternalVariables::HEAD);
-        const auto PT    = static_cast<size_t>(H6eInternalVariables::PT);
-        const auto PMECH = static_cast<size_t>(H6eInternalVariables::PMECH);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "H6e: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT g{gate_};
+        const ScalarT omega{speed_};
+        const ScalarT freq{freq_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<H6eSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT bc = bladeStroke(g);
+        const ScalarT af = Math::max(g * (bgvmin_ + (ONE<RealT> - bgvmin_) * bc), area_min_);
+        const ScalarT xw = omega + freq_on_ * (freq - ONE<RealT> - omega);
+        const ScalarT ew = pref + paux - xw;
+        const ScalarT ep = ew - (ONE<RealT> - load_on_) * rg_ * g;
+        const ScalarT q  = std::sqrt(hdam_) * af;
 
-        if (auto port = ports_.in.template get<H6eSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XE]    = pelec;
+        y[XW]    = xw;
+        y[XI]    = g - kp_ * ep;
+        y[XD]    = xw;
+        y[V]     = ZERO<RealT>;
+        y[G]     = gate_;
+        y[BH]    = bc;
+        y[BB]    = bc;
+        y[Q]     = q;
+        y[XR]    = pref;
+        y[GC]    = g;
+        y[BC]    = bc;
+        y[AF]    = af;
+        y[HEAD]  = hdam_;
+        y[PT]    = turbinePower(q);
+        y[PMECH] = pmech_;
 
-        if (auto port = ports_.in.template get<H6eSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        w[OMEGA] = ScalarT{speed_};
+        w[FREQ]  = ScalarT{freq_};
+        w[PELEC] = ScalarT{pelec_};
+        w[PREF]  = ScalarT{pref_};
+        w[PAUX]  = ScalarT{paux_};
 
-        if (auto port = ports_.in.template get<H6eSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT freq  = static_cast<RealT>(freq_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(freq) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "H6e: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT head    = hdam_;
-        auto        closing = [this](RealT gate)
-        {
-          return -velm_ + buffer_on_ * (velm_ - buv_) * static_cast<RealT>(Math::below(static_cast<ScalarT>(gate), buf_));
-        };
-        auto velocity = [&](RealT gate)
-        {
-          if (closing(gate) >= ZERO<RealT>)
-          {
-            return ZERO<RealT>;
-          }
-          return inverseClamp(ZERO<RealT>, closing(gate), velm_);
-        };
-        auto area = [&](RealT gate)
-        {
-          const RealT blade = static_cast<RealT>(bladeStroke(static_cast<ScalarT>(gate + velocity(gate) / kg_)));
-          return static_cast<RealT>(Math::max(static_cast<ScalarT>(gate * (bgvmin_ + (ONE<RealT> - bgvmin_) * blade)), area_min_));
-        };
-        auto power_error = [&](RealT gate)
-        {
-          const ScalarT flow = static_cast<ScalarT>(std::sqrt(hdam_) * area(gate));
-          return hdam_ * static_cast<RealT>(turbinePower(flow)) - dturb_ * omega * gate - this->toComponentBase(pmech);
-        };
-
-        ret = power_error(gmin_) <= ZERO<RealT> && power_error(gmax_) >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "H6e: no gate position within the limits gives the initial mechanical power\n";
-          return 1;
-        }
-
-        const RealT g = bisect(gmin_, gmax_, power_error);
-
-        ret = closing(g) < ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "H6e: initial gate is in the buffer region and buv is zero\n";
-          return 1;
-        }
-
-        const RealT v  = velocity(g);
-        const RealT gc = g + v / kg_;
-        const RealT bc = static_cast<RealT>(bladeStroke(static_cast<ScalarT>(gc)));
-        const RealT bh = bc;
-        const RealT bb = bc;
-        const RealT af = area(g);
-        const RealT q  = std::sqrt(hdam_) * af;
-        const RealT pt = static_cast<RealT>(turbinePower(static_cast<ScalarT>(q)));
-
-        ret = gc > gmin_ && gc < gmax_;
-        if (!ret)
-        {
-          Log::error() << "H6e: initial gate command is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ui = inverseClamp(gc, gmin_, gmax_);
-
-        ret = ui > gmin_ && ui < gmax_;
-        if (!ret)
-        {
-          Log::error() << "H6e: initial controller output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xe = pelec;
-        const RealT xw = omega + freq_on_ * (freq - ONE<RealT> - omega);
-        const RealT xd = xw;
-        const RealT ep = load_on_ * re_ * xe;
-        const RealT xi = ui - kp_ * ep;
-        const RealT xr = xw + ep + (ONE<RealT> - load_on_) * rg_ * gc - paux;
-
-        y[XE]   = xe;
-        y[XW]   = xw;
-        y[XI]   = xi;
-        y[XD]   = xd;
-        y[V]    = v;
-        y[G]    = g;
-        y[BH]   = bh;
-        y[BB]   = bb;
-        y[Q]    = q;
-        y[XR]   = xr;
-        y[GC]   = gc;
-        y[BC]   = bc;
-        y[AF]   = af;
-        y[HEAD] = head;
-        y[PT]   = pt;
-
-        pref_set_ = this->toSystemBase(xr);
-        if (auto port = ports_.in.template get<H6eSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -323,17 +167,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int H6e<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XE = static_cast<size_t>(H6eInternalVariables::XE);
-        const auto XW = static_cast<size_t>(H6eInternalVariables::XW);
-        const auto XI = static_cast<size_t>(H6eInternalVariables::XI);
-        const auto XD = static_cast<size_t>(H6eInternalVariables::XD);
-        const auto V  = static_cast<size_t>(H6eInternalVariables::V);
-        const auto G  = static_cast<size_t>(H6eInternalVariables::G);
-        const auto BH = static_cast<size_t>(H6eInternalVariables::BH);
-        const auto BB = static_cast<size_t>(H6eInternalVariables::BB);
-        const auto Q  = static_cast<size_t>(H6eInternalVariables::Q);
-        const auto XR = static_cast<size_t>(H6eInternalVariables::XR);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XE] = true;
         tag_[XW] = true;
@@ -348,102 +181,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int H6e<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int H6e<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int H6e<scalar_type, index_type>::setSignalIndices()
+      void H6e<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(H6eExternalVariables::OMEGA);
-        const auto FREQ  = static_cast<size_t>(H6eExternalVariables::FREQ);
-        const auto PELEC = static_cast<size_t>(H6eExternalVariables::PELEC);
-        const auto PREF  = static_cast<size_t>(H6eExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(H6eExternalVariables::PAUX);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<H6eSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<H6eSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<H6eSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<H6eSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<H6eSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int H6e<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(H6eExternalVariables::OMEGA);
-        const auto FREQ  = static_cast<size_t>(H6eExternalVariables::FREQ);
-        const auto PELEC = static_cast<size_t>(H6eExternalVariables::PELEC);
-        const auto PREF  = static_cast<size_t>(H6eExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(H6eExternalVariables::PAUX);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-        ws[FREQ]  = freq_set_;
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<H6eSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<H6eSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<H6eSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<H6eSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<H6eSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -452,48 +207,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int H6e<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto XE    = static_cast<size_t>(H6eInternalVariables::XE);
-        const auto XW    = static_cast<size_t>(H6eInternalVariables::XW);
-        const auto XI    = static_cast<size_t>(H6eInternalVariables::XI);
-        const auto XD    = static_cast<size_t>(H6eInternalVariables::XD);
-        const auto V     = static_cast<size_t>(H6eInternalVariables::V);
-        const auto G     = static_cast<size_t>(H6eInternalVariables::G);
-        const auto BH    = static_cast<size_t>(H6eInternalVariables::BH);
-        const auto BB    = static_cast<size_t>(H6eInternalVariables::BB);
-        const auto Q     = static_cast<size_t>(H6eInternalVariables::Q);
-        const auto XR    = static_cast<size_t>(H6eInternalVariables::XR);
-        const auto GC    = static_cast<size_t>(H6eInternalVariables::GC);
-        const auto BC    = static_cast<size_t>(H6eInternalVariables::BC);
-        const auto AF    = static_cast<size_t>(H6eInternalVariables::AF);
-        const auto HEAD  = static_cast<size_t>(H6eInternalVariables::HEAD);
-        const auto PT    = static_cast<size_t>(H6eInternalVariables::PT);
-        const auto PMECH = static_cast<size_t>(H6eInternalVariables::PMECH);
-
-        const auto OMEGA = static_cast<size_t>(H6eExternalVariables::OMEGA);
-        const auto FREQ  = static_cast<size_t>(H6eExternalVariables::FREQ);
-        const auto PELEC = static_cast<size_t>(H6eExternalVariables::PELEC);
-        const auto PREF  = static_cast<size_t>(H6eExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(H6eExternalVariables::PAUX);
-
         const ScalarT xe    = y[XE];
         const ScalarT xw    = y[XW];
         const ScalarT xi    = y[XI];
@@ -522,11 +242,11 @@ namespace GridKit
         const ScalarT q_dot  = yp[Q];
         const ScalarT xr_dot = yp[XR];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT freq  = ws[FREQ];
-        const ScalarT pelec = this->toComponentBase(ws[PELEC]);
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
-        const ScalarT paux  = this->toComponentBase(ws[PAUX]);
+        const ScalarT omega = w[OMEGA];
+        const ScalarT freq  = w[FREQ];
+        const ScalarT pelec = this->toComponentBase(w[PELEC]);
+        const ScalarT pref  = this->toComponentBase(w[PREF]);
+        const ScalarT paux  = this->toComponentBase(w[PAUX]);
 
         const ScalarT ew      = xr + (ONE<RealT> - ramp_on_) * (pref - xr) + paux - xw;
         const ScalarT ep      = ew - (ONE<RealT> - load_on_) * rg_ * gc;
@@ -543,7 +263,7 @@ namespace GridKit
         f[BH]    = -bh_dot + strokeDeadband(bc - bh, dbbd_) / tbd_;
         f[BB]    = -bb_dot + Math::clamp(strokeDeadband(bh - bb, dbbs_) / tbs_, -blv_, blv_);
         f[Q]     = -q_dot + (hdam_ - head) / tw_;
-        f[XR]    = -xr_dot + Math::clamp((pref - xr) / TIME_CONSTANT_MINIMUM, -sprate_, sprate_);
+        f[XR]    = -xr_dot + Math::clamp((pref - xr) / TIME_CONSTANT_MINIMUM<RealT>, -sprate_, sprate_);
         f[GC]    = -gc + Math::clamp(ui - kd_ / td_ * (xw - xd), gmin_, gmax_);
         f[BC]    = -bc + bladeStroke(gc);
         f[AF]    = -af + Math::max(g * (bgvmin_ + (ONE<RealT> - bgvmin_) * bb), area_min_);
@@ -557,60 +277,6 @@ namespace GridKit
       //
       //  Private methods
       //
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename H6e<scalar_type, index_type>::RealT H6e<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename H6e<scalar_type, index_type>::RealT H6e<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
 
       /**
        * @brief Apply the blade servo deadband in percent of stroke
@@ -673,18 +339,28 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void H6e<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "H6e");
+        const Model::InitialValueReader initial_values(data, "H6e");
+        const Model::ParameterReader    reader(data, "H6e");
+
+        pmech_ = initial_values.requireReal(InitialValue::pmech);
+        gate_  = initial_values.requireReal(InitialValue::gate);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        freq_  = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::trate))
@@ -764,28 +440,17 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(H6eInternalVariables::PMECH)]; });
+                      { return y_.getData()[PMECH]; });
         monitor_->set(Variable::gatecommand, [this]
-                      { return y_.getData()[static_cast<size_t>(H6eInternalVariables::GC)]; });
+                      { return y_.getData()[GC]; });
         monitor_->set(Variable::gate, [this]
-                      { return y_.getData()[static_cast<size_t>(H6eInternalVariables::G)]; });
+                      { return y_.getData()[G]; });
         monitor_->set(Variable::blade, [this]
-                      { return y_.getData()[static_cast<size_t>(H6eInternalVariables::BB)]; });
+                      { return y_.getData()[BB]; });
         monitor_->set(Variable::flow, [this]
-                      { return y_.getData()[static_cast<size_t>(H6eInternalVariables::Q)]; });
+                      { return y_.getData()[Q]; });
         monitor_->set(Variable::head, [this]
-                      { return y_.getData()[static_cast<size_t>(H6eInternalVariables::HEAD)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void H6e<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "H6e: tpe, td, tg, tbd, tbs, and tw below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[HEAD]; });
       }
 
       /**
@@ -794,27 +459,13 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void H6e<scalar_type, index_type>::setDerivedParameters()
       {
-        if (tpe_ < TIME_CONSTANT_MINIMUM || td_ < TIME_CONSTANT_MINIMUM || tg_ < TIME_CONSTANT_MINIMUM || tbd_ < TIME_CONSTANT_MINIMUM || tbs_ < TIME_CONSTANT_MINIMUM || tw_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        tpe_ = std::max(tpe_, TIME_CONSTANT_MINIMUM);
-        td_  = std::max(td_, TIME_CONSTANT_MINIMUM);
-        tg_  = std::max(tg_, TIME_CONSTANT_MINIMUM);
-        tbd_ = std::max(tbd_, TIME_CONSTANT_MINIMUM);
-        tbs_ = std::max(tbs_, TIME_CONSTANT_MINIMUM);
-        tw_  = std::max(tw_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<H6E_MANIFEST>({&tpe_, &td_, &tg_, &tbd_, &tbs_, &tw_});
 
         if (tsp_ < ZERO<RealT>)
         {
           freq_on_ = ONE<RealT>;
         }
-        tsp_ = std::max(std::abs(tsp_), TIME_CONSTANT_MINIMUM);
+        tsp_ = std::max(std::abs(tsp_), TIME_CONSTANT_MINIMUM<RealT>);
         if (fd_ != 0)
         {
           load_on_ = ONE<RealT>;
@@ -837,7 +488,7 @@ namespace GridKit
         dturb_    = std::max(dturb_, ZERO<RealT>);
         deff_     = std::max(deff_, ZERO<RealT>);
         ki_       = std::max(ki_, static_cast<RealT>(1.0e-6));
-        if (td_ <= TIME_CONSTANT_MINIMUM)
+        if (td_ <= TIME_CONSTANT_MINIMUM<RealT>)
         {
           kd_ = ZERO<RealT>;
         }

@@ -3,44 +3,4 @@
 #    - Luke Lowery <lukel@tamu.edu>
 # ]]
 
-set(_install_headers GastPti.hpp GastPtiData.hpp)
-
-if(GRIDKIT_ENABLE_ENZYME)
-  gridkit_add_library(
-    phasor_dynamics_governor_gastpti
-    SOURCES GastPtiEnzyme.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals
-      PRIVATE
-      $<BUILD_INTERFACE:GridKit::enzyme>)
-else()
-  gridkit_add_library(
-    phasor_dynamics_governor_gastpti
-    SOURCES GastPti.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals)
-endif()
-
-gridkit_add_library(
-  phasor_dynamics_governor_gastpti_dependency_tracking
-  SOURCES GastPtiDependencyTracking.cpp
-  LINK_LIBRARIES
-    PUBLIC
-    GridKit::phasor_dynamics_core
-    PUBLIC
-    GridKit::signals_dependency_tracking)
-
-target_link_libraries(
-  phasor_dynamics_components
-  INTERFACE GridKit::phasor_dynamics_governor_gastpti)
-target_link_libraries(
-  phasor_dynamics_components_dependency_tracking
-  INTERFACE GridKit::phasor_dynamics_governor_gastpti_dependency_tracking)
+gridkit_add_phasor_model(phasor_dynamics_governor_gastpti GastPti SIGNALS)

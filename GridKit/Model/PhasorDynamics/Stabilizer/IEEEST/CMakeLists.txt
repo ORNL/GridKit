@@ -3,45 +3,4 @@
 #    - Luke Lowery <lukel@tamu.edu>
 # ]]
 
-set(_install_headers Ieeest.hpp IeeestData.hpp)
-
-if(GRIDKIT_ENABLE_ENZYME)
-  gridkit_add_library(
-    phasor_dynamics_stabilizer_ieeest
-    SOURCES IeeestEnzyme.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals
-      PRIVATE
-      $<BUILD_INTERFACE:GridKit::enzyme>)
-else()
-  gridkit_add_library(
-    phasor_dynamics_stabilizer_ieeest
-    SOURCES Ieeest.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals)
-endif()
-
-gridkit_add_library(
-  phasor_dynamics_stabilizer_ieeest_dependency_tracking
-  SOURCES IeeestDependencyTracking.cpp
-  LINK_LIBRARIES
-    PUBLIC
-    GridKit::phasor_dynamics_core
-    PUBLIC
-    GridKit::signals_dependency_tracking)
-
-# Link to interface target for all components
-target_link_libraries(
-  phasor_dynamics_components
-  INTERFACE GridKit::phasor_dynamics_stabilizer_ieeest)
-target_link_libraries(
-  phasor_dynamics_components_dependency_tracking
-  INTERFACE GridKit::phasor_dynamics_stabilizer_ieeest_dependency_tracking)
+gridkit_add_phasor_model(phasor_dynamics_stabilizer_ieeest Ieeest SIGNALS)

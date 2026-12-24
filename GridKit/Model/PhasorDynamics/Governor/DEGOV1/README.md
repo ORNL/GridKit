@@ -71,13 +71,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pelec` | Input  | Known   | Machine electrical power
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pelec` | Input  | Known | Machine electrical power
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -156,16 +156,15 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
-\end{aligned}
-```
+Symbol           | Units  | JSON    | Description              | Default
+-----------------|--------|---------|--------------------------|--------
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power output  |
+$\omega$         | [p.u.] | `speed` | Machine speed deviation  | 0.0
+$P_\mathrm{e}$   | [p.u.] | `pelec` | Machine electrical power | 0.0
+$P^\mathrm{aux}$ | [p.u.] | `paux`  | Auxiliary power input    | 0.0
+$P^\mathrm{ref}$ | [p.u.] | `pref`  | Active-power reference   | 0.0
 
 ### Internal Initialization
 
@@ -173,25 +172,17 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  T_\mathrm{q} &\leftarrow \dfrac{k_\mathrm{base}P_\mathrm{m}}{1 + \omega} \\
-  x_1, x_2, x_3, x_4 &\leftarrow 0 \\
   x_\mathrm{e} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
-  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H)
+  T_\mathrm{q} &\leftarrow \dfrac{k_\mathrm{base}P_\mathrm{m}}{1 + \omega} \\
+  x_1 &\leftarrow 0 \\
+  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
+  e &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega_\mathrm{db} - R\begin{cases} T_\mathrm{q} & s_D = 0 \\ x_\mathrm{e} & s_D = 1 \end{cases} \\
+  x_2 &\leftarrow e - x_1 \\
+  y &\leftarrow x_1 + \dfrac{T_3}{T_1}x_2 \\
+  x_3 &\leftarrow y \\
+  x_4 &\leftarrow x_3
 \end{aligned}
 ```
-
-Initialization rejects $T_\mathrm{q}$ outside $[T^{\min}, T^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left(\omega_\mathrm{db} + R\begin{cases} T_\mathrm{q} & s_D = 0 \\ x_\mathrm{e} & s_D = 1 \end{cases}\right) - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

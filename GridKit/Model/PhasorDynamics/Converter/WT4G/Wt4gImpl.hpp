@@ -7,16 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/WT4G/Wt4g.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/WT4G/Wt4gData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +37,16 @@ namespace GridKit
       Wt4g<scalar_type, index_type>::Wt4g(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Wt4gInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Wt4gExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Wt4gCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Wt4gInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Wt4g<scalar_type, index_type>::~Wt4g()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Wt4g<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Wt4g<scalar_type, index_type>::~Wt4g() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,64 +54,31 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wt4g<scalar_type, index_type>::allocate()
       {
-        const auto IR  = static_cast<size_t>(Wt4gInternalVariables::IR);
-        const auto II  = static_cast<size_t>(Wt4gInternalVariables::II);
-        const auto PBR = static_cast<size_t>(Wt4gInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(Wt4gInternalVariables::QBR);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-        h_.resize(2);
-        h_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Wt4gExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Wt4gSignalOutputs::ir>())
         {
-          port.link(&y[IR], &(this->getVariableIndex(static_cast<IdxT>(IR))));
+          port.link(&y[Y_IR], &indices[Y_IR]);
         }
         if (auto port = ports_.out.template get<Wt4gSignalOutputs::ii>())
         {
-          port.link(&y[II], &(this->getVariableIndex(static_cast<IdxT>(II))));
+          port.link(&y[Y_II], &indices[Y_II]);
         }
         if (auto port = ports_.out.template get<Wt4gSignalOutputs::pbranch>())
         {
-          port.link(&y[PBR], &(this->getVariableIndex(static_cast<IdxT>(PBR))));
+          port.link(&y[PBR], &indices[PBR]);
         }
         if (auto port = ports_.out.template get<Wt4gSignalOutputs::qbranch>())
         {
-          port.link(&y[QBR], &(this->getVariableIndex(static_cast<IdxT>(QBR))));
+          port.link(&y[QBR], &indices[QBR]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the WT4G configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -130,117 +87,63 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Wt4g");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(rrpwr_ > ZERO<RealT>, "rrpwr must be positive");
         checks.check(zerox_ < brkpt_, "zerox must be less than brkpt");
         checks.check(LVPnt0_ < LVPnt1_ && LVPnt1_ < VLim_, "LVPnt0, LVPnt1, and VLim must be increasing");
 
-        auto check_attached_signal = [&]<Wt4gSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Wt4gSignalInputs::iqcmd>("iqcmd");
-        check_attached_signal.template operator()<Wt4gSignalInputs::ipcmd>("ipcmd");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt4g<scalar_type, index_type>::initialize()
       {
-        const auto IQ  = static_cast<size_t>(Wt4gInternalVariables::IQ);
-        const auto IP  = static_cast<size_t>(Wt4gInternalVariables::IP);
-        const auto VM  = static_cast<size_t>(Wt4gInternalVariables::VM);
-        const auto IQX = static_cast<size_t>(Wt4gInternalVariables::IQX);
-        const auto IR  = static_cast<size_t>(Wt4gInternalVariables::IR);
-        const auto II  = static_cast<size_t>(Wt4gInternalVariables::II);
-        const auto PBR = static_cast<size_t>(Wt4gInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(Wt4gInternalVariables::QBR);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt4g: cannot initialize with invalid configuration\n";
           return 1;
         }
-
-        auto* y = y_.getData();
-
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
+        if (!in_service_)
         {
-          Log::error() << "Wt4g: initial values must be finite\n";
-          return 1;
+          return this->initializeOutOfService();
         }
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt4g: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        ret = ec >= LVPnt1_ && ec < VLim_;
-        if (!ret)
-        {
-          Log::error() << "Wt4g: initial terminal voltage must be between LVPnt1 and VLim\n";
-          return 1;
-        }
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT pbr{pbranch_};
+        const ScalarT iqcmd{this->toComponentBase(iqcmd_)};
 
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT vm  = ec;
-        const RealT ip  = this->toComponentBase(pbr / ec) / Math::linseg(ec, LVPnt0_, LVPnt1_, ONE<RealT>);
-        const RealT il  = Math::linseg(vm, zerox_, brkpt_, LVPL1_) + KL_ * Math::ramp(vm - brkpt_);
+        y[IQ]   = iqcmd;
+        y[IP]   = this->toComponentBase(pbr / ec) / Math::linseg(ec, LVPnt0_, LVPnt1_, ONE<RealT>);
+        y[VM]   = ec;
+        y[IQX]  = VLim_ - ec - (VLim_ - ec);
+        y[Y_IR] = ir_;
+        y[Y_II] = ii_;
+        y[PBR]  = pbranch_;
+        y[QBR]  = qbranch_;
 
-        ret = lvpl_on_ == ZERO<RealT> || ip < il;
-        if (!ret)
-        {
-          Log::error() << "Wt4g: initial active current exceeds the low-voltage power logic limit\n";
-          return 1;
-        }
+        w[IQCMD] = ScalarT{iqcmd_};
+        w[IPCMD] = ScalarT{ipcmd_};
 
-        const RealT fp  = inverseMin(ZERO<RealT>, (il - ip) / TIME_CONSTANT_MINIMUM, lvpl_on_);
-        const RealT iqx = VLim_ - ec - inverseRamp(VLim_ - ec);
-        const RealT iq  = this->toComponentBase(qbr / ec) + iqx;
-
-        y[IQ]  = iq;
-        y[IP]  = ip;
-        y[VM]  = vm;
-        y[IQX] = iqx;
-        y[IR]  = ir;
-        y[II]  = ii;
-        y[PBR] = pbr;
-        y[QBR] = qbr;
-
-        iqcmd_set_ = this->toSystemBase(iq);
-        if (auto port = ports_.in.template get<Wt4gSignalInputs::iqcmd>())
-        {
-          port.writeValue(iqcmd_set_);
-        }
-        ipcmd_set_ = this->toSystemBase(ip + Td_ * fp);
-        if (auto port = ports_.in.template get<Wt4gSignalInputs::ipcmd>())
-        {
-          port.writeValue(ipcmd_set_);
-        }
-
+        w_.setDataUpdated();
+        auto* h = h_.getData();
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
+        h_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -259,93 +162,53 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wt4g<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto IQ = static_cast<size_t>(Wt4gInternalVariables::IQ);
-        const auto IP = static_cast<size_t>(Wt4gInternalVariables::IP);
-        const auto VM = static_cast<size_t>(Wt4gInternalVariables::VM);
-
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[IQ] = true;
-        tag_[IP] = true;
-        tag_[VM] = true;
+        tag_[IQ] = in_service_;
+        tag_[IP] = in_service_;
+        tag_[VM] = in_service_;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Wt4g<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Wt4g<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        auto*       h_indices = h_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+        h_indices_.setDataUpdated();
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Wt4g<scalar_type, index_type>::setSignalIndices()
+      void Wt4g<scalar_type, index_type>::gather()
       {
-        const auto IQCMD = static_cast<size_t>(Wt4gExternalVariables::IQCMD);
-        const auto IPCMD = static_cast<size_t>(Wt4gExternalVariables::IPCMD);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt4gSignalInputs::iqcmd>())
-        {
-          ws_indices_[IQCMD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt4gSignalInputs::ipcmd>())
-        {
-          ws_indices_[IPCMD] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
+      template <typename scalar_type, typename index_type>
+      void Wt4g<scalar_type, index_type>::scatter()
+      {
+        const auto* h   = h_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        if (bus.canScatter())
+        {
+          bus->Ir() += h[H_IR];
+          bus->Ii() += h[H_II];
+        }
+      }
+
       template <typename scalar_type, typename index_type>
       int Wt4g<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IQCMD = static_cast<size_t>(Wt4gExternalVariables::IQCMD);
-        const auto IPCMD = static_cast<size_t>(Wt4gExternalVariables::IPCMD);
-
-        auto* ws = ws_.getData();
-
-        ws[IQCMD] = iqcmd_set_;
-        ws[IPCMD] = ipcmd_set_;
-
-        if (auto port = ports_.in.template get<Wt4gSignalInputs::iqcmd>())
-        {
-          ws[IQCMD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt4gSignalInputs::ipcmd>())
-        {
-          ws[IPCMD] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        auto* h = h_.getData();
-        evaluateBusResidual(y, yp, wb, h);
-        Ir() += h[0];
-        Ii() += h[1];
-        if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-        {
-          bus->getResidual().setDataUpdated();
-        }
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -354,43 +217,24 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Wt4g<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto IQ  = static_cast<size_t>(Wt4gInternalVariables::IQ);
-        const auto IP  = static_cast<size_t>(Wt4gInternalVariables::IP);
-        const auto VM  = static_cast<size_t>(Wt4gInternalVariables::VM);
-        const auto IQX = static_cast<size_t>(Wt4gInternalVariables::IQX);
-        const auto IR  = static_cast<size_t>(Wt4gInternalVariables::IR);
-        const auto II  = static_cast<size_t>(Wt4gInternalVariables::II);
-        const auto PBR = static_cast<size_t>(Wt4gInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(Wt4gInternalVariables::QBR);
-
-        const auto IQCMD = static_cast<size_t>(Wt4gExternalVariables::IQCMD);
-        const auto IPCMD = static_cast<size_t>(Wt4gExternalVariables::IPCMD);
+        if (!in_service_)
+        {
+          return this->evaluateOutOfService(y, f);
+        }
 
         const ScalarT iq  = y[IQ];
         const ScalarT ip  = y[IP];
         const ScalarT vm  = y[VM];
         const ScalarT iqx = y[IQX];
-        const ScalarT ir  = y[IR];
-        const ScalarT ii  = y[II];
+        const ScalarT ir  = y[Y_IR];
+        const ScalarT ii  = y[Y_II];
         const ScalarT pbr = y[PBR];
         const ScalarT qbr = y[QBR];
 
@@ -398,51 +242,38 @@ namespace GridKit
         const ScalarT ip_dot = yp[IP];
         const ScalarT vm_dot = yp[VM];
 
-        const ScalarT iqcmd = this->toComponentBase(ws[IQCMD]);
-        const ScalarT ipcmd = this->toComponentBase(ws[IPCMD]);
+        const ScalarT iqcmd = this->toComponentBase(w[IQCMD]);
+        const ScalarT ipcmd = this->toComponentBase(w[IPCMD]);
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
 
         const ScalarT il      = Math::linseg(vm, zerox_, brkpt_, LVPL1_) + KL_ * Math::ramp(vm - brkpt_);
-        const ScalarT ip_rate = rrpwr(ip, (ipcmd - ip) / Td_, rrpwr_);
+        const ScalarT ip_rate = rrpwr<ScalarT>(ip, (ipcmd - ip) / Td_, rrpwr_);
         const ScalarT ipnet   = ip * Math::linseg(ec, LVPnt0_, LVPnt1_, ONE<RealT>);
         const ScalarT iqnet   = iq - iqx;
 
-        f[IQ]  = -iq_dot + (iqcmd - iq) / Td_;
-        f[IP]  = -ip_dot + ip_rate + lvpl_on_ * (Math::min(ip_rate, (il - ip) / TIME_CONSTANT_MINIMUM) - ip_rate);
-        f[VM]  = -vm_dot + (ec - vm) / T_LVPL_;
-        f[IQX] = -Math::min(iqx, VLim_ - ec);
-        f[IR]  = -this->toComponentBase(ec * ir) + vr * ipnet + vi * iqnet;
-        f[II]  = -this->toComponentBase(ec * ii) + vi * ipnet - vr * iqnet;
-        f[PBR] = -pbr + vr * ir + vi * ii;
-        f[QBR] = -qbr + vi * ir - vr * ii;
-
+        f[IQ]   = -iq_dot + (iqcmd - iq) / Td_;
+        f[IP]   = -ip_dot + ip_rate + lvpl_on_ * (Math::min(ip_rate, (il - ip) / TIME_CONSTANT_MINIMUM<RealT>) - ip_rate);
+        f[VM]   = -vm_dot + (ec - vm) / T_LVPL_;
+        f[IQX]  = -Math::min(iqx, VLim_ - ec);
+        f[Y_IR] = -this->toComponentBase(ec * ir) + vr * ipnet + vi * iqnet;
+        f[Y_II] = -this->toComponentBase(ec * ii) + vi * ipnet - vr * iqnet;
+        f[PBR]  = -pbr + vr * ir + vi * ii;
+        f[QBR]  = -qbr + vi * ir - vr * ii;
         return 0;
       }
 
-      /**
-       * @brief Evaluate the terminal-current contribution to the bus
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[out] h Bus-current contributions on system base.
-       */
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Wt4g<scalar_type, index_type>::evaluateBusResidual(
-          const ScalarT*                  y,
-          [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* wb,
-          ScalarT*                        h)
+      __attribute__((always_inline)) inline int Wt4g<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT*,
+          ScalarT* h)
       {
-        const auto IR = static_cast<size_t>(Wt4gInternalVariables::IR);
-        const auto II = static_cast<size_t>(Wt4gInternalVariables::II);
-
-        h[0] = y[IR];
-        h[1] = y[II];
-
+        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
         return 0;
       }
 
@@ -451,62 +282,9 @@ namespace GridKit
       //
 
       /**
-       * @brief Smooth rate limit in the direction that increases the magnitude
+       * @brief Read the parameters and initial values out of the model data
        *
-       * @param[in] x State whose sign selects the limited direction.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] rate Positive rate limit.
-       * @return Rate-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Wt4g<scalar_type, index_type>::rrpwr(ScalarT x, ScalarT f, RealT rate)
-      {
-        const ScalarT t     = std::tanh(HALF<RealT> * Math::MU<RealT> * x);
-        const ScalarT abs_t = std::abs(t);
-        const ScalarT w_pos = HALF<RealT> * t * (t + abs_t);
-        const ScalarT w_neg = HALF<RealT> * t * (t - abs_t);
-        return f + (ONE<RealT> - w_pos) * Math::ramp(-f - rate) - (ONE<RealT> - w_neg) * Math::ramp(f - rate);
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt4g<scalar_type, index_type>::RealT Wt4g<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt4g<scalar_type, index_type>::RealT Wt4g<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
@@ -517,10 +295,16 @@ namespace GridKit
         using InitialValue = typename ModelDataT::InitialValues;
 
         const Model::InitialValueReader initial_values(data, "Wt4g");
-        const Model::ParameterReader    reader(data, "Wt4g");
+        in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+        const Model::ParameterReader reader(data, "Wt4g");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+        ii_      = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+        pbranch_ = initial_values.requireReal(InitialValue::pbranch);
+        qbranch_ = initial_values.requireReal(InitialValue::qbranch);
+        iqcmd_   = initial_values.readReal(InitialValue::iqcmd).value_or(iqcmd_);
+        ipcmd_   = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         LVPLSW_ = reader.readBool(Params::LVPLSW).value_or(LVPLSW_);
         rrpwr_  = reader.readReal(Params::rrpwr).value_or(rrpwr_);
@@ -545,24 +329,13 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::ir, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt4gInternalVariables::IR)]; });
+                      { return y_.getData()[Y_IR]; });
         monitor_->set(Variable::ii, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt4gInternalVariables::II)]; });
+                      { return y_.getData()[Y_II]; });
         monitor_->set(Variable::p, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt4gInternalVariables::PBR)]; });
+                      { return y_.getData()[PBR]; });
         monitor_->set(Variable::q, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt4gInternalVariables::QBR)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Wt4g<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Wt4g: Td and T_LVPL below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[QBR]; });
       }
 
       /**
@@ -571,17 +344,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wt4g<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Td_ < TIME_CONSTANT_MINIMUM || T_LVPL_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Td_     = std::max(Td_, TIME_CONSTANT_MINIMUM);
-        T_LVPL_ = std::max(T_LVPL_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<WT4G_MANIFEST>({&Td_, &T_LVPL_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -592,29 +355,6 @@ namespace GridKit
         }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Wt4g<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Wt4g<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Wt4g<scalar_type, index_type>::Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Wt4g<scalar_type, index_type>::Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
     } // namespace Converter
   } // namespace PhasorDynamics
 } // namespace GridKit

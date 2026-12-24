@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include <concepts>
-
 #include <GridKit/Model/PhasorDynamics/ComponentData.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
@@ -18,7 +16,7 @@ namespace GridKit
     /// Concept implemented by component-model data containers.
     template <typename T>
     concept ModelData =
-        requires {
+        requires(const T& data) {
           typename T::RealT;
           typename T::IdxT;
           typename T::Parameters;
@@ -27,16 +25,12 @@ namespace GridKit
           typename T::SignalOutputs;
           typename T::MonitorableVariables;
           typename T::InitialValues;
+          data.buses;
+          data.parameters;
+          data.signal_inputs;
+          data.signal_outputs;
+          data.initial_values;
         }
-        && std::derived_from<T,
-                             ComponentData<typename T::RealT,
-                                           typename T::IdxT,
-                                           typename T::Parameters,
-                                           typename T::Buses,
-                                           typename T::SignalInputs,
-                                           typename T::SignalOutputs,
-                                           typename T::MonitorableVariables,
-                                           typename T::InitialValues>>
         && Utilities::SizedEnum<typename T::Parameters>
         && Utilities::SizedEnum<typename T::Buses>
         && Utilities::SizedEnum<typename T::SignalInputs>

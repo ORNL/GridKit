@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the BPAEG exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "BpaegImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Bpaeg<double, long int>;
       template class Bpaeg<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Bpaeg, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

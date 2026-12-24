@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/EXELI/ExeliData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Exeli`.
@@ -44,7 +37,7 @@ namespace GridKit
         EFD, ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `Exeli`.
+      /// External variables of a `Exeli`.
       enum class ExeliExternalVariables : size_t
       {
         IFD,   ///< \f$I_\mathrm{fd}\f$ Machine field current
@@ -53,6 +46,12 @@ namespace GridKit
         VS,    ///< \f$V_S\f$ Stabilizer input signal
         VUEL,  ///< \f$V_\mathrm{uel}\f$ Under-excitation limiter input
         VOEL,  ///< \f$V_\mathrm{oel}\f$ Over-excitation limiter input
+        VR,
+        VI,
+      };
+
+      enum class ExeliCouplingTerms : size_t
+      {
       };
 
       /**
@@ -64,49 +63,62 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Exeli : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = ExeliData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename ExeliData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Exeli, ExeliData>;
 
-      public:
-        explicit Exeli(const ModelDataT& data);
-        ~Exeli();
+        static constexpr auto XR  = static_cast<size_t>(ExeliInternalVariables::XR);
+        static constexpr auto VC  = static_cast<size_t>(ExeliInternalVariables::VC);
+        static constexpr auto IFF = static_cast<size_t>(ExeliInternalVariables::IFF);
+        static constexpr auto X1  = static_cast<size_t>(ExeliInternalVariables::X1);
+        static constexpr auto X2  = static_cast<size_t>(ExeliInternalVariables::X2);
+        static constexpr auto X3  = static_cast<size_t>(ExeliInternalVariables::X3);
+        static constexpr auto X4  = static_cast<size_t>(ExeliInternalVariables::X4);
+        static constexpr auto X5  = static_cast<size_t>(ExeliInternalVariables::X5);
+        static constexpr auto VP  = static_cast<size_t>(ExeliInternalVariables::VP);
+        static constexpr auto EV  = static_cast<size_t>(ExeliInternalVariables::EV);
+        static constexpr auto EFD = static_cast<size_t>(ExeliInternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IFD   = static_cast<size_t>(ExeliExternalVariables::IFD);
+        static constexpr auto PELEC = static_cast<size_t>(ExeliExternalVariables::PELEC);
+        static constexpr auto VREF  = static_cast<size_t>(ExeliExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(ExeliExternalVariables::VS);
+        static constexpr auto VUEL  = static_cast<size_t>(ExeliExternalVariables::VUEL);
+        static constexpr auto VOEL  = static_cast<size_t>(ExeliExternalVariables::VOEL);
+        static constexpr auto VR    = static_cast<size_t>(ExeliExternalVariables::VR);
+        static constexpr auto VI    = static_cast<size_t>(ExeliExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = EXELI_MANIFEST;
+
+        explicit Exeli(const ModelDataT& data);
+        ~Exeli() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -123,8 +135,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -132,19 +143,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Tfv_{static_cast<RealT>(0.05)};
         RealT Tfi_{ZERO<RealT>};
@@ -166,14 +171,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT vuel_on_{ZERO<RealT>};
         RealT voel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
-        ScalarT voel_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

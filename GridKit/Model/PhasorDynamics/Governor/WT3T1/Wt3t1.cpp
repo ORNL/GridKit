@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WT3T1 drive-train model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Wt3t1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wt3t1<double, long int>;
       template class Wt3t1<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Wt3t1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

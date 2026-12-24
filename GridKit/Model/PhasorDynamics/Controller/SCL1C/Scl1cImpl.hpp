@@ -7,16 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/SCL1C/Scl1c.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/SCL1C/Scl1cData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +37,16 @@ namespace GridKit
       Scl1c<scalar_type, index_type>::Scl1c(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Scl1cInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Scl1cExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Scl1cCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Scl1cInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Scl1c<scalar_type, index_type>::~Scl1c()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Scl1c<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Scl1c<scalar_type, index_type>::~Scl1c() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,47 +54,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Scl1c<scalar_type, index_type>::allocate()
       {
-        const auto VSCL = static_cast<size_t>(Scl1cInternalVariables::VSCL);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Scl1cExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Scl1cSignalOutputs::vscl>())
         {
-          port.link(&y[VSCL], &(this->getVariableIndex(static_cast<IdxT>(VSCL))));
+          port.link(&y[VSCL], &indices[VSCL]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the SCL1C configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -113,7 +75,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Scl1c");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(SW1_ == static_cast<IdxT>(1) || SW1_ == static_cast<IdxT>(2), "SW1 must be 1 or 2");
@@ -125,124 +87,67 @@ namespace GridKit
         checks.check(ports_.in.template get<Scl1cSignalInputs::ir>().connected(), "ir input signal must be assigned");
         checks.check(ports_.in.template get<Scl1cSignalInputs::ii>().connected(), "ii input signal must be assigned");
 
-        auto check_attached_signal = [&]<Scl1cSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Scl1cSignalInputs::ir>("ir");
-        check_attached_signal.template operator()<Scl1cSignalInputs::ii>("ii");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Scl1c<scalar_type, index_type>::initialize()
       {
-        const auto IQ    = static_cast<size_t>(Scl1cInternalVariables::IQ);
-        const auto IT    = static_cast<size_t>(Scl1cInternalVariables::IT);
-        const auto ITINV = static_cast<size_t>(Scl1cInternalVariables::ITINV);
-        const auto XOEX  = static_cast<size_t>(Scl1cInternalVariables::XOEX);
-        const auto XUEX  = static_cast<size_t>(Scl1cInternalVariables::XUEX);
-        const auto QTF   = static_cast<size_t>(Scl1cInternalVariables::QTF);
-        const auto EOEX  = static_cast<size_t>(Scl1cInternalVariables::EOEX);
-        const auto EUEX  = static_cast<size_t>(Scl1cInternalVariables::EUEX);
-        const auto VOEX  = static_cast<size_t>(Scl1cInternalVariables::VOEX);
-        const auto VUEX  = static_cast<size_t>(Scl1cInternalVariables::VUEX);
-        const auto VSCL  = static_cast<size_t>(Scl1cInternalVariables::VSCL);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Scl1c: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
 
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT iq    = (vti * ir - vtr * ii) / ec;
+        const ScalarT it    = std::sqrt(ir * ir + ii * ii + Imin_ * Imin_);
+        const ScalarT itinv = std::sqrt(ir * ir + ii * ii + Imin_ * Imin_);
+        const ScalarT qtf   = vti * ir - vtr * ii;
+        const ScalarT iserr = signedPower(it) - ISCLim_;
+        const ScalarT act   = Math::above((ONE<RealT> - inv_on_) * iserr + inv_on_ * (itinv - ISCLim_), ZERO<RealT>);
+        const ScalarT iqk   = signedPower(iq);
+        const ScalarT eoex  = (ONE<RealT> - q_on_) * Math::min(iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(qtf, VSCLdb_);
+        const ScalarT euex  = (ONE<RealT> - q_on_) * Math::min(-iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(-qtf, VSCLdb_);
 
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-
-        ret = std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Scl1c: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Scl1c: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT iq      = (vti * ir - vtr * ii) / ec;
-        const RealT it      = std::sqrt(ir * ir + ii * ii + Imin_ * Imin_);
-        const RealT itinv   = it;
-        const RealT qtf     = vti * ir - vtr * ii;
-        const RealT iqk     = static_cast<RealT>(signedPower(static_cast<ScalarT>(iq)));
-        const RealT iserr   = static_cast<RealT>(signedPower(static_cast<ScalarT>(it))) - ISCLim_;
-        const RealT act     = Math::above((ONE<RealT> - inv_on_) * iserr + inv_on_ * (itinv - ISCLim_), ZERO<RealT>);
         // Distance beyond a limit at which the sharp limiter is closed to rounding
-        const RealT closed  = static_cast<RealT>(0.01);
+        const ScalarT closed{static_cast<RealT>(0.01)};
         // Remainder of a smooth comparison that counts as zero
-        const RealT residue = static_cast<RealT>(1.0e-5);
-        const RealT eoex    = (ONE<RealT> - q_on_) * Math::min(iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(qtf, VSCLdb_);
-        const RealT euex    = (ONE<RealT> - q_on_) * Math::min(-iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(-qtf, VSCLdb_);
+        const ScalarT residue{static_cast<RealT>(1.0e-5)};
 
-        ret = KIoex_ == ZERO<RealT> || eoex <= residue;
-        if (!ret)
-        {
-          Log::error() << "Scl1c: initial current is beyond the overexcited limit\n";
-          return 1;
-        }
-
-        RealT integraloex = ZERO<RealT>;
+        ScalarT xoex{ZERO<RealT>};
         if (KIoex_ > ZERO<RealT> && (q_on_ == ZERO<RealT> || eoex < -residue))
         {
-          integraloex = VSCLmin_ - closed - KPoex_ * eoex;
-        }
-        const RealT xoex = integraloex;
-        const RealT voex = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(KPoex_ * eoex + xoex), ZERO<RealT>, VSCLmax_));
-
-        ret = KIuex_ == ZERO<RealT> || euex <= residue;
-        if (!ret)
-        {
-          Log::error() << "Scl1c: initial current is beyond the underexcited limit\n";
-          return 1;
+          xoex = VSCLmin_ - closed - KPoex_ * eoex;
         }
 
-        RealT integraluex = ZERO<RealT>;
+        const ScalarT uoex = KPoex_ * eoex + xoex;
+
+        ScalarT xuex{ZERO<RealT>};
         if (KIuex_ > ZERO<RealT> && (q_on_ == ZERO<RealT> || euex < -residue))
         {
-          integraluex = VSCLmin_ - closed - KPuex_ * euex;
+          xuex = VSCLmin_ - closed - KPuex_ * euex;
         }
-        const RealT xuex = integraluex;
-        const RealT vuex = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(KPuex_ * euex + xuex), ZERO<RealT>, VSCLmax_));
-        const RealT vscl = vuex - voex;
+
+        const ScalarT uuex = KPuex_ * euex + xuex;
 
         y[IQ]    = iq;
         y[IT]    = it;
@@ -252,10 +157,14 @@ namespace GridKit
         y[QTF]   = qtf;
         y[EOEX]  = eoex;
         y[EUEX]  = euex;
-        y[VOEX]  = voex;
-        y[VUEX]  = vuex;
-        y[VSCL]  = vscl;
+        y[VOEX]  = sharpClamp(uoex, ZERO<RealT>, VSCLmax_);
+        y[VUEX]  = sharpClamp(uuex, ZERO<RealT>, VSCLmax_);
+        y[VSCL]  = vscl_;
 
+        w[IR] = ScalarT{ir_};
+        w[II] = ScalarT{ii_};
+
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -274,13 +183,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Scl1c<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto IQ    = static_cast<size_t>(Scl1cInternalVariables::IQ);
-        const auto IT    = static_cast<size_t>(Scl1cInternalVariables::IT);
-        const auto ITINV = static_cast<size_t>(Scl1cInternalVariables::ITINV);
-        const auto XOEX  = static_cast<size_t>(Scl1cInternalVariables::XOEX);
-        const auto XUEX  = static_cast<size_t>(Scl1cInternalVariables::XUEX);
-        const auto QTF   = static_cast<size_t>(Scl1cInternalVariables::QTF);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[IQ]    = true;
         tag_[IT]    = true;
@@ -291,73 +193,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Scl1c<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Scl1c<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Scl1c<scalar_type, index_type>::setSignalIndices()
+      void Scl1c<scalar_type, index_type>::gather()
       {
-        const auto IR = static_cast<size_t>(Scl1cExternalVariables::IR);
-        const auto II = static_cast<size_t>(Scl1cExternalVariables::II);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Scl1c<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IR = static_cast<size_t>(Scl1cExternalVariables::IR);
-        const auto II = static_cast<size_t>(Scl1cExternalVariables::II);
-
-        auto* ws = ws_.getData();
-
-        ws[IR] = ir_set_;
-        ws[II] = ii_set_;
-
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -366,40 +226,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Scl1c<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto IQ    = static_cast<size_t>(Scl1cInternalVariables::IQ);
-        const auto IT    = static_cast<size_t>(Scl1cInternalVariables::IT);
-        const auto ITINV = static_cast<size_t>(Scl1cInternalVariables::ITINV);
-        const auto XOEX  = static_cast<size_t>(Scl1cInternalVariables::XOEX);
-        const auto XUEX  = static_cast<size_t>(Scl1cInternalVariables::XUEX);
-        const auto QTF   = static_cast<size_t>(Scl1cInternalVariables::QTF);
-        const auto EOEX  = static_cast<size_t>(Scl1cInternalVariables::EOEX);
-        const auto EUEX  = static_cast<size_t>(Scl1cInternalVariables::EUEX);
-        const auto VOEX  = static_cast<size_t>(Scl1cInternalVariables::VOEX);
-        const auto VUEX  = static_cast<size_t>(Scl1cInternalVariables::VUEX);
-        const auto VSCL  = static_cast<size_t>(Scl1cInternalVariables::VSCL);
-
-        const auto IR = static_cast<size_t>(Scl1cExternalVariables::IR);
-        const auto II = static_cast<size_t>(Scl1cExternalVariables::II);
-
         const ScalarT iq    = y[IQ];
         const ScalarT it    = y[IT];
         const ScalarT itinv = y[ITINV];
@@ -419,12 +252,12 @@ namespace GridKit
         const ScalarT xuex_dot  = yp[XUEX];
         const ScalarT qtf_dot   = yp[QTF];
 
-        const ScalarT ir = this->toComponentBase(ws[IR]);
-        const ScalarT ii = this->toComponentBase(ws[II]);
+        const ScalarT ir = this->toComponentBase(w[IR]);
+        const ScalarT ii = this->toComponentBase(w[II]);
 
-        const ScalarT ec  = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vtr = wb[0];
-        const ScalarT vti = wb[1];
+        const ScalarT ec  = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
 
         const ScalarT iqk   = signedPower(iq);
         const ScalarT iserr = signedPower(it) - ISCLim_;
@@ -435,8 +268,8 @@ namespace GridKit
         f[IQ]    = -iq_dot + ((vti * ir - vtr * ii) / ec - iq) / TQSL_;
         f[IT]    = -it_dot + (std::sqrt(ir * ir + ii * ii + Imin_ * Imin_) - it) / TIT_;
         f[ITINV] = -itinv_dot + (std::sqrt(ir * ir + ii * ii + Imin_ * Imin_) - itinv) / TINV_;
-        f[XOEX]  = -xoex_dot + KIoex_ * sharpAntiwindup(uoex, eoex, VSCLmin_, VSCLmax_);
-        f[XUEX]  = -xuex_dot + KIuex_ * sharpAntiwindup(uuex, euex, VSCLmin_, VSCLmax_);
+        f[XOEX]  = -xoex_dot + KIoex_ * sharpAntiwindup<ScalarT>(uoex, eoex, VSCLmin_, VSCLmax_);
+        f[XUEX]  = -xuex_dot + KIuex_ * sharpAntiwindup<ScalarT>(uuex, euex, VSCLmin_, VSCLmax_);
         f[QTF]   = -qtf_dot + (vti * ir - vtr * ii - qtf) / Tq_;
         f[EOEX]  = -eoex + (ONE<RealT> - q_on_) * Math::min(iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(qtf, VSCLdb_);
         f[EUEX]  = -euex + (ONE<RealT> - q_on_) * Math::min(-iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(-qtf, VSCLdb_);
@@ -465,56 +298,24 @@ namespace GridKit
       }
 
       /**
-       * @brief Smooth anti-windup derivative with a narrow transition
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Same rule as Math::antiwindup() on arguments scaled by 15.
-       *
-       * @param[in] x Limited state or output.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Anti-windup-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Scl1c<scalar_type, index_type>::sharpAntiwindup(ScalarT x, ScalarT f, RealT lower, RealT upper)
-      {
-        const RealT   sharp = static_cast<RealT>(15.0);
-        const ScalarT xs    = sharp * x;
-        const ScalarT fs    = sharp * f;
-        return Math::antiwindup(xs, fs, sharp * lower, sharp * upper) / sharp;
-      }
-
-      /**
-       * @brief Smooth clamp with a narrow transition
-       *
-       * Same rule as Math::clamp() on arguments scaled by 15.
-       *
-       * @param[in] x Argument.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Limited argument.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Scl1c<scalar_type, index_type>::sharpClamp(ScalarT x, RealT lower, RealT upper)
-      {
-        const RealT   sharp = static_cast<RealT>(15.0);
-        const ScalarT xs    = sharp * x;
-        return Math::clamp(xs, sharp * lower, sharp * upper) / sharp;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Scl1c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Scl1c");
+        const Model::InitialValueReader initial_values(data, "Scl1c");
+        const Model::ParameterReader    reader(data, "Scl1c");
+
+        vscl_ = initial_values.requireReal(InitialValue::vscl);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
 
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         ISCLim_  = reader.readReal(Params::ISCLim).value_or(ISCLim_);
@@ -546,24 +347,13 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::vscl, [this]
-                      { return y_.getData()[static_cast<size_t>(Scl1cInternalVariables::VSCL)]; });
+                      { return y_.getData()[VSCL]; });
         monitor_->set(Variable::voex, [this]
-                      { return y_.getData()[static_cast<size_t>(Scl1cInternalVariables::VOEX)]; });
+                      { return y_.getData()[VOEX]; });
         monitor_->set(Variable::vuex, [this]
-                      { return y_.getData()[static_cast<size_t>(Scl1cInternalVariables::VUEX)]; });
+                      { return y_.getData()[VUEX]; });
         monitor_->set(Variable::it, [this]
-                      { return y_.getData()[static_cast<size_t>(Scl1cInternalVariables::IT)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Scl1c<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Scl1c: TIT, TQSL, and TINV below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[IT]; });
       }
 
       /**
@@ -572,18 +362,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Scl1c<scalar_type, index_type>::setDerivedParameters()
       {
-        if (TIT_ < TIME_CONSTANT_MINIMUM || TQSL_ < TIME_CONSTANT_MINIMUM || TINV_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        TIT_  = std::max(TIT_, TIME_CONSTANT_MINIMUM);
-        TQSL_ = std::max(TQSL_, TIME_CONSTANT_MINIMUM);
-        TINV_ = std::max(TINV_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<SCL1C_MANIFEST>({&TIT_, &TQSL_, &TINV_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -599,17 +378,6 @@ namespace GridKit
         Tq_   = static_cast<RealT>(1.0e-3);
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Scl1c<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Scl1c<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Controller
   } // namespace PhasorDynamics
 } // namespace GridKit

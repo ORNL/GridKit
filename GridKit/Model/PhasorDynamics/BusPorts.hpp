@@ -29,9 +29,12 @@ namespace GridKit
         requires std::is_invocable_r_v<BusT*, find_fn, IdxT>
       void connect(const model_data_type& data, find_fn&& find)
       {
-        for (const auto& [bus, id] : data.buses)
+        for (auto bus : Utilities::enum_values<BusEnumT>())
         {
-          (*this)[bus].connect(find(id));
+          if (data.buses.contains(bus))
+          {
+            (*this)[bus].connect(find(data.buses.at(bus)));
+          }
         }
       }
 

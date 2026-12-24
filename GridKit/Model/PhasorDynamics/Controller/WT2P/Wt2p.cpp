@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WT2P aerodynamic model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Wt2pImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wt2p<double, long int>;
       template class Wt2p<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Wt2p, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

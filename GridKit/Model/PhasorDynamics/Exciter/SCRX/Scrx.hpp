@@ -83,7 +83,7 @@ namespace GridKit
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = ScrxData<RealT, IdxT>;
+        using ModelDataT   = typename ScrxData<RealT, IdxT>::View;
         using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Scrx, ScrxData>;
 
@@ -105,6 +105,8 @@ namespace GridKit
         static constexpr auto EFD = static_cast<size_t>(ScrxCouplingTerms::EFD);
 
       public:
+        static constexpr const auto& manifest = SCRX_MANIFEST;
+
         explicit Scrx(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -154,8 +156,6 @@ namespace GridKit
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
 
-        RealT iclamp(RealT output) const;
-
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
         RealT Ta_{0};
@@ -173,10 +173,18 @@ namespace GridKit
         RealT uel_on_{0};
         RealT oel_on_{0};
 
-        ScalarT vref_{0};
+        RealT vref_{0};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        /// Device operating point on system base.
+        RealT efd_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
+        RealT et_{ZERO<RealT>};
+        RealT ec_{ZERO<RealT>};
       };
     } // namespace Exciter
   } // namespace PhasorDynamics

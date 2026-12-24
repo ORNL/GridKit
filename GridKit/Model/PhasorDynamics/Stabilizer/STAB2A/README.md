@@ -134,13 +134,12 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{e} &\leftarrow \text{machine electrical power}
-\end{aligned}
-```
+Symbol          | Units  | JSON     | Description               | Default
+----------------|--------|----------|---------------------------|--------
+$V_\mathrm{ss}$ | [p.u.] | `output` | Limited stabilizer signal |
+$P_\mathrm{e}$  | [p.u.] | `pelec`  | Machine electrical power  | 0.0
 
 ### Internal Initialization
 
@@ -149,13 +148,16 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   x_1 &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
-  x_2, x_3, x_4, x_5, x_6, V_\mathrm{ss} &\leftarrow 0
+  v_1 &\leftarrow 0 \\
+  x_2 &\leftarrow 0 \\
+  v_2 &\leftarrow 0 \\
+  x_3 &\leftarrow 0 \\
+  v_3 &\leftarrow 0 \\
+  x_4 &\leftarrow 0 \\
+  x_5 &\leftarrow 0 \\
+  x_6 &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

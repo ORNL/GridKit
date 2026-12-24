@@ -4,6 +4,8 @@
  * @brief Jacobian stub and template instantiations for IEEEST Stabilizer.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "IeeestImpl.hpp"
 
 namespace GridKit
@@ -28,5 +30,7 @@ namespace GridKit
       template class Ieeest<double, long int>;
       template class Ieeest<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Ieeest, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -10,7 +10,7 @@ the active-current command from the power order.
   order `qext` of a separate plant controller ($Q_\mathrm{ORD}$ from the
   separate model in Fig. 1), 0 the power-factor angle or the constant reactive
   power by `pfaflg`. References of the modes not selected are ignored.
-- `pord` comes from WNDTGE, which must initialize after EXWTGE.
+- `pord` comes from WNDTGE.
 - The commands go to GEWTG with `fcflg` = 0.
 - The internal voltage command follows its moving limits through a 1 ms lag.
 - The open loop control of Fig. 1 needs timers and is not modeled; its
@@ -100,18 +100,18 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|----------------------------------------------------
-`bus`    | Bus    | Known   | Terminal bus voltage
-`pelec`  | Input  | Known   | Electrical power; required
-`qelec`  | Input  | Known   | Reactive power of the generator; required
-`vref`   | Input  | Unknown | Plant voltage reference
-`qref`   | Input  | Unknown | Reactive-power reference
-`pfaref` | Input  | Unknown | Power-factor angle reference
-`qext`   | Input  | Unknown | Reactive-power order of a separate plant controller
-`pord`   | Input  | Unknown | Active-power order
-`eqcmd`  | Output | Known   | Internal voltage command output; required
-`ipcmd`  | Output | Known   | Active-current command output; required
+Name     | Port   | Init  | Description
+---------|--------|-------|----------------------------------------------------
+`bus`    | Bus    | Known | Terminal bus voltage
+`pelec`  | Input  | Known | Electrical power; required
+`qelec`  | Input  | Known | Reactive power of the generator; required
+`vref`   | Input  | Known | Plant voltage reference
+`qref`   | Input  | Known | Reactive-power reference
+`pfaref` | Input  | Known | Power-factor angle reference
+`qext`   | Input  | Known | Reactive-power order of a separate plant controller
+`pord`   | Input  | Known | Active-power order
+`eqcmd`  | Output | Known | Internal voltage command output; required
+`ipcmd`  | Output | Known | Active-current command output; required
 
 ## Model Variables
 
@@ -203,15 +203,25 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+Symbol              | Units  | JSON     | Description                                         | Default
+--------------------|--------|----------|-----------------------------------------------------|--------
+$E_q^\mathrm{cmd}$  | [p.u.] | `eqcmd`  | Internal voltage command output                     |
+$I_p^\mathrm{cmd}$  | [p.u.] | `ipcmd`  | Active-current command output                       |
+$P_\mathrm{e}$      | [p.u.] | `pelec`  | Electrical power                                    | 0.0
+$Q_\mathrm{e}$      | [p.u.] | `qelec`  | Reactive power of the generator                     | 0.0
+$V_\mathrm{ref}$    | [p.u.] | `vref`   | Plant voltage reference                             | 0.0
+$Q_\mathrm{ref}$    | [p.u.] | `qref`   | Reactive-power reference                            | 0.0
+$\phi_\mathrm{ref}$ | [rad]  | `pfaref` | Power-factor angle reference                        | 0.0
+$Q_\mathrm{ext}$    | [p.u.] | `qext`   | Reactive-power order of a separate plant controller | 0.0
+$P_\mathrm{ord}$    | [p.u.] | `pord`   | Active-power order                                  | 0.0
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_q^\mathrm{cmd} &\leftarrow \text{internal voltage command} \\
-  I_p^\mathrm{cmd} &\leftarrow \text{active-current command} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power} \\
-  Q_\mathrm{e} &\leftarrow \text{reactive power of the generator}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -222,37 +232,16 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   V_M &\leftarrow E_C \\
-  x_\mathrm{PV} &\leftarrow 0 \\
-  P_M &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   Q_\mathrm{f} &\leftarrow k_\mathrm{base}Q_\mathrm{e} \\
-  Q_\mathrm{cmd} &\leftarrow k_\mathrm{base}Q_\mathrm{e} \\
-  Q_\mathrm{sel} &\leftarrow \text{clamp}^{-1}(Q_\mathrm{cmd};\, Q^{\min}, Q^{\max}) \\
-  x_\mathrm{IV} &\leftarrow \begin{cases} \text{clamp}^{-1}(Q_\mathrm{sel};\, Q^{\min}, Q^{\max}) & s_1 = 1 \\ Q_\mathrm{cmd} & s_1 = 0 \end{cases} \\
-  Q_\mathrm{ord} &\leftarrow \text{clamp}(x_\mathrm{IV};\, Q^{\min}, Q^{\max}) \\
-  V_Q &\leftarrow \text{root of } \dot E_q^\mathrm{cmd} = 0 \\
-  P_r &\leftarrow \text{max}(E_C, V_\mathrm{div})\,\text{min}^{-1}(k_\mathrm{base}I_p^\mathrm{cmd}, I_p^{\max})
+  e_V &\leftarrow \dfrac{1}{f_N}\,\text{clamp}(V_\mathrm{ref} - K_\mathrm{QD}Q_\mathrm{f} - V_M;\, e_V^{\min}, e_V^{\max}) \\
+  x_\mathrm{PV} &\leftarrow K_\mathrm{PV}e_V \\
+  P_M &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
+  x_\mathrm{IV} &\leftarrow k_\mathrm{base}Q_\mathrm{e} - x_\mathrm{PV} \\
+  Q_\mathrm{ord} &\leftarrow \text{clamp}(x_\mathrm{PV} + x_\mathrm{IV};\, Q^{\min}, Q^{\max}) \\
+  Q_\mathrm{cmd} &\leftarrow \text{clamp}(s_0 k_\mathrm{base}Q_\mathrm{ref} + s_1 Q_\mathrm{ord} + s_\phi P_M\tan\phi_\mathrm{ref} + s_{-1}k_\mathrm{base}Q_\mathrm{ext};\, Q^{\min}, Q^{\max}) \\
+  V_Q &\leftarrow E_C
 \end{aligned}
 ```
-
-Initialization rejects $Q_\mathrm{cmd}$ outside $(Q^{\min}, Q^{\max})$,
-$E_q^\mathrm{cmd}$ outside $(E_q^{\min}, E_q^{\max})$, an active current of at
-least $I_p^{\max}$, $V_Q$ outside $[V^{\min}, V^{\max}]$, and nonpositive
-$P_\mathrm{e}$ with $s_\phi = 1$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow V_M + K_\mathrm{QD}Q_\mathrm{f} + \text{clamp}^{-1}(0;\, e_V^{\min}, e_V^{\max}) \\
-  Q_\mathrm{ref} &\leftarrow \dfrac{Q_\mathrm{sel}}{k_\mathrm{base}} \\
-  \phi_\mathrm{ref} &\leftarrow \arctan\dfrac{Q_\mathrm{sel}}{P_M} \\
-  Q_\mathrm{ext} &\leftarrow \dfrac{Q_\mathrm{sel}}{k_\mathrm{base}} \\
-  P_\mathrm{ord} &\leftarrow \dfrac{P_r}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

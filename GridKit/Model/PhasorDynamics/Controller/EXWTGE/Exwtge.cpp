@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the EXWTGE electrical control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ExwtgeImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Exwtge<double, long int>;
       template class Exwtge<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Exwtge, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/WT2G1/Wt2g1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Converter
     {
       /// Internal variables of a `Wt2g1`.
@@ -39,11 +32,19 @@ namespace GridKit
         QBR, ///< \f$Q^\mathrm{br}\f$ Reactive power into the bus (system base)
       };
 
-      /// External signal variables of a `Wt2g1`.
+      /// External variables of a `Wt2g1`.
       enum class Wt2g1ExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Generator speed deviation
         REXT,  ///< \f$R_\mathrm{ext}\f$ External rotor resistance
+        VR,
+        VI,
+      };
+
+      enum class Wt2g1CouplingTerms : size_t
+      {
+        IR,
+        II,
       };
 
       /**
@@ -55,51 +56,62 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Wt2g1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Wt2g1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Wt2g1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Wt2g1, Wt2g1Data>;
 
-      public:
-        explicit Wt2g1(const ModelDataT& data);
-        ~Wt2g1();
+        static constexpr auto EPR  = static_cast<size_t>(Wt2g1InternalVariables::EPR);
+        static constexpr auto EPI  = static_cast<size_t>(Wt2g1InternalVariables::EPI);
+        static constexpr auto Y_IR = static_cast<size_t>(Wt2g1InternalVariables::IR);
+        static constexpr auto Y_II = static_cast<size_t>(Wt2g1InternalVariables::II);
+        static constexpr auto PBR  = static_cast<size_t>(Wt2g1InternalVariables::PBR);
+        static constexpr auto QBR  = static_cast<size_t>(Wt2g1InternalVariables::QBR);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(Wt2g1ExternalVariables::OMEGA);
+        static constexpr auto REXT  = static_cast<size_t>(Wt2g1ExternalVariables::REXT);
+        static constexpr auto VR    = static_cast<size_t>(Wt2g1ExternalVariables::VR);
+        static constexpr auto VI    = static_cast<size_t>(Wt2g1ExternalVariables::VI);
+
+        static constexpr auto H_IR = static_cast<size_t>(Wt2g1CouplingTerms::IR);
+        static constexpr auto H_II = static_cast<size_t>(Wt2g1CouplingTerms::II);
+
+        bool in_service_{true};
+
+      public:
+        static constexpr const auto& manifest = WT2G1_MANIFEST;
+
+        explicit Wt2g1(const ModelDataT& data);
+        ~Wt2g1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        void scatter() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -116,14 +128,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
+            const ScalarT* w,
             ScalarT*       h);
 
       private:
@@ -131,20 +142,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Power reference of the power-slip curve.
-        RealT powerSlip(RealT slip) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
-
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT bsh_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT rext_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Xa_{static_cast<RealT>(0.1)};
         RealT Xm_{static_cast<RealT>(3.8)};
@@ -172,11 +176,6 @@ namespace GridKit
         RealT Xr_{ZERO<RealT>};
         RealT Xp_{ZERO<RealT>};
         RealT dX_{ZERO<RealT>};
-        RealT Bsh_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT rext_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

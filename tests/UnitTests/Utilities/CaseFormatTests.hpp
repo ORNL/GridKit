@@ -1,9 +1,11 @@
 #pragma once
 
+#include <algorithm>
 #include <iostream>
 #include <set>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -13,7 +15,9 @@
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1aData.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SCRX/ScrxData.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPtiData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPtiData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
@@ -78,7 +82,7 @@ namespace GridKit
             const auto  data    = input.template get<DataT>();
             const auto& parsed  = hierarchical ? data.subsystems[0] : data;
             success            *= parsed.bus[0].name == name;
-            success            *= parsed.branch[0].disambiguation_string == name;
+            success            *= parsed.devices.at(0).disambiguation_string == name;
           }
 
           for (const auto* name : {"bad\"id", "bad\\id", "bad,id", "bad\nid", "bad\tid", "bad\rid", "caf\xc3\xa9"})
@@ -147,13 +151,13 @@ namespace GridKit
         success *= result.freq_base == 50.0;
         success *= result.va_base == 50.0e6;
 
-        success *= result.bus.size() == 2;
-        success *= result.branch.size() == 1;
-        success *= result.genrou.size() == 1;
-        success *= result.gensal.size() == 1;
-        success *= result.regca.size() == 1;
-        success *= result.reecb.size() == 1;
-        success *= result.loadz.size() == 0;
+        success           *= result.bus.size() == 2;
+        success           *= result.devices.size() == 5;
+        const auto branch  = BRANCH_MANIFEST.view(result.devices.at(0));
+        const auto genrou  = GENROU_MANIFEST.view(result.devices.at(1));
+        const auto gensal  = GENSAL_MANIFEST.view(result.devices.at(2));
+        const auto regca   = Converter::REGCA_MANIFEST.view(result.devices.at(3));
+        const auto reecb   = Controller::REECB_MANIFEST.view(result.devices.at(4));
 
         success *= result.bus[0].bus_id == 1;
         success *= result.bus[0].bus_type == BusType::DEFAULT;
@@ -164,50 +168,52 @@ namespace GridKit
         success *= result.bus[1].name == "Bus 2";
         success *= std::get<RealT>(result.bus[1].parameters[BusData::Parameters::kv]) == 115.0;
 
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::R]) == 0.0;
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::X]) == 0.1;
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::G]) == 0.0;
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::B]) == 0.0;
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::Gmag]) == 0.01;
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::Bmag]) == 0.02;
-        success *= result.branch[0].buses[BranchBuses::bus1] == 1;
-        success *= result.branch[0].buses[BranchBuses::bus2] == 2;
-        success *= result.branch[0].disambiguation_string == "1";
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::R)) == 0.0;
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::X)) == 0.1;
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::G)) == 0.0;
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::B)) == 0.0;
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::Gmag)) == 0.01;
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::Bmag)) == 0.02;
+        success *= branch.buses.at(BranchBuses::bus1) == 1;
+        success *= branch.buses.at(BranchBuses::bus2) == 2;
+        success *= branch.disambiguation_string == "1";
 
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::H]) == 3.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::D]) == 0.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Ra]) == 0.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Tdop]) == 7.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Tdopp]) == 0.04;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Tqop]) == 0.75;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Tqopp]) == 0.05;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xd]) == 2.1;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xdp]) == 0.2;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xdpp]) == 0.18;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xq]) == 0.5;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xqp]) == 0.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xqpp]) == 0.18;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xl]) == 0.15;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::S10]) == 0.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::S12]) == 0.0;
-        success *= result.genrou[0].buses[GenrouBuses::bus] == 1;
-        success *= result.genrou[0].disambiguation_string == "1";
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::H)) == 3.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::D)) == 0.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Ra)) == 0.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Tdop)) == 7.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Tdopp)) == 0.04;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Tqop)) == 0.75;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Tqopp)) == 0.05;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xd)) == 2.1;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xdp)) == 0.2;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xdpp)) == 0.18;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xq)) == 0.5;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xqp)) == 0.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xqpp)) == 0.18;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xl)) == 0.15;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::S10)) == 0.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::S12)) == 0.0;
+        success *= genrou.buses.at(GenrouBuses::bus) == 1;
+        success *= genrou.disambiguation_string == "1";
 
-        success *= std::get<RealT>(result.gensal[0].parameters[GensalParameters::Xd]) == 2.1;
-        success *= std::get<RealT>(result.gensal[0].parameters[GensalParameters::Xq]) == 0.5;
-        success *= result.gensal[0].buses[GensalBuses::bus] == 1;
-        success *= result.gensal[0].disambiguation_string == "2";
+        success *= std::get<RealT>(gensal.parameters.at(GensalParameters::Xd)) == 2.1;
+        success *= std::get<RealT>(gensal.parameters.at(GensalParameters::Xq)) == 0.5;
+        success *= gensal.buses.at(GensalBuses::bus) == 1;
+        success *= gensal.disambiguation_string == "2";
 
-        success *= std::get<IdxT>(result.regca[0].parameters[RegcaData::Parameters::mva]) == 100;
-        success *= std::get<bool>(result.regca[0].parameters[RegcaData::Parameters::sL]);
-        success *= result.regca[0].buses[RegcaData::Buses::bus] == 1;
-        success *= result.regca[0].disambiguation_string == "CV1";
-        success *= result.regca[0].signal_inputs.empty();
-        success *= result.regca[0].signal_outputs.empty();
-        success *= std::get<RealT>(result.reecb[0].parameters[ReecbData::Parameters::mva]) == 50.0;
-        success *= std::get<bool>(result.reecb[0].parameters[ReecbData::Parameters::Pqflag]);
-        success *= result.reecb[0].buses[ReecbData::Buses::bus] == 1;
-        success *= result.reecb[0].disambiguation_string == "REE1";
+        success *= std::get<IdxT>(regca.parameters.at(RegcaData::Parameters::mva)) == 100;
+        success *= std::get<bool>(regca.parameters.at(RegcaData::Parameters::sL));
+        success *= regca.buses.at(RegcaData::Buses::bus) == 1;
+        success *= regca.disambiguation_string == "CV1";
+        success *= std::ranges::none_of(result.devices[3].signal_inputs, [](const auto& id)
+                                        { return id.has_value(); });
+        success *= std::ranges::none_of(result.devices[3].signal_outputs, [](const auto& id)
+                                        { return id.has_value(); });
+        success *= std::get<RealT>(reecb.parameters.at(ReecbData::Parameters::mva)) == 50.0;
+        success *= std::get<bool>(reecb.parameters.at(ReecbData::Parameters::Pqflag));
+        success *= reecb.buses.at(ReecbData::Buses::bus) == 1;
+        success *= reecb.disambiguation_string == "REE1";
 
         return success.report(__func__);
       }
@@ -255,10 +261,18 @@ namespace GridKit
         auto data = case_input.template get<DataT>();
         applyState(state, data);
 
-        success *= data.bus[0].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.5}}, {BusInitialValues::Vi, RealT{0.25}}};
-        success *= data.bus[1].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.625}}, {BusInitialValues::Vi, RealT{-0.375}}};
-        success *= data.subsystems[0].bus[0].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.75}}, {BusInitialValues::Vi, RealT{-0.125}}};
-        success *= data.subsystems[0].branch[0].initial_values == line;
+        success            *= data.bus[0].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.5}}, {BusInitialValues::Vi, RealT{0.25}}};
+        success            *= data.bus[1].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.625}}, {BusInitialValues::Vi, RealT{-0.375}}};
+        success            *= data.subsystems[0].bus[0].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.75}}, {BusInitialValues::Vi, RealT{-0.125}}};
+        const auto& device  = data.subsystems[0].devices.at(0);
+        const auto  branch  = BRANCH_MANIFEST.view(device);
+        success            *= std::ranges::count_if(device.initial_values, [](const auto& value)
+                                         { return value.has_value(); })
+                   == std::ssize(line);
+        for (const auto& [key, value] : line)
+        {
+          success *= branch.initial_values.at(key) == value;
+        }
 
         for (const auto* number : {"2", "3"})
         {
@@ -289,10 +303,10 @@ namespace GridKit
         bus.bus_id              = 7;
         bus.monitored_variables = {BusVarT::Vr};
 
-        auto& lines = data.subsystems.emplace_back().branch;
-        lines.resize(2);
-        lines[0].disambiguation_string = "L1";
-        lines[1].disambiguation_string = "L2";
+        auto& subsystem = data.subsystems.emplace_back();
+        subsystem.add(BRANCH_MANIFEST, "L1");
+        subsystem.add(BRANCH_MANIFEST, "L2");
+        const auto& lines = subsystem.devices;
 
         auto monitors = json::parse(R"({
           "Bus": {"7": ["Vm"]},
@@ -303,15 +317,15 @@ namespace GridKit
 
         success *= applyMonitors(monitors, data);
         success *= bus.monitored_variables == std::set{BusVarT::Vm};
-        success *= lines[0].monitored_variables == std::set{BranchVarT::p1};
-        success *= lines[1].monitored_variables == std::set{BranchVarT::q1};
+        success *= BRANCH_MANIFEST.view(lines[0]).selectedMonitors() == std::vector{BranchVarT::p1};
+        success *= BRANCH_MANIFEST.view(lines[1]).selectedMonitors() == std::vector{BranchVarT::q1};
 
         monitors.erase("Bus");
         monitors["Branch"]["L2"] = json::array();
 
         success *= applyMonitors(monitors, data);
         success *= bus.monitored_variables.empty();
-        success *= lines[0].monitored_variables == std::set{BranchVarT::p1};
+        success *= BRANCH_MANIFEST.view(lines[0]).selectedMonitors() == std::vector{BranchVarT::p1};
         success *= lines[1].monitored_variables.empty();
 
         success *= !applyMonitors(json::object(), data);
@@ -411,20 +425,20 @@ namespace GridKit
         success *= result.freq_base == 60.0;
         success *= result.va_base == 100.0e6;
 
-        success *= result.bus.size() == 2;
-        success *= result.branch.size() == 1;
-        success *= result.genrou.size() == 1;
-        success *= result.gov.size() == 1;
-        success *= result.esdc1a.size() == 1;
-        success *= result.gastpti.size() == 1;
-        success *= result.hygov.size() == 1;
-        success *= result.repca.size() == 1;
-        success *= result.loadz.size() == 0;
-        success *= result.exciter.size() == 1;
-        success *= result.scrx.size() == 1;
-        success *= result.sexspti.size() == 1;
-        success *= result.reecb.size() == 1;
-        success *= result.signal.size() == 28;
+        success            *= result.bus.size() == 2;
+        success            *= result.devices.size() == 11;
+        const auto branch   = BRANCH_MANIFEST.view(result.devices.at(0));
+        const auto genrou   = GENROU_MANIFEST.view(result.devices.at(1));
+        const auto tgov1    = Governor::TGOV1_MANIFEST.view(result.devices.at(2));
+        const auto esdc1a   = Exciter::ESDC1A_MANIFEST.view(result.devices.at(3));
+        const auto hygov    = Governor::HYGOV_MANIFEST.view(result.devices.at(4));
+        const auto repca    = Controller::REPCA_MANIFEST.view(result.devices.at(5));
+        const auto ieeet1   = Exciter::IEEET1_MANIFEST.view(result.devices.at(6));
+        const auto scrx     = Exciter::SCRX_MANIFEST.view(result.devices.at(7));
+        const auto sexspti  = Exciter::SEXSPTI_MANIFEST.view(result.devices.at(8));
+        const auto gastpti  = Governor::GASTPTI_MANIFEST.view(result.devices.at(9));
+        const auto reecb    = Controller::REECB_MANIFEST.view(result.devices.at(10));
+        success            *= result.signal.size() == 28;
 
         success *= result.bus[0].bus_id == 1;
         success *= result.bus[0].bus_type == BusType::DEFAULT;
@@ -458,256 +472,256 @@ namespace GridKit
         success *= result.signal[27].signal_id == 28;
         success *= result.signal[27].name == "Active Current Command";
 
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::R]) == 0.0;
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::X]) == 0.1;
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::G]) == 0.0;
-        success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::B]) == 0.0;
-        success *= result.branch[0].buses[BranchBuses::bus1] == 1;
-        success *= result.branch[0].buses[BranchBuses::bus2] == 2;
-        success *= result.branch[0].disambiguation_string == "BR1";
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::R)) == 0.0;
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::X)) == 0.1;
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::G)) == 0.0;
+        success *= std::get<RealT>(branch.parameters.at(BranchParameters::B)) == 0.0;
+        success *= branch.buses.at(BranchBuses::bus1) == 1;
+        success *= branch.buses.at(BranchBuses::bus2) == 2;
+        success *= branch.disambiguation_string == "BR1";
 
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::H]) == 3.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::D]) == 0.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Ra]) == 0.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Tdop]) == 7.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Tdopp]) == 0.04;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Tqop]) == 0.75;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Tqopp]) == 0.05;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xd]) == 2.1;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xdp]) == 0.2;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xdpp]) == 0.18;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xq]) == 0.5;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xqp]) == 0.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xqpp]) == 0.18;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::Xl]) == 0.15;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::S10]) == 0.0;
-        success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::S12]) == 0.0;
-        success *= result.genrou[0].buses[GenrouBuses::bus] == 1;
-        success *= result.genrou[0].signal_outputs[GenrouSignalOutputs::speed] == 1;
-        success *= result.genrou[0].signal_inputs[GenrouSignalInputs::pmech] == 2;
-        success *= result.genrou[0].signal_inputs[GenrouSignalInputs::efd] == 3;
-        success *= result.genrou[0].disambiguation_string == "DV1";
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::H)) == 3.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::D)) == 0.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Ra)) == 0.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Tdop)) == 7.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Tdopp)) == 0.04;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Tqop)) == 0.75;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Tqopp)) == 0.05;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xd)) == 2.1;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xdp)) == 0.2;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xdpp)) == 0.18;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xq)) == 0.5;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xqp)) == 0.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xqpp)) == 0.18;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::Xl)) == 0.15;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::S10)) == 0.0;
+        success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::S12)) == 0.0;
+        success *= genrou.buses.at(GenrouBuses::bus) == 1;
+        success *= genrou.signal_outputs.at(GenrouSignalOutputs::speed) == 1;
+        success *= genrou.signal_inputs.at(GenrouSignalInputs::pmech) == 2;
+        success *= genrou.signal_inputs.at(GenrouSignalInputs::efd) == 3;
+        success *= genrou.disambiguation_string == "DV1";
 
-        success *= std::get<RealT>(result.gov[0].parameters[Governor::Tgov1Parameters::R]) == 0.05;
-        success *= std::get<RealT>(result.gov[0].parameters[Governor::Tgov1Parameters::T1]) == 0.5;
-        success *= std::get<RealT>(result.gov[0].parameters[Governor::Tgov1Parameters::T2]) == 2.5;
-        success *= std::get<RealT>(result.gov[0].parameters[Governor::Tgov1Parameters::T3]) == 7.5;
-        success *= std::get<RealT>(result.gov[0].parameters[Governor::Tgov1Parameters::Pvmax]) == 1;
-        success *= std::get<RealT>(result.gov[0].parameters[Governor::Tgov1Parameters::Pvmin]) == 0;
-        success *= std::get<RealT>(result.gov[0].parameters[Governor::Tgov1Parameters::Dt]) == 0;
-        success *= result.gov[0].signal_inputs[Governor::Tgov1SignalInputs::speed] == 1;
-        success *= result.gov[0].signal_inputs[Governor::Tgov1SignalInputs::pref] == 10;
-        success *= result.gov[0].signal_outputs[Governor::Tgov1SignalOutputs::pmech] == 2;
-        success *= result.gov[0].disambiguation_string == "DV2";
+        success *= std::get<RealT>(tgov1.parameters.at(Governor::Tgov1Parameters::R)) == 0.05;
+        success *= std::get<RealT>(tgov1.parameters.at(Governor::Tgov1Parameters::T1)) == 0.5;
+        success *= std::get<RealT>(tgov1.parameters.at(Governor::Tgov1Parameters::T2)) == 2.5;
+        success *= std::get<RealT>(tgov1.parameters.at(Governor::Tgov1Parameters::T3)) == 7.5;
+        success *= std::get<RealT>(tgov1.parameters.at(Governor::Tgov1Parameters::Pvmax)) == 1;
+        success *= std::get<RealT>(tgov1.parameters.at(Governor::Tgov1Parameters::Pvmin)) == 0;
+        success *= std::get<RealT>(tgov1.parameters.at(Governor::Tgov1Parameters::Dt)) == 0;
+        success *= tgov1.signal_inputs.at(Governor::Tgov1SignalInputs::speed) == 1;
+        success *= tgov1.signal_inputs.at(Governor::Tgov1SignalInputs::pref) == 10;
+        success *= tgov1.signal_outputs.at(Governor::Tgov1SignalOutputs::pmech) == 2;
+        success *= tgov1.disambiguation_string == "DV2";
 
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Tr]) == 0.0;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Ka]) == 40.0;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Ta]) == 0.1;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Tb]) == 0.0;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Tc]) == 0.0;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Vrmax]) == 1.0;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Vrmin]) == -1.0;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Ke]) == 0.1;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Te]) == 0.5;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Kf]) == 0.05;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Tf1]) == 0.7;
-        success *= !std::get<bool>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Spdmlt]);
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::E1]) == 2.8;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Se1]) == 0.08;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::E2]) == 3.7;
-        success *= std::get<RealT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::Se2]) == 0.33;
-        success *= std::get<IdxT>(result.esdc1a[0].parameters[Esdc1aData::Parameters::UEL]) == 0;
-        success *= std::get<bool>(result.esdc1a[0].parameters[Esdc1aData::Parameters::exclim]);
-        success *= result.esdc1a[0].buses[Esdc1aData::Buses::bus] == 1;
-        success *= result.esdc1a[0].signal_inputs[Esdc1aData::SignalInputs::speed] == 1;
-        success *= result.esdc1a[0].signal_inputs[Esdc1aData::SignalInputs::vref] == 4;
-        success *= result.esdc1a[0].signal_inputs[Esdc1aData::SignalInputs::vs] == 5;
-        success *= result.esdc1a[0].signal_inputs[Esdc1aData::SignalInputs::vuel] == 6;
-        success *= result.esdc1a[0].signal_outputs[Esdc1aData::SignalOutputs::efd] == 3;
-        success *= result.esdc1a[0].disambiguation_string == "DV5";
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Tr)) == 0.0;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Ka)) == 40.0;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Ta)) == 0.1;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Tb)) == 0.0;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Tc)) == 0.0;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Vrmax)) == 1.0;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Vrmin)) == -1.0;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Ke)) == 0.1;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Te)) == 0.5;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Kf)) == 0.05;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Tf1)) == 0.7;
+        success *= !std::get<bool>(esdc1a.parameters.at(Esdc1aData::Parameters::Spdmlt));
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::E1)) == 2.8;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Se1)) == 0.08;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::E2)) == 3.7;
+        success *= std::get<RealT>(esdc1a.parameters.at(Esdc1aData::Parameters::Se2)) == 0.33;
+        success *= std::get<IdxT>(esdc1a.parameters.at(Esdc1aData::Parameters::UEL)) == 0;
+        success *= std::get<bool>(esdc1a.parameters.at(Esdc1aData::Parameters::exclim));
+        success *= esdc1a.buses.at(Esdc1aData::Buses::bus) == 1;
+        success *= esdc1a.signal_inputs.at(Esdc1aData::SignalInputs::speed) == 1;
+        success *= esdc1a.signal_inputs.at(Esdc1aData::SignalInputs::vref) == 4;
+        success *= esdc1a.signal_inputs.at(Esdc1aData::SignalInputs::vs) == 5;
+        success *= esdc1a.signal_inputs.at(Esdc1aData::SignalInputs::vuel) == 6;
+        success *= esdc1a.signal_outputs.at(Esdc1aData::SignalOutputs::efd) == 3;
+        success *= esdc1a.disambiguation_string == "DV5";
 
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::R]) == 0.045;
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::T1]) == 0.42;
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::T2]) == 0.12;
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::T3]) == 3.2;
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::At]) == 0.95;
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::Kt]) == 2.2;
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::Vmax]) == 1.05;
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::Vmin]) == 0.15;
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::Dturb]) == 0.02;
-        success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::Trate]) == 120.0;
-        success *= result.gastpti[0].signal_inputs[GastPtiData::SignalInputs::speed] == 1;
-        success *= result.gastpti[0].signal_inputs[GastPtiData::SignalInputs::pref] == 10;
-        success *= result.gastpti[0].signal_outputs[GastPtiData::SignalOutputs::pmech] == 2;
-        success *= result.gastpti[0].disambiguation_string == "DV7";
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::R)) == 0.045;
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::T1)) == 0.42;
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::T2)) == 0.12;
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::T3)) == 3.2;
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::At)) == 0.95;
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::Kt)) == 2.2;
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::Vmax)) == 1.05;
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::Vmin)) == 0.15;
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::Dturb)) == 0.02;
+        success *= std::get<RealT>(gastpti.parameters.at(GastPtiData::Parameters::Trate)) == 120.0;
+        success *= gastpti.signal_inputs.at(GastPtiData::SignalInputs::speed) == 1;
+        success *= gastpti.signal_inputs.at(GastPtiData::SignalInputs::pref) == 10;
+        success *= gastpti.signal_outputs.at(GastPtiData::SignalOutputs::pmech) == 2;
+        success *= gastpti.disambiguation_string == "DV7";
 
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Trate]) == 80.0;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Rperm]) == 0.05;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Rtemp]) == 0.35;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Tr]) == 5.0;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Tf]) == 0.05;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Tg]) == 0.5;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Velm]) == 0.2;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Gmax]) == 0.98;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Gmin]) == 0.02;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Tw]) == 1.2;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::At]) == 1.1;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Dturb]) == 0.4;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Qnl]) == 0.08;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Tn]) == 0.7;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Tnp]) == 1.4;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::db1]) == 0.01;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::db2]) == 0.02;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Hdam]) == 1.05;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Gv0]) == 0.0;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Gv1]) == 0.2;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Gv2]) == 0.4;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Gv3]) == 0.6;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Gv4]) == 0.8;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Gv5]) == 1.0;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Pgv0]) == 0.0;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Pgv1]) == 0.15;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Pgv2]) == 0.42;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Pgv3]) == 0.66;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Pgv4]) == 0.85;
-        success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Pgv5]) == 1.0;
-        success *= result.hygov[0].signal_inputs[HygovData::SignalInputs::speed] == 1;
-        success *= result.hygov[0].signal_inputs[HygovData::SignalInputs::pref] == 8;
-        success *= result.hygov[0].signal_inputs[HygovData::SignalInputs::paux] == 9;
-        success *= result.hygov[0].signal_outputs[HygovData::SignalOutputs::pmech] == 7;
-        success *= result.hygov[0].disambiguation_string == "DV6";
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Trate)) == 80.0;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Rperm)) == 0.05;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Rtemp)) == 0.35;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Tr)) == 5.0;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Tf)) == 0.05;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Tg)) == 0.5;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Velm)) == 0.2;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Gmax)) == 0.98;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Gmin)) == 0.02;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Tw)) == 1.2;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::At)) == 1.1;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Dturb)) == 0.4;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Qnl)) == 0.08;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Tn)) == 0.7;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Tnp)) == 1.4;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::db1)) == 0.01;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::db2)) == 0.02;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Hdam)) == 1.05;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Gv0)) == 0.0;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Gv1)) == 0.2;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Gv2)) == 0.4;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Gv3)) == 0.6;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Gv4)) == 0.8;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Gv5)) == 1.0;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Pgv0)) == 0.0;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Pgv1)) == 0.15;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Pgv2)) == 0.42;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Pgv3)) == 0.66;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Pgv4)) == 0.85;
+        success *= std::get<RealT>(hygov.parameters.at(HygovData::Parameters::Pgv5)) == 1.0;
+        success *= hygov.signal_inputs.at(HygovData::SignalInputs::speed) == 1;
+        success *= hygov.signal_inputs.at(HygovData::SignalInputs::pref) == 8;
+        success *= hygov.signal_inputs.at(HygovData::SignalInputs::paux) == 9;
+        success *= hygov.signal_outputs.at(HygovData::SignalOutputs::pmech) == 7;
+        success *= hygov.disambiguation_string == "DV6";
 
-        success *= std::get<IdxT>(result.repca[0].parameters[RepcaData::Parameters::mva]) == 50;
-        success *= !std::get<bool>(result.repca[0].parameters[RepcaData::Parameters::VcompFlag]);
-        success *= std::get<bool>(result.repca[0].parameters[RepcaData::Parameters::RefFlag]);
-        success *= std::get<bool>(result.repca[0].parameters[RepcaData::Parameters::Freqflag]);
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Tfltr]) == 0.2;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Vfrz]) == 0.65;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Rc]) == 0.02;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Xc]) == 0.03;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Kc]) == 0.4;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::dbdlow]) == -0.02;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::dbdupper]) == 0.03;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::emax]) == 0.8;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::emin]) == -0.7;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Kp]) == 2.0;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Ki]) == 3.0;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Qmax]) == 0.9;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Qmin]) == -0.8;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Tft]) == 0.2;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Tfv]) == 1.5;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Tp]) == 0.4;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::fdbd1]) == -0.01;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::fdbd2]) == 0.015;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Ddn]) == 2.0;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Dup]) == 1.0;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::femax]) == 0.6;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::femin]) == -0.5;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Kpg]) == 1.7;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Kig]) == 1.8;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Pmax]) == 1.2;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Pmin]) == 0.1;
-        success *= std::get<RealT>(result.repca[0].parameters[RepcaData::Parameters::Tlag]) == 0.5;
-        success *= result.repca[0].buses[RepcaData::Buses::bus] == 1;
-        success *= result.repca[0].signal_inputs[RepcaData::SignalInputs::ir] == 11;
-        success *= result.repca[0].signal_inputs[RepcaData::SignalInputs::ii] == 12;
-        success *= result.repca[0].signal_inputs[RepcaData::SignalInputs::p] == 13;
-        success *= result.repca[0].signal_inputs[RepcaData::SignalInputs::q] == 14;
-        success *= result.repca[0].signal_inputs[RepcaData::SignalInputs::freq] == 15;
-        success *= result.repca[0].signal_inputs[RepcaData::SignalInputs::vref] == 16;
-        success *= result.repca[0].signal_inputs[RepcaData::SignalInputs::pref] == 17;
-        success *= result.repca[0].signal_inputs[RepcaData::SignalInputs::qref] == 18;
-        success *= result.repca[0].signal_inputs[RepcaData::SignalInputs::freqref] == 19;
-        success *= result.repca[0].signal_outputs[RepcaData::SignalOutputs::qext] == 20;
-        success *= result.repca[0].signal_outputs[RepcaData::SignalOutputs::pext] == 21;
-        success *= result.repca[0].disambiguation_string == "PC1";
+        success *= std::get<IdxT>(repca.parameters.at(RepcaData::Parameters::mva)) == 50;
+        success *= !std::get<bool>(repca.parameters.at(RepcaData::Parameters::VcompFlag));
+        success *= std::get<bool>(repca.parameters.at(RepcaData::Parameters::RefFlag));
+        success *= std::get<bool>(repca.parameters.at(RepcaData::Parameters::Freqflag));
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Tfltr)) == 0.2;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Vfrz)) == 0.65;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Rc)) == 0.02;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Xc)) == 0.03;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Kc)) == 0.4;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::dbdlow)) == -0.02;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::dbdupper)) == 0.03;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::emax)) == 0.8;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::emin)) == -0.7;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Kp)) == 2.0;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Ki)) == 3.0;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Qmax)) == 0.9;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Qmin)) == -0.8;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Tft)) == 0.2;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Tfv)) == 1.5;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Tp)) == 0.4;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::fdbd1)) == -0.01;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::fdbd2)) == 0.015;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Ddn)) == 2.0;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Dup)) == 1.0;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::femax)) == 0.6;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::femin)) == -0.5;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Kpg)) == 1.7;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Kig)) == 1.8;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Pmax)) == 1.2;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Pmin)) == 0.1;
+        success *= std::get<RealT>(repca.parameters.at(RepcaData::Parameters::Tlag)) == 0.5;
+        success *= repca.buses.at(RepcaData::Buses::bus) == 1;
+        success *= repca.signal_inputs.at(RepcaData::SignalInputs::ir) == 11;
+        success *= repca.signal_inputs.at(RepcaData::SignalInputs::ii) == 12;
+        success *= repca.signal_inputs.at(RepcaData::SignalInputs::p) == 13;
+        success *= repca.signal_inputs.at(RepcaData::SignalInputs::q) == 14;
+        success *= repca.signal_inputs.at(RepcaData::SignalInputs::freq) == 15;
+        success *= repca.signal_inputs.at(RepcaData::SignalInputs::vref) == 16;
+        success *= repca.signal_inputs.at(RepcaData::SignalInputs::pref) == 17;
+        success *= repca.signal_inputs.at(RepcaData::SignalInputs::qref) == 18;
+        success *= repca.signal_inputs.at(RepcaData::SignalInputs::freqref) == 19;
+        success *= repca.signal_outputs.at(RepcaData::SignalOutputs::qext) == 20;
+        success *= repca.signal_outputs.at(RepcaData::SignalOutputs::pext) == 21;
+        success *= repca.disambiguation_string == "PC1";
 
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Tr]) == 0.0;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Ka]) == 50.0;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Ta]) == 0.04;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Ke]) == -0.06;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Te]) == 0.6;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Kf]) == 0.09;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Tf]) == 1.46;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Vrmin]) == -1.0;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Vrmax]) == 1.0;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::E1]) == 2.8;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::E2]) == 3.373;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Se1]) == 0.04;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Se2]) == 0.33;
-        success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Ispdlim]) == 0.0;
-        success *= result.exciter[0].buses[Exciter::Ieeet1Buses::bus] == 1;
-        success *= result.exciter[0].signal_inputs[Exciter::Ieeet1SignalInputs::speed] == 1;
-        success *= result.exciter[0].signal_outputs[Exciter::Ieeet1SignalOutputs::efd] == 3;
-        success *= result.exciter[0].disambiguation_string == "DV3";
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Tr)) == 0.0;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Ka)) == 50.0;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Ta)) == 0.04;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Ke)) == -0.06;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Te)) == 0.6;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Kf)) == 0.09;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Tf)) == 1.46;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Vrmin)) == -1.0;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Vrmax)) == 1.0;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::E1)) == 2.8;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::E2)) == 3.373;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Se1)) == 0.04;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Se2)) == 0.33;
+        success *= std::get<RealT>(ieeet1.parameters.at(Exciter::Ieeet1Parameters::Ispdlim)) == 0.0;
+        success *= ieeet1.buses.at(Exciter::Ieeet1Buses::bus) == 1;
+        success *= ieeet1.signal_inputs.at(Exciter::Ieeet1SignalInputs::speed) == 1;
+        success *= ieeet1.signal_outputs.at(Exciter::Ieeet1SignalOutputs::efd) == 3;
+        success *= ieeet1.disambiguation_string == "DV3";
 
         using ScrxData  = Exciter::ScrxData<RealT, IdxT>;
-        success        *= std::get<RealT>(result.scrx[0].parameters[ScrxData::Parameters::Ta]) == 0.1;
-        success        *= std::get<RealT>(result.scrx[0].parameters[ScrxData::Parameters::Tb]) == 1.0;
-        success        *= std::get<RealT>(result.scrx[0].parameters[ScrxData::Parameters::K]) == 50.0;
-        success        *= std::get<RealT>(result.scrx[0].parameters[ScrxData::Parameters::Te]) == 0.05;
-        success        *= std::get<RealT>(result.scrx[0].parameters[ScrxData::Parameters::Efdmax]) == 5.0;
-        success        *= std::get<RealT>(result.scrx[0].parameters[ScrxData::Parameters::Efdmin]) == -4.0;
-        success        *= std::get<IdxT>(result.scrx[0].parameters[ScrxData::Parameters::Cswitch]) == 1;
-        success        *= std::get<RealT>(result.scrx[0].parameters[ScrxData::Parameters::Rc_Rfd]) == 0.0;
-        success        *= result.scrx[0].buses[ScrxData::Buses::bus] == 1;
-        success        *= result.scrx[0].signal_inputs[ScrxData::SignalInputs::vref] == 4;
-        success        *= result.scrx[0].signal_inputs[ScrxData::SignalInputs::vs] == 5;
-        success        *= result.scrx[0].signal_inputs[ScrxData::SignalInputs::vuel] == 6;
-        success        *= result.scrx[0].signal_outputs[ScrxData::SignalOutputs::efd] == 3;
-        success        *= result.scrx[0].disambiguation_string == "DV8";
+        success        *= std::get<RealT>(scrx.parameters.at(ScrxData::Parameters::Ta)) == 0.1;
+        success        *= std::get<RealT>(scrx.parameters.at(ScrxData::Parameters::Tb)) == 1.0;
+        success        *= std::get<RealT>(scrx.parameters.at(ScrxData::Parameters::K)) == 50.0;
+        success        *= std::get<RealT>(scrx.parameters.at(ScrxData::Parameters::Te)) == 0.05;
+        success        *= std::get<RealT>(scrx.parameters.at(ScrxData::Parameters::Efdmax)) == 5.0;
+        success        *= std::get<RealT>(scrx.parameters.at(ScrxData::Parameters::Efdmin)) == -4.0;
+        success        *= std::get<IdxT>(scrx.parameters.at(ScrxData::Parameters::Cswitch)) == 1;
+        success        *= std::get<RealT>(scrx.parameters.at(ScrxData::Parameters::Rc_Rfd)) == 0.0;
+        success        *= scrx.buses.at(ScrxData::Buses::bus) == 1;
+        success        *= scrx.signal_inputs.at(ScrxData::SignalInputs::vref) == 4;
+        success        *= scrx.signal_inputs.at(ScrxData::SignalInputs::vs) == 5;
+        success        *= scrx.signal_inputs.at(ScrxData::SignalInputs::vuel) == 6;
+        success        *= scrx.signal_outputs.at(ScrxData::SignalOutputs::efd) == 3;
+        success        *= scrx.disambiguation_string == "DV8";
 
-        success *= std::get<RealT>(result.sexspti[0].parameters[Exciter::SexsPtiParameters::Ta]) == 0.1;
-        success *= std::get<RealT>(result.sexspti[0].parameters[Exciter::SexsPtiParameters::Tb]) == 0.5;
-        success *= std::get<RealT>(result.sexspti[0].parameters[Exciter::SexsPtiParameters::Te]) == 0.8;
-        success *= std::get<RealT>(result.sexspti[0].parameters[Exciter::SexsPtiParameters::K]) == 10.0;
-        success *= std::get<RealT>(result.sexspti[0].parameters[Exciter::SexsPtiParameters::Efdmax]) == 5.0;
-        success *= std::get<RealT>(result.sexspti[0].parameters[Exciter::SexsPtiParameters::Efdmin]) == -5.0;
-        success *= result.sexspti[0].buses[Exciter::SexsPtiBuses::bus] == 1;
-        success *= result.sexspti[0].signal_outputs[Exciter::SexsPtiSignalOutputs::efd] == 3;
-        success *= result.sexspti[0].disambiguation_string == "DV4";
+        success *= std::get<RealT>(sexspti.parameters.at(Exciter::SexsPtiParameters::Ta)) == 0.1;
+        success *= std::get<RealT>(sexspti.parameters.at(Exciter::SexsPtiParameters::Tb)) == 0.5;
+        success *= std::get<RealT>(sexspti.parameters.at(Exciter::SexsPtiParameters::Te)) == 0.8;
+        success *= std::get<RealT>(sexspti.parameters.at(Exciter::SexsPtiParameters::K)) == 10.0;
+        success *= std::get<RealT>(sexspti.parameters.at(Exciter::SexsPtiParameters::Efdmax)) == 5.0;
+        success *= std::get<RealT>(sexspti.parameters.at(Exciter::SexsPtiParameters::Efdmin)) == -5.0;
+        success *= sexspti.buses.at(Exciter::SexsPtiBuses::bus) == 1;
+        success *= sexspti.signal_outputs.at(Exciter::SexsPtiSignalOutputs::efd) == 3;
+        success *= sexspti.disambiguation_string == "DV4";
 
         using ReecbData    = Controller::ReecbData<RealT, IdxT>;
         using ReecbParams  = ReecbData::Parameters;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::mva]) == 100.0;
-        success           *= !std::get<bool>(result.reecb[0].parameters[ReecbParams::PfFlag]);
-        success           *= std::get<bool>(result.reecb[0].parameters[ReecbParams::VFlag]);
-        success           *= std::get<bool>(result.reecb[0].parameters[ReecbParams::QFlag]);
-        success           *= std::get<bool>(result.reecb[0].parameters[ReecbParams::Pqflag]);
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Trv]) == 0.02;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Tp]) == 0.05;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Vref0]) == 1.0;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Vdip]) == 0.85;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Vup]) == 1.15;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::dbd1]) == -0.01;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::dbd2]) == 0.01;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::kqv]) == 5.0;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Iql1]) == -1.1;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Iqh1]) == 1.1;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Qmax]) == 0.436;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Qmin]) == -0.436;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Kqp]) == 0.1;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Kqi]) == 0.2;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Vmax]) == 1.1;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Vmin]) == 0.9;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Kvp]) == 18.0;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Kvi]) == 5.0;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Tiq]) == 0.02;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Tpord]) == 0.02;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::dPmax]) == 99.0;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::dPmin]) == -99.0;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Pmax]) == 1.0;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Pmin]) == 0.0;
-        success           *= std::get<RealT>(result.reecb[0].parameters[ReecbParams::Imax]) == 1.3;
-        success           *= result.reecb[0].buses[ReecbData::Buses::bus] == 1;
-        success           *= result.reecb[0].signal_inputs[ReecbData::SignalInputs::pe] == 22;
-        success           *= result.reecb[0].signal_inputs[ReecbData::SignalInputs::qgen] == 23;
-        success           *= result.reecb[0].signal_inputs[ReecbData::SignalInputs::qext] == 24;
-        success           *= result.reecb[0].signal_inputs[ReecbData::SignalInputs::pfaref] == 25;
-        success           *= result.reecb[0].signal_inputs[ReecbData::SignalInputs::pref] == 26;
-        success           *= result.reecb[0].signal_outputs[ReecbData::SignalOutputs::iqcmd] == 27;
-        success           *= result.reecb[0].signal_outputs[ReecbData::SignalOutputs::ipcmd] == 28;
-        success           *= result.reecb[0].disambiguation_string == "EC1";
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::mva)) == 100.0;
+        success           *= !std::get<bool>(reecb.parameters.at(ReecbParams::PfFlag));
+        success           *= std::get<bool>(reecb.parameters.at(ReecbParams::VFlag));
+        success           *= std::get<bool>(reecb.parameters.at(ReecbParams::QFlag));
+        success           *= std::get<bool>(reecb.parameters.at(ReecbParams::Pqflag));
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Trv)) == 0.02;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Tp)) == 0.05;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Vref0)) == 1.0;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Vdip)) == 0.85;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Vup)) == 1.15;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::dbd1)) == -0.01;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::dbd2)) == 0.01;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::kqv)) == 5.0;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Iql1)) == -1.1;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Iqh1)) == 1.1;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Qmax)) == 0.436;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Qmin)) == -0.436;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Kqp)) == 0.1;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Kqi)) == 0.2;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Vmax)) == 1.1;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Vmin)) == 0.9;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Kvp)) == 18.0;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Kvi)) == 5.0;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Tiq)) == 0.02;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Tpord)) == 0.02;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::dPmax)) == 99.0;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::dPmin)) == -99.0;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Pmax)) == 1.0;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Pmin)) == 0.0;
+        success           *= std::get<RealT>(reecb.parameters.at(ReecbParams::Imax)) == 1.3;
+        success           *= reecb.buses.at(ReecbData::Buses::bus) == 1;
+        success           *= reecb.signal_inputs.at(ReecbData::SignalInputs::pe) == 22;
+        success           *= reecb.signal_inputs.at(ReecbData::SignalInputs::qgen) == 23;
+        success           *= reecb.signal_inputs.at(ReecbData::SignalInputs::qext) == 24;
+        success           *= reecb.signal_inputs.at(ReecbData::SignalInputs::pfaref) == 25;
+        success           *= reecb.signal_inputs.at(ReecbData::SignalInputs::pref) == 26;
+        success           *= reecb.signal_outputs.at(ReecbData::SignalOutputs::iqcmd) == 27;
+        success           *= reecb.signal_outputs.at(ReecbData::SignalOutputs::ipcmd) == 28;
+        success           *= reecb.disambiguation_string == "EC1";
 
         return success.report(__func__);
       }

@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/AC2C/Ac2cData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Ac2c`.
@@ -44,7 +37,7 @@ namespace GridKit
         EFD,   ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `Ac2c`.
+      /// External variables of a `Ac2c`.
       enum class Ac2cExternalVariables : size_t
       {
         OMEGA,   ///< \f$\omega\f$ Machine speed deviation
@@ -56,6 +49,12 @@ namespace GridKit
         VSCL,    ///< \f$V_\mathrm{scl}\f$ Stator-current limiter summation input
         VSCLUEL, ///< \f$V_\mathrm{sclu}\f$ Stator-current limiter under-excitation gate input
         VSCLOEL, ///< \f$V_\mathrm{sclo}\f$ Stator-current limiter over-excitation gate input
+        VR,
+        VI,
+      };
+
+      enum class Ac2cCouplingTerms : size_t
+      {
       };
 
       /**
@@ -67,48 +66,64 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Ac2c : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Ac2cData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Ac2cData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Ac2c, Ac2cData>;
 
-      public:
-        explicit Ac2c(const ModelDataT& data);
-        ~Ac2c();
+        static constexpr auto VE    = static_cast<size_t>(Ac2cInternalVariables::VE);
+        static constexpr auto VC    = static_cast<size_t>(Ac2cInternalVariables::VC);
+        static constexpr auto VA    = static_cast<size_t>(Ac2cInternalVariables::VA);
+        static constexpr auto XLL   = static_cast<size_t>(Ac2cInternalVariables::XLL);
+        static constexpr auto XF    = static_cast<size_t>(Ac2cInternalVariables::XF);
+        static constexpr auto EV    = static_cast<size_t>(Ac2cInternalVariables::EV);
+        static constexpr auto VHV   = static_cast<size_t>(Ac2cInternalVariables::VHV);
+        static constexpr auto EFE   = static_cast<size_t>(Ac2cInternalVariables::EFE);
+        static constexpr auto VFE   = static_cast<size_t>(Ac2cInternalVariables::VFE);
+        static constexpr auto VRECT = static_cast<size_t>(Ac2cInternalVariables::VRECT);
+        static constexpr auto EFD   = static_cast<size_t>(Ac2cInternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA   = static_cast<size_t>(Ac2cExternalVariables::OMEGA);
+        static constexpr auto IFD     = static_cast<size_t>(Ac2cExternalVariables::IFD);
+        static constexpr auto VREF    = static_cast<size_t>(Ac2cExternalVariables::VREF);
+        static constexpr auto VS      = static_cast<size_t>(Ac2cExternalVariables::VS);
+        static constexpr auto VUEL    = static_cast<size_t>(Ac2cExternalVariables::VUEL);
+        static constexpr auto VOEL    = static_cast<size_t>(Ac2cExternalVariables::VOEL);
+        static constexpr auto VSCL    = static_cast<size_t>(Ac2cExternalVariables::VSCL);
+        static constexpr auto VSCLUEL = static_cast<size_t>(Ac2cExternalVariables::VSCLUEL);
+        static constexpr auto VSCLOEL = static_cast<size_t>(Ac2cExternalVariables::VSCLOEL);
+        static constexpr auto VR      = static_cast<size_t>(Ac2cExternalVariables::VR);
+        static constexpr auto VI      = static_cast<size_t>(Ac2cExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = AC2C_MANIFEST;
+
+        explicit Ac2c(const ModelDataT& data);
+        ~Ac2c() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -125,8 +140,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -134,37 +148,17 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Smooth anti-windup derivative of the limited alternator voltage.
-        static __attribute__((always_inline)) inline ScalarT awfe(ScalarT ve, ScalarT vfe, ScalarT f, RealT vemin, RealT vfemax);
-
-        /// Rectifier loading factor.
-        static __attribute__((always_inline)) inline ScalarT rectifier(ScalarT in);
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Solve the source voltage behind a loaded rectifier.
-        RealT rectifierSource(RealT target, RealT drop) const;
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth high-value gate.
-        RealT inverseMax(RealT value, RealT other, RealT on) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT ve_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
+        RealT vscl_{ZERO<RealT>};
+        RealT vscluel_{ZERO<RealT>};
+        RealT vscloel_{ZERO<RealT>};
         IdxT  OEL_{1};
         IdxT  UEL_{1};
         IdxT  SCL_{1};
@@ -207,17 +201,6 @@ namespace GridKit
         RealT voel_on_{ZERO<RealT>};
         RealT vscluel_on_{ZERO<RealT>};
         RealT vscloel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
-        ScalarT voel_set_{ZERO<RealT>};
-        ScalarT vscl_set_{ZERO<RealT>};
-        ScalarT vscluel_set_{ZERO<RealT>};
-        ScalarT vscloel_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

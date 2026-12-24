@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/WT12A1/Wt12a1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Wt12a1`.
@@ -35,13 +31,17 @@ namespace GridKit
         PC,    ///< \f$P_\mathrm{c}\f$ Limited controller output (component base)
       };
 
-      /// External signal variables of a `Wt12a1`.
+      /// External variables of a `Wt12a1`.
       enum class Wt12a1ExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Generator speed deviation
         PELEC, ///< \f$P_\mathrm{e}\f$ Electrical power on system base
         WREF,  ///< \f$\omega_\mathrm{ref}\f$ Speed reference, deviation from synchronous speed
         PREF,  ///< \f$P^\mathrm{ref}\f$ Active-power reference on system base
+      };
+
+      enum class Wt12a1CouplingTerms : size_t
+      {
       };
 
       /**
@@ -53,47 +53,52 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Wt12a1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Wt12a1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Wt12a1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Wt12a1, Wt12a1Data>;
 
-      public:
-        explicit Wt12a1(const ModelDataT& data);
-        ~Wt12a1();
+        static constexpr auto PF    = static_cast<size_t>(Wt12a1InternalVariables::PF);
+        static constexpr auto XI    = static_cast<size_t>(Wt12a1InternalVariables::XI);
+        static constexpr auto P1    = static_cast<size_t>(Wt12a1InternalVariables::P1);
+        static constexpr auto PMECH = static_cast<size_t>(Wt12a1InternalVariables::PMECH);
+        static constexpr auto ERR   = static_cast<size_t>(Wt12a1InternalVariables::ERR);
+        static constexpr auto PC    = static_cast<size_t>(Wt12a1InternalVariables::PC);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(Wt12a1ExternalVariables::OMEGA);
+        static constexpr auto PELEC = static_cast<size_t>(Wt12a1ExternalVariables::PELEC);
+        static constexpr auto WREF  = static_cast<size_t>(Wt12a1ExternalVariables::WREF);
+        static constexpr auto PREF  = static_cast<size_t>(Wt12a1ExternalVariables::PREF);
+
+      public:
+        static constexpr const auto& manifest = WT12A1_MANIFEST;
+
+        explicit Wt12a1(const ModelDataT& data);
+        ~Wt12a1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -105,8 +110,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -114,12 +118,11 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pmech_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT wref_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Kdroop_{static_cast<RealT>(0.01)};
         RealT Kp_{static_cast<RealT>(10.0)};
@@ -134,12 +137,6 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT KI_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT wref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

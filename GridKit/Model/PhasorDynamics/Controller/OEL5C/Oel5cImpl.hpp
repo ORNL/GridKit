@@ -7,15 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/OEL5C/Oel5c.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/OEL5C/Oel5cData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +36,16 @@ namespace GridKit
       Oel5c<scalar_type, index_type>::Oel5c(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Oel5cInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Oel5cExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Oel5cCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Oel5cInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Oel5c<scalar_type, index_type>::~Oel5c()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Oel5c<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Oel5c<scalar_type, index_type>::~Oel5c() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +53,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Oel5c<scalar_type, index_type>::allocate()
       {
-        const auto VOEL = static_cast<size_t>(Oel5cInternalVariables::VOEL);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Oel5cExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Oel5cSignalOutputs::voel>())
         {
-          port.link(&y[VOEL], &(this->getVariableIndex(static_cast<IdxT>(VOEL))));
+          port.link(&y[VOEL], &indices[VOEL]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the OEL5C configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -126,116 +91,53 @@ namespace GridKit
         checks.check((OELInput_ != static_cast<IdxT>(2) && SW1_ != static_cast<IdxT>(2)) || ports_.in.template get<Oel5cSignalInputs::vfe>().connected(), "vfe signal is required when OELInput is 2 or SW1 is 2");
         checks.check(ports_.out.template get<Oel5cSignalOutputs::voel>().connected(), "voel output signal must be assigned");
 
-        auto check_attached_signal = [&]<Oel5cSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Oel5cSignalInputs::ifd>("ifd");
-        check_attached_signal.template operator()<Oel5cSignalInputs::efd>("efd");
-        check_attached_signal.template operator()<Oel5cSignalInputs::vfe>("vfe");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Oel5c<scalar_type, index_type>::initialize()
       {
-        const auto IPU  = static_cast<size_t>(Oel5cInternalVariables::IPU);
-        const auto VFEF = static_cast<size_t>(Oel5cInternalVariables::VFEF);
-        const auto XLL  = static_cast<size_t>(Oel5cInternalVariables::XLL);
-        const auto XPI  = static_cast<size_t>(Oel5cInternalVariables::XPI);
-        const auto XV   = static_cast<size_t>(Oel5cInternalVariables::XV);
-        const auto XT   = static_cast<size_t>(Oel5cInternalVariables::XT);
-        const auto EI   = static_cast<size_t>(Oel5cInternalVariables::EI);
-        const auto VPI  = static_cast<size_t>(Oel5cInternalVariables::VPI);
-        const auto VVFE = static_cast<size_t>(Oel5cInternalVariables::VVFE);
-        const auto VOEL = static_cast<size_t>(Oel5cInternalVariables::VOEL);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Oel5c: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        if (auto port = ports_.in.template get<Oel5cSignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ifd{ifd_};
+        const ScalarT efd{efd_};
+        const ScalarT vfe{vfe_};
 
-        if (auto port = ports_.in.template get<Oel5cSignalInputs::efd>())
-        {
-          efd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT uf   = ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe;
+        const ScalarT ipu  = Kscale1_ * uf;
+        const ScalarT vfef = Kscale2_ * vfe;
 
-        if (auto port = ports_.in.template get<Oel5cSignalInputs::vfe>())
-        {
-          vfe_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ifd = static_cast<RealT>(ifd_set_);
-        const RealT efd = static_cast<RealT>(efd_set_);
-        const RealT vfe = static_cast<RealT>(vfe_set_);
-
-        ret = std::isfinite(ifd) && std::isfinite(efd) && std::isfinite(vfe);
-        if (!ret)
-        {
-          Log::error() << "Oel5c: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT ipu = Kscale1_ * (ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe);
-
-        ret = (ONE<RealT> + sq_on_ * (ipu - ONE<RealT>) ) * ipu < IFDpu_;
-        if (!ret)
-        {
-          Log::error() << "Oel5c: initial field signal is at or above the pickup level\n";
-          return 1;
-        }
-
-        const RealT vfef   = Kscale2_ * vfe;
-        const RealT xll    = ipu;
         // Distance beyond a limit at which the sharp limiter is closed to rounding
-        const RealT closed = static_cast<RealT>(0.01);
-        const RealT xt     = -closed;
-        const RealT sref   = Math::sigmoid(kT_ * (xt - IFDlim_));
-        const RealT ei     = TFDref1_ + sref * (TFDref2_ - TFDref1_) - K_ * ipu;
+        const ScalarT closed{static_cast<RealT>(0.01)};
 
-        ret = KIoel_ == ZERO<RealT> || ei > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Oel5c: initial field signal is at or above the instantaneous reference\n";
-          return 1;
-        }
+        const ScalarT xt   = -closed;
+        const ScalarT sref = Math::sigmoid(kT_ * (xt - IFDlim_));
+        const ScalarT ei   = TFDref1_ + sref * (TFDref2_ - TFDref1_) - K_ * ipu;
 
-        RealT integral = ZERO<RealT>;
+        ScalarT integral{ZERO<RealT>};
         if (KIoel_ > ZERO<RealT>)
         {
           integral = VOELmax_ + closed - KPoel_ * ei;
         }
-        const RealT ev  = VFEref_ - vfef;
-        const RealT xpi = integral;
-        const RealT vpi = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(xpi + KPoel_ * ei), VOELmin_, VOELmax_));
+        const ScalarT ev = VFEref_ - vfef;
 
-        ret = reg_on_ == ZERO<RealT> || KIvfe_ == ZERO<RealT> || ev > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Oel5c: initial exciter field current is at or above VFEref\n";
-          return 1;
-        }
+        const ScalarT upi = integral + KPoel_ * ei;
 
-        RealT regulator = ZERO<RealT>;
+        ScalarT regulator{ZERO<RealT>};
         if (KIvfe_ > ZERO<RealT> && ev > ZERO<RealT>)
         {
           regulator = VVFEmax_ + closed - KPvfe_ * ev;
@@ -244,24 +146,25 @@ namespace GridKit
         {
           regulator = VVFEmin_ - closed - KPvfe_ * ev;
         }
-        const RealT xv    = regulator;
-        const RealT vvfe  = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(xv + KPvfe_ * ev), VVFEmin_, VVFEmax_));
-        const RealT slev  = Math::sigmoid(static_cast<RealT>(15.0) * (ipu - IFDpulev_));
-        const RealT sact  = slev + (ONE<RealT> - slev) * sref;
-        const RealT vfree = Ibias_ + reg_on_ * (vvfe - Ibias_);
-        const RealT voel  = vfree + sact * (vpi - vfree);
+
+        const ScalarT uv = regulator + KPvfe_ * ev;
 
         y[IPU]  = ipu;
         y[VFEF] = vfef;
-        y[XLL]  = xll;
-        y[XPI]  = xpi;
-        y[XV]   = xv;
+        y[XLL]  = ipu;
+        y[XPI]  = integral;
+        y[XV]   = regulator;
         y[XT]   = xt;
         y[EI]   = ei;
-        y[VPI]  = vpi;
-        y[VVFE] = vvfe;
-        y[VOEL] = voel;
+        y[VPI]  = sharpClamp(upi, VOELmin_, VOELmax_);
+        y[VVFE] = sharpClamp(uv, VVFEmin_, VVFEmax_);
+        y[VOEL] = voel_;
 
+        w[IFD] = ScalarT{ifd_};
+        w[EFD] = ScalarT{efd_};
+        w[VFE] = ScalarT{vfe_};
+
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -280,13 +183,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Oel5c<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto IPU  = static_cast<size_t>(Oel5cInternalVariables::IPU);
-        const auto VFEF = static_cast<size_t>(Oel5cInternalVariables::VFEF);
-        const auto XLL  = static_cast<size_t>(Oel5cInternalVariables::XLL);
-        const auto XPI  = static_cast<size_t>(Oel5cInternalVariables::XPI);
-        const auto XV   = static_cast<size_t>(Oel5cInternalVariables::XV);
-        const auto XT   = static_cast<size_t>(Oel5cInternalVariables::XT);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[IPU]  = true;
         tag_[VFEF] = true;
@@ -297,80 +193,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Oel5c<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Oel5c<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Oel5c<scalar_type, index_type>::setSignalIndices()
+      void Oel5c<scalar_type, index_type>::gather()
       {
-        const auto IFD = static_cast<size_t>(Oel5cExternalVariables::IFD);
-        const auto EFD = static_cast<size_t>(Oel5cExternalVariables::EFD);
-        const auto VFE = static_cast<size_t>(Oel5cExternalVariables::VFE);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Oel5cSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel5cSignalInputs::efd>())
-        {
-          ws_indices_[EFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel5cSignalInputs::vfe>())
-        {
-          ws_indices_[VFE] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Oel5c<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IFD = static_cast<size_t>(Oel5cExternalVariables::IFD);
-        const auto EFD = static_cast<size_t>(Oel5cExternalVariables::EFD);
-        const auto VFE = static_cast<size_t>(Oel5cExternalVariables::VFE);
-
-        auto* ws = ws_.getData();
-
-        ws[IFD] = ifd_set_;
-        ws[EFD] = efd_set_;
-        ws[VFE] = vfe_set_;
-
-        if (auto port = ports_.in.template get<Oel5cSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel5cSignalInputs::efd>())
-        {
-          ws[EFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel5cSignalInputs::vfe>())
-        {
-          ws[VFE] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -379,40 +219,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Oel5c<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto IPU  = static_cast<size_t>(Oel5cInternalVariables::IPU);
-        const auto VFEF = static_cast<size_t>(Oel5cInternalVariables::VFEF);
-        const auto XLL  = static_cast<size_t>(Oel5cInternalVariables::XLL);
-        const auto XPI  = static_cast<size_t>(Oel5cInternalVariables::XPI);
-        const auto XV   = static_cast<size_t>(Oel5cInternalVariables::XV);
-        const auto XT   = static_cast<size_t>(Oel5cInternalVariables::XT);
-        const auto EI   = static_cast<size_t>(Oel5cInternalVariables::EI);
-        const auto VPI  = static_cast<size_t>(Oel5cInternalVariables::VPI);
-        const auto VVFE = static_cast<size_t>(Oel5cInternalVariables::VVFE);
-        const auto VOEL = static_cast<size_t>(Oel5cInternalVariables::VOEL);
-
-        const auto IFD = static_cast<size_t>(Oel5cExternalVariables::IFD);
-        const auto EFD = static_cast<size_t>(Oel5cExternalVariables::EFD);
-        const auto VFE = static_cast<size_t>(Oel5cExternalVariables::VFE);
-
         const ScalarT ipu  = y[IPU];
         const ScalarT vfef = y[VFEF];
         const ScalarT xll  = y[XLL];
@@ -431,9 +244,9 @@ namespace GridKit
         const ScalarT xv_dot   = yp[XV];
         const ScalarT xt_dot   = yp[XT];
 
-        const ScalarT ifd = ws[IFD];
-        const ScalarT efd = ws[EFD];
-        const ScalarT vfe = ws[VFE];
+        const ScalarT ifd = w[IFD];
+        const ScalarT efd = w[EFD];
+        const ScalarT vfe = w[VFE];
 
         const ScalarT uf    = ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe;
         const ScalarT sref  = Math::sigmoid(kT_ * (xt - IFDlim_));
@@ -448,9 +261,9 @@ namespace GridKit
         f[IPU]  = -ipu_dot + (Kscale1_ * uf - ipu) / TF1_;
         f[VFEF] = -vfef_dot + (Kscale2_ * vfe - vfef) / TF2_;
         f[XLL]  = -xll_dot + (ipu - xll) / TBoel_;
-        f[XPI]  = -xpi_dot + KIoel_ * sharpAntiwindup(upi, ei, VOELmin_, VOELmax_);
-        f[XV]   = -xv_dot + KIvfe_ * sharpAntiwindup(uv, ev, VVFEmin_, VVFEmax_);
-        f[XT]   = -xt_dot + sharpAntiwindup(xt, rt, ZERO<RealT>, VOELmax1_);
+        f[XPI]  = -xpi_dot + KIoel_ * sharpAntiwindup<ScalarT>(upi, ei, VOELmin_, VOELmax_);
+        f[XV]   = -xv_dot + KIvfe_ * sharpAntiwindup<ScalarT>(uv, ev, VVFEmin_, VVFEmax_);
+        f[XT]   = -xt_dot + sharpAntiwindup<ScalarT>(xt, rt, ZERO<RealT>, VOELmax1_);
         f[EI]   = -ei + TFDref1_ + sref * (TFDref2_ - TFDref1_) - K_ * Math::leadlag(ipu, xll, TCoel_, TBoel_);
         f[VPI]  = -vpi + sharpClamp(upi, VOELmin_, VOELmax_);
         f[VVFE] = -vvfe + sharpClamp(uv, VVFEmin_, VVFEmax_);
@@ -464,56 +277,25 @@ namespace GridKit
       //
 
       /**
-       * @brief Smooth anti-windup derivative with a narrow transition
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Same rule as Math::antiwindup() on arguments scaled by 15.
-       *
-       * @param[in] x Limited state or output.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Anti-windup-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Oel5c<scalar_type, index_type>::sharpAntiwindup(ScalarT x, ScalarT f, RealT lower, RealT upper)
-      {
-        const RealT   sharp = static_cast<RealT>(15.0);
-        const ScalarT xs    = sharp * x;
-        const ScalarT fs    = sharp * f;
-        return Math::antiwindup(xs, fs, sharp * lower, sharp * upper) / sharp;
-      }
-
-      /**
-       * @brief Smooth clamp with a narrow transition
-       *
-       * Same rule as Math::clamp() on arguments scaled by 15.
-       *
-       * @param[in] x Argument.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Limited argument.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Oel5c<scalar_type, index_type>::sharpClamp(ScalarT x, RealT lower, RealT upper)
-      {
-        const RealT   sharp = static_cast<RealT>(15.0);
-        const ScalarT xs    = sharp * x;
-        return Math::clamp(xs, sharp * lower, sharp * upper) / sharp;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Oel5c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Oel5c");
+        const Model::InitialValueReader initial_values(data, "Oel5c");
+        const Model::ParameterReader    reader(data, "Oel5c");
+
+        voel_ = initial_values.requireReal(InitialValue::voel);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vfe_  = initial_values.readReal(InitialValue::vfe).value_or(vfe_);
 
         OELInput_ = reader.readInteger(Params::OELInput).value_or(OELInput_);
         IFDpu_    = reader.readReal(Params::IFDpu).value_or(IFDpu_);
@@ -557,22 +339,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::voel, [this]
-                      { return y_.getData()[static_cast<size_t>(Oel5cInternalVariables::VOEL)]; });
+                      { return y_.getData()[VOEL]; });
         monitor_->set(Variable::ipu, [this]
-                      { return y_.getData()[static_cast<size_t>(Oel5cInternalVariables::IPU)]; });
+                      { return y_.getData()[IPU]; });
         monitor_->set(Variable::timer, [this]
-                      { return y_.getData()[static_cast<size_t>(Oel5cInternalVariables::XT)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Oel5c<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Oel5c: Toel, TBoel, TF1, and TF2 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[XT]; });
       }
 
       /**
@@ -581,19 +352,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Oel5c<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Toel_ < TIME_CONSTANT_MINIMUM || TBoel_ < TIME_CONSTANT_MINIMUM || TF1_ < TIME_CONSTANT_MINIMUM || TF2_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Toel_  = std::max(Toel_, TIME_CONSTANT_MINIMUM);
-        TBoel_ = std::max(TBoel_, TIME_CONSTANT_MINIMUM);
-        TF1_   = std::max(TF1_, TIME_CONSTANT_MINIMUM);
-        TF2_   = std::max(TF2_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<OEL5C_MANIFEST>({&Toel_, &TBoel_, &TF1_, &TF2_});
 
         if (OELInput_ == static_cast<IdxT>(0))
         {

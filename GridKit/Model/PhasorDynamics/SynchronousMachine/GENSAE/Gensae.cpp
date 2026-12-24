@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GENSAE machine model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GensaeImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Gensae<double, long int>;
     template class Gensae<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Gensae, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

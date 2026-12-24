@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECA/ReecaData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Reeca`.
@@ -52,7 +45,7 @@ namespace GridKit
         IPCMD,  ///< \f$I_\mathrm{p}^\mathrm{cmd}\f$ Active-current command (system base)
       };
 
-      /// External signal variables of a `Reeca`.
+      /// External variables of a `Reeca`.
       enum class ReecaExternalVariables : size_t
       {
         OMEGA,  ///< \f$\omega\f$ Generator speed deviation
@@ -61,6 +54,12 @@ namespace GridKit
         QEXT,   ///< \f$Q_\mathrm{ext}\f$ Reactive-power reference
         PFAREF, ///< \f$\phi_\mathrm{pf}^\mathrm{ref}\f$ Power-factor angle reference
         PREF,   ///< \f$P_\mathrm{ref}\f$ Active-power reference on system base
+        VR,
+        VI,
+      };
+
+      enum class ReecaCouplingTerms : size_t
+      {
       };
 
       /**
@@ -72,49 +71,70 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Reeca : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = ReecaData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename ReecaData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Reeca, ReecaData>;
 
-      public:
-        explicit Reeca(const ModelDataT& data);
-        ~Reeca();
+        static constexpr auto VM     = static_cast<size_t>(ReecaInternalVariables::VM);
+        static constexpr auto PM     = static_cast<size_t>(ReecaInternalVariables::PM);
+        static constexpr auto XPIQ   = static_cast<size_t>(ReecaInternalVariables::XPIQ);
+        static constexpr auto XPIV   = static_cast<size_t>(ReecaInternalVariables::XPIV);
+        static constexpr auto QV     = static_cast<size_t>(ReecaInternalVariables::QV);
+        static constexpr auto PORD   = static_cast<size_t>(ReecaInternalVariables::PORD);
+        static constexpr auto IQINJ  = static_cast<size_t>(ReecaInternalVariables::IQINJ);
+        static constexpr auto IQV    = static_cast<size_t>(ReecaInternalVariables::IQV);
+        static constexpr auto QSEL   = static_cast<size_t>(ReecaInternalVariables::QSEL);
+        static constexpr auto VPIQ   = static_cast<size_t>(ReecaInternalVariables::VPIQ);
+        static constexpr auto IQTAB  = static_cast<size_t>(ReecaInternalVariables::IQTAB);
+        static constexpr auto IPTAB  = static_cast<size_t>(ReecaInternalVariables::IPTAB);
+        static constexpr auto ICIRC  = static_cast<size_t>(ReecaInternalVariables::ICIRC);
+        static constexpr auto IQMAX  = static_cast<size_t>(ReecaInternalVariables::IQMAX);
+        static constexpr auto IPMAX  = static_cast<size_t>(ReecaInternalVariables::IPMAX);
+        static constexpr auto IQBASE = static_cast<size_t>(ReecaInternalVariables::IQBASE);
+        static constexpr auto IQRAW  = static_cast<size_t>(ReecaInternalVariables::IQRAW);
+        static constexpr auto IQCMD  = static_cast<size_t>(ReecaInternalVariables::IQCMD);
+        static constexpr auto IPCMD  = static_cast<size_t>(ReecaInternalVariables::IPCMD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA  = static_cast<size_t>(ReecaExternalVariables::OMEGA);
+        static constexpr auto PE     = static_cast<size_t>(ReecaExternalVariables::PE);
+        static constexpr auto QGEN   = static_cast<size_t>(ReecaExternalVariables::QGEN);
+        static constexpr auto QEXT   = static_cast<size_t>(ReecaExternalVariables::QEXT);
+        static constexpr auto PFAREF = static_cast<size_t>(ReecaExternalVariables::PFAREF);
+        static constexpr auto PREF   = static_cast<size_t>(ReecaExternalVariables::PREF);
+        static constexpr auto VR     = static_cast<size_t>(ReecaExternalVariables::VR);
+        static constexpr auto VI     = static_cast<size_t>(ReecaExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = REECA_MANIFEST;
+
+        explicit Reeca(const ModelDataT& data);
+        ~Reeca() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -131,8 +151,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -140,24 +159,14 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Smooth anti-windup derivative between moving limits.
-        static __attribute__((always_inline)) inline ScalarT awmoving(ScalarT x, ScalarT f, ScalarT lower, ScalarT upper);
-
-        /// Smooth clamp between moving limits.
-        static __attribute__((always_inline)) inline ScalarT clampMoving(ScalarT x, ScalarT lower, ScalarT upper);
-
-        /// Smooth nonnegative square root.
-        static __attribute__((always_inline)) inline ScalarT sqrtramp(ScalarT x);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT iqcmd_{ZERO<RealT>};
+        RealT ipcmd_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pe_{ZERO<RealT>};
+        RealT qgen_{ZERO<RealT>};
+        RealT qext_{ZERO<RealT>};
+        RealT pfaref_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
         bool  PfFlag_{false};
         bool  VFlag_{false};
         bool  QFlag_{false};
@@ -219,14 +228,6 @@ namespace GridKit
         RealT speed_on_{ZERO<RealT>};
         RealT Vdiv_{ZERO<RealT>};
         RealT Vref_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pe_set_{ZERO<RealT>};
-        ScalarT qgen_set_{ZERO<RealT>};
-        ScalarT qext_set_{ZERO<RealT>};
-        ScalarT pfaref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

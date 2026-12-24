@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the REGCB converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "RegcbImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Regcb<double, long int>;
       template class Regcb<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Regcb, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -11,21 +11,14 @@
 
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PTIST3/Ptist3Data.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Stabilizer
     {
       /// Internal variables of a `Ptist3`.
@@ -47,12 +40,18 @@ namespace GridKit
         VSS, ///< \f$V_\mathrm{ss}\f$ Stabilizer signal
       };
 
-      /// External signal variables of a `Ptist3`.
+      /// External variables of a `Ptist3`.
       enum class Ptist3ExternalVariables : size_t
       {
         IR,    ///< \f$I_r\f$ Machine terminal current, real component on system base
         II,    ///< \f$I_i\f$ Machine terminal current, imaginary component on system base
         PELEC, ///< \f$P_\mathrm{e}\f$ Machine electrical power on system base
+        VR,
+        VI,
+      };
+
+      enum class Ptist3CouplingTerms : size_t
+      {
       };
 
       /**
@@ -64,50 +63,63 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Ptist3 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Ptist3Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Ptist3Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Ptist3, Ptist3Data>;
 
-      public:
-        explicit Ptist3(const ModelDataT& data);
-        ~Ptist3();
+        static constexpr auto X1  = static_cast<size_t>(Ptist3InternalVariables::X1);
+        static constexpr auto X2  = static_cast<size_t>(Ptist3InternalVariables::X2);
+        static constexpr auto X3  = static_cast<size_t>(Ptist3InternalVariables::X3);
+        static constexpr auto X4  = static_cast<size_t>(Ptist3InternalVariables::X4);
+        static constexpr auto X5  = static_cast<size_t>(Ptist3InternalVariables::X5);
+        static constexpr auto X6  = static_cast<size_t>(Ptist3InternalVariables::X6);
+        static constexpr auto X7  = static_cast<size_t>(Ptist3InternalVariables::X7);
+        static constexpr auto X8  = static_cast<size_t>(Ptist3InternalVariables::X8);
+        static constexpr auto X9  = static_cast<size_t>(Ptist3InternalVariables::X9);
+        static constexpr auto X10 = static_cast<size_t>(Ptist3InternalVariables::X10);
+        static constexpr auto X11 = static_cast<size_t>(Ptist3InternalVariables::X11);
+        static constexpr auto X12 = static_cast<size_t>(Ptist3InternalVariables::X12);
+        static constexpr auto YC  = static_cast<size_t>(Ptist3InternalVariables::YC);
+        static constexpr auto VSS = static_cast<size_t>(Ptist3InternalVariables::VSS);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IR    = static_cast<size_t>(Ptist3ExternalVariables::IR);
+        static constexpr auto II    = static_cast<size_t>(Ptist3ExternalVariables::II);
+        static constexpr auto PELEC = static_cast<size_t>(Ptist3ExternalVariables::PELEC);
+        static constexpr auto VR    = static_cast<size_t>(Ptist3ExternalVariables::VR);
+        static constexpr auto VI    = static_cast<size_t>(Ptist3ExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = PTIST3_MANIFEST;
+
+        explicit Ptist3(const ModelDataT& data);
+        ~Ptist3() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -124,8 +136,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -136,12 +147,10 @@ namespace GridKit
         /// Deviation of the selected tap from unity.
         static __attribute__((always_inline)) inline ScalarT tap(ScalarT x);
 
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT output_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         IdxT  ISW_{0};
         IdxT  NAV_{1};
@@ -187,11 +196,6 @@ namespace GridKit
         RealT f20_on_{ZERO<RealT>};
         RealT R22_{ZERO<RealT>};
         RealT R21_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

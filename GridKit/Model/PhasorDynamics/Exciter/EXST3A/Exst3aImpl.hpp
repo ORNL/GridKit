@@ -7,9 +7,7 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <numbers>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
@@ -17,7 +15,8 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/EXST3A/Exst3a.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/EXST3A/Exst3aData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -39,25 +38,16 @@ namespace GridKit
       Exst3a<scalar_type, index_type>::Exst3a(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Exst3aInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Exst3aExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Exst3aCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Exst3aInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Exst3a<scalar_type, index_type>::~Exst3a()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Exst3a<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Exst3a<scalar_type, index_type>::~Exst3a() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -65,47 +55,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Exst3a<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(Exst3aInternalVariables::EFD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Exst3aExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Exst3aSignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&y[EFD], &indices[EFD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the EXST3A configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -114,7 +76,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Exst3a");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Kj_ > ZERO<RealT>, "Kj must be positive");
@@ -127,170 +89,80 @@ namespace GridKit
         checks.check((Kir_ == ZERO<RealT> && Kii_ == ZERO<RealT>) || (ports_.in.template get<Exst3aSignalInputs::ir>().connected() && ports_.in.template get<Exst3aSignalInputs::ii>().connected()), "ir and ii signals are required when Ki or Kp and Xl are nonzero");
         checks.check(ports_.out.template get<Exst3aSignalOutputs::efd>().connected(), "efd output signal must be assigned");
 
-        auto check_attached_signal = [&]<Exst3aSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Exst3aSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<Exst3aSignalInputs::ir>("ir");
-        check_attached_signal.template operator()<Exst3aSignalInputs::ii>("ii");
-        check_attached_signal.template operator()<Exst3aSignalInputs::ifd>("ifd");
-        check_attached_signal.template operator()<Exst3aSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Exst3aSignalInputs::vs>("vs");
-        check_attached_signal.template operator()<Exst3aSignalInputs::vuel>("vuel");
-        check_attached_signal.template operator()<Exst3aSignalInputs::voel>("voel");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Exst3a<scalar_type, index_type>::initialize()
       {
-        const auto VR    = static_cast<size_t>(Exst3aInternalVariables::VR);
-        const auto VC    = static_cast<size_t>(Exst3aInternalVariables::VC);
-        const auto XLL   = static_cast<size_t>(Exst3aInternalVariables::XLL);
-        const auto VI    = static_cast<size_t>(Exst3aInternalVariables::VI);
-        const auto VRECT = static_cast<size_t>(Exst3aInternalVariables::VRECT);
-        const auto VB    = static_cast<size_t>(Exst3aInternalVariables::VB);
-        const auto EFD   = static_cast<size_t>(Exst3aInternalVariables::EFD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Exst3a: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = w[VREAL];
+        const ScalarT vti = w[VIMAG];
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT efd{efd_};
+        const ScalarT omega{speed_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT ifd{ifd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::speed>())
+        if (ports_.in.template get<Exst3aSignalInputs::vuel>().connected())
         {
-          omega_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::ir>())
+        if (ports_.in.template get<Exst3aSignalInputs::voel>().connected())
         {
-          ir_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vei   = Kpr_ * vti + Kpi_ * vtr + Kir_ * ir - Kii_ * ii;
+        const ScalarT ver   = Kpr_ * vtr - Kpi_ * vti - Kir_ * ii - Kii_ * ir;
+        const ScalarT ve    = std::sqrt(ver * ver + vei * vei);
+        const ScalarT vrect = ve * rectifier(Kc_ * ifd / ve);
+        const ScalarT vi    = Math::clamp(vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec, ViMin_, ViMax_);
+        const ScalarT va    = Kj_ * vi;
+        const ScalarT vg    = Math::min(Kg_ * efd, VgMax_);
 
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT ir    = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii    = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT ifd   = static_cast<RealT>(ifd_set_);
-        const RealT vs    = static_cast<RealT>(vs_set_);
-        const RealT vuel  = static_cast<RealT>(vuel_set_);
-        const RealT voel  = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(omega) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Exst3a: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exst3a: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT ver = Kpr_ * vtr - Kpi_ * vti - Kir_ * ii - Kii_ * ir;
-        const RealT vei = Kpr_ * vti + Kpi_ * vtr + Kir_ * ir - Kii_ * ii;
-        const RealT ve  = std::sqrt(ver * ver + vei * vei);
-
-        ret = ve > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exst3a: initial source voltage must be positive\n";
-          return 1;
-        }
-
-        const RealT vrect = ve * static_cast<RealT>(rectifier(static_cast<ScalarT>(Kc_ * ifd / ve)));
-        const RealT vb    = Math::min(vrect + omega * vrect, VbMax_);
-
-        ret = vb > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exst3a: initial rectified source voltage must be positive\n";
-          return 1;
-        }
-
-        const RealT vr = efd / vb;
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Exst3a: initial inner regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vi = (vr / Ka_ + Math::min(Kg_ * efd, VgMax_)) / Kj_;
-
-        ret = vi > ViMin_ && vi < ViMax_;
-        if (!ret)
-        {
-          Log::error() << "Exst3a: initial voltage error is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xll = vi;
-        const RealT vc  = ec;
-
-        y[VR]    = vr;
-        y[VC]    = vc;
-        y[XLL]   = xll;
+        y[VR]    = std::clamp(static_cast<RealT>(Ka_ * (va - vg)), Vrmin_, Vrmax_);
+        y[VC]    = ec;
+        y[XLL]   = vi;
         y[VI]    = vi;
         y[VRECT] = vrect;
-        y[VB]    = vb;
+        y[VB]    = Math::min(vrect + omega * vrect, VbMax_);
+        y[EFD]   = efd_;
 
-        vref_set_ = inverseClamp(vi, ViMin_, ViMax_) + vc - vs - vuel_on_ * vuel - voel_on_ * voel;
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        w[OMEGA] = ScalarT{speed_};
+        w[IR]    = ScalarT{ir_};
+        w[II]    = ScalarT{ii_};
+        w[IFD]   = ScalarT{ifd_};
+        w[VREF]  = ScalarT{vref_};
+        w[VS]    = ScalarT{vs_};
+        w[VUEL]  = ScalarT{vuel_};
+        w[VOEL]  = ScalarT{voel_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -309,10 +181,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Exst3a<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VR  = static_cast<size_t>(Exst3aInternalVariables::VR);
-        const auto VC  = static_cast<size_t>(Exst3aInternalVariables::VC);
-        const auto XLL = static_cast<size_t>(Exst3aInternalVariables::XLL);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VR]  = true;
         tag_[VC]  = true;
@@ -320,139 +188,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Exst3a<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Exst3a<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Exst3a<scalar_type, index_type>::setSignalIndices()
+      void Exst3a<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(Exst3aExternalVariables::OMEGA);
-        const auto IR    = static_cast<size_t>(Exst3aExternalVariables::IR);
-        const auto II    = static_cast<size_t>(Exst3aExternalVariables::II);
-        const auto IFD   = static_cast<size_t>(Exst3aExternalVariables::IFD);
-        const auto VREF  = static_cast<size_t>(Exst3aExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Exst3aExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Exst3aExternalVariables::VUEL);
-        const auto VOEL  = static_cast<size_t>(Exst3aExternalVariables::VOEL);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Exst3a<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(Exst3aExternalVariables::OMEGA);
-        const auto IR    = static_cast<size_t>(Exst3aExternalVariables::IR);
-        const auto II    = static_cast<size_t>(Exst3aExternalVariables::II);
-        const auto IFD   = static_cast<size_t>(Exst3aExternalVariables::IFD);
-        const auto VREF  = static_cast<size_t>(Exst3aExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Exst3aExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Exst3aExternalVariables::VUEL);
-        const auto VOEL  = static_cast<size_t>(Exst3aExternalVariables::VOEL);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-        ws[IR]    = ir_set_;
-        ws[II]    = ii_set_;
-        ws[IFD]   = ifd_set_;
-        ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
-        ws[VOEL]  = voel_set_;
-
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst3aSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -461,42 +221,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Exst3a<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VR    = static_cast<size_t>(Exst3aInternalVariables::VR);
-        const auto VC    = static_cast<size_t>(Exst3aInternalVariables::VC);
-        const auto XLL   = static_cast<size_t>(Exst3aInternalVariables::XLL);
-        const auto VI    = static_cast<size_t>(Exst3aInternalVariables::VI);
-        const auto VRECT = static_cast<size_t>(Exst3aInternalVariables::VRECT);
-        const auto VB    = static_cast<size_t>(Exst3aInternalVariables::VB);
-        const auto EFD   = static_cast<size_t>(Exst3aInternalVariables::EFD);
-
-        const auto OMEGA = static_cast<size_t>(Exst3aExternalVariables::OMEGA);
-        const auto IR    = static_cast<size_t>(Exst3aExternalVariables::IR);
-        const auto II    = static_cast<size_t>(Exst3aExternalVariables::II);
-        const auto IFD   = static_cast<size_t>(Exst3aExternalVariables::IFD);
-        const auto VREF  = static_cast<size_t>(Exst3aExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Exst3aExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Exst3aExternalVariables::VUEL);
-        const auto VOEL  = static_cast<size_t>(Exst3aExternalVariables::VOEL);
-
         const ScalarT vr    = y[VR];
         const ScalarT vc    = y[VC];
         const ScalarT xll   = y[XLL];
@@ -509,18 +240,18 @@ namespace GridKit
         const ScalarT vc_dot  = yp[VC];
         const ScalarT xll_dot = yp[XLL];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT ir    = this->toComponentBase(ws[IR]);
-        const ScalarT ii    = this->toComponentBase(ws[II]);
-        const ScalarT ifd   = ws[IFD];
-        const ScalarT vref  = ws[VREF];
-        const ScalarT vs    = ws[VS];
-        const ScalarT vuel  = ws[VUEL];
-        const ScalarT voel  = ws[VOEL];
+        const ScalarT omega = w[OMEGA];
+        const ScalarT ir    = this->toComponentBase(w[IR]);
+        const ScalarT ii    = this->toComponentBase(w[II]);
+        const ScalarT ifd   = w[IFD];
+        const ScalarT vref  = w[VREF];
+        const ScalarT vs    = w[VS];
+        const ScalarT vuel  = w[VUEL];
+        const ScalarT voel  = w[VOEL];
 
-        const ScalarT ec  = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vtr = wb[0];
-        const ScalarT vti = wb[1];
+        const ScalarT ec  = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
+        const ScalarT vtr = w[VREAL];
+        const ScalarT vti = w[VIMAG];
 
         const ScalarT va  = Kj_ * Math::leadlag(vi, xll, Tc_, Tb_);
         const ScalarT vg  = Math::min(Kg_ * efd, VgMax_);
@@ -544,55 +275,30 @@ namespace GridKit
       //
 
       /**
-       * @brief Rectifier loading factor
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Smooth form of the three-mode commutation characteristic. Its pieces meet at the mode boundaries.
-       *
-       * @param[in] in Normalized field current.
-       * @return Rectifier loading factor.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Exst3a<scalar_type, index_type>::rectifier(ScalarT in)
-      {
-        const RealT   sqrt3 = std::numbers::sqrt3_v<RealT>;
-        const RealT   in1   = static_cast<RealT>(0.25) * sqrt3;
-        const RealT   in2   = static_cast<RealT>(0.75);
-        const ScalarT mode1 = Math::clamp(in, ZERO<RealT>, in1);
-        const ScalarT mode2 = Math::clamp(in, in1, in2);
-        const ScalarT mode3 = Math::clamp(in, in2, ONE<RealT>);
-        return ONE<RealT> - mode1 / sqrt3 + std::sqrt(in2 - mode2 * mode2) - in2 - sqrt3 * (mode3 - in2);
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exst3a<scalar_type, index_type>::RealT Exst3a<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Exst3a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Exst3a");
+        const Model::InitialValueReader initial_values(data, "Exst3a");
+        const Model::ParameterReader    reader(data, "Exst3a");
+
+        efd_   = initial_values.requireReal(InitialValue::efd);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ifd_   = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_  = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_    = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_  = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_  = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         mva_       = reader.readReal(Params::mva).value_or(mva_);
         Tr_        = reader.readNonNegative(Params::Tr).value_or(Tr_);
@@ -626,24 +332,13 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(Exst3aInternalVariables::EFD)]; });
+                      { return y_.getData()[EFD]; });
         monitor_->set(Variable::vr, [this]
-                      { return y_.getData()[static_cast<size_t>(Exst3aInternalVariables::VR)]; });
+                      { return y_.getData()[VR]; });
         monitor_->set(Variable::vb, [this]
-                      { return y_.getData()[static_cast<size_t>(Exst3aInternalVariables::VB)]; });
+                      { return y_.getData()[VB]; });
         monitor_->set(Variable::vi, [this]
-                      { return y_.getData()[static_cast<size_t>(Exst3aInternalVariables::VI)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Exst3a<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Exst3a: Tr, Tb, and Ta below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[VI]; });
       }
 
       /**
@@ -652,18 +347,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Exst3a<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Tb_ < TIME_CONSTANT_MINIMUM || Ta_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tr_ = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Tb_ = std::max(Tb_, TIME_CONSTANT_MINIMUM);
-        Ta_ = std::max(Ta_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<EXST3A_MANIFEST>({&Tr_, &Tb_, &Ta_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -674,17 +358,6 @@ namespace GridKit
         Kii_              = Kpi_ * Xl_;
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Exst3a<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Exst3a<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

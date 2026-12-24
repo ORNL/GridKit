@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the STCON converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "StconImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Stcon<double, long int>;
       template class Stcon<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Stcon, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

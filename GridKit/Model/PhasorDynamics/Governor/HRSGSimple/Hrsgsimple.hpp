@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HRSGSimple/HrsgsimpleData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `Hrsgsimple`.
@@ -31,7 +27,7 @@ namespace GridKit
         PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power (system base)
       };
 
-      /// External signal variables of a `Hrsgsimple`.
+      /// External variables of a `Hrsgsimple`.
       enum class HrsgsimpleExternalVariables : size_t
       {
         PSOURCE1, ///< \f$P_\mathrm{s}^{(1)}\f$ Mechanical power of source generator 1 on system base
@@ -40,6 +36,10 @@ namespace GridKit
         PSOURCE4, ///< \f$P_\mathrm{s}^{(4)}\f$ Mechanical power of source generator 4 on system base
         PSOURCE5, ///< \f$P_\mathrm{s}^{(5)}\f$ Mechanical power of source generator 5 on system base
         PSOURCE6, ///< \f$P_\mathrm{s}^{(6)}\f$ Mechanical power of source generator 6 on system base
+      };
+
+      enum class HrsgsimpleCouplingTerms : size_t
+      {
       };
 
       /**
@@ -51,47 +51,50 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Hrsgsimple : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = HrsgsimpleData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename HrsgsimpleData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Hrsgsimple, HrsgsimpleData>;
 
-      public:
-        explicit Hrsgsimple(const ModelDataT& data);
-        ~Hrsgsimple();
+        static constexpr auto XP    = static_cast<size_t>(HrsgsimpleInternalVariables::XP);
+        static constexpr auto PMECH = static_cast<size_t>(HrsgsimpleInternalVariables::PMECH);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PSOURCE1 = static_cast<size_t>(HrsgsimpleExternalVariables::PSOURCE1);
+        static constexpr auto PSOURCE2 = static_cast<size_t>(HrsgsimpleExternalVariables::PSOURCE2);
+        static constexpr auto PSOURCE3 = static_cast<size_t>(HrsgsimpleExternalVariables::PSOURCE3);
+        static constexpr auto PSOURCE4 = static_cast<size_t>(HrsgsimpleExternalVariables::PSOURCE4);
+        static constexpr auto PSOURCE5 = static_cast<size_t>(HrsgsimpleExternalVariables::PSOURCE5);
+        static constexpr auto PSOURCE6 = static_cast<size_t>(HrsgsimpleExternalVariables::PSOURCE6);
+
+      public:
+        static constexpr const auto& manifest = HRSGSIMPLE_MANIFEST;
+
+        explicit Hrsgsimple(const ModelDataT& data);
+        ~Hrsgsimple() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -103,8 +106,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -112,9 +114,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pmech_{ZERO<RealT>};
+        RealT psource1_{ZERO<RealT>};
+        RealT psource2_{ZERO<RealT>};
+        RealT psource3_{ZERO<RealT>};
+        RealT psource4_{ZERO<RealT>};
+        RealT psource5_{ZERO<RealT>};
+        RealT psource6_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT K1_{static_cast<RealT>(0.5)};
         RealT K2_{static_cast<RealT>(0.5)};
@@ -127,14 +133,6 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT mult_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT psource1_set_{ZERO<RealT>};
-        ScalarT psource2_set_{ZERO<RealT>};
-        ScalarT psource3_set_{ZERO<RealT>};
-        ScalarT psource4_set_{ZERO<RealT>};
-        ScalarT psource5_set_{ZERO<RealT>};
-        ScalarT psource6_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the BPASF stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "BpasfImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Bpasf<double, long int>;
       template class Bpasf<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Bpasf, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

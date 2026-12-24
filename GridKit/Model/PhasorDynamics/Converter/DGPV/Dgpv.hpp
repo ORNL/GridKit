@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/DGPV/DgpvData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Converter
     {
       /// Internal variables of a `Dgpv`.
@@ -38,12 +31,20 @@ namespace GridKit
         QBR, ///< \f$Q^\mathrm{br}\f$ Reactive power into the bus (system base)
       };
 
-      /// External signal variables of a `Dgpv`.
+      /// External variables of a `Dgpv`.
       enum class DgpvExternalVariables : size_t
       {
         FREQ, ///< \f$f\f$ Bus frequency, absolute per unit
         PREF, ///< \f$P^\mathrm{ref}\f$ Active-power reference on system base
         QREF, ///< \f$Q^\mathrm{ref}\f$ Reactive-power reference on system base
+        VR,
+        VI,
+      };
+
+      enum class DgpvCouplingTerms : size_t
+      {
+        IR,
+        II,
       };
 
       /**
@@ -55,51 +56,62 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Dgpv : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = DgpvData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename DgpvData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Dgpv, DgpvData>;
 
-      public:
-        explicit Dgpv(const ModelDataT& data);
-        ~Dgpv();
+        static constexpr auto CUT  = static_cast<size_t>(DgpvInternalVariables::CUT);
+        static constexpr auto Y_IR = static_cast<size_t>(DgpvInternalVariables::IR);
+        static constexpr auto Y_II = static_cast<size_t>(DgpvInternalVariables::II);
+        static constexpr auto PBR  = static_cast<size_t>(DgpvInternalVariables::PBR);
+        static constexpr auto QBR  = static_cast<size_t>(DgpvInternalVariables::QBR);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto FREQ = static_cast<size_t>(DgpvExternalVariables::FREQ);
+        static constexpr auto PREF = static_cast<size_t>(DgpvExternalVariables::PREF);
+        static constexpr auto QREF = static_cast<size_t>(DgpvExternalVariables::QREF);
+        static constexpr auto VR   = static_cast<size_t>(DgpvExternalVariables::VR);
+        static constexpr auto VI   = static_cast<size_t>(DgpvExternalVariables::VI);
+
+        static constexpr auto H_IR = static_cast<size_t>(DgpvCouplingTerms::IR);
+        static constexpr auto H_II = static_cast<size_t>(DgpvCouplingTerms::II);
+
+        bool in_service_{true};
+
+      public:
+        static constexpr const auto& manifest = DGPV_MANIFEST;
+
+        explicit Dgpv(const ModelDataT& data);
+        ~Dgpv() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        void scatter() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -116,14 +128,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
+            const ScalarT* w,
             ScalarT*       h);
 
       private:
@@ -131,17 +142,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
-
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Imax_{static_cast<RealT>(1.2)};
         RealT Vt0_{static_cast<RealT>(0.88)};
@@ -159,11 +166,6 @@ namespace GridKit
         RealT Vtmin_{ZERO<RealT>};
         RealT Tcut_{ZERO<RealT>};
         RealT W0_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

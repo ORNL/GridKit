@@ -7,18 +7,16 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCD/Repcd.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCD/RepcdData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -40,25 +38,16 @@ namespace GridKit
       Repcd<scalar_type, index_type>::Repcd(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<RepcdInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<RepcdExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<RepcdCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<RepcdInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Repcd<scalar_type, index_type>::~Repcd()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Repcd<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Repcd<scalar_type, index_type>::~Repcd() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -66,102 +55,63 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Repcd<scalar_type, index_type>::allocate()
       {
-        const auto QO1 = static_cast<size_t>(RepcdInternalVariables::QO1);
-        const auto QO2 = static_cast<size_t>(RepcdInternalVariables::QO2);
-        const auto QO3 = static_cast<size_t>(RepcdInternalVariables::QO3);
-        const auto QO4 = static_cast<size_t>(RepcdInternalVariables::QO4);
-        const auto QO5 = static_cast<size_t>(RepcdInternalVariables::QO5);
-        const auto QO6 = static_cast<size_t>(RepcdInternalVariables::QO6);
-        const auto PO1 = static_cast<size_t>(RepcdInternalVariables::PO1);
-        const auto PO2 = static_cast<size_t>(RepcdInternalVariables::PO2);
-        const auto PO3 = static_cast<size_t>(RepcdInternalVariables::PO3);
-        const auto PO4 = static_cast<size_t>(RepcdInternalVariables::PO4);
-        const auto PO5 = static_cast<size_t>(RepcdInternalVariables::PO5);
-        const auto PO6 = static_cast<size_t>(RepcdInternalVariables::PO6);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<RepcdExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<RepcdSignalOutputs::qo1>())
         {
-          port.link(&y[QO1], &(this->getVariableIndex(static_cast<IdxT>(QO1))));
+          port.link(&y[QO1], &indices[QO1]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::qo2>())
         {
-          port.link(&y[QO2], &(this->getVariableIndex(static_cast<IdxT>(QO2))));
+          port.link(&y[QO2], &indices[QO2]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::qo3>())
         {
-          port.link(&y[QO3], &(this->getVariableIndex(static_cast<IdxT>(QO3))));
+          port.link(&y[QO3], &indices[QO3]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::qo4>())
         {
-          port.link(&y[QO4], &(this->getVariableIndex(static_cast<IdxT>(QO4))));
+          port.link(&y[QO4], &indices[QO4]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::qo5>())
         {
-          port.link(&y[QO5], &(this->getVariableIndex(static_cast<IdxT>(QO5))));
+          port.link(&y[QO5], &indices[QO5]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::qo6>())
         {
-          port.link(&y[QO6], &(this->getVariableIndex(static_cast<IdxT>(QO6))));
+          port.link(&y[QO6], &indices[QO6]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::po1>())
         {
-          port.link(&y[PO1], &(this->getVariableIndex(static_cast<IdxT>(PO1))));
+          port.link(&y[PO1], &indices[PO1]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::po2>())
         {
-          port.link(&y[PO2], &(this->getVariableIndex(static_cast<IdxT>(PO2))));
+          port.link(&y[PO2], &indices[PO2]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::po3>())
         {
-          port.link(&y[PO3], &(this->getVariableIndex(static_cast<IdxT>(PO3))));
+          port.link(&y[PO3], &indices[PO3]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::po4>())
         {
-          port.link(&y[PO4], &(this->getVariableIndex(static_cast<IdxT>(PO4))));
+          port.link(&y[PO4], &indices[PO4]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::po5>())
         {
-          port.link(&y[PO5], &(this->getVariableIndex(static_cast<IdxT>(PO5))));
+          port.link(&y[PO5], &indices[PO5]);
         }
         if (auto port = ports_.out.template get<RepcdSignalOutputs::po6>())
         {
-          port.link(&y[PO6], &(this->getVariableIndex(static_cast<IdxT>(PO6))));
+          port.link(&y[PO6], &indices[PO6]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the REPCD configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -170,7 +120,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Repcd");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "MVABase must be positive");
         checks.check(RefFlag_ == 0 || RefFlag_ == 1 || RefFlag_ == 2, "RefFlag must be 0, 1 or 2");
@@ -205,168 +155,63 @@ namespace GridKit
         checks.check(ports_.in.template get<RepcdSignalInputs::p>().connected(), "p input signal must be assigned");
         checks.check(ports_.in.template get<RepcdSignalInputs::q>().connected(), "q input signal must be assigned");
 
-        auto check_attached_signal = [&]<RepcdSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<RepcdSignalInputs::ir>("ir");
-        check_attached_signal.template operator()<RepcdSignalInputs::ii>("ii");
-        check_attached_signal.template operator()<RepcdSignalInputs::p>("p");
-        check_attached_signal.template operator()<RepcdSignalInputs::q>("q");
-        check_attached_signal.template operator()<RepcdSignalInputs::freq>("freq");
-        check_attached_signal.template operator()<RepcdSignalInputs::vaux>("vaux");
-        check_attached_signal.template operator()<RepcdSignalInputs::qaux>("qaux");
-        check_attached_signal.template operator()<RepcdSignalInputs::paux>("paux");
-        check_attached_signal.template operator()<RepcdSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<RepcdSignalInputs::qref>("qref");
-        check_attached_signal.template operator()<RepcdSignalInputs::qpratio>("qpratio");
-        check_attached_signal.template operator()<RepcdSignalInputs::pref>("pref");
-        check_attached_signal.template operator()<RepcdSignalInputs::freqref>("freqref");
-        check_attached_signal.template operator()<RepcdSignalInputs::qref1>("qref1");
-        check_attached_signal.template operator()<RepcdSignalInputs::qref2>("qref2");
-        check_attached_signal.template operator()<RepcdSignalInputs::qref3>("qref3");
-        check_attached_signal.template operator()<RepcdSignalInputs::qref4>("qref4");
-        check_attached_signal.template operator()<RepcdSignalInputs::qref5>("qref5");
-        check_attached_signal.template operator()<RepcdSignalInputs::qref6>("qref6");
-        check_attached_signal.template operator()<RepcdSignalInputs::pref1>("pref1");
-        check_attached_signal.template operator()<RepcdSignalInputs::pref2>("pref2");
-        check_attached_signal.template operator()<RepcdSignalInputs::pref3>("pref3");
-        check_attached_signal.template operator()<RepcdSignalInputs::pref4>("pref4");
-        check_attached_signal.template operator()<RepcdSignalInputs::pref5>("pref5");
-        check_attached_signal.template operator()<RepcdSignalInputs::pref6>("pref6");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Repcd<scalar_type, index_type>::initialize()
       {
-        const auto VMEAS = static_cast<size_t>(RepcdInternalVariables::VMEAS);
-        const auto QMEAS = static_cast<size_t>(RepcdInternalVariables::QMEAS);
-        const auto XPIQ  = static_cast<size_t>(RepcdInternalVariables::XPIQ);
-        const auto XQLAG = static_cast<size_t>(RepcdInternalVariables::XQLAG);
-        const auto PMEAS = static_cast<size_t>(RepcdInternalVariables::PMEAS);
-        const auto XPIP  = static_cast<size_t>(RepcdInternalVariables::XPIP);
-        const auto PLAG  = static_cast<size_t>(RepcdInternalVariables::PLAG);
-        const auto QCOMP = static_cast<size_t>(RepcdInternalVariables::QCOMP);
-        const auto VREG  = static_cast<size_t>(RepcdInternalVariables::VREG);
-        const auto FMEAS = static_cast<size_t>(RepcdInternalVariables::FMEAS);
-        const auto PSET  = static_cast<size_t>(RepcdInternalVariables::PSET);
-        const auto QSET  = static_cast<size_t>(RepcdInternalVariables::QSET);
-        const auto QRL   = static_cast<size_t>(RepcdInternalVariables::QRL);
-        const auto QO1   = static_cast<size_t>(RepcdInternalVariables::QO1);
-        const auto QO2   = static_cast<size_t>(RepcdInternalVariables::QO2);
-        const auto QO3   = static_cast<size_t>(RepcdInternalVariables::QO3);
-        const auto QO4   = static_cast<size_t>(RepcdInternalVariables::QO4);
-        const auto QO5   = static_cast<size_t>(RepcdInternalVariables::QO5);
-        const auto QO6   = static_cast<size_t>(RepcdInternalVariables::QO6);
-        const auto PO1   = static_cast<size_t>(RepcdInternalVariables::PO1);
-        const auto PO2   = static_cast<size_t>(RepcdInternalVariables::PO2);
-        const auto PO3   = static_cast<size_t>(RepcdInternalVariables::PO3);
-        const auto PO4   = static_cast<size_t>(RepcdInternalVariables::PO4);
-        const auto PO5   = static_cast<size_t>(RepcdInternalVariables::PO5);
-        const auto PO6   = static_cast<size_t>(RepcdInternalVariables::PO6);
-        const auto QPI   = static_cast<size_t>(RepcdInternalVariables::QPI);
-        const auto PPI   = static_cast<size_t>(RepcdInternalVariables::PPI);
-        const auto QEXT  = static_cast<size_t>(RepcdInternalVariables::QEXT);
-        const auto PEXT  = static_cast<size_t>(RepcdInternalVariables::PEXT);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Repcd: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT qo1 = static_cast<RealT>(y[QO1]);
-        const RealT qo2 = static_cast<RealT>(y[QO2]);
-        const RealT qo3 = static_cast<RealT>(y[QO3]);
-        const RealT qo4 = static_cast<RealT>(y[QO4]);
-        const RealT qo5 = static_cast<RealT>(y[QO5]);
-        const RealT qo6 = static_cast<RealT>(y[QO6]);
-        const RealT po1 = static_cast<RealT>(y[PO1]);
-        const RealT po2 = static_cast<RealT>(y[PO2]);
-        const RealT po3 = static_cast<RealT>(y[PO3]);
-        const RealT po4 = static_cast<RealT>(y[PO4]);
-        const RealT po5 = static_cast<RealT>(y[PO5]);
-        const RealT po6 = static_cast<RealT>(y[PO6]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT qo1{qo1_};
+        const ScalarT qo2{qo2_};
+        const ScalarT qo3{qo3_};
+        const ScalarT qo4{qo4_};
+        const ScalarT qo5{qo5_};
+        const ScalarT qo6{qo6_};
+        const ScalarT po1{po1_};
+        const ScalarT po2{po2_};
+        const ScalarT po3{po3_};
+        const ScalarT po4{po4_};
+        const ScalarT po5{po5_};
+        const ScalarT po6{po6_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT pmw{this->toComponentBase(p_)};
+        const ScalarT qmv{this->toComponentBase(q_)};
+        const ScalarT freq{freq_};
+        const ScalarT vaux{vaux_};
+        const ScalarT qaux{this->toComponentBase(qaux_)};
+        const ScalarT vref{vref_};
+        const ScalarT qref{this->toComponentBase(qref_)};
+        const ScalarT qpratio{qpratio_};
+        const ScalarT pref{this->toComponentBase(pref_)};
 
-        if (auto port = ports_.in.template get<RepcdSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcdSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcdSignalInputs::p>())
-        {
-          pmw_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcdSignalInputs::q>())
-        {
-          qmv_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcdSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcdSignalInputs::vaux>())
-        {
-          vaux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qaux>())
-        {
-          qaux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcdSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir   = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii   = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT pmw  = this->toComponentBase(static_cast<RealT>(pmw_set_));
-        const RealT qmv  = this->toComponentBase(static_cast<RealT>(qmv_set_));
-        const RealT freq = static_cast<RealT>(freq_set_);
-        const RealT vaux = static_cast<RealT>(vaux_set_);
-        const RealT qaux = this->toComponentBase(static_cast<RealT>(qaux_set_));
-        const RealT paux = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(qo1) && std::isfinite(qo2) && std::isfinite(qo3) && std::isfinite(qo4) && std::isfinite(qo5) && std::isfinite(qo6) && std::isfinite(po1) && std::isfinite(po2) && std::isfinite(po3) && std::isfinite(po4) && std::isfinite(po5) && std::isfinite(po6) && std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(pmw) && std::isfinite(qmv) && std::isfinite(freq) && std::isfinite(vaux) && std::isfinite(qaux) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Repcd: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Repcd: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        const ScalarT vci   = vti - Rc_ * ii - Xc_ * ir;
+        const ScalarT vcr   = vtr - Rc_ * ir + Xc_ * ii;
+        const ScalarT vldc  = std::sqrt(vcr * vcr + vci * vci);
+        const ScalarT qcomp = Kc_ * qmv;
+        const ScalarT qset  = Math::clamp(qref, Qrefmin_, Qrefmax_);
 
         Qhi1_ = this->toSystemBase(Qmax1_ * MVABase1_ / MVABase_);
         Qlo1_ = this->toSystemBase(Qmin1_ * MVABase1_ / MVABase_);
@@ -393,271 +238,121 @@ namespace GridKit
         Phi6_ = this->toSystemBase(Pmax6_ * MVABase6_ / MVABase_);
         Plo6_ = this->toSystemBase(Pmin6_ * MVABase6_ / MVABase_);
         Cq_   = this->toSystemBase(ONE<RealT>);
-        Qext_ = qo1 + qo2 + qo3 + qo4 + qo5 + qo6;
+        Qext_ = static_cast<RealT>(qo1 + qo2 + qo3 + qo4 + qo5 + qo6);
         if (volt_on_ > ZERO<RealT>)
         {
-          const RealT unlimited  = static_cast<RealT>(1000.0);
-          Qhi1_                  = unlimited;
-          Qlo1_                  = -unlimited;
-          Qhi2_                  = unlimited;
-          Qlo2_                  = -unlimited;
-          Qhi3_                  = unlimited;
-          Qlo3_                  = -unlimited;
-          Qhi4_                  = unlimited;
-          Qlo4_                  = -unlimited;
-          Qhi5_                  = unlimited;
-          Qlo5_                  = -unlimited;
-          Qhi6_                  = unlimited;
-          Qlo6_                  = -unlimited;
-          Cq_                    = ONE<RealT>;
-          Qext_                 /= Wq1_ + Wq2_ + Wq3_ + Wq4_ + Wq5_ + Wq6_;
+          const ScalarT unlimited{static_cast<RealT>(1000.0)};
+          Qhi1_  = static_cast<RealT>(unlimited);
+          Qlo1_  = static_cast<RealT>(-unlimited);
+          Qhi2_  = static_cast<RealT>(unlimited);
+          Qlo2_  = static_cast<RealT>(-unlimited);
+          Qhi3_  = static_cast<RealT>(unlimited);
+          Qlo3_  = static_cast<RealT>(-unlimited);
+          Qhi4_  = static_cast<RealT>(unlimited);
+          Qlo4_  = static_cast<RealT>(-unlimited);
+          Qhi5_  = static_cast<RealT>(unlimited);
+          Qlo5_  = static_cast<RealT>(-unlimited);
+          Qhi6_  = static_cast<RealT>(unlimited);
+          Qlo6_  = static_cast<RealT>(-unlimited);
+          Cq_    = ONE<RealT>;
+          Qext_ /= Wq1_ + Wq2_ + Wq3_ + Wq4_ + Wq5_ + Wq6_;
         }
-        Pext_ = po1 + po2 + po3 + po4 + po5 + po6;
+        Pext_ = static_cast<RealT>(po1 + po2 + po3 + po4 + po5 + po6);
 
-        ret = qo1 >= Qlo1_ && qo1 <= Qhi1_ && po1 >= Plo1_ && po1 <= Phi1_ && qo2 >= Qlo2_ && qo2 <= Qhi2_ && po2 >= Plo2_ && po2 <= Phi2_ && qo3 >= Qlo3_ && qo3 <= Qhi3_ && po3 >= Plo3_ && po3 <= Phi3_ && qo4 >= Qlo4_ && qo4 <= Qhi4_ && po4 >= Plo4_ && po4 <= Phi4_ && qo5 >= Qlo5_ && qo5 <= Qhi5_ && po5 >= Plo5_ && po5 <= Phi5_ && qo6 >= Qlo6_ && qo6 <= Qhi6_ && po6 >= Plo6_ && po6 <= Phi6_;
-        if (!ret)
-        {
-          Log::error() << "Repcd: an initial device command is outside the limits of the device\n";
-          return 1;
-        }
+        W0_ = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
+        const ScalarT qext{Qext_};
+        const ScalarT pext{Pext_};
+        const ScalarT qrl  = qext / Cq_;
+        const ScalarT plag = this->toComponentBase(pext);
 
-        const RealT qext    = Qext_;
-        const RealT pext    = Pext_;
-        const RealT qrl     = qext / Cq_;
-        const RealT plag    = this->toComponentBase(pext);
-        W0_                 = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-        const RealT vcr     = vtr - Rc_ * ir + Xc_ * ii;
-        const RealT vci     = vti - Rc_ * ii - Xc_ * ir;
-        const RealT vldc    = std::sqrt(vcr * vcr + vci * vci);
-        const RealT vmeas   = vldc;
-        const RealT vreg    = ec;
-        const RealT qcomp   = Kc_ * qmv;
-        const RealT qmeas   = qmv;
-        const RealT pmeas   = pmw;
-        const RealT fmeas   = freq - Tfrq_ / W0_ * inverseClamp(ZERO<RealT>, W0_ * frmin_, W0_ * frmax_);
-        const RealT vctrl   = comp_on_ * vmeas + (ONE<RealT> - comp_on_) * (vreg + qcomp);
-        const RealT qtarget = qrl + Trl_ * inverseClamp(ZERO<RealT>, qvrmin_, qvrmax_);
-
-        ret = !QVFlag_ || (qtarget > Qvmin_ && qtarget < Qvmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcd: initial reactive-power command is outside Qvmin and Qvmax\n";
-          return 1;
-        }
-
-        RealT xpiq = Math::clamp(qtarget, Qvmin_, Qvmax_);
+        ScalarT xpiq = Math::clamp(qrl, Qvmin_, Qvmax_);
         if (QVFlag_)
         {
-          xpiq = inverseClamp(qtarget, Qvmin_, Qvmax_);
-        }
-        const RealT qpi    = Math::clamp(xpiq, Qvmin_, Qvmax_);
-        const RealT xqlag  = qpi;
-        const RealT erq    = inverseDeadband(inverseClamp(ZERO<RealT>, emin_, emax_), dbd1_, dbd2_);
-        const RealT vlevel = vctrl + erq - vaux;
-
-        ret = v_on_ == ZERO<RealT> || !QVFlag_ || (vlevel > Vrefmin_ && vlevel < Vrefmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcd: initial voltage reference is outside Vrefmin and Vrefmax\n";
-          return 1;
+          xpiq = qrl;
         }
 
-        RealT qset   = qmeas + erq - qaux;
-        RealT qlevel = qset + Trl_ * inverseClamp(ZERO<RealT>, dqrefmin_, dqrefmax_);
-        if (!QVFlag_ || q_on_ == ZERO<RealT>)
-        {
-          qset = Math::clamp(qlevel, Qrefmin_, Qrefmax_) - (qlevel - qset);
-        }
+        const ScalarT vctrl = comp_on_ * vldc + (ONE<RealT> - comp_on_) * (ec + qcomp);
+        const ScalarT erq   = v_on_ * (Math::clamp(vref, Vrefmin_, Vrefmax_) + vaux - vctrl) + q_on_ * (qset + qaux - qmv) + pf_on_ * (Math::clamp(qpratio, rmin_, rmax_) * std::abs(pmw) - qmv);
+        const ScalarT eql   = qv_on_ * Math::clamp(Math::deadband2(erq, dbd1_, dbd2_), emin_, emax_);
+        const ScalarT qpi   = Math::clamp(Kp_ * eql + xpiq, Qvmin_, Qvmax_);
 
-        ret = q_on_ == ZERO<RealT> || !QVFlag_ || (qlevel > Qrefmin_ && qlevel < Qrefmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcd: initial reactive-power reference is outside Qrefmin and Qrefmax\n";
-          return 1;
-        }
-
-        ret = pf_on_ == ZERO<RealT> || !QVFlag_ || pmeas != ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Repcd: power-factor control needs nonzero initial active power\n";
-          return 1;
-        }
-
-        RealT ratio = ZERO<RealT>;
-        if (pmeas != ZERO<RealT>)
-        {
-          ratio = (qmeas + erq) / std::abs(pmeas);
-        }
-
-        ret = pf_on_ == ZERO<RealT> || !QVFlag_ || (ratio > rmin_ && ratio < rmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcd: initial ratio of reactive to active power is outside the power-factor limits\n";
-          return 1;
-        }
-
-        const RealT erp     = inverseClamp(ZERO<RealT>, femin_, femax_);
-        const RealT ptarget = plag + Tlag_ * inverseClamp(ZERO<RealT>, Prmin_, Prmax_);
-
-        ret = !Freqflag_ || (ptarget > Pmin_ && ptarget < Pmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcd: initial active-power command is outside Pmin and Pmax\n";
-          return 1;
-        }
-
-        RealT psum = pmeas + erp;
-        RealT xpip = Math::clamp(pmeas, Lmin_, Lmax_);
+        ScalarT psum = pmw;
+        ScalarT xpip = Math::clamp(pmw, Lmin_, Lmax_);
         if (Freqflag_)
         {
-          RealT output = ptarget;
+          ScalarT output = plag;
           if (Ffwrd_Flag_)
           {
-            output = inverseClamp(ptarget, Pmin_, Pmax_) - psum;
+            output = plag - psum;
           }
-          ret = output > Lmin_ && output < Lmax_;
-          if (!ret)
-          {
-            Log::error() << "Repcd: initial active-loop output is outside its limits\n";
-            return 1;
-          }
-          xpip = inverseClamp(output, Lmin_, Lmax_);
+          xpip = output;
           if (!Pefd_Flag_)
           {
-            const RealT error = xpip / Kpg_;
-            ret               = error > femin_ && error < femax_;
-            if (!ret)
-            {
-              Log::error() << "Repcd: initial active-loop error is outside femin and femax\n";
-              return 1;
-            }
-            psum = inverseClamp(error, femin_, femax_);
-            xpip = ZERO<RealT>;
+            const ScalarT error = xpip / Kpg_;
+            psum                = error;
+            xpip                = ZERO<RealT>;
           }
         }
-        const RealT ppi     = Math::clamp(Kpg_ * freq_on_ * Math::clamp(psum - pe_on_ * pmeas, femin_, femax_) + xpip, Lmin_, Lmax_);
-        const RealT pset    = psum - paux;
-        const RealT ferror  = inverseDeadband(inverseClamp(ZERO<RealT>, W0_ * dfmin_, W0_ * dfmax_), W0_ * fdbd1_, W0_ * fdbd2_) / W0_;
-        RealT       voltage = vctrl;
-        if (QVFlag_ && v_on_ > ZERO<RealT>)
-        {
-          voltage = inverseClamp(vlevel, Vrefmin_, Vrefmax_);
-        }
-        RealT reactive = qlevel;
-        RealT quotient = ratio;
-        if (QVFlag_ && q_on_ > ZERO<RealT>)
-        {
-          reactive = inverseClamp(qlevel, Qrefmin_, Qrefmax_);
-        }
-        if (QVFlag_ && pf_on_ > ZERO<RealT>)
-        {
-          quotient = inverseClamp(ratio, rmin_, rmax_);
-        }
 
-        y[VMEAS] = vmeas;
-        y[QMEAS] = qmeas;
+        const ScalarT epl = freq_on_ * Math::clamp(psum - pe_on_ * pmw, femin_, femax_);
+
+        y[VMEAS] = vldc;
+        y[QMEAS] = qmv;
         y[XPIQ]  = xpiq;
-        y[XQLAG] = xqlag;
-        y[PMEAS] = pmeas;
+        y[XQLAG] = qpi;
+        y[PMEAS] = pmw;
         y[XPIP]  = xpip;
         y[PLAG]  = plag;
         y[QCOMP] = qcomp;
-        y[VREG]  = vreg;
-        y[FMEAS] = fmeas;
-        y[PSET]  = pset;
+        y[VREG]  = ec;
+        y[FMEAS] = freq;
+        y[PSET]  = pref;
         y[QSET]  = qset;
         y[QRL]   = qrl;
+        y[QO1]   = qo1_;
+        y[QO2]   = qo2_;
+        y[QO3]   = qo3_;
+        y[QO4]   = qo4_;
+        y[QO5]   = qo5_;
+        y[QO6]   = qo6_;
+        y[PO1]   = po1_;
+        y[PO2]   = po2_;
+        y[PO3]   = po3_;
+        y[PO4]   = po4_;
+        y[PO5]   = po5_;
+        y[PO6]   = po6_;
         y[QPI]   = qpi;
-        y[PPI]   = ppi;
+        y[PPI]   = Math::clamp(Kpg_ * epl + xpip, Lmin_, Lmax_);
         y[QEXT]  = qext;
         y[PEXT]  = pext;
 
-        vref_set_ = voltage;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        qref_set_ = this->toSystemBase(reactive);
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        qpratio_set_ = quotient;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qpratio>())
-        {
-          port.writeValue(qpratio_set_);
-        }
-        pref_set_ = this->toSystemBase(pset + Trl_ * inverseClamp(ZERO<RealT>, dprmin_, dprmax_));
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        freqref_set_ = fmeas + ferror;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::freqref>())
-        {
-          port.writeValue(freqref_set_);
-        }
-        qref1_set_ = qo1;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref1>())
-        {
-          port.writeValue(qref1_set_);
-        }
-        qref2_set_ = qo2;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref2>())
-        {
-          port.writeValue(qref2_set_);
-        }
-        qref3_set_ = qo3;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref3>())
-        {
-          port.writeValue(qref3_set_);
-        }
-        qref4_set_ = qo4;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref4>())
-        {
-          port.writeValue(qref4_set_);
-        }
-        qref5_set_ = qo5;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref5>())
-        {
-          port.writeValue(qref5_set_);
-        }
-        qref6_set_ = qo6;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref6>())
-        {
-          port.writeValue(qref6_set_);
-        }
-        pref1_set_ = po1;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref1>())
-        {
-          port.writeValue(pref1_set_);
-        }
-        pref2_set_ = po2;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref2>())
-        {
-          port.writeValue(pref2_set_);
-        }
-        pref3_set_ = po3;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref3>())
-        {
-          port.writeValue(pref3_set_);
-        }
-        pref4_set_ = po4;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref4>())
-        {
-          port.writeValue(pref4_set_);
-        }
-        pref5_set_ = po5;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref5>())
-        {
-          port.writeValue(pref5_set_);
-        }
-        pref6_set_ = po6;
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref6>())
-        {
-          port.writeValue(pref6_set_);
-        }
+        w[IR]      = ScalarT{ir_};
+        w[II]      = ScalarT{ii_};
+        w[PMW]     = ScalarT{p_};
+        w[QMV]     = ScalarT{q_};
+        w[FREQ]    = ScalarT{freq_};
+        w[VAUX]    = ScalarT{vaux_};
+        w[QAUX]    = ScalarT{qaux_};
+        w[PAUX]    = ScalarT{paux_};
+        w[VREF]    = ScalarT{vref_};
+        w[QREF]    = ScalarT{qref_};
+        w[QPRATIO] = ScalarT{qpratio_};
+        w[PREF]    = ScalarT{pref_};
+        w[FREQREF] = ScalarT{freqref_};
+        w[QREF1]   = ScalarT{qref1_};
+        w[QREF2]   = ScalarT{qref2_};
+        w[QREF3]   = ScalarT{qref3_};
+        w[QREF4]   = ScalarT{qref4_};
+        w[QREF5]   = ScalarT{qref5_};
+        w[QREF6]   = ScalarT{qref6_};
+        w[PREF1]   = ScalarT{pref1_};
+        w[PREF2]   = ScalarT{pref2_};
+        w[PREF3]   = ScalarT{pref3_};
+        w[PREF4]   = ScalarT{pref4_};
+        w[PREF5]   = ScalarT{pref5_};
+        w[PREF6]   = ScalarT{pref6_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -676,32 +371,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Repcd<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VMEAS = static_cast<size_t>(RepcdInternalVariables::VMEAS);
-        const auto QMEAS = static_cast<size_t>(RepcdInternalVariables::QMEAS);
-        const auto XPIQ  = static_cast<size_t>(RepcdInternalVariables::XPIQ);
-        const auto XQLAG = static_cast<size_t>(RepcdInternalVariables::XQLAG);
-        const auto PMEAS = static_cast<size_t>(RepcdInternalVariables::PMEAS);
-        const auto XPIP  = static_cast<size_t>(RepcdInternalVariables::XPIP);
-        const auto PLAG  = static_cast<size_t>(RepcdInternalVariables::PLAG);
-        const auto QCOMP = static_cast<size_t>(RepcdInternalVariables::QCOMP);
-        const auto VREG  = static_cast<size_t>(RepcdInternalVariables::VREG);
-        const auto FMEAS = static_cast<size_t>(RepcdInternalVariables::FMEAS);
-        const auto PSET  = static_cast<size_t>(RepcdInternalVariables::PSET);
-        const auto QSET  = static_cast<size_t>(RepcdInternalVariables::QSET);
-        const auto QRL   = static_cast<size_t>(RepcdInternalVariables::QRL);
-        const auto QO1   = static_cast<size_t>(RepcdInternalVariables::QO1);
-        const auto QO2   = static_cast<size_t>(RepcdInternalVariables::QO2);
-        const auto QO3   = static_cast<size_t>(RepcdInternalVariables::QO3);
-        const auto QO4   = static_cast<size_t>(RepcdInternalVariables::QO4);
-        const auto QO5   = static_cast<size_t>(RepcdInternalVariables::QO5);
-        const auto QO6   = static_cast<size_t>(RepcdInternalVariables::QO6);
-        const auto PO1   = static_cast<size_t>(RepcdInternalVariables::PO1);
-        const auto PO2   = static_cast<size_t>(RepcdInternalVariables::PO2);
-        const auto PO3   = static_cast<size_t>(RepcdInternalVariables::PO3);
-        const auto PO4   = static_cast<size_t>(RepcdInternalVariables::PO4);
-        const auto PO5   = static_cast<size_t>(RepcdInternalVariables::PO5);
-        const auto PO6   = static_cast<size_t>(RepcdInternalVariables::PO6);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VMEAS] = true;
         tag_[QMEAS] = true;
@@ -731,326 +400,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Repcd<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Repcd<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Repcd<scalar_type, index_type>::setSignalIndices()
+      void Repcd<scalar_type, index_type>::gather()
       {
-        const auto IR      = static_cast<size_t>(RepcdExternalVariables::IR);
-        const auto II      = static_cast<size_t>(RepcdExternalVariables::II);
-        const auto PMW     = static_cast<size_t>(RepcdExternalVariables::PMW);
-        const auto QMV     = static_cast<size_t>(RepcdExternalVariables::QMV);
-        const auto FREQ    = static_cast<size_t>(RepcdExternalVariables::FREQ);
-        const auto VAUX    = static_cast<size_t>(RepcdExternalVariables::VAUX);
-        const auto QAUX    = static_cast<size_t>(RepcdExternalVariables::QAUX);
-        const auto PAUX    = static_cast<size_t>(RepcdExternalVariables::PAUX);
-        const auto VREF    = static_cast<size_t>(RepcdExternalVariables::VREF);
-        const auto QREF    = static_cast<size_t>(RepcdExternalVariables::QREF);
-        const auto QPRATIO = static_cast<size_t>(RepcdExternalVariables::QPRATIO);
-        const auto PREF    = static_cast<size_t>(RepcdExternalVariables::PREF);
-        const auto FREQREF = static_cast<size_t>(RepcdExternalVariables::FREQREF);
-        const auto QREF1   = static_cast<size_t>(RepcdExternalVariables::QREF1);
-        const auto QREF2   = static_cast<size_t>(RepcdExternalVariables::QREF2);
-        const auto QREF3   = static_cast<size_t>(RepcdExternalVariables::QREF3);
-        const auto QREF4   = static_cast<size_t>(RepcdExternalVariables::QREF4);
-        const auto QREF5   = static_cast<size_t>(RepcdExternalVariables::QREF5);
-        const auto QREF6   = static_cast<size_t>(RepcdExternalVariables::QREF6);
-        const auto PREF1   = static_cast<size_t>(RepcdExternalVariables::PREF1);
-        const auto PREF2   = static_cast<size_t>(RepcdExternalVariables::PREF2);
-        const auto PREF3   = static_cast<size_t>(RepcdExternalVariables::PREF3);
-        const auto PREF4   = static_cast<size_t>(RepcdExternalVariables::PREF4);
-        const auto PREF5   = static_cast<size_t>(RepcdExternalVariables::PREF5);
-        const auto PREF6   = static_cast<size_t>(RepcdExternalVariables::PREF6);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<RepcdSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::p>())
-        {
-          ws_indices_[PMW] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::q>())
-        {
-          ws_indices_[QMV] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::vaux>())
-        {
-          ws_indices_[VAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qaux>())
-        {
-          ws_indices_[QAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qpratio>())
-        {
-          ws_indices_[QPRATIO] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref1>())
-        {
-          ws_indices_[QREF1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref2>())
-        {
-          ws_indices_[QREF2] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref3>())
-        {
-          ws_indices_[QREF3] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref4>())
-        {
-          ws_indices_[QREF4] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref5>())
-        {
-          ws_indices_[QREF5] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref6>())
-        {
-          ws_indices_[QREF6] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref1>())
-        {
-          ws_indices_[PREF1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref2>())
-        {
-          ws_indices_[PREF2] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref3>())
-        {
-          ws_indices_[PREF3] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref4>())
-        {
-          ws_indices_[PREF4] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref5>())
-        {
-          ws_indices_[PREF5] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref6>())
-        {
-          ws_indices_[PREF6] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Repcd<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IR      = static_cast<size_t>(RepcdExternalVariables::IR);
-        const auto II      = static_cast<size_t>(RepcdExternalVariables::II);
-        const auto PMW     = static_cast<size_t>(RepcdExternalVariables::PMW);
-        const auto QMV     = static_cast<size_t>(RepcdExternalVariables::QMV);
-        const auto FREQ    = static_cast<size_t>(RepcdExternalVariables::FREQ);
-        const auto VAUX    = static_cast<size_t>(RepcdExternalVariables::VAUX);
-        const auto QAUX    = static_cast<size_t>(RepcdExternalVariables::QAUX);
-        const auto PAUX    = static_cast<size_t>(RepcdExternalVariables::PAUX);
-        const auto VREF    = static_cast<size_t>(RepcdExternalVariables::VREF);
-        const auto QREF    = static_cast<size_t>(RepcdExternalVariables::QREF);
-        const auto QPRATIO = static_cast<size_t>(RepcdExternalVariables::QPRATIO);
-        const auto PREF    = static_cast<size_t>(RepcdExternalVariables::PREF);
-        const auto FREQREF = static_cast<size_t>(RepcdExternalVariables::FREQREF);
-        const auto QREF1   = static_cast<size_t>(RepcdExternalVariables::QREF1);
-        const auto QREF2   = static_cast<size_t>(RepcdExternalVariables::QREF2);
-        const auto QREF3   = static_cast<size_t>(RepcdExternalVariables::QREF3);
-        const auto QREF4   = static_cast<size_t>(RepcdExternalVariables::QREF4);
-        const auto QREF5   = static_cast<size_t>(RepcdExternalVariables::QREF5);
-        const auto QREF6   = static_cast<size_t>(RepcdExternalVariables::QREF6);
-        const auto PREF1   = static_cast<size_t>(RepcdExternalVariables::PREF1);
-        const auto PREF2   = static_cast<size_t>(RepcdExternalVariables::PREF2);
-        const auto PREF3   = static_cast<size_t>(RepcdExternalVariables::PREF3);
-        const auto PREF4   = static_cast<size_t>(RepcdExternalVariables::PREF4);
-        const auto PREF5   = static_cast<size_t>(RepcdExternalVariables::PREF5);
-        const auto PREF6   = static_cast<size_t>(RepcdExternalVariables::PREF6);
-
-        auto* ws = ws_.getData();
-
-        ws[IR]      = ir_set_;
-        ws[II]      = ii_set_;
-        ws[PMW]     = pmw_set_;
-        ws[QMV]     = qmv_set_;
-        ws[FREQ]    = freq_set_;
-        ws[VAUX]    = vaux_set_;
-        ws[QAUX]    = qaux_set_;
-        ws[PAUX]    = paux_set_;
-        ws[VREF]    = vref_set_;
-        ws[QREF]    = qref_set_;
-        ws[QPRATIO] = qpratio_set_;
-        ws[PREF]    = pref_set_;
-        ws[FREQREF] = freqref_set_;
-        ws[QREF1]   = qref1_set_;
-        ws[QREF2]   = qref2_set_;
-        ws[QREF3]   = qref3_set_;
-        ws[QREF4]   = qref4_set_;
-        ws[QREF5]   = qref5_set_;
-        ws[QREF6]   = qref6_set_;
-        ws[PREF1]   = pref1_set_;
-        ws[PREF2]   = pref2_set_;
-        ws[PREF3]   = pref3_set_;
-        ws[PREF4]   = pref4_set_;
-        ws[PREF5]   = pref5_set_;
-        ws[PREF6]   = pref6_set_;
-
-        if (auto port = ports_.in.template get<RepcdSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::p>())
-        {
-          ws[PMW] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::q>())
-        {
-          ws[QMV] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::vaux>())
-        {
-          ws[VAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qaux>())
-        {
-          ws[QAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qpratio>())
-        {
-          ws[QPRATIO] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::freqref>())
-        {
-          ws[FREQREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref1>())
-        {
-          ws[QREF1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref2>())
-        {
-          ws[QREF2] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref3>())
-        {
-          ws[QREF3] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref4>())
-        {
-          ws[QREF4] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref5>())
-        {
-          ws[QREF5] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::qref6>())
-        {
-          ws[QREF6] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref1>())
-        {
-          ws[PREF1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref2>())
-        {
-          ws[PREF2] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref3>())
-        {
-          ws[PREF3] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref4>())
-        {
-          ws[PREF4] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref5>())
-        {
-          ws[PREF5] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcdSignalInputs::pref6>())
-        {
-          ws[PREF6] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -1059,81 +433,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Repcd<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VMEAS = static_cast<size_t>(RepcdInternalVariables::VMEAS);
-        const auto QMEAS = static_cast<size_t>(RepcdInternalVariables::QMEAS);
-        const auto XPIQ  = static_cast<size_t>(RepcdInternalVariables::XPIQ);
-        const auto XQLAG = static_cast<size_t>(RepcdInternalVariables::XQLAG);
-        const auto PMEAS = static_cast<size_t>(RepcdInternalVariables::PMEAS);
-        const auto XPIP  = static_cast<size_t>(RepcdInternalVariables::XPIP);
-        const auto PLAG  = static_cast<size_t>(RepcdInternalVariables::PLAG);
-        const auto QCOMP = static_cast<size_t>(RepcdInternalVariables::QCOMP);
-        const auto VREG  = static_cast<size_t>(RepcdInternalVariables::VREG);
-        const auto FMEAS = static_cast<size_t>(RepcdInternalVariables::FMEAS);
-        const auto PSET  = static_cast<size_t>(RepcdInternalVariables::PSET);
-        const auto QSET  = static_cast<size_t>(RepcdInternalVariables::QSET);
-        const auto QRL   = static_cast<size_t>(RepcdInternalVariables::QRL);
-        const auto QO1   = static_cast<size_t>(RepcdInternalVariables::QO1);
-        const auto QO2   = static_cast<size_t>(RepcdInternalVariables::QO2);
-        const auto QO3   = static_cast<size_t>(RepcdInternalVariables::QO3);
-        const auto QO4   = static_cast<size_t>(RepcdInternalVariables::QO4);
-        const auto QO5   = static_cast<size_t>(RepcdInternalVariables::QO5);
-        const auto QO6   = static_cast<size_t>(RepcdInternalVariables::QO6);
-        const auto PO1   = static_cast<size_t>(RepcdInternalVariables::PO1);
-        const auto PO2   = static_cast<size_t>(RepcdInternalVariables::PO2);
-        const auto PO3   = static_cast<size_t>(RepcdInternalVariables::PO3);
-        const auto PO4   = static_cast<size_t>(RepcdInternalVariables::PO4);
-        const auto PO5   = static_cast<size_t>(RepcdInternalVariables::PO5);
-        const auto PO6   = static_cast<size_t>(RepcdInternalVariables::PO6);
-        const auto QPI   = static_cast<size_t>(RepcdInternalVariables::QPI);
-        const auto PPI   = static_cast<size_t>(RepcdInternalVariables::PPI);
-        const auto QEXT  = static_cast<size_t>(RepcdInternalVariables::QEXT);
-        const auto PEXT  = static_cast<size_t>(RepcdInternalVariables::PEXT);
-
-        const auto IR      = static_cast<size_t>(RepcdExternalVariables::IR);
-        const auto II      = static_cast<size_t>(RepcdExternalVariables::II);
-        const auto PMW     = static_cast<size_t>(RepcdExternalVariables::PMW);
-        const auto QMV     = static_cast<size_t>(RepcdExternalVariables::QMV);
-        const auto FREQ    = static_cast<size_t>(RepcdExternalVariables::FREQ);
-        const auto VAUX    = static_cast<size_t>(RepcdExternalVariables::VAUX);
-        const auto QAUX    = static_cast<size_t>(RepcdExternalVariables::QAUX);
-        const auto PAUX    = static_cast<size_t>(RepcdExternalVariables::PAUX);
-        const auto VREF    = static_cast<size_t>(RepcdExternalVariables::VREF);
-        const auto QREF    = static_cast<size_t>(RepcdExternalVariables::QREF);
-        const auto QPRATIO = static_cast<size_t>(RepcdExternalVariables::QPRATIO);
-        const auto PREF    = static_cast<size_t>(RepcdExternalVariables::PREF);
-        const auto FREQREF = static_cast<size_t>(RepcdExternalVariables::FREQREF);
-        const auto QREF1   = static_cast<size_t>(RepcdExternalVariables::QREF1);
-        const auto QREF2   = static_cast<size_t>(RepcdExternalVariables::QREF2);
-        const auto QREF3   = static_cast<size_t>(RepcdExternalVariables::QREF3);
-        const auto QREF4   = static_cast<size_t>(RepcdExternalVariables::QREF4);
-        const auto QREF5   = static_cast<size_t>(RepcdExternalVariables::QREF5);
-        const auto QREF6   = static_cast<size_t>(RepcdExternalVariables::QREF6);
-        const auto PREF1   = static_cast<size_t>(RepcdExternalVariables::PREF1);
-        const auto PREF2   = static_cast<size_t>(RepcdExternalVariables::PREF2);
-        const auto PREF3   = static_cast<size_t>(RepcdExternalVariables::PREF3);
-        const auto PREF4   = static_cast<size_t>(RepcdExternalVariables::PREF4);
-        const auto PREF5   = static_cast<size_t>(RepcdExternalVariables::PREF5);
-        const auto PREF6   = static_cast<size_t>(RepcdExternalVariables::PREF6);
-
         const ScalarT vmeas = y[VMEAS];
         const ScalarT qmeas = y[QMEAS];
         const ScalarT xpiq  = y[XPIQ];
@@ -1190,35 +496,35 @@ namespace GridKit
         const ScalarT po5_dot   = yp[PO5];
         const ScalarT po6_dot   = yp[PO6];
 
-        const ScalarT ir      = this->toComponentBase(ws[IR]);
-        const ScalarT ii      = this->toComponentBase(ws[II]);
-        const ScalarT pmw     = this->toComponentBase(ws[PMW]);
-        const ScalarT qmv     = this->toComponentBase(ws[QMV]);
-        const ScalarT freq    = ws[FREQ];
-        const ScalarT vaux    = ws[VAUX];
-        const ScalarT qaux    = this->toComponentBase(ws[QAUX]);
-        const ScalarT paux    = this->toComponentBase(ws[PAUX]);
-        const ScalarT vref    = ws[VREF];
-        const ScalarT qref    = this->toComponentBase(ws[QREF]);
-        const ScalarT qpratio = ws[QPRATIO];
-        const ScalarT pref    = this->toComponentBase(ws[PREF]);
-        const ScalarT freqref = ws[FREQREF];
-        const ScalarT qref1   = ws[QREF1];
-        const ScalarT qref2   = ws[QREF2];
-        const ScalarT qref3   = ws[QREF3];
-        const ScalarT qref4   = ws[QREF4];
-        const ScalarT qref5   = ws[QREF5];
-        const ScalarT qref6   = ws[QREF6];
-        const ScalarT pref1   = ws[PREF1];
-        const ScalarT pref2   = ws[PREF2];
-        const ScalarT pref3   = ws[PREF3];
-        const ScalarT pref4   = ws[PREF4];
-        const ScalarT pref5   = ws[PREF5];
-        const ScalarT pref6   = ws[PREF6];
+        const ScalarT ir      = this->toComponentBase(w[IR]);
+        const ScalarT ii      = this->toComponentBase(w[II]);
+        const ScalarT pmw     = this->toComponentBase(w[PMW]);
+        const ScalarT qmv     = this->toComponentBase(w[QMV]);
+        const ScalarT freq    = w[FREQ];
+        const ScalarT vaux    = w[VAUX];
+        const ScalarT qaux    = this->toComponentBase(w[QAUX]);
+        const ScalarT paux    = this->toComponentBase(w[PAUX]);
+        const ScalarT vref    = w[VREF];
+        const ScalarT qref    = this->toComponentBase(w[QREF]);
+        const ScalarT qpratio = w[QPRATIO];
+        const ScalarT pref    = this->toComponentBase(w[PREF]);
+        const ScalarT freqref = w[FREQREF];
+        const ScalarT qref1   = w[QREF1];
+        const ScalarT qref2   = w[QREF2];
+        const ScalarT qref3   = w[QREF3];
+        const ScalarT qref4   = w[QREF4];
+        const ScalarT qref5   = w[QREF5];
+        const ScalarT qref6   = w[QREF6];
+        const ScalarT pref1   = w[PREF1];
+        const ScalarT pref2   = w[PREF2];
+        const ScalarT pref3   = w[PREF3];
+        const ScalarT pref4   = w[PREF4];
+        const ScalarT pref5   = w[PREF5];
+        const ScalarT pref6   = w[PREF6];
 
-        const ScalarT ec  = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vtr = wb[0];
-        const ScalarT vti = wb[1];
+        const ScalarT ec  = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
 
         const ScalarT vcr   = vtr - Rc_ * ir + Xc_ * ii;
         const ScalarT vci   = vti - Rc_ * ii - Xc_ * ir;
@@ -1271,107 +577,58 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Repcd<scalar_type, index_type>::RealT Repcd<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Smooth asymmetric frequency-droop response
-       *
-       * @param[in] error Frequency error after the deadband.
-       * @param[in] down Gain of a negative error.
-       * @param[in] up Gain of a positive error.
-       * @return Active-power correction.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Repcd<scalar_type, index_type>::droop(ScalarT error, RealT down, RealT up)
-      {
-        return error * (down + (up - down) * Math::sigmoid(error));
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Repcd<scalar_type, index_type>::RealT Repcd<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth offset deadband
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Deadband output.
-       * @param[in] lower Lower deadband threshold.
-       * @param[in] upper Upper deadband threshold.
-       * @return Input whose deadband output equals @p value; the center of the deadband for a zero output.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Repcd<scalar_type, index_type>::RealT Repcd<scalar_type, index_type>::inverseDeadband(RealT value, RealT lower, RealT upper)
-      {
-        if (std::abs(value) <= static_cast<RealT>(1.0e-12))
-        {
-          return std::midpoint(lower, upper);
-        }
-        return bisect(lower - std::abs(value) - ONE<RealT>, upper + std::abs(value) + ONE<RealT>, [=](RealT x)
-                      { return Math::deadband2(x, lower, upper) - value; });
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Repcd<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Repcd");
+        const Model::InitialValueReader initial_values(data, "Repcd");
+        const Model::ParameterReader    reader(data, "Repcd");
+
+        qo1_     = initial_values.requireReal(InitialValue::qo1);
+        qo2_     = initial_values.requireReal(InitialValue::qo2);
+        qo3_     = initial_values.requireReal(InitialValue::qo3);
+        qo4_     = initial_values.requireReal(InitialValue::qo4);
+        qo5_     = initial_values.requireReal(InitialValue::qo5);
+        qo6_     = initial_values.requireReal(InitialValue::qo6);
+        po1_     = initial_values.requireReal(InitialValue::po1);
+        po2_     = initial_values.requireReal(InitialValue::po2);
+        po3_     = initial_values.requireReal(InitialValue::po3);
+        po4_     = initial_values.requireReal(InitialValue::po4);
+        po5_     = initial_values.requireReal(InitialValue::po5);
+        po6_     = initial_values.requireReal(InitialValue::po6);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        p_       = initial_values.readReal(InitialValue::p).value_or(p_);
+        q_       = initial_values.readReal(InitialValue::q).value_or(q_);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        vaux_    = initial_values.readReal(InitialValue::vaux).value_or(vaux_);
+        qaux_    = initial_values.readReal(InitialValue::qaux).value_or(qaux_);
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        qpratio_ = initial_values.readReal(InitialValue::qpratio).value_or(qpratio_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        freqref_ = initial_values.readReal(InitialValue::freqref).value_or(freqref_);
+        qref1_   = initial_values.readReal(InitialValue::qref1).value_or(qref1_);
+        qref2_   = initial_values.readReal(InitialValue::qref2).value_or(qref2_);
+        qref3_   = initial_values.readReal(InitialValue::qref3).value_or(qref3_);
+        qref4_   = initial_values.readReal(InitialValue::qref4).value_or(qref4_);
+        qref5_   = initial_values.readReal(InitialValue::qref5).value_or(qref5_);
+        qref6_   = initial_values.readReal(InitialValue::qref6).value_or(qref6_);
+        pref1_   = initial_values.readReal(InitialValue::pref1).value_or(pref1_);
+        pref2_   = initial_values.readReal(InitialValue::pref2).value_or(pref2_);
+        pref3_   = initial_values.readReal(InitialValue::pref3).value_or(pref3_);
+        pref4_   = initial_values.readReal(InitialValue::pref4).value_or(pref4_);
+        pref5_   = initial_values.readReal(InitialValue::pref5).value_or(pref5_);
+        pref6_   = initial_values.readReal(InitialValue::pref6).value_or(pref6_);
 
         VcompFlag_  = reader.readBool(Params::VcompFlag).value_or(VcompFlag_);
         RefFlag_    = reader.readInteger(Params::RefFlag).value_or(RefFlag_);
@@ -1500,54 +757,43 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::qext, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::QEXT)]; });
+                      { return y_.getData()[QEXT]; });
         monitor_->set(Variable::pext, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::PEXT)]; });
+                      { return y_.getData()[PEXT]; });
         monitor_->set(Variable::vmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::VMEAS)]; });
+                      { return y_.getData()[VMEAS]; });
         monitor_->set(Variable::vreg, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::VREG)]; });
+                      { return y_.getData()[VREG]; });
         monitor_->set(Variable::qmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::QMEAS)]; });
+                      { return y_.getData()[QMEAS]; });
         monitor_->set(Variable::pmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::PMEAS)]; });
+                      { return y_.getData()[PMEAS]; });
         monitor_->set(Variable::fmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::FMEAS)]; });
+                      { return y_.getData()[FMEAS]; });
         monitor_->set(Variable::qo1, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::QO1)]; });
+                      { return y_.getData()[QO1]; });
         monitor_->set(Variable::qo2, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::QO2)]; });
+                      { return y_.getData()[QO2]; });
         monitor_->set(Variable::qo3, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::QO3)]; });
+                      { return y_.getData()[QO3]; });
         monitor_->set(Variable::qo4, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::QO4)]; });
+                      { return y_.getData()[QO4]; });
         monitor_->set(Variable::qo5, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::QO5)]; });
+                      { return y_.getData()[QO5]; });
         monitor_->set(Variable::qo6, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::QO6)]; });
+                      { return y_.getData()[QO6]; });
         monitor_->set(Variable::po1, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::PO1)]; });
+                      { return y_.getData()[PO1]; });
         monitor_->set(Variable::po2, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::PO2)]; });
+                      { return y_.getData()[PO2]; });
         monitor_->set(Variable::po3, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::PO3)]; });
+                      { return y_.getData()[PO3]; });
         monitor_->set(Variable::po4, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::PO4)]; });
+                      { return y_.getData()[PO4]; });
         monitor_->set(Variable::po5, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::PO5)]; });
+                      { return y_.getData()[PO5]; });
         monitor_->set(Variable::po6, [this]
-                      { return y_.getData()[static_cast<size_t>(RepcdInternalVariables::PO6)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Repcd<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Repcd: Tfltr, Tfv, Tp, Tlag, Tc, Tfrq, Tz1, Tw1, Tz2, Tw2, Tz3, Tw3, Tz4, Tw4, Tz5, Tw5, Tz6, and Tw6 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[PO6]; });
       }
 
       /**
@@ -1556,33 +802,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Repcd<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tfltr_ < TIME_CONSTANT_MINIMUM || Tfv_ < TIME_CONSTANT_MINIMUM || Tp_ < TIME_CONSTANT_MINIMUM || Tlag_ < TIME_CONSTANT_MINIMUM || Tc_ < TIME_CONSTANT_MINIMUM || Tfrq_ < TIME_CONSTANT_MINIMUM || Tz1_ < TIME_CONSTANT_MINIMUM || Tw1_ < TIME_CONSTANT_MINIMUM || Tz2_ < TIME_CONSTANT_MINIMUM || Tw2_ < TIME_CONSTANT_MINIMUM || Tz3_ < TIME_CONSTANT_MINIMUM || Tw3_ < TIME_CONSTANT_MINIMUM || Tz4_ < TIME_CONSTANT_MINIMUM || Tw4_ < TIME_CONSTANT_MINIMUM || Tz5_ < TIME_CONSTANT_MINIMUM || Tw5_ < TIME_CONSTANT_MINIMUM || Tz6_ < TIME_CONSTANT_MINIMUM || Tw6_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tfltr_ = std::max(Tfltr_, TIME_CONSTANT_MINIMUM);
-        Tfv_   = std::max(Tfv_, TIME_CONSTANT_MINIMUM);
-        Tp_    = std::max(Tp_, TIME_CONSTANT_MINIMUM);
-        Tlag_  = std::max(Tlag_, TIME_CONSTANT_MINIMUM);
-        Tc_    = std::max(Tc_, TIME_CONSTANT_MINIMUM);
-        Tfrq_  = std::max(Tfrq_, TIME_CONSTANT_MINIMUM);
-        Tz1_   = std::max(Tz1_, TIME_CONSTANT_MINIMUM);
-        Tw1_   = std::max(Tw1_, TIME_CONSTANT_MINIMUM);
-        Tz2_   = std::max(Tz2_, TIME_CONSTANT_MINIMUM);
-        Tw2_   = std::max(Tw2_, TIME_CONSTANT_MINIMUM);
-        Tz3_   = std::max(Tz3_, TIME_CONSTANT_MINIMUM);
-        Tw3_   = std::max(Tw3_, TIME_CONSTANT_MINIMUM);
-        Tz4_   = std::max(Tz4_, TIME_CONSTANT_MINIMUM);
-        Tw4_   = std::max(Tw4_, TIME_CONSTANT_MINIMUM);
-        Tz5_   = std::max(Tz5_, TIME_CONSTANT_MINIMUM);
-        Tw5_   = std::max(Tw5_, TIME_CONSTANT_MINIMUM);
-        Tz6_   = std::max(Tz6_, TIME_CONSTANT_MINIMUM);
-        Tw6_   = std::max(Tw6_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<REPCD_MANIFEST>({&Tfltr_, &Tfv_, &Tp_, &Tlag_, &Tc_, &Tfrq_, &Tz1_, &Tw1_, &Tz2_, &Tw2_, &Tz3_, &Tw3_, &Tz4_, &Tw4_, &Tz5_, &Tw5_, &Tz6_, &Tw6_});
 
         this->setComponentBase(MVABase_ * static_cast<RealT>(1.0e6));
 
@@ -1689,17 +909,6 @@ namespace GridKit
         }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Repcd<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Repcd<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Controller
   } // namespace PhasorDynamics
 } // namespace GridKit

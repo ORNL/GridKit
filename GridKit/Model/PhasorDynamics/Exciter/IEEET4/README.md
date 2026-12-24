@@ -76,11 +76,11 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|-------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`vref` | Input  | Unknown | Voltage-control reference
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|-------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`vref` | Input  | Known | Voltage-control reference
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -154,12 +154,18 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+Symbol           | Units  | JSON   | Description               | Default
+-----------------|--------|--------|---------------------------|--------
+$E_\mathrm{fd}$  | [p.u.] | `efd`  | Field-voltage output      |
+$V_\mathrm{ref}$ | [p.u.] | `vref` | Voltage-control reference | 0.0
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -169,26 +175,13 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V_C &\leftarrow E_C \\
+  e_V &\leftarrow V_\mathrm{ref} - V_C \\
   V_R &\leftarrow K_E E_\mathrm{fd} + S_B\,\text{qramp}(E_\mathrm{fd} - S_A) \\
   s_\mathrm{R}, s_\mathrm{L} &\leftarrow \text{above}(0;\, K_V) \\
-  V_\mathrm{RH} &\leftarrow \dfrac{V_R - s_\mathrm{R} V_R^{\max} - s_\mathrm{L} V_R^{\min}}{1 - s_\mathrm{R} - s_\mathrm{L}} \\
-  e_V &\leftarrow 0 \\
-  V_C &\leftarrow E_C
+  V_\mathrm{RH} &\leftarrow \dfrac{V_R - s_\mathrm{R} V_R^{\max} - s_\mathrm{L} V_R^{\min}}{1 - s_\mathrm{R} - s_\mathrm{L}}
 \end{aligned}
 ```
-
-Initialization rejects $V_\mathrm{RH}$ outside $[V_R^{\min}, V_R^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + V_C
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

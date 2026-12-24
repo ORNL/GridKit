@@ -3,46 +3,4 @@
 #    - Luke Lowery <lukel@tamu.edu>
 # ]]
 
-set(_install_headers Reecb.hpp ReecbData.hpp)
-
-if(GRIDKIT_ENABLE_ENZYME)
-  gridkit_add_library(
-    phasor_dynamics_controller_reecb
-    SOURCES ReecbEnzyme.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals
-      PRIVATE
-      $<BUILD_INTERFACE:GridKit::enzyme>
-    COMPILE_OPTIONS PRIVATE -fno-builtin-tan)
-
-else()
-  gridkit_add_library(
-    phasor_dynamics_controller_reecb
-    SOURCES Reecb.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals)
-endif()
-
-gridkit_add_library(
-  phasor_dynamics_controller_reecb_dependency_tracking
-  SOURCES ReecbDependencyTracking.cpp
-  LINK_LIBRARIES
-    PUBLIC
-    GridKit::phasor_dynamics_core
-    PUBLIC
-    GridKit::signals_dependency_tracking)
-
-target_link_libraries(
-  phasor_dynamics_components
-  INTERFACE GridKit::phasor_dynamics_controller_reecb)
-target_link_libraries(
-  phasor_dynamics_components_dependency_tracking
-  INTERFACE GridKit::phasor_dynamics_controller_reecb_dependency_tracking)
+gridkit_add_phasor_model(phasor_dynamics_controller_reecb Reecb SIGNALS)

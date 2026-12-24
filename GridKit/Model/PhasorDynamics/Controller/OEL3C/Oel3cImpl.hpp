@@ -7,15 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/OEL3C/Oel3c.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/OEL3C/Oel3cData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
       Oel3c<scalar_type, index_type>::Oel3c(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Oel3cInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Oel3cExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Oel3cCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Oel3cInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Oel3c<scalar_type, index_type>::~Oel3c()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Oel3c<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Oel3c<scalar_type, index_type>::~Oel3c() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Oel3c<scalar_type, index_type>::allocate()
       {
-        const auto VOEL = static_cast<size_t>(Oel3cInternalVariables::VOEL);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Oel3cExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Oel3cSignalOutputs::voel>())
         {
-          port.link(&y[VOEL], &(this->getVariableIndex(static_cast<IdxT>(VOEL))));
+          port.link(&y[VOEL], &indices[VOEL]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the OEL3C configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -118,90 +82,48 @@ namespace GridKit
         checks.check(OELInput_ != static_cast<IdxT>(2) || ports_.in.template get<Oel3cSignalInputs::vfe>().connected(), "vfe signal is required when OELInput is 2");
         checks.check(ports_.out.template get<Oel3cSignalOutputs::voel>().connected(), "voel output signal must be assigned");
 
-        auto check_attached_signal = [&]<Oel3cSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Oel3cSignalInputs::ifd>("ifd");
-        check_attached_signal.template operator()<Oel3cSignalInputs::efd>("efd");
-        check_attached_signal.template operator()<Oel3cSignalInputs::vfe>("vfe");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Oel3c<scalar_type, index_type>::initialize()
       {
-        const auto XTF   = static_cast<size_t>(Oel3cInternalVariables::XTF);
-        const auto VIOEL = static_cast<size_t>(Oel3cInternalVariables::VIOEL);
-        const auto EF    = static_cast<size_t>(Oel3cInternalVariables::EF);
-        const auto VOEL  = static_cast<size_t>(Oel3cInternalVariables::VOEL);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Oel3c: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ifd{ifd_};
+        const ScalarT efd{efd_};
+        const ScalarT vfe{vfe_};
 
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::efd>())
-        {
-          efd_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::vfe>())
-        {
-          vfe_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ifd = static_cast<RealT>(ifd_set_);
-        const RealT efd = static_cast<RealT>(efd_set_);
-        const RealT vfe = static_cast<RealT>(vfe_set_);
-
-        ret = std::isfinite(ifd) && std::isfinite(efd) && std::isfinite(vfe);
-        if (!ret)
-        {
-          Log::error() << "Oel3c: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT xtf = Kscale_ * (ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe);
-        const RealT ef  = Koel_ * static_cast<RealT>(powerK1(static_cast<ScalarT>(ITFpu_)) - powerK1(static_cast<ScalarT>(xtf)));
-
-        ret = ef > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Oel3c: initial field signal is at or above the pickup level\n";
-          return 1;
-        }
+        const ScalarT uf  = ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe;
+        const ScalarT xtf = Kscale_ * uf;
 
         // Distance beyond a limit at which the smooth limiter is closed to rounding
-        const RealT closed = static_cast<RealT>(36.0) / Math::MU<RealT>;
-        const RealT vioel  = VOELmax1_ + closed;
-        const RealT vi     = vioel + cap_on_ * (Math::min(vioel, VOELmax1_) - vioel);
-        const RealT voel   = Math::clamp(vi, VOELmin2_, VOELmax2_);
+        const ScalarT closed{static_cast<RealT>(36.0) / Math::MU<RealT>};
 
         y[XTF]   = xtf;
-        y[VIOEL] = vioel;
-        y[EF]    = ef;
-        y[VOEL]  = voel;
+        y[VIOEL] = VOELmax1_ + closed;
+        y[EF]    = Koel_ * (powerK1(static_cast<ScalarT>(ITFpu_)) - powerK1(xtf));
+        y[VOEL]  = voel_;
 
+        w[IFD] = ScalarT{ifd_};
+        w[EFD] = ScalarT{efd_};
+        w[VFE] = ScalarT{vfe_};
+
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -220,89 +142,30 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Oel3c<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XTF   = static_cast<size_t>(Oel3cInternalVariables::XTF);
-        const auto VIOEL = static_cast<size_t>(Oel3cInternalVariables::VIOEL);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XTF]   = true;
         tag_[VIOEL] = true;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Oel3c<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Oel3c<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Oel3c<scalar_type, index_type>::setSignalIndices()
+      void Oel3c<scalar_type, index_type>::gather()
       {
-        const auto IFD = static_cast<size_t>(Oel3cExternalVariables::IFD);
-        const auto EFD = static_cast<size_t>(Oel3cExternalVariables::EFD);
-        const auto VFE = static_cast<size_t>(Oel3cExternalVariables::VFE);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::efd>())
-        {
-          ws_indices_[EFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::vfe>())
-        {
-          ws_indices_[VFE] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Oel3c<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IFD = static_cast<size_t>(Oel3cExternalVariables::IFD);
-        const auto EFD = static_cast<size_t>(Oel3cExternalVariables::EFD);
-        const auto VFE = static_cast<size_t>(Oel3cExternalVariables::VFE);
-
-        auto* ws = ws_.getData();
-
-        ws[IFD] = ifd_set_;
-        ws[EFD] = efd_set_;
-        ws[VFE] = vfe_set_;
-
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::efd>())
-        {
-          ws[EFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::vfe>())
-        {
-          ws[VFE] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -311,34 +174,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Oel3c<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto XTF   = static_cast<size_t>(Oel3cInternalVariables::XTF);
-        const auto VIOEL = static_cast<size_t>(Oel3cInternalVariables::VIOEL);
-        const auto EF    = static_cast<size_t>(Oel3cInternalVariables::EF);
-        const auto VOEL  = static_cast<size_t>(Oel3cInternalVariables::VOEL);
-
-        const auto IFD = static_cast<size_t>(Oel3cExternalVariables::IFD);
-        const auto EFD = static_cast<size_t>(Oel3cExternalVariables::EFD);
-        const auto VFE = static_cast<size_t>(Oel3cExternalVariables::VFE);
-
         const ScalarT xtf   = y[XTF];
         const ScalarT vioel = y[VIOEL];
         const ScalarT ef    = y[EF];
@@ -347,9 +189,9 @@ namespace GridKit
         const ScalarT xtf_dot   = yp[XTF];
         const ScalarT vioel_dot = yp[VIOEL];
 
-        const ScalarT ifd = ws[IFD];
-        const ScalarT efd = ws[EFD];
-        const ScalarT vfe = ws[VFE];
+        const ScalarT ifd = w[IFD];
+        const ScalarT efd = w[EFD];
+        const ScalarT vfe = w[VFE];
 
         const ScalarT uf  = ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe;
         const ScalarT sw1 = Math::below(vioel, ZERO<RealT>);
@@ -381,18 +223,25 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Oel3c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Oel3c");
+        const Model::InitialValueReader initial_values(data, "Oel3c");
+        const Model::ParameterReader    reader(data, "Oel3c");
+
+        voel_ = initial_values.requireReal(InitialValue::voel);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vfe_  = initial_values.readReal(InitialValue::vfe).value_or(vfe_);
 
         OELInput_ = reader.readInteger(Params::OELInput).value_or(OELInput_);
         ITFpu_    = reader.readReal(Params::ITFpu).value_or(ITFpu_);
@@ -419,22 +268,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::voel, [this]
-                      { return y_.getData()[static_cast<size_t>(Oel3cInternalVariables::VOEL)]; });
+                      { return y_.getData()[VOEL]; });
         monitor_->set(Variable::vioel, [this]
-                      { return y_.getData()[static_cast<size_t>(Oel3cInternalVariables::VIOEL)]; });
+                      { return y_.getData()[VIOEL]; });
         monitor_->set(Variable::ef, [this]
-                      { return y_.getData()[static_cast<size_t>(Oel3cInternalVariables::EF)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Oel3c<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Oel3c: TF and Toel below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[EF]; });
       }
 
       /**
@@ -443,17 +281,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Oel3c<scalar_type, index_type>::setDerivedParameters()
       {
-        if (TF_ < TIME_CONSTANT_MINIMUM || Toel_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        TF_   = std::max(TF_, TIME_CONSTANT_MINIMUM);
-        Toel_ = std::max(Toel_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<OEL3C_MANIFEST>({&TF_, &Toel_});
 
         if (OELInput_ == static_cast<IdxT>(0))
         {

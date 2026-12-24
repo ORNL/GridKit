@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GENPWFluxDecay machine model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenPwFluxDecayImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class GenPwFluxDecay<double, long int>;
     template class GenPwFluxDecay<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<GenPwFluxDecay, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

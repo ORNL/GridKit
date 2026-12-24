@@ -115,7 +115,7 @@ namespace GridKit
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
         using SignalT             = Signals::SignalConnector<ScalarT, IdxT>;
-        using ModelDataT          = RepcaData<RealT, IdxT>;
+        using ModelDataT          = typename RepcaData<RealT, IdxT>::View;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Repca, RepcaData>;
@@ -157,6 +157,8 @@ namespace GridKit
         static constexpr auto PEXT = static_cast<size_t>(RepcaCouplingTerms::PEXT);
 
       public:
+        static constexpr const auto& manifest = REPCA_MANIFEST;
+
         static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);
 
         explicit Repca(const ModelDataT& data);
@@ -214,8 +216,6 @@ namespace GridKit
 
         bool invertClamp(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
 
-        bool invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
-
         static RealT logOneMinusExp(RealT x);
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
@@ -268,13 +268,21 @@ namespace GridKit
         RealT p_feedback_gain_{ONE<RealT>};
         RealT p_integral_gain_{ZERO<RealT>};
 
-        ScalarT freqref_set_{ONE<RealT>};
-        ScalarT vref_set_{ONE<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        /// Device operating point on system base.
+        RealT qext_{ZERO<RealT>};
+        RealT pext_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT p_{ZERO<RealT>};
+        RealT q_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
+        RealT freqref_{ONE<RealT>};
       };
     } // namespace Controller
   } // namespace PhasorDynamics

@@ -12,6 +12,7 @@ int main()
   result += test.composer();
   result += test.signalBusAssembly();
   result += test.cyclicSignals();
+  result += test.deviceOrder();
   result += test.sharedBusAssembly();
   result += test.componentEvaluation();
   result += test.subsystemCouplings();

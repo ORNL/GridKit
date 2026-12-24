@@ -58,11 +58,11 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|--------------------------------------------------
-`speed` | Input  | Known   | Rotor speed deviation
-`wref`  | Input  | Unknown | Speed reference, deviation from synchronous speed
-`pmech` | Output | Known   | Mechanical-power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|--------------------------------------------------
+`speed` | Input  | Known | Rotor speed deviation
+`wref`  | Input  | Known | Speed reference, deviation from synchronous speed
+`pmech` | Output | Known | Mechanical-power output; required
 
 ## Model Variables
 
@@ -132,14 +132,13 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{rotor speed deviation or 0}
-\end{aligned}
-```
+Symbol                | Units  | JSON    | Description                                       | Default
+----------------------|--------|---------|---------------------------------------------------|--------
+$P_\mathrm{m}$        | [p.u.] | `pmech` | Mechanical-power output                           |
+$\omega$              | [p.u.] | `speed` | Rotor speed deviation                             | 0.0
+$\omega_\mathrm{ref}$ | [p.u.] | `wref`  | Speed reference, deviation from synchronous speed | 0.0
 
 ### Internal Initialization
 
@@ -147,25 +146,12 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  x_R &\leftarrow 0 \\
+  e_\omega &\leftarrow \omega - \omega_\mathrm{ref} \\
+  x_R &\leftarrow e_\omega \\
   f_\theta &\leftarrow \dfrac{k_\mathrm{base}P_\mathrm{m}}{P_\mathrm{wo}} \\
   \theta &\leftarrow \dfrac{180}{\pi}\arccos f_\theta
 \end{aligned}
 ```
-
-Initialization rejects $k_\mathrm{base}P_\mathrm{m}$ outside $[0,
-P_\mathrm{wo}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \omega_\mathrm{ref} &\leftarrow \omega
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

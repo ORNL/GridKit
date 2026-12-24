@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GASTWD governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GastwdImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Gastwd<double, long int>;
       template class Gastwd<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Gastwd, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

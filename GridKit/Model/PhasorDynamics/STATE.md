@@ -41,3 +41,8 @@ its state fields.
 A complete state specifies every field, even for unconnected ports and
 values that match the default. A blank **Default** means the operating
 point determines the value.
+
+Each device initializes from its own state and bus voltages. The system
+reports the largest absolute residual for each device or bus above
+`1e-6` at zero derivatives. Out-of-service injectors keep their allocated
+rows, with zero current and their internal variables fixed at zero.

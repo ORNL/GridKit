@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the SEXS-PTI exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "SexsPtiImpl.hpp"
 
 namespace GridKit
@@ -35,5 +37,7 @@ namespace GridKit
       template class SexsPti<DependencyTracking::Variable, size_t>;
 
     } // namespace Exciter
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Exciter::SexsPti, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

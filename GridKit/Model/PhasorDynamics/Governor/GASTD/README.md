@@ -69,11 +69,11 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power reference
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Active-power reference
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -148,14 +148,13 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0}
-\end{aligned}
-```
+Symbol           | Units  | JSON    | Description             | Default
+-----------------|--------|---------|-------------------------|--------
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power output |
+$\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
+$P^\mathrm{ref}$ | [p.u.] | `pref`  | Active-power reference  | 0.0
 
 ### Internal Initialization
 
@@ -165,26 +164,13 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
   x_F &\leftarrow k_\mathrm{base}P_\mathrm{m} + D^\mathrm{turb}\omega_\mathrm{db} \\
-  x_V, x_T &\leftarrow x_F \\
+  x_T &\leftarrow x_F \\
   V_T &\leftarrow A_T + K_T(A_T - x_T) \\
-  V_D &\leftarrow \begin{cases} V_T - \text{ramp}^{-1}(V_T - x_F) & s_V = 1 \\ x_F & s_V = 0 \end{cases} \\
+  x_V, x_T &\leftarrow x_F \\
+  V_D &\leftarrow \begin{cases} V_T - \left(V_T - x_F\right) & s_V = 1 \\ x_F & s_V = 0 \end{cases} \\
   V &\leftarrow \text{min}(V_D, V_T)
 \end{aligned}
 ```
-
-Initialization rejects $x_F$ outside $[V^{\min}, V^{\max}]$ and, with $s_V =
-1$, $x_F \ge V_T$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left(V_D + \dfrac{1}{R}\omega_\mathrm{db}\right)
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

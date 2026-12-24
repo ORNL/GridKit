@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the EMAC1T exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Emac1tImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Emac1t<double, long int>;
       template class Emac1t<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Emac1t, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

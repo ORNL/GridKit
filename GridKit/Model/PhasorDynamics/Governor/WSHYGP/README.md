@@ -100,13 +100,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pelec` | Input  | Known   | Machine electrical power
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pelec` | Input  | Known | Machine electrical power
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -191,16 +191,16 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
-\end{aligned}
-```
+Symbol           | Units  | JSON    | Description              | Default
+-----------------|--------|---------|--------------------------|--------
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power output  |
+$\omega$         | [p.u.] | `speed` | Machine speed deviation  | 0.0
+$P_\mathrm{e}$   | [p.u.] | `pelec` | Machine electrical power | 0.0
+$P^\mathrm{aux}$ | [p.u.] | `paux`  | Auxiliary power input    | 0.0
+$P^\mathrm{ref}$ | [p.u.] | `pref`  | Active-power reference   | 0.0
+$g$              | [p.u.] | `gate`  | Gate position            |
 
 ### Internal Initialization
 
@@ -208,32 +208,18 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{GV} &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
-  x_T &\leftarrow P_\mathrm{GV} \\
-  g &\leftarrow N_\mathrm{GV}^{-1}(P_\mathrm{GV}) \\
-  v &\leftarrow \text{clamp}^{-1}(0;\, V_\mathrm{close}, V_\mathrm{open}) \\
-  c &\leftarrow g + \dfrac{v}{K_G} \\
+  P_\mathrm{GV} &\leftarrow N_\mathrm{GV}(g) \\
+  v &\leftarrow 0 \\
+  c &\leftarrow g \\
   x_\mathrm{e} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   P_\mathrm{fb} &\leftarrow c + s_\mathrm{e}(x_\mathrm{e} - c) \\
-  x_I &\leftarrow c \\
-  x_1, x_2 &\leftarrow 0 \\
-  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband1}(f^\mathrm{sys}\omega;\, -f^\mathrm{sys}D_1, f^\mathrm{sys}D_1)
+  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband1}(f^\mathrm{sys}\omega;\, -f^\mathrm{sys}D_1, f^\mathrm{sys}D_1) \\
+  x_1 &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega_\mathrm{db} - R P_\mathrm{fb} \\
+  x_I &\leftarrow c - K_P x_1 \\
+  x_T &\leftarrow P_\mathrm{GV} \\
+  x_2 &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects $P_\mathrm{GV}$ outside the gain curve and $g$ outside
-$[P^{\min}, P^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(\omega_\mathrm{db} + R P_\mathrm{fb}) - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

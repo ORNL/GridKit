@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the LDEV1 load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Ldev1Impl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Ldev1<double, long int>;
     template class Ldev1<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Ldev1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

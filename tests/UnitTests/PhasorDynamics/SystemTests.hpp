@@ -213,15 +213,15 @@ namespace GridKit
         data.bus[1].initial_values[PhasorDynamics::BusInitialValues::Vi] = 40.0;
 
         // Set branch data
-        data.branch.resize(1);
+        auto line = data.add(PhasorDynamics::BRANCH_MANIFEST, "1");
 
         // Branch 0-1
-        data.branch[0].buses[BranchBuses::bus1]        = data.bus[0].bus_id;
-        data.branch[0].buses[BranchBuses::bus2]        = data.bus[1].bus_id;
-        data.branch[0].parameters[BranchParameters::R] = 2.0;
-        data.branch[0].parameters[BranchParameters::X] = 4.0;
-        data.branch[0].parameters[BranchParameters::G] = 0.2;
-        data.branch[0].parameters[BranchParameters::B] = 1.2;
+        line.set(BranchBuses::bus1, data.bus[0].bus_id);
+        line.set(BranchBuses::bus2, data.bus[1].bus_id);
+        line.set(BranchParameters::R, 2.0);
+        line.set(BranchParameters::X, 4.0);
+        line.set(BranchParameters::G, 0.2);
+        line.set(BranchParameters::B, 1.2);
 
         // Create an empty system model
         system = new PhasorDynamics::SystemModel<ScalarT, IdxT>(data);
@@ -385,6 +385,36 @@ namespace GridKit
       }
 #endif
 
+      /// Assemble classes in library order, retaining case order within a class.
+      TestOutcome deviceOrder()
+      {
+        using namespace PhasorDynamics;
+        TestStatus                   success = true;
+        SystemModelData<RealT, IdxT> data;
+        data.bus.resize(2);
+        data.bus[0].bus_type = BusData<RealT, IdxT>::BusType::DEFAULT;
+        data.bus[1].bus_type = data.bus[0].bus_type;
+        data.bus[1].bus_id   = 1;
+
+        auto load                   = loadZData(1.0, 0.0);
+        load.buses[LoadZBuses::bus] = 1;
+        load.disambiguation_string  = "B";
+        data.add(LOADZ_MANIFEST, load);
+        auto line                     = branchData(1.0, 0.0, 0.0, 0.0);
+        line.buses[BranchBuses::bus1] = 0;
+        line.buses[BranchBuses::bus2] = 1;
+        line.disambiguation_string    = "L";
+        data.add(BRANCH_MANIFEST, line);
+        load.disambiguation_string = "A";
+        data.add(LOADZ_MANIFEST, load);
+
+        SystemModel<ScalarT, IdxT> system(data);
+        success *= system.getComponent(0) == system.getBranch("L");
+        success *= system.getComponent(1) == system.getComponent("LoadZ_B");
+        success *= system.getComponent(2) == system.getComponent("LoadZ_A");
+        return success.report(__func__);
+      }
+
       /// Evaluate branches in parallel and sum their currents in device order.
       TestOutcome sharedBusAssembly()
       {
@@ -397,10 +427,11 @@ namespace GridKit
         {
           data.bus[i].bus_id              = i;
           data.bus[i].bus_type            = data.bus[0].bus_type;
-          auto& branch                    = data.branch.emplace_back(branchData(1.0, 0.0, 0.0, 0.0));
+          auto branch                     = branchData(1.0, 0.0, 0.0, 0.0);
           branch.disambiguation_string    = std::to_string(i);
           branch.buses[BranchBuses::bus1] = 0;
           branch.buses[BranchBuses::bus2] = i;
+          data.add(PhasorDynamics::BRANCH_MANIFEST, branch);
         }
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
@@ -1091,15 +1122,15 @@ namespace GridKit
         data.bus[1].initial_values[PhasorDynamics::BusInitialValues::Vi] = 40.0;
 
         // Set branch data
-        data.branch.resize(1);
+        auto line = data.add(PhasorDynamics::BRANCH_MANIFEST, "1");
 
         // Branch 0-1
-        data.branch[0].buses[BranchBuses::bus1]        = data.bus[0].bus_id;
-        data.branch[0].buses[BranchBuses::bus2]        = data.bus[1].bus_id;
-        data.branch[0].parameters[BranchParameters::R] = 2.0;
-        data.branch[0].parameters[BranchParameters::X] = 4.0;
-        data.branch[0].parameters[BranchParameters::G] = 0.2;
-        data.branch[0].parameters[BranchParameters::B] = 1.2;
+        line.set(BranchBuses::bus1, data.bus[0].bus_id);
+        line.set(BranchBuses::bus2, data.bus[1].bus_id);
+        line.set(BranchParameters::R, 2.0);
+        line.set(BranchParameters::X, 4.0);
+        line.set(BranchParameters::G, 0.2);
+        line.set(BranchParameters::B, 1.2);
 
         // Jacobian via DependencyTracking
         std::vector<DependencyTracking::Variable::DependencyMap> dependency_tracking_jacobian = DependencyTrackingJacobian(data);

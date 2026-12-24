@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the CIMTR2 motor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Cimtr2Impl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Cimtr2<double, long int>;
     template class Cimtr2<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Cimtr2, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

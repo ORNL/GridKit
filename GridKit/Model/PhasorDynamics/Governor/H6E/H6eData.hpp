@@ -121,6 +121,7 @@ namespace GridKit
         pelec, ///< Machine electrical power
         paux,  ///< Auxiliary active-power signal
         pref,  ///< Active-power reference
+        gate,  ///< Gate position
       };
 
       /**
@@ -243,6 +244,7 @@ namespace GridKit
               {H6eInitialValues::pelec, "p.u.", "Machine electrical power"},
               {H6eInitialValues::paux, "p.u.", "Auxiliary active-power signal"},
               {H6eInitialValues::pref, "p.u.", "Active-power reference"},
+              {H6eInitialValues::gate, "p.u.", "Gate position"},
           }},
       };
 

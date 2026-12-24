@@ -56,9 +56,9 @@ namespace GridKit
       {
         PE,     ///< \f$P_e\f$ Optional Known active-power feedback input on system base [p.u.]
         QGEN,   ///< \f$Q^\mathrm{gen}\f$ Optional Known reactive-power feedback input on system base [p.u.]
-        QEXT,   ///< \f$Q^\mathrm{ext}\f$ Optional Unknown Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
-        PFAREF, ///< \f$\phi^\mathrm{ref}\f$ Optional Unknown power-factor angle-reference input [rad]
-        PREF,   ///< \f$P^\mathrm{ref}\f$ Optional Unknown active-power reference input on system base [p.u.]
+        QEXT,   ///< \f$Q^\mathrm{ext}\f$ Optional Known Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
+        PFAREF, ///< \f$\phi^\mathrm{ref}\f$ Optional Known power-factor angle-reference input [rad]
+        PREF,   ///< \f$P^\mathrm{ref}\f$ Optional Known active-power reference input on system base [p.u.]
         VR,     ///< Real bus voltage
         VI,     ///< Imaginary bus voltage
       };
@@ -107,7 +107,7 @@ namespace GridKit
         using ScalarT             = scalar_type;
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT          = ReecbData<RealT, IdxT>;
+        using ModelDataT          = typename ReecbData<RealT, IdxT>::View;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Reecb, ReecbData>;
@@ -145,6 +145,8 @@ namespace GridKit
         static constexpr auto IQCMD = static_cast<size_t>(ReecbCouplingTerms::IQCMD);
 
       public:
+        static constexpr const auto& manifest = REECB_MANIFEST;
+
         /// Initialization reconstruction tolerance.
         static constexpr RealT INITIALIZATION_TOLERANCE =
             static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
@@ -200,8 +202,6 @@ namespace GridKit
         static constexpr RealT CURRENT_CIRCLE_KNEE =
             INITIALIZATION_TOLERANCE / Math::MU<RealT>;
 
-        struct InitialPoint;
-
         /// Smooth asymmetric slew-rate limiter.
         [[gnu::always_inline]] static inline ScalarT aslew(ScalarT rate, RealT lower, RealT upper);
 
@@ -216,16 +216,10 @@ namespace GridKit
         template <typename ValueT>
         [[gnu::always_inline]] static inline ValueT circleSquare(RealT limit, ValueT high);
 
-        bool buildInitialPoint(InitialPoint& point);
-        void commitInitialPoint(const InitialPoint& point);
-
         bool floorTimeConstant(RealT& value);
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
         void setDerivedParameters();
-
-        static RealT logOneMinusExp(RealT x);
-        bool         iclamp(RealT output, RealT lower, RealT upper, RealT& input) const;
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
@@ -279,14 +273,18 @@ namespace GridKit
         RealT pq_off_{1};
 
         // Unattached signal setpoints
-        ScalarT pe_set_{0};
-        ScalarT qgen_set_{0};
-        ScalarT qext_set_{0};
-        ScalarT pfaref_set_{0};
-        ScalarT pref_set_{0};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        /// Device operating point on system base.
+        RealT iqcmd_{0};
+        RealT ipcmd_{0};
+        RealT pe_{0};
+        RealT qgen_{0};
+        RealT qext_{0};
+        RealT pfaref_{0};
+        RealT pref_{0};
       };
     } // namespace Controller
   } // namespace PhasorDynamics

@@ -119,12 +119,19 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units  | JSON         | Description                                                    | Default
+-------|--------|--------------|----------------------------------------------------------------|--------
+$I_r$  | [p.u.] | `ir`         | Initial real terminal current into the bus on system base      |
+$I_i$  | [p.u.] | `ii`         | Initial imaginary terminal current into the bus on system base |
+       | -      | `in_service` | Initial service status                                         | `true`
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -141,10 +148,6 @@ All internal derivatives initialize to zero.
   m_Q &\leftarrow 1
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

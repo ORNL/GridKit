@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ST7C/St7cData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `St7c`.
@@ -43,7 +36,7 @@ namespace GridKit
         EFD,  ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `St7c`.
+      /// External variables of a `St7c`.
       enum class St7cExternalVariables : size_t
       {
         VREF,    ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
@@ -53,6 +46,12 @@ namespace GridKit
         VSCL,    ///< \f$V_\mathrm{scl}\f$ Stator-current limiter summation input
         VSCLUEL, ///< \f$V_\mathrm{sclu}\f$ Stator-current limiter under-excitation gate input
         VSCLOEL, ///< \f$V_\mathrm{sclo}\f$ Stator-current limiter over-excitation gate input
+        VR,
+        VI,
+      };
+
+      enum class St7cCouplingTerms : size_t
+      {
       };
 
       /**
@@ -64,48 +63,61 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class St7c : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = St7cData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename St7cData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<St7c, St7cData>;
 
-      public:
-        explicit St7c(const ModelDataT& data);
-        ~St7c();
+        static constexpr auto XE   = static_cast<size_t>(St7cInternalVariables::XE);
+        static constexpr auto VC   = static_cast<size_t>(St7cInternalVariables::VC);
+        static constexpr auto XG   = static_cast<size_t>(St7cInternalVariables::XG);
+        static constexpr auto XLL  = static_cast<size_t>(St7cInternalVariables::XLL);
+        static constexpr auto XF   = static_cast<size_t>(St7cInternalVariables::XF);
+        static constexpr auto VHV2 = static_cast<size_t>(St7cInternalVariables::VHV2);
+        static constexpr auto VFB  = static_cast<size_t>(St7cInternalVariables::VFB);
+        static constexpr auto VPI  = static_cast<size_t>(St7cInternalVariables::VPI);
+        static constexpr auto VHV3 = static_cast<size_t>(St7cInternalVariables::VHV3);
+        static constexpr auto EFD  = static_cast<size_t>(St7cInternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto VREF    = static_cast<size_t>(St7cExternalVariables::VREF);
+        static constexpr auto VS      = static_cast<size_t>(St7cExternalVariables::VS);
+        static constexpr auto VUEL    = static_cast<size_t>(St7cExternalVariables::VUEL);
+        static constexpr auto VOEL    = static_cast<size_t>(St7cExternalVariables::VOEL);
+        static constexpr auto VSCL    = static_cast<size_t>(St7cExternalVariables::VSCL);
+        static constexpr auto VSCLUEL = static_cast<size_t>(St7cExternalVariables::VSCLUEL);
+        static constexpr auto VSCLOEL = static_cast<size_t>(St7cExternalVariables::VSCLOEL);
+        static constexpr auto VR      = static_cast<size_t>(St7cExternalVariables::VR);
+        static constexpr auto VI      = static_cast<size_t>(St7cExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = ST7C_MANIFEST;
+
+        explicit St7c(const ModelDataT& data);
+        ~St7c() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -122,8 +134,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -131,27 +142,14 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Smooth anti-windup derivative between moving limits.
-        static __attribute__((always_inline)) inline ScalarT awmoving(ScalarT x, ScalarT f, ScalarT lower, ScalarT upper);
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth high-value gate.
-        RealT inverseMax(RealT value, RealT other, RealT on) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
+        RealT vscl_{ZERO<RealT>};
+        RealT vscluel_{ZERO<RealT>};
+        RealT vscloel_{ZERO<RealT>};
         IdxT  OEL_{1};
         IdxT  UEL_{1};
         IdxT  SCL_{1};
@@ -185,15 +183,6 @@ namespace GridKit
         RealT voel_on_{ZERO<RealT>};
         RealT vscluel_on_{ZERO<RealT>};
         RealT vscloel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
-        ScalarT voel_set_{ZERO<RealT>};
-        ScalarT vscl_set_{ZERO<RealT>};
-        ScalarT vscluel_set_{ZERO<RealT>};
-        ScalarT vscloel_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the MOTOR1 motor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Motor1Impl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Motor1<double, long int>;
     template class Motor1<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Motor1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

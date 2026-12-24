@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WEHGOV governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "WehgovImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wehgov<double, long int>;
       template class Wehgov<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Wehgov, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the VSCDCT VSC DC line model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "VscdctImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Vscdct<double, long int>;
       template class Vscdct<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Vscdct, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

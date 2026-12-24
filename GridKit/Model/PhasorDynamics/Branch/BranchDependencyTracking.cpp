@@ -4,6 +4,8 @@
  *
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "BranchImpl.hpp"
 
 namespace GridKit
@@ -29,5 +31,6 @@ namespace GridKit
     template class Branch<DependencyTracking::Variable, long int>;
     template class Branch<DependencyTracking::Variable, size_t>;
 
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Branch, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

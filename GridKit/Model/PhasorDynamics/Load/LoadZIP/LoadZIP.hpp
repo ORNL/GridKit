@@ -61,7 +61,7 @@ namespace GridKit
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT = LoadZIPData<RealT, IdxT>;
+      using ModelDataT = typename LoadZIPData<RealT, IdxT>::View;
       using MonitorT   = Model::VariableMonitor<LoadZIP, LoadZIPData>;
 
       static constexpr auto Y_IR = static_cast<size_t>(LoadZIPInternalVariables::IR);
@@ -74,6 +74,8 @@ namespace GridKit
       static constexpr auto H_II = static_cast<size_t>(LoadZIPCouplingTerms::II);
 
     public:
+      static constexpr const auto& manifest = LOADZIP_MANIFEST;
+
       explicit LoadZIP(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -145,6 +147,7 @@ namespace GridKit
       RealT                               alphaZ_{1.0};
 
       std::unique_ptr<MonitorT> monitor_;
+      bool                      in_service_{true};
     };
 
   } // namespace PhasorDynamics

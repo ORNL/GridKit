@@ -181,6 +181,11 @@ namespace GridKit
       ii,         ///< Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status
       freq,       ///< Bus frequency, absolute per unit
+      speed_a,    ///< Motor A speed deviation
+      speed_b,    ///< Motor B speed deviation
+      speed_c,    ///< Motor C speed deviation
+      speed_d,    ///< Motor D speed deviation
+      bf,         ///< Total feeder shunt compensation
     };
 
     /**
@@ -365,6 +370,11 @@ namespace GridKit
             {CmpldwInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {CmpldwInitialValues::in_service, "boolean", "Initial service status"},
             {CmpldwInitialValues::freq, "p.u.", "Bus frequency, absolute per unit"},
+            {CmpldwInitialValues::speed_a, "p.u.", "Motor A speed deviation"},
+            {CmpldwInitialValues::speed_b, "p.u.", "Motor B speed deviation"},
+            {CmpldwInitialValues::speed_c, "p.u.", "Motor C speed deviation"},
+            {CmpldwInitialValues::speed_d, "p.u.", "Motor D speed deviation"},
+            {CmpldwInitialValues::bf, "p.u.", "Total feeder shunt compensation"},
         }},
     };
 

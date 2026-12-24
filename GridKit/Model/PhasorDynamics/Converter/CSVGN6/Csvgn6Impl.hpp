@@ -7,17 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/CSVGN6/Csvgn6.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/CSVGN6/Csvgn6Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -39,25 +36,16 @@ namespace GridKit
       Csvgn6<scalar_type, index_type>::Csvgn6(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Csvgn6InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Csvgn6ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Csvgn6CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Csvgn6InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Csvgn6<scalar_type, index_type>::~Csvgn6()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Csvgn6<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Csvgn6<scalar_type, index_type>::~Csvgn6() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -65,59 +53,27 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Csvgn6<scalar_type, index_type>::allocate()
       {
-        const auto IR  = static_cast<size_t>(Csvgn6InternalVariables::IR);
-        const auto II  = static_cast<size_t>(Csvgn6InternalVariables::II);
-        const auto QBR = static_cast<size_t>(Csvgn6InternalVariables::QBR);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-        h_.resize(2);
-        h_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Csvgn6ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Csvgn6SignalOutputs::ir>())
         {
-          port.link(&y[IR], &(this->getVariableIndex(static_cast<IdxT>(IR))));
+          port.link(&y[Y_IR], &indices[Y_IR]);
         }
         if (auto port = ports_.out.template get<Csvgn6SignalOutputs::ii>())
         {
-          port.link(&y[II], &(this->getVariableIndex(static_cast<IdxT>(II))));
+          port.link(&y[Y_II], &indices[Y_II]);
         }
         if (auto port = ports_.out.template get<Csvgn6SignalOutputs::qbranch>())
         {
-          port.link(&y[QBR], &(this->getVariableIndex(static_cast<IdxT>(QBR))));
+          port.link(&y[QBR], &indices[QBR]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the CSVGN6 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -126,7 +82,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Csvgn6");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Ksvs_ > ZERO<RealT>, "Ksvs must be positive");
@@ -137,131 +93,66 @@ namespace GridKit
         checks.check(Vmin_ < Vmax_, "Vmin must be less than Vmax");
         checks.check(Bshunt_ == ZERO<RealT>, "Bshunt must be zero; the switched shunt is not modeled");
 
-        auto check_attached_signal = [&]<Csvgn6SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Csvgn6SignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Csvgn6SignalInputs::vs>("vs");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Csvgn6<scalar_type, index_type>::initialize()
       {
-        const auto X1   = static_cast<size_t>(Csvgn6InternalVariables::X1);
-        const auto X2   = static_cast<size_t>(Csvgn6InternalVariables::X2);
-        const auto X3   = static_cast<size_t>(Csvgn6InternalVariables::X3);
-        const auto BSVS = static_cast<size_t>(Csvgn6InternalVariables::BSVS);
-        const auto BR   = static_cast<size_t>(Csvgn6InternalVariables::BR);
-        const auto IR   = static_cast<size_t>(Csvgn6InternalVariables::IR);
-        const auto II   = static_cast<size_t>(Csvgn6InternalVariables::II);
-        const auto QBR  = static_cast<size_t>(Csvgn6InternalVariables::QBR);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Csvgn6: cannot initialize with invalid configuration\n";
           return 1;
         }
-
-        auto* y = y_.getData();
-
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
-
-        if (auto port = ports_.in.template get<Csvgn6SignalInputs::vs>())
+        if (!in_service_)
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          return this->initializeOutOfService();
         }
 
-        const RealT vs = static_cast<RealT>(vs_set_);
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Csvgn6: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Csvgn6: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        const ScalarT verr = vref - ec;
+        const ScalarT ve   = Ksvs_ * (verr + vs);
+        const ScalarT x2{std::clamp(static_cast<RealT>(ve), static_cast<RealT>(Ksvs_ * Vmin_), static_cast<RealT>(Ksvs_ * Vmax_))};
+        const ScalarT v1 = Math::clamp(Math::leadlag(ve, x2, Ts2_, Ts3_), Ksvs_ * Vmin_, Ksvs_ * Vmax_);
+        const ScalarT x3{std::clamp(static_cast<RealT>(v1), static_cast<RealT>(Ksvs_ * Vemin_), static_cast<RealT>(Ksvs_ * Vemax_))};
+        const ScalarT br   = Math::clamp(Math::leadlag(v1, x3, Ts4_, Ts5_), Ksvs_ * Vemin_, Ksvs_ * Vemax_);
+        const ScalarT smax = Math::sigmoid(Ksvs_ * (verr - dvhi_));
+        const ScalarT smin = Math::sigmoid(Ksvs_ * (dvlo_ - verr));
+        const ScalarT bo   = br + smax * (Bpmax_ + Ksd_ * (verr - DV_) - br) + smin * (Bpmin_ - br);
 
-        ret = std::abs(this->toComponentBase(vr * ir + vi * ii)) <= Ptol_;
-        if (!ret)
-        {
-          Log::error() << "Csvgn6: initial active power must be zero\n";
-          return 1;
-        }
-
-        const RealT qbr  = vi * ir - vr * ii;
-        const RealT bsvs = this->toComponentBase(qbr) / (ec * ec) - Bias_;
-
-        ret = bsvs > Bmin_ && bsvs < Bmax_;
-        if (!ret)
-        {
-          Log::error() << "Csvgn6: initial susceptance is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x1          = ec;
-        // First regulator output at rest for a given voltage error
-        const auto  first_stage = [this, vs](RealT ev)
-        {
-          return Math::clamp(Ksvs_ * (ev + vs), Ksvs_ * Vmin_, Ksvs_ * Vmax_);
-        };
-
-        // Fast override output at rest for a given voltage error
-        const auto mismatch = [&](RealT ev)
-        {
-          const RealT output = Math::clamp(first_stage(ev), Ksvs_ * Vemin_, Ksvs_ * Vemax_);
-          const RealT high   = Math::sigmoid(Ksvs_ * (ev - dvhi_));
-          const RealT low    = Math::sigmoid(Ksvs_ * (dvlo_ - ev));
-          return output + high * (Bpmax_ + Ksd_ * (ev - DV_) - output) + low * (Bpmin_ - output) - bsvs;
-        };
-        ret = mismatch(dvlo_) < ZERO<RealT> && mismatch(dvhi_) > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Csvgn6: initial susceptance is outside the regulator range\n";
-          return 1;
-        }
-        const RealT verr = bisect(dvlo_, dvhi_, mismatch);
-        const RealT x2   = Ksvs_ * (verr + vs);
-        const RealT x3   = first_stage(verr);
-        const RealT br   = Math::clamp(first_stage(verr), Ksvs_ * Vemin_, Ksvs_ * Vemax_);
-
-        y[X1]   = x1;
+        y[X1]   = ec;
         y[X2]   = x2;
         y[X3]   = x3;
-        y[BSVS] = bsvs;
+        y[BSVS] = std::clamp(static_cast<RealT>(bo), Bmin_, Bmax_);
         y[BR]   = br;
-        y[IR]   = ir;
-        y[II]   = ii;
-        y[QBR]  = qbr;
+        y[Y_IR] = ir_;
+        y[Y_II] = ii_;
+        y[QBR]  = qbranch_;
 
-        vref_set_ = verr + x1;
-        if (auto port = ports_.in.template get<Csvgn6SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        w[VREF] = ScalarT{vref_};
+        w[VS]   = ScalarT{vs_};
 
+        w_.setDataUpdated();
+        auto* h = h_.getData();
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
+        h_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -280,95 +171,54 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Csvgn6<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto X1   = static_cast<size_t>(Csvgn6InternalVariables::X1);
-        const auto X2   = static_cast<size_t>(Csvgn6InternalVariables::X2);
-        const auto X3   = static_cast<size_t>(Csvgn6InternalVariables::X3);
-        const auto BSVS = static_cast<size_t>(Csvgn6InternalVariables::BSVS);
-
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[X1]   = true;
-        tag_[X2]   = true;
-        tag_[X3]   = true;
-        tag_[BSVS] = true;
+        tag_[X1]   = in_service_;
+        tag_[X2]   = in_service_;
+        tag_[X3]   = in_service_;
+        tag_[BSVS] = in_service_;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Csvgn6<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Csvgn6<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        auto*       h_indices = h_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+        h_indices_.setDataUpdated();
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Csvgn6<scalar_type, index_type>::setSignalIndices()
+      void Csvgn6<scalar_type, index_type>::gather()
       {
-        const auto VREF = static_cast<size_t>(Csvgn6ExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(Csvgn6ExternalVariables::VS);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Csvgn6SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Csvgn6SignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
+      template <typename scalar_type, typename index_type>
+      void Csvgn6<scalar_type, index_type>::scatter()
+      {
+        const auto* h   = h_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        if (bus.canScatter())
+        {
+          bus->Ir() += h[H_IR];
+          bus->Ii() += h[H_II];
+        }
+      }
+
       template <typename scalar_type, typename index_type>
       int Csvgn6<scalar_type, index_type>::evaluateResidual()
       {
-        const auto VREF = static_cast<size_t>(Csvgn6ExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(Csvgn6ExternalVariables::VS);
-
-        auto* ws = ws_.getData();
-
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<Csvgn6SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Csvgn6SignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        auto* h = h_.getData();
-        evaluateBusResidual(y, yp, wb, h);
-        Ir() += h[0];
-        Ii() += h[1];
-        if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-        {
-          bus->getResidual().setDataUpdated();
-        }
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -377,44 +227,25 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Csvgn6<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto X1   = static_cast<size_t>(Csvgn6InternalVariables::X1);
-        const auto X2   = static_cast<size_t>(Csvgn6InternalVariables::X2);
-        const auto X3   = static_cast<size_t>(Csvgn6InternalVariables::X3);
-        const auto BSVS = static_cast<size_t>(Csvgn6InternalVariables::BSVS);
-        const auto BR   = static_cast<size_t>(Csvgn6InternalVariables::BR);
-        const auto IR   = static_cast<size_t>(Csvgn6InternalVariables::IR);
-        const auto II   = static_cast<size_t>(Csvgn6InternalVariables::II);
-        const auto QBR  = static_cast<size_t>(Csvgn6InternalVariables::QBR);
-
-        const auto VREF = static_cast<size_t>(Csvgn6ExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(Csvgn6ExternalVariables::VS);
+        if (!in_service_)
+        {
+          return this->evaluateOutOfService(y, f);
+        }
 
         const ScalarT x1   = y[X1];
         const ScalarT x2   = y[X2];
         const ScalarT x3   = y[X3];
         const ScalarT bsvs = y[BSVS];
         const ScalarT br   = y[BR];
-        const ScalarT ir   = y[IR];
-        const ScalarT ii   = y[II];
+        const ScalarT ir   = y[Y_IR];
+        const ScalarT ii   = y[Y_II];
         const ScalarT qbr  = y[QBR];
 
         const ScalarT x1_dot   = yp[X1];
@@ -422,12 +253,12 @@ namespace GridKit
         const ScalarT x3_dot   = yp[X3];
         const ScalarT bsvs_dot = yp[BSVS];
 
-        const ScalarT vref = ws[VREF];
-        const ScalarT vs   = ws[VS];
+        const ScalarT vref = w[VREF];
+        const ScalarT vs   = w[VS];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
 
         const ScalarT verr = vref - x1;
         const ScalarT ve   = Ksvs_ * (verr + vs);
@@ -441,34 +272,21 @@ namespace GridKit
         f[X3]   = -x3_dot + Math::antiwindup(x3, (v1 - x3) / Ts5_, Ksvs_ * Vemin_, Ksvs_ * Vemax_);
         f[BSVS] = -bsvs_dot + Math::antiwindup(bsvs, (bo - bsvs) / Ts6_, Bmin_, Bmax_);
         f[BR]   = -br + Math::clamp(Math::leadlag(v1, x3, Ts4_, Ts5_), Ksvs_ * Vemin_, Ksvs_ * Vemax_);
-        f[IR]   = -this->toComponentBase(ir) + vi * (bsvs + Bias_);
-        f[II]   = -this->toComponentBase(ii) - vr * (bsvs + Bias_);
+        f[Y_IR] = -this->toComponentBase(ir) + vi * (bsvs + Bias_);
+        f[Y_II] = -this->toComponentBase(ii) - vr * (bsvs + Bias_);
         f[QBR]  = -qbr + vi * ir - vr * ii;
-
         return 0;
       }
 
-      /**
-       * @brief Evaluate the terminal-current contribution to the bus
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[out] h Bus-current contributions on system base.
-       */
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Csvgn6<scalar_type, index_type>::evaluateBusResidual(
-          const ScalarT*                  y,
-          [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* wb,
-          ScalarT*                        h)
+      __attribute__((always_inline)) inline int Csvgn6<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT*,
+          ScalarT* h)
       {
-        const auto IR = static_cast<size_t>(Csvgn6InternalVariables::IR);
-        const auto II = static_cast<size_t>(Csvgn6InternalVariables::II);
-
-        h[0] = y[IR];
-        h[1] = y[II];
-
+        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
         return 0;
       }
 
@@ -477,46 +295,9 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Csvgn6<scalar_type, index_type>::RealT Csvgn6<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
@@ -527,10 +308,15 @@ namespace GridKit
         using InitialValue = typename ModelDataT::InitialValues;
 
         const Model::InitialValueReader initial_values(data, "Csvgn6");
-        const Model::ParameterReader    reader(data, "Csvgn6");
+        in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+        const Model::ParameterReader reader(data, "Csvgn6");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+        ii_      = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+        qbranch_ = initial_values.requireReal(InitialValue::qbranch);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Ts1_    = reader.readNonNegative(Params::Ts1).value_or(Ts1_);
         Vemax_  = reader.readReal(Params::Vemax).value_or(Vemax_);
@@ -564,26 +350,15 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::ir, [this]
-                      { return y_.getData()[static_cast<size_t>(Csvgn6InternalVariables::IR)]; });
+                      { return y_.getData()[Y_IR]; });
         monitor_->set(Variable::ii, [this]
-                      { return y_.getData()[static_cast<size_t>(Csvgn6InternalVariables::II)]; });
+                      { return y_.getData()[Y_II]; });
         monitor_->set(Variable::p, [this]
-                      { return Vr() * y_.getData()[static_cast<size_t>(Csvgn6InternalVariables::IR)] + Vi() * y_.getData()[static_cast<size_t>(Csvgn6InternalVariables::II)]; });
+                      { return w_.getData()[VR] * y_.getData()[Y_IR] + w_.getData()[VI] * y_.getData()[Y_II]; });
         monitor_->set(Variable::q, [this]
-                      { return y_.getData()[static_cast<size_t>(Csvgn6InternalVariables::QBR)]; });
+                      { return y_.getData()[QBR]; });
         monitor_->set(Variable::b, [this]
-                      { return y_.getData()[static_cast<size_t>(Csvgn6InternalVariables::BSVS)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Csvgn6<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Csvgn6: Ts1, Ts3, Ts5, and Ts6 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[BSVS]; });
       }
 
       /**
@@ -592,19 +367,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Csvgn6<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Ts1_ < TIME_CONSTANT_MINIMUM || Ts3_ < TIME_CONSTANT_MINIMUM || Ts5_ < TIME_CONSTANT_MINIMUM || Ts6_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Ts1_ = std::max(Ts1_, TIME_CONSTANT_MINIMUM);
-        Ts3_ = std::max(Ts3_, TIME_CONSTANT_MINIMUM);
-        Ts5_ = std::max(Ts5_, TIME_CONSTANT_MINIMUM);
-        Ts6_ = std::max(Ts6_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<CSVGN6_MANIFEST>({&Ts1_, &Ts3_, &Ts5_, &Ts6_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -615,32 +378,8 @@ namespace GridKit
           dvhi_ = Bpmax_ / Ksvs_;
           dvlo_ = Bpmin_ / Ksvs_;
         }
-        Ptol_ = static_cast<RealT>(1.0e-6);
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Csvgn6<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Csvgn6<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Csvgn6<scalar_type, index_type>::Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Csvgn6<scalar_type, index_type>::Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
     } // namespace Converter
   } // namespace PhasorDynamics
 } // namespace GridKit

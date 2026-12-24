@@ -119,13 +119,20 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units  | JSON         | Description                                                    | Default
+-------|--------|--------------|----------------------------------------------------------------|--------
+$I_r$  | [p.u.] | `ir`         | Initial real terminal current into the bus on system base      |
+$I_i$  | [p.u.] | `ii`         | Initial imaginary terminal current into the bus on system base |
+       | -      | `in_service` | Initial service status                                         | `true`
+$f$    | [p.u.] | `freq`       | Bus frequency, absolute per unit                               | 1.0
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -139,12 +146,6 @@ All internal derivatives initialize to zero.
   Q_\mathrm{load} &\leftarrow -\dfrac{V_i I_r - V_r I_i}{(a_4 V^{n_4} + a_5 V^{n_5} + a_6 V^{n_6})\left[1 + a_8(f - 1)\right]}
 \end{aligned}
 ```
-
-Initialization rejects a nonpositive denominator above.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

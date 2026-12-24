@@ -141,88 +141,34 @@ namespace GridKit
         checks.check(ports_.out.template get<GastPtiSignalOutputs::pmech>().connected(),
                      "pmech output must be assigned");
 
-        // An attached port must resolve to writable signal storage.
-        auto check_attached_signal =
-            [&]<GastPtiSignalInputs variable>(const char* name) -> bool
+        this->verifySignalInputs(ports_, checks);
+
+        if (h_.getSize() == h_size_)
         {
-          auto port = ports_.in.template get<variable>();
-
-          if (port.connected())
+          const auto& speed = ports_.in.template get<GastPtiSignalInputs::speed>();
+          const auto& pref  = ports_.in.template get<GastPtiSignalInputs::pref>();
+          const auto* pmech = &h_.getData()[PMECH];
+          if (speed.linked())
           {
-            if (!port.linked())
-            {
-              checks.fail(std::format("{} port attached with no linked source", name));
-            }
-            else
-            {
-              return true;
-            }
+            checks.check(&speed.readSignal() != pmech, "speed and pmech ports must use distinct signals");
           }
-          return false;
-        };
-
-        const auto omega_linked =
-            check_attached_signal
-                .template operator()<GastPtiSignalInputs::speed>("speed");
-        const auto        pref_linked =
-            check_attached_signal
-                .template operator()<GastPtiSignalInputs::pref>("pref");
-
-        if (y_indices_.getSize() == size_)
-        {
-          const auto* h = h_.getData();
-
-          if (omega_linked)
+          if (pref.linked())
           {
-            auto omega = ports_.in.template get<GastPtiSignalInputs::speed>();
-            checks.check(&omega.readSignal() != &h[PMECH],
-                         "speed and pmech ports must use distinct signals");
+            checks.check(&pref.readSignal() != pmech, "pref and pmech ports must use distinct signals");
           }
-          if (pref_linked)
+          if (speed.linked() && pref.linked())
           {
-            auto pref = ports_.in.template get<GastPtiSignalInputs::pref>();
-            checks.check(&pref.readSignal() != &h[PMECH],
-                         "pref and pmech ports must use distinct signals");
-          }
-          if (omega_linked && pref_linked)
-          {
-            auto omega       = ports_.in.template get<GastPtiSignalInputs::speed>();
-            auto omega_index = omega.signalVariableIndex();
-            auto pref        = ports_.in.template get<GastPtiSignalInputs::pref>();
-            auto pref_index  = pref.signalVariableIndex();
-
-            if (omega_index != INVALID_INDEX<IdxT>
-                || pref_index != INVALID_INDEX<IdxT>)
-            {
-              checks.check(omega_index != pref_index,
-                           "speed and pref ports must use distinct signals");
-            }
+            const auto speed_index = speed.signalVariableIndex();
+            const auto pref_index  = pref.signalVariableIndex();
+            checks.check(speed_index == INVALID_INDEX<IdxT> || speed_index != pref_index,
+                         "speed and pref ports must use distinct signals");
           }
         }
 
         return checks;
       }
 
-      /**
-       * @brief Initialize GASTPTI from the seeded mechanical-power port
-       *
-       * Reads the required system-base `pmech` seed and optional speed input,
-       * resolves the valve mask, and seats every
-       * algebraic row. For an active response interval, it inverts the smooth
-       * low-value selector so its output reproduces the initialized flow; this
-       * requires a positive temperature margin. A collapsed response interval
-       * holds the valve at its initial position, so its algebraic selector is
-       * seated without that active-flow constraint.
-       * Every seed, candidate, and mask is checked before state, latches,
-       * derivatives, or attached signals are modified.
-       *
-       * @pre allocate() has completed.
-       * @pre The machine model has seeded the assigned `pmech` node.
-       *
-       * @return int 0 on success; nonzero when allocation, configuration,
-       *             seed, candidate, valve-limit, or active temperature-
-       *             gate checks fail.
-       */
+      /// Initialize from this device's operating point.
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::initialize()
       {
@@ -238,101 +184,27 @@ namespace GridKit
           return 1;
         }
 
-        auto*       y = y_.getData();
-        const auto* h = h_.getData();
+        auto* y = y_.getData();
+        auto* h = h_.getData();
 
-        const ScalarT pmech_system0 = h[PMECH];
-        if (!std::isfinite(static_cast<RealT>(pmech_system0)))
-        {
-          Log::error() << "GastPti: initial pmech seed must be finite\n";
-          return 1;
-        }
+        const ScalarT xflow{std::clamp(this->toComponentBase(pmech_) + Dturb_ * speed_, Vmin_, Vmax_)};
+        const ScalarT vload{this->toComponentBase(pref_) - speed_ / R_};
+        const ScalarT vtemp = At_ + Kt_ * (At_ - xflow);
 
-        RealT omega0 = ZERO<RealT>;
-        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          omega0 = static_cast<RealT>(omega_port.readSignal());
-        }
+        y[XVALVE] = xflow;
+        y[XFLOW]  = xflow;
+        y[XTEMP]  = xflow;
+        y[VLOAD]  = vload;
+        y[VTEMP]  = vtemp;
+        y[VLV]    = Math::min(vload, vtemp);
+        h[PMECH]  = pmech_;
 
-        if (!std::isfinite(omega0))
-        {
-          Log::error() << "GastPti: initial speed input must be finite\n";
-          return 1;
-        }
-
-        const ScalarT pmech0       = this->toComponentBase(pmech_system0);
-        const RealT   pmech0_value = static_cast<RealT>(pmech0);
-        const RealT   xflow0       = pmech0_value + Dturb_ * omega0;
-        const RealT   vtemp0       = At_ + Kt_ * (At_ - xflow0);
-        if (!std::isfinite(pmech0_value) || !std::isfinite(xflow0)
-            || !std::isfinite(vtemp0))
-        {
-          Log::error() << "GastPti: initial power, fuel-flow, and temperature candidates must be finite\n";
-          return 1;
-        }
-
-        if (xflow0 < Vmin_ || xflow0 > Vmax_)
-        {
-          Log::error() << "GastPti: initial fuel flow is outside [Vmin, Vmax]\n";
-          return 1;
-        }
-
-        const bool valve_active = Vmin_ < Vmax_;
-        RealT      vload0       = xflow0;
-        RealT      vlv0         = ZERO<RealT>;
-        if (valve_active)
-        {
-          const RealT margin = vtemp0 - xflow0;
-          if (!std::isfinite(margin) || margin <= ZERO<RealT>)
-          {
-            Log::error()
-                << "GastPti: active initial temperature-gate margin must be finite and positive\n";
-            return 1;
-          }
-
-          // Invert the smooth LV gate so its output reproduces the active
-          // initial fuel flow. This stable form avoids subtracting two large,
-          // nearly equal values when the temperature margin is large.
-          vload0 = xflow0 + (margin - iramp(margin));
-          vlv0   = xflow0;
-        }
-        else
-        {
-          // A fixed valve does not require the selector output to equal xflow.
-          // Seat the selector and reference equations at the operating point.
-          vlv0 = static_cast<RealT>(Math::min(vload0, vtemp0));
-        }
-
-        const RealT pref_component0 = vload0 + omega0 / R_;
-        const RealT pref0           = this->toSystemBase(pref_component0);
-        if (!std::isfinite(vload0) || !std::isfinite(vlv0)
-            || !std::isfinite(pref_component0) || !std::isfinite(pref0))
-        {
-          Log::error()
-              << "GastPti: initial selector, load-demand, and reference candidates must be finite\n";
-          return 1;
-        }
-
-        s_valve_ = ZERO<RealT>;
-        if (valve_active)
-        {
-          s_valve_ = ONE<RealT>;
-        }
-
-        y[XVALVE] = static_cast<ScalarT>(xflow0);
-        y[XFLOW]  = static_cast<ScalarT>(xflow0);
-        y[XTEMP]  = static_cast<ScalarT>(xflow0);
-        y[VLOAD]  = static_cast<ScalarT>(vload0);
-        y[VTEMP]  = static_cast<ScalarT>(vtemp0);
-        y[VLV]    = static_cast<ScalarT>(vlv0);
-
-        pref_set_ = static_cast<RealT>(pref0);
-        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
-
+        auto* w  = w_.getData();
+        w[OMEGA] = speed_;
+        w[PREF]  = pref_;
+        w_.setDataUpdated();
         y_.setDataUpdated();
+        h_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
         // For DependencyTracking::Variable, set variable numbers
@@ -383,42 +255,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::setIndices()
       {
-        w_indices_.setToConst(INVALID_INDEX<IdxT>);
-
-        auto* w_indices = w_indices_.getData();
-
-        if (auto speed_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          w_indices[OMEGA] = speed_port.signalVariableIndex();
-        }
-        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
-        {
-          w_indices[PREF] = pref_port.signalVariableIndex();
-        }
-
-        w_indices_.setDataUpdated();
-
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /// Use the initialized reference and zero speed deviation for unconnected inputs.
+      /// Unconnected inputs retain their operating-point values.
       template <typename scalar_type, typename index_type>
       void GastPti<scalar_type, index_type>::gather()
       {
-        auto* w = w_.getData();
-
-        w[OMEGA] = ZERO<RealT>;
-        w[PREF]  = pref_set_;
-
-        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          w[OMEGA] = omega_port.readSignal();
-        }
-        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
-        {
-          w[PREF] = pref_port.readSignal();
-        }
-
+        this->gatherInputs(ports_);
         w_.setDataUpdated();
       }
 
@@ -557,6 +402,12 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void GastPti<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "GastPti");
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+
         using Params = typename ModelDataT::Parameters;
 
         const Model::ParameterReader reader(data, "GastPti");
@@ -675,26 +526,6 @@ namespace GridKit
         }
 
         s_valve_ = ONE<RealT>;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * This initialization-only helper is not called by the differentiated
-       * residual path.
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals `value`.
-       *
-       * @pre `value` is finite and strictly positive.
-       */
-      template <typename scalar_type, typename index_type>
-      auto GastPti<scalar_type, index_type>::iramp(RealT value) -> RealT
-      {
-        assert(std::isfinite(value) && value > ZERO<RealT>);
-
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
       }
 
     } // namespace Governor

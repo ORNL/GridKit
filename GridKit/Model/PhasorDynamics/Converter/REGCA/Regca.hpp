@@ -100,7 +100,7 @@ namespace GridKit
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
         using SignalT             = Signals::SignalConnector<ScalarT, IdxT>;
-        using ModelDataT          = RegcaData<RealT, IdxT>;
+        using ModelDataT          = typename RegcaData<RealT, IdxT>::View;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Regca, RegcaData>;
@@ -125,6 +125,8 @@ namespace GridKit
         static constexpr auto H_II = static_cast<size_t>(RegcaCouplingTerms::II);
 
       public:
+        static constexpr const auto& manifest = REGCA_MANIFEST;
+
         explicit Regca(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -230,8 +232,6 @@ namespace GridKit
                        * gap_rate;
         }
 
-        static RealT iramp(RealT value);
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static constexpr RealT KL_                   = static_cast<RealT>(100.0);
         static constexpr RealT EPSILON               = std::numeric_limits<RealT>::epsilon();
@@ -267,11 +267,14 @@ namespace GridKit
         RealT use_rqmin_{0};
 
         // Unattached command setpoints
-        ScalarT ipcmd_set_{0};
-        ScalarT iqcmd_set_{0};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        /// Device operating point on system base.
+        RealT ipcmd_{0};
+        RealT iqcmd_{0};
+        bool  in_service_{true};
       };
     } // namespace Converter
   } // namespace PhasorDynamics

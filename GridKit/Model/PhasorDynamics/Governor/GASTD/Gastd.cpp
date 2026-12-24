@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GASTD governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GastdImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Gastd<double, long int>;
       template class Gastd<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Gastd, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -73,6 +73,7 @@ namespace GridKit
         qbranch,    ///< Reactive power into the bus
         pmech,      ///< Mechanical power
         rext,       ///< External rotor resistance
+        bsh,        ///< Shunt susceptance on component base
       };
 
       /**
@@ -148,6 +149,7 @@ namespace GridKit
               {GenwriInitialValues::qbranch, "p.u.", "Reactive power into the bus"},
               {GenwriInitialValues::pmech, "p.u.", "Mechanical power"},
               {GenwriInitialValues::rext, "p.u.", "External rotor resistance"},
+              {GenwriInitialValues::bsh, "p.u.", "Shunt susceptance on component base"},
           }},
       };
 

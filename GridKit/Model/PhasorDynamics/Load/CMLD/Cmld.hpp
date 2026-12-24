@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/CMLD/CmldData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     /// Internal variables of a `Cmld`.
     enum class CmldInternalVariables : size_t
     {
@@ -70,10 +63,18 @@ namespace GridKit
       II,      ///< \f$I_i\f$ Terminal current, imaginary component (system base)
     };
 
-    /// External signal variables of a `Cmld`.
+    /// External variables of a `Cmld`.
     enum class CmldExternalVariables : size_t
     {
       FREQ, ///< \f$f\f$ Bus frequency, absolute per unit
+      VR,
+      VI,
+    };
+
+    enum class CmldCouplingTerms : size_t
+    {
+      IR,
+      II,
     };
 
     /**
@@ -85,51 +86,92 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Cmld : public Component<scalar_type, index_type>
     {
-      using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::allocated_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::freq_system_base_;
-      using Component<scalar_type, index_type>::va_system_base_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::ws_;
-      using Component<scalar_type, index_type>::ws_indices_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
+      using Component<scalar_type, index_type>::freq_system_base_;
+      using Component<scalar_type, index_type>::va_system_base_;
 
     private:
       using ScalarT      = scalar_type;
       using IdxT         = index_type;
       using RealT        = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT   = CmldData<RealT, IdxT>;
-      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+      using ModelDataT   = typename CmldData<RealT, IdxT>::View;
+      using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
       using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
       using MonitorT     = Model::VariableMonitor<Cmld, CmldData>;
 
-    public:
-      explicit Cmld(const ModelDataT& data);
-      ~Cmld();
+      static constexpr auto OMEGA_A = static_cast<size_t>(CmldInternalVariables::OMEGA_A);
+      static constexpr auto EPR_A   = static_cast<size_t>(CmldInternalVariables::EPR_A);
+      static constexpr auto EPI_A   = static_cast<size_t>(CmldInternalVariables::EPI_A);
+      static constexpr auto EPPR_A  = static_cast<size_t>(CmldInternalVariables::EPPR_A);
+      static constexpr auto EPPI_A  = static_cast<size_t>(CmldInternalVariables::EPPI_A);
+      static constexpr auto OMEGA_B = static_cast<size_t>(CmldInternalVariables::OMEGA_B);
+      static constexpr auto EPR_B   = static_cast<size_t>(CmldInternalVariables::EPR_B);
+      static constexpr auto EPI_B   = static_cast<size_t>(CmldInternalVariables::EPI_B);
+      static constexpr auto EPPR_B  = static_cast<size_t>(CmldInternalVariables::EPPR_B);
+      static constexpr auto EPPI_B  = static_cast<size_t>(CmldInternalVariables::EPPI_B);
+      static constexpr auto OMEGA_C = static_cast<size_t>(CmldInternalVariables::OMEGA_C);
+      static constexpr auto EPR_C   = static_cast<size_t>(CmldInternalVariables::EPR_C);
+      static constexpr auto EPI_C   = static_cast<size_t>(CmldInternalVariables::EPI_C);
+      static constexpr auto EPPR_C  = static_cast<size_t>(CmldInternalVariables::EPPR_C);
+      static constexpr auto EPPI_C  = static_cast<size_t>(CmldInternalVariables::EPPI_C);
+      static constexpr auto VF_D    = static_cast<size_t>(CmldInternalVariables::VF_D);
+      static constexpr auto TEMP_D  = static_cast<size_t>(CmldInternalVariables::TEMP_D);
+      static constexpr auto FF      = static_cast<size_t>(CmldInternalVariables::FF);
+      static constexpr auto GEL     = static_cast<size_t>(CmldInternalVariables::GEL);
+      static constexpr auto GS      = static_cast<size_t>(CmldInternalVariables::GS);
+      static constexpr auto BS      = static_cast<size_t>(CmldInternalVariables::BS);
+      static constexpr auto VSR     = static_cast<size_t>(CmldInternalVariables::VSR);
+      static constexpr auto VSI     = static_cast<size_t>(CmldInternalVariables::VSI);
+      static constexpr auto VLR     = static_cast<size_t>(CmldInternalVariables::VLR);
+      static constexpr auto VLI     = static_cast<size_t>(CmldInternalVariables::VLI);
+      static constexpr auto IFR     = static_cast<size_t>(CmldInternalVariables::IFR);
+      static constexpr auto IFI     = static_cast<size_t>(CmldInternalVariables::IFI);
+      static constexpr auto IR_A    = static_cast<size_t>(CmldInternalVariables::IR_A);
+      static constexpr auto II_A    = static_cast<size_t>(CmldInternalVariables::II_A);
+      static constexpr auto IR_B    = static_cast<size_t>(CmldInternalVariables::IR_B);
+      static constexpr auto II_B    = static_cast<size_t>(CmldInternalVariables::II_B);
+      static constexpr auto IR_C    = static_cast<size_t>(CmldInternalVariables::IR_C);
+      static constexpr auto II_C    = static_cast<size_t>(CmldInternalVariables::II_C);
+      static constexpr auto GM_D    = static_cast<size_t>(CmldInternalVariables::GM_D);
+      static constexpr auto BM_D    = static_cast<size_t>(CmldInternalVariables::BM_D);
+      static constexpr auto IR_D    = static_cast<size_t>(CmldInternalVariables::IR_D);
+      static constexpr auto II_D    = static_cast<size_t>(CmldInternalVariables::II_D);
+      static constexpr auto Y_IR    = static_cast<size_t>(CmldInternalVariables::IR);
+      static constexpr auto Y_II    = static_cast<size_t>(CmldInternalVariables::II);
 
-      int setGridKitComponentID(IdxT component_id) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      static constexpr auto FREQ = static_cast<size_t>(CmldExternalVariables::FREQ);
+      static constexpr auto VR   = static_cast<size_t>(CmldExternalVariables::VR);
+      static constexpr auto VI   = static_cast<size_t>(CmldExternalVariables::VI);
+
+      static constexpr auto H_IR = static_cast<size_t>(CmldCouplingTerms::IR);
+      static constexpr auto H_II = static_cast<size_t>(CmldCouplingTerms::II);
+
+      bool in_service_{true};
+
+    public:
+      static constexpr const auto& manifest = CMLD_MANIFEST;
+
+      explicit Cmld(const ModelDataT& data);
+      ~Cmld() override;
+
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setIndices() override final;
+      void gather() override final;
+      void scatter() override final;
+      int  evaluateResidual() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
-      int                        setSignalIndices() override final;
 
       BusPortsT& getBusPorts()
       {
@@ -146,14 +188,13 @@ namespace GridKit
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f);
 
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       h);
 
     private:
@@ -161,23 +202,13 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      /// Bisect a bracketed nondecreasing residual to machine rounding.
-      template <typename FuncT>
-      static RealT bisect(RealT a, RealT b, FuncT residual);
-
-      /// Voltage where the running curve below breakdown meets the stall curve.
-      static RealT stallBreak(RealT po, RealT kp2, RealT np2, RealT vbrk, RealT gstall);
-
-      ScalarT& Vr();
-      ScalarT& Vi();
-      ScalarT& Ir();
-      ScalarT& Ii();
-
-      static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-      static void            logTimeConstantWarning();
-
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT speed_a_{ZERO<RealT>};
+      RealT speed_b_{ZERO<RealT>};
+      RealT speed_c_{ZERO<RealT>};
+      RealT bf_{ZERO<RealT>};
+      RealT freq_{ONE<RealT>};
       RealT Mbase_{ZERO<RealT>};
       RealT Bss_{ZERO<RealT>};
       RealT Rfdr_{static_cast<RealT>(0.04)};
@@ -301,6 +332,7 @@ namespace GridKit
       RealT MD_{ZERO<RealT>};
       RealT GstD_{ZERO<RealT>};
       RealT BstD_{ZERO<RealT>};
+      RealT KqD_{ZERO<RealT>};
       RealT Vbk_{ZERO<RealT>};
       RealT Fst_{ZERO<RealT>};
       RealT P3_{ZERO<RealT>};
@@ -319,7 +351,6 @@ namespace GridKit
       RealT WD_{ZERO<RealT>};
       RealT PoD_{ZERO<RealT>};
       RealT QoD_{ZERO<RealT>};
-      RealT VsbD_{ZERO<RealT>};
       RealT Pel0_{ZERO<RealT>};
       RealT Pst_{ZERO<RealT>};
       RealT Qst_{ZERO<RealT>};
@@ -328,9 +359,6 @@ namespace GridKit
       RealT Xf_{ZERO<RealT>};
       RealT Bf1_{ZERO<RealT>};
       RealT Bf2_{ZERO<RealT>};
-
-      /// Values of unattached signal inputs
-      ScalarT freq_set_{ONE<RealT>};
 
       BusPortsT                 bus_ports_;
       SignalPortsT              ports_;

@@ -8,14 +8,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
 #include <numbers>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/WT3T1/Wt3t1.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/WT3T1/Wt3t1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
       Wt3t1<scalar_type, index_type>::Wt3t1(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Wt3t1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Wt3t1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Wt3t1CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Wt3t1InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Wt3t1<scalar_type, index_type>::~Wt3t1()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Wt3t1<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Wt3t1<scalar_type, index_type>::~Wt3t1() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,49 +52,23 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wt3t1<scalar_type, index_type>::allocate()
       {
-        const auto OMEGAT = static_cast<size_t>(Wt3t1InternalVariables::OMEGAT);
-        const auto OMEGAG = static_cast<size_t>(Wt3t1InternalVariables::OMEGAG);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Wt3t1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Wt3t1SignalOutputs::speedg>())
         {
-          port.link(&y[OMEGAG], &(this->getVariableIndex(static_cast<IdxT>(OMEGAG))));
+          port.link(&y[OMEGAG], &indices[OMEGAG]);
         }
         if (auto port = ports_.out.template get<Wt3t1SignalOutputs::speedt>())
         {
-          port.link(&y[OMEGAT], &(this->getVariableIndex(static_cast<IdxT>(OMEGAT))));
+          port.link(&y[OMEGAT], &indices[OMEGAT]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the WT3T1 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -122,90 +85,47 @@ namespace GridKit
         checks.check(ports_.out.template get<Wt3t1SignalOutputs::speedg>().connected(), "speedg output signal must be assigned");
         checks.check(ports_.in.template get<Wt3t1SignalInputs::pelec>().connected(), "pelec input signal must be assigned");
 
-        auto check_attached_signal = [&]<Wt3t1SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Wt3t1SignalInputs::pelec>("pelec");
-        check_attached_signal.template operator()<Wt3t1SignalInputs::theta>("theta");
-        check_attached_signal.template operator()<Wt3t1SignalInputs::pm0>("pm0");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt3t1<scalar_type, index_type>::initialize()
       {
-        const auto OMEGAT = static_cast<size_t>(Wt3t1InternalVariables::OMEGAT);
-        const auto TTW    = static_cast<size_t>(Wt3t1InternalVariables::TTW);
-        const auto OMEGAG = static_cast<size_t>(Wt3t1InternalVariables::OMEGAG);
-        const auto DELTAG = static_cast<size_t>(Wt3t1InternalVariables::DELTAG);
-        const auto PMECH  = static_cast<size_t>(Wt3t1InternalVariables::PMECH);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt3t1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT omegag = static_cast<RealT>(y[OMEGAG]);
+        const ScalarT omegag{speedg_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT theta{theta_};
+        const ScalarT pm0{this->toComponentBase(pm0_)};
 
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        speed_              = static_cast<RealT>(omegag);
+        const ScalarT tload = pelec / omegag + Damp_ * (omegag - ONE<RealT>);
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
+        y[OMEGAT] = speedt_;
+        y[TTW]    = two_mass_ * tload;
+        y[OMEGAG] = speedg_;
+        y[DELTAG] = ZERO<RealT>;
+        y[PMECH]  = this->toSystemBase(pm0 - Kaero_ * theta * (theta - pitch_));
 
-        ret = std::isfinite(omegag) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Wt3t1: initial values must be finite\n";
-          return 1;
-        }
+        w[PELEC] = ScalarT{pelec_};
+        w[THETA] = ScalarT{theta_};
+        w[PM0]   = ScalarT{pm0_};
 
-        ret = omegag > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt3t1: initial generator speed must be positive\n";
-          return 1;
-        }
-
-        speed_             = omegag;
-        const RealT omegat = omegag;
-        const RealT deltag = ZERO<RealT>;
-        const RealT tload  = pelec / omegag + Damp_ * (omegag - ONE<RealT>);
-        const RealT ttw    = two_mass_ * tload;
-        const RealT pmech  = this->toSystemBase(tload * omegat);
-
-        y[OMEGAT] = omegat;
-        y[TTW]    = ttw;
-        y[DELTAG] = deltag;
-        y[PMECH]  = pmech;
-
-        theta_set_ = pitch_;
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::theta>())
-        {
-          port.writeValue(theta_set_);
-        }
-        pm0_set_ = this->toSystemBase(tload * omegat);
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pm0>())
-        {
-          port.writeValue(pm0_set_);
-        }
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -224,11 +144,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wt3t1<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto OMEGAT = static_cast<size_t>(Wt3t1InternalVariables::OMEGAT);
-        const auto TTW    = static_cast<size_t>(Wt3t1InternalVariables::TTW);
-        const auto OMEGAG = static_cast<size_t>(Wt3t1InternalVariables::OMEGAG);
-        const auto DELTAG = static_cast<size_t>(Wt3t1InternalVariables::DELTAG);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[OMEGAT] = true;
         tag_[TTW]    = true;
@@ -237,80 +152,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Wt3t1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Wt3t1<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Wt3t1<scalar_type, index_type>::setSignalIndices()
+      void Wt3t1<scalar_type, index_type>::gather()
       {
-        const auto PELEC = static_cast<size_t>(Wt3t1ExternalVariables::PELEC);
-        const auto THETA = static_cast<size_t>(Wt3t1ExternalVariables::THETA);
-        const auto PM0   = static_cast<size_t>(Wt3t1ExternalVariables::PM0);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::theta>())
-        {
-          ws_indices_[THETA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pm0>())
-        {
-          ws_indices_[PM0] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Wt3t1<scalar_type, index_type>::evaluateResidual()
       {
-        const auto PELEC = static_cast<size_t>(Wt3t1ExternalVariables::PELEC);
-        const auto THETA = static_cast<size_t>(Wt3t1ExternalVariables::THETA);
-        const auto PM0   = static_cast<size_t>(Wt3t1ExternalVariables::PM0);
-
-        auto* ws = ws_.getData();
-
-        ws[PELEC] = pelec_set_;
-        ws[THETA] = theta_set_;
-        ws[PM0]   = pm0_set_;
-
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::theta>())
-        {
-          ws[THETA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pm0>())
-        {
-          ws[PM0] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -319,35 +178,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Wt3t1<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto OMEGAT = static_cast<size_t>(Wt3t1InternalVariables::OMEGAT);
-        const auto TTW    = static_cast<size_t>(Wt3t1InternalVariables::TTW);
-        const auto OMEGAG = static_cast<size_t>(Wt3t1InternalVariables::OMEGAG);
-        const auto DELTAG = static_cast<size_t>(Wt3t1InternalVariables::DELTAG);
-        const auto PMECH  = static_cast<size_t>(Wt3t1InternalVariables::PMECH);
-
-        const auto PELEC = static_cast<size_t>(Wt3t1ExternalVariables::PELEC);
-        const auto THETA = static_cast<size_t>(Wt3t1ExternalVariables::THETA);
-        const auto PM0   = static_cast<size_t>(Wt3t1ExternalVariables::PM0);
-
         const ScalarT omegat = y[OMEGAT];
         const ScalarT ttw    = y[TTW];
         const ScalarT omegag = y[OMEGAG];
@@ -358,9 +195,9 @@ namespace GridKit
         const ScalarT omegag_dot = yp[OMEGAG];
         const ScalarT deltag_dot = yp[DELTAG];
 
-        const ScalarT pelec = this->toComponentBase(ws[PELEC]);
-        const ScalarT theta = ws[THETA];
-        const ScalarT pm0   = this->toComponentBase(ws[PM0]);
+        const ScalarT pelec = this->toComponentBase(w[PELEC]);
+        const ScalarT theta = w[THETA];
+        const ScalarT pm0   = this->toComponentBase(w[PM0]);
 
         const ScalarT wbase  = static_cast<ScalarT>(TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_);
         const ScalarT tmech  = this->toComponentBase(pmech) / omegat;
@@ -382,18 +219,26 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Wt3t1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wt3t1");
+        const Model::InitialValueReader initial_values(data, "Wt3t1");
+        const Model::ParameterReader    reader(data, "Wt3t1");
+
+        speedg_ = initial_values.requireReal(InitialValue::speedg);
+        speedt_ = initial_values.requireReal(InitialValue::speedt);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        theta_  = initial_values.readReal(InitialValue::theta).value_or(theta_);
+        pm0_    = initial_values.readReal(InitialValue::pm0).value_or(pm0_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         VW_     = reader.readReal(Params::VW).value_or(VW_);
@@ -417,15 +262,15 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::speedt, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt3t1InternalVariables::OMEGAT)]; });
+                      { return y_.getData()[OMEGAT]; });
         monitor_->set(Variable::speedg, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt3t1InternalVariables::OMEGAG)]; });
+                      { return y_.getData()[OMEGAG]; });
         monitor_->set(Variable::twist, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt3t1InternalVariables::TTW)]; });
+                      { return y_.getData()[TTW]; });
         monitor_->set(Variable::deltag, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt3t1InternalVariables::DELTAG)]; });
+                      { return y_.getData()[DELTAG]; });
         monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt3t1InternalVariables::PMECH)]; });
+                      { return y_.getData()[PMECH]; });
       }
 
       /**

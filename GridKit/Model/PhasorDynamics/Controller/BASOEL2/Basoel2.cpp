@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the BASOEL2 limiter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Basoel2Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Basoel2<double, long int>;
       template class Basoel2<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Basoel2, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

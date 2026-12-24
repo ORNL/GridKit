@@ -1,3 +1,5 @@
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenrouImpl.hpp"
 
 namespace GridKit
@@ -26,5 +28,6 @@ namespace GridKit
     template class Genrou<DependencyTracking::Variable, long int>;
     template class Genrou<DependencyTracking::Variable, size_t>;
 
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Genrou, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

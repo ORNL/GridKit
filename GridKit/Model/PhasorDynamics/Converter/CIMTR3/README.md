@@ -11,8 +11,8 @@ dynamics, saturation, and its own swing equation.
 - The stator resistance is zero, so the air-gap torque equals the electrical
   power in per unit.
 - Saturation opposes $E''$ in phase, as in CIM5.
-- The shunt susceptance $B_\mathrm{sh}$ supplies the difference between the
-  initial and machine reactive power.
+- The state file gives the shunt susceptance `bsh`. $B_\mathrm{sh}$ supplies
+  the difference between the initial and machine reactive power.
 - `Switch` must be 0; PowerWorld does not document other values.
 - Starting from standstill is not modeled, so `SYN-POW`, the mechanical power
   at synchronous speed, is not a parameter.
@@ -88,15 +88,15 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`pmech`   | Input  | Unknown | Mechanical power
-`speed`   | Output | Known   | Machine speed deviation
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`pmech`   | Input  | Known | Mechanical power
+`speed`   | Output | Known | Machine speed deviation
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -190,12 +190,24 @@ Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
 
 ## Initialization
 
+### Initial Values
+
+Symbol          | Units  | JSON         | Description                                                    | Default
+----------------|--------|--------------|----------------------------------------------------------------|--------
+$I_r$           | [p.u.] | `ir`         | Initial real terminal current into the bus on system base      |
+$I_i$           | [p.u.] | `ii`         | Initial imaginary terminal current into the bus on system base |
+                | -      | `in_service` | Initial service status                                         | `true`
+$\omega$        | [p.u.] | `speed`      | Machine speed deviation                                        |
+$P^\mathrm{br}$ | [p.u.] | `pbranch`    | Active power into the bus                                      |
+$Q^\mathrm{br}$ | [p.u.] | `qbranch`    | Reactive power into the bus                                    |
+$P_\mathrm{m}$  | [p.u.] | `pmech`      | Mechanical power                                               | 0.0
+$B_\mathrm{sh}$ | [p.u.] | `bsh`        | Shunt susceptance on component base                            |
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -205,27 +217,18 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
-  P &\leftarrow k_\mathrm{base}P^\mathrm{br} \\
-  \omega &\leftarrow \text{smallest root of } V_r I_{\mathrm{g},r} + V_i I_{\mathrm{g},i} = P \text{ with zero flux derivatives} \\
-  E'_r, E'_i, E_{\mathrm{k},r}, E_{\mathrm{k},i}, I_{\mathrm{g},r}, I_{\mathrm{g},i} &\leftarrow \text{steady-state solution at } \omega \\
-  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[k_\mathrm{base}Q^\mathrm{br} - (V_i I_{\mathrm{g},r} - V_r I_{\mathrm{g},i})\right]
+  \omega_0 &\leftarrow 2\pi f_\mathrm{base} \\
+  a &\leftarrow \omega_0 T_\mathrm{k}\omega \\
+  E''_i &\leftarrow V_i + X_\mathrm{s} I_{\mathrm{g},r} \\
+  n_i &\leftarrow E''_i - c_1\Delta X' I_{\mathrm{g},r} \\
+  E''_r &\leftarrow V_r - X_\mathrm{s} I_{\mathrm{g},i} \\
+  n_r &\leftarrow E''_r + c_1\Delta X' I_{\mathrm{g},i} \\
+  E_{\mathrm{k},i} &\leftarrow \dfrac{n_i + c_1 a n_r}{1 + c_1^2 a^2} \\
+  E_{\mathrm{k},r} &\leftarrow \dfrac{n_r - c_1 a n_i}{1 + c_1^2 a^2} \\
+  E'_i &\leftarrow E_{\mathrm{k},i} - a E_{\mathrm{k},r} + \Delta X' I_{\mathrm{g},r} \\
+  E'_r &\leftarrow E_{\mathrm{k},r} + a E_{\mathrm{k},i} - \Delta X' I_{\mathrm{g},i}
 \end{aligned}
 ```
-
-Initialization rejects $P \le 0$ and $P$ above the pull-out power.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow (1 + \omega)P^\mathrm{br}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

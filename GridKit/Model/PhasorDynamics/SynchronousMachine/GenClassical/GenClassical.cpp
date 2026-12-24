@@ -5,6 +5,8 @@
  * @brief Definition of a classical generator model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenClassicalImpl.hpp"
 
 namespace GridKit
@@ -27,5 +29,7 @@ namespace GridKit
     // Available template instantiations
     template class GenClassical<double, long int>;
     template class GenClassical<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<GenClassical, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

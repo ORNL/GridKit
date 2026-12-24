@@ -77,6 +77,7 @@ namespace GridKit
         pelec, ///< Machine electrical power
         paux,  ///< Auxiliary power input
         pref,  ///< Active-power reference
+        gate,  ///< Gate position
       };
 
       /**
@@ -155,6 +156,7 @@ namespace GridKit
               {WpidhyInitialValues::pelec, "p.u.", "Machine electrical power"},
               {WpidhyInitialValues::paux, "p.u.", "Auxiliary power input"},
               {WpidhyInitialValues::pref, "p.u.", "Active-power reference"},
+              {WpidhyInitialValues::gate, "p.u.", "Gate position"},
           }},
       };
 

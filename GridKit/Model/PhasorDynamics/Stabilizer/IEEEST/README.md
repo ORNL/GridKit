@@ -173,7 +173,7 @@ $V_{\mathrm{ss}}$ | [p.u.] | `output` | Limited stabilizer output |
 
 ### Internal Initialization
 
-The input $u$ determines the steady state. All derivatives start at zero.
+The state gives the input $u$, which determines the steady state. All derivatives initialize to zero.
 
 ```math
 \begin{aligned}

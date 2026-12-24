@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the TURCZT governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "TurcztImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Turczt<double, long int>;
       template class Turczt<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Turczt, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

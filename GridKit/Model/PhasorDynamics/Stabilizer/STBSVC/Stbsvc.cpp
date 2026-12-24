@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the STBSVC stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "StbsvcImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Stbsvc<double, long int>;
       template class Stbsvc<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Stbsvc, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

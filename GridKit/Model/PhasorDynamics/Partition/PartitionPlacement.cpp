@@ -98,72 +98,48 @@ namespace GridKit
       group_leaf_.assign(num_devices, INVALID_INDEX<IdxT>);
     }
 
-    /**
-     * @brief Add the devices of all types, in the order of fillSystem().
-     *
-     * Devices are numbered in this order.
-     */
+    /// Number devices by case position and collect the bus and signal IDs
+    /// used to place each group. Shared bus signals cannot cross systems.
     template <typename real_type, typename index_type>
     void PartitionPlacement<real_type, index_type>::addAllDevices()
     {
-      visitDeviceData([this](const auto&, const auto& devices)
-                      { this->addDevices(devices); },
-                      data_);
-    }
-
-    /**
-     * @brief Record the label, buses and signals of each device
-     *
-     * Buses are stored as case bus indices. Each signal port of a device
-     * appends one entry to `signal_use_device_` (the device index) and
-     * `signal_use_id_` (the signal ID).
-     *
-     * @todo Place devices using a bus signal in the leaf where the bus is internal.
-     */
-    template <typename real_type, typename index_type>
-    template <class DeviceDataT>
-    void PartitionPlacement<real_type, index_type>::addDevices(
-        const std::vector<DeviceDataT>& devices)
-    {
-      for (const auto& device_data : devices)
+      for (const auto& data : data_.devices)
       {
         const IdxT device = device_labels_.size();
-        device_labels_.push_back(device_data.label());
-        device_buses_.emplace_back();
-
-        // Case bus indices of the device's buses
-        for (const auto& port : device_data.buses)
+        device_labels_.push_back(data.label());
+        auto& buses = device_buses_.emplace_back();
+        for (const auto& id : data.buses)
         {
-          checks_.check(bus_index_.contains(port.second),
-                        std::format("device {} uses unknown bus {}",
-                                    device_data.label(),
-                                    port.second));
-          if (bus_index_.contains(port.second))
+          if (!id)
           {
-            device_buses_[device].push_back(bus_index_.at(port.second));
+            continue;
+          }
+          const auto it = bus_index_.find(*id);
+          if (it != bus_index_.end())
+          {
+            buses.push_back(it->second);
+          }
+          else
+          {
+            checks_.fail(std::format("device {} uses unknown bus {}", data.label(), *id));
           }
         }
 
-        // A signal of a bus stays in the bus's system, and subsystems do not
-        // see their parent's signals. Devices using one are rejected for now.
-        for (const auto& port : device_data.signal_inputs)
+        const auto add_signals = [&](const auto& ports)
         {
-          signal_use_device_.push_back(device);
-          signal_use_id_.push_back(port.second);
-          checks_.check(!signal_bus_.contains(port.second),
-                        std::format("device {} uses signal {} of a bus",
-                                    device_data.label(),
-                                    port.second));
-        }
-        for (const auto& port : device_data.signal_outputs)
-        {
-          signal_use_device_.push_back(device);
-          signal_use_id_.push_back(port.second);
-          checks_.check(!signal_bus_.contains(port.second),
-                        std::format("device {} uses signal {} of a bus",
-                                    device_data.label(),
-                                    port.second));
-        }
+          for (const auto& id : ports)
+          {
+            if (id)
+            {
+              signal_use_device_.push_back(device);
+              signal_use_id_.push_back(*id);
+              checks_.check(!signal_bus_.contains(*id),
+                            std::format("device {} uses signal {} of a bus", data.label(), *id));
+            }
+          }
+        };
+        add_signals(data.signal_inputs);
+        add_signals(data.signal_outputs);
       }
     }
 
@@ -184,9 +160,7 @@ namespace GridKit
       top.bus.clear();
       top.signal.clear();
 
-      visitDeviceData([](const auto&, auto& devices)
-                      { devices.clear(); },
-                      top);
+      top.devices.clear();
 
       buildSystem(partition, top);
 
@@ -365,8 +339,7 @@ namespace GridKit
      * @brief Copy the buses, signals and devices of `leaf` from the flat case into `system`
      *
      * `leaf` is INVALID_INDEX for the top system, which gets the external
-     * buses and the signals of no leaf. Device types are in the order of
-     * addAllDevices().
+     * buses and the signals of no leaf.
      */
     template <typename real_type, typename index_type>
     void PartitionPlacement<real_type, index_type>::fillSystem(IdxT leaf, DataT& system) const
@@ -387,50 +360,12 @@ namespace GridKit
         }
       }
 
-      IdxT device = 0;
-      visitDeviceData([&](const auto&, const auto& source, auto& destination)
-                      { copyDevices(source, leaf, destination, device); },
-                      data_,
-                      system);
-
-      // A type missing above would leave devices uncopied.
-      if (device != device_labels_.size())
+      for (IdxT device = 0; device < data_.devices.size(); ++device)
       {
-        Log::error() << "Device types of fillSystem and addAllDevices differ\n";
-        throw std::runtime_error("PartitionPlacement::apply failed");
-      }
-    }
-
-    /**
-     * @brief Copy the devices of one type whose signal group is placed in `leaf`
-     *
-     * `device` numbers the devices of all types, as in addAllDevices().
-     */
-    template <typename real_type, typename index_type>
-    template <class DeviceDataT>
-    void PartitionPlacement<real_type, index_type>::copyDevices(
-        const std::vector<DeviceDataT>& devices,
-        IdxT                            leaf,
-        std::vector<DeviceDataT>&       system_devices,
-        IdxT&                           device) const
-    {
-      for (const auto& device_data : devices)
-      {
-        // Device types listed in another order than in addAllDevices() would
-        // give devices the groups of others.
-        if (device >= device_labels_.size() || device_labels_[device] != device_data.label())
+        if (group_leaf_[device_group_[device]] == leaf)
         {
-          Log::error() << "Device " << device_data.label()
-                       << " is out of order in fillSystem compared to addAllDevices\n";
-          throw std::runtime_error("PartitionPlacement::apply failed");
+          system.devices.push_back(data_.devices[device]);
         }
-
-        const IdxT group = device_group_[device];
-        if (group_leaf_[group] == leaf)
-        {
-          system_devices.push_back(device_data);
-        }
-        ++device;
       }
     }
 

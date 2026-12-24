@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the EX2000 exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Ex2000Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ex2000<double, long int>;
       template class Ex2000<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Ex2000, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

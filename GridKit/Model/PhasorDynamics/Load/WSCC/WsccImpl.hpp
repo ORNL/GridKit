@@ -8,14 +8,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/WSCC/Wscc.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/WSCC/WsccData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -35,66 +33,19 @@ namespace GridKit
     Wscc<scalar_type, index_type>::Wscc(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<WsccInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<WsccExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<WsccCouplingTerms>());
+
       initializeParameters(data);
       initializeMonitor();
-      size_ = static_cast<IdxT>(Utilities::enum_size<WsccInternalVariables>());
     }
 
     template <typename scalar_type, typename index_type>
-    Wscc<scalar_type, index_type>::~Wscc()
-    {
-    }
-
-    /**
-     * @brief Set the component ID
-     */
-    template <typename scalar_type, typename index_type>
-    int Wscc<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-    {
-      gridkit_component_id_ = component_id;
-      return 0;
-    }
-
-    /**
-     * @brief Allocate the model vectors
-     */
-    template <typename scalar_type, typename index_type>
-    int Wscc<scalar_type, index_type>::allocate()
-    {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<size_t>(size_);
-
-      tag_.assign(size, false);
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      wb_.resize(2);
-      wb_.setToZero();
-      h_.resize(2);
-      h_.setToZero();
-
-      const auto signal_size = Utilities::enum_size<WsccExternalVariables>();
-      ws_.resize(static_cast<IdxT>(signal_size));
-      ws_.setToZero();
-      ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      allocated_ = true;
-      return 0;
-    }
+    Wscc<scalar_type, index_type>::~Wscc() = default;
 
     /**
      * @brief Validate the WSCC configuration
-     *
-     * Operating-point feasibility is checked by initialize().
      *
      * @return The configuration checks; passed() when valid.
      */
@@ -103,86 +54,61 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Wscc");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
-      auto check_attached_signal = [&]<WsccSignalInputs variable>(const char* name)
-      {
-        if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-        {
-          checks.fail(std::format("{} signal attached with no linked source", name));
-        }
-      };
-
-      check_attached_signal.template operator()<WsccSignalInputs::freq>("freq");
+      this->verifySignalInputs(ports_, checks);
 
       return checks;
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Wscc<scalar_type, index_type>::initialize()
     {
-      const auto IR = static_cast<size_t>(WsccInternalVariables::IR);
-      const auto II = static_cast<size_t>(WsccInternalVariables::II);
-
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Wscc: cannot initialize with invalid configuration\n";
         return 1;
       }
-
-      auto* y = y_.getData();
-
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
-
-      if (auto port = ports_.in.template get<WsccSignalInputs::freq>())
+      if (!in_service_)
       {
-        freq_set_ = static_cast<RealT>(port.readSignal());
+        return this->initializeOutOfService();
       }
 
-      const RealT freq = static_cast<RealT>(freq_set_);
+      auto*       y   = y_.getData();
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-      if (!ret)
-      {
-        Log::error() << "Wscc: initial values must be finite\n";
-        return 1;
-      }
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT freq{freq_};
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Wscc: initial bus voltage must be nonzero\n";
-        return 1;
-      }
+      const ScalarT fp = lpd_ * (freq - ONE<RealT>);
+      const ScalarT kp = (p1_ * ec * ec + p2_ * ec + p3_) * (ONE<RealT> + whole_ * fp) + p4_ * (ONE<RealT> + fp);
+      Pload_           = static_cast<RealT>(-(vr * ir + vi * ii) / kp);
+      const ScalarT fq = lqd_ * (freq - ONE<RealT>);
+      const ScalarT kq = (q1_ * ec * ec + q2_ * ec + q3_) * (ONE<RealT> + whole_ * fq) + q4_ * (ONE<RealT> + fq);
+      Qload_           = static_cast<RealT>(-(vi * ir - vr * ii) / kq);
 
-      const RealT fp = lpd_ * (freq - ONE<RealT>);
-      const RealT fq = lqd_ * (freq - ONE<RealT>);
-      const RealT kp = (p1_ * ec * ec + p2_ * ec + p3_) * (ONE<RealT> + whole_ * fp) + p4_ * (ONE<RealT> + fp);
-      const RealT kq = (q1_ * ec * ec + q2_ * ec + q3_) * (ONE<RealT> + whole_ * fq) + q4_ * (ONE<RealT> + fq);
+      y[Y_IR] = ir_;
+      y[Y_II] = ii_;
 
-      ret = kp > ZERO<RealT> && kq > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Wscc: initial load factors must be positive\n";
-        return 1;
-      }
+      w[FREQ] = ScalarT{freq_};
 
-      Pload_ = -(vr * ir + vi * ii) / kp;
-      Qload_ = -(vi * ir - vr * ii) / kq;
-
-      y[IR] = ir;
-      y[II] = ii;
-
+      w_.setDataUpdated();
+      auto* h = h_.getData();
+      h[H_IR] = y[Y_IR];
+      h[H_II] = y[Y_II];
+      h_.setDataUpdated();
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -205,71 +131,46 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * @brief Set every absolute tolerance to the solver relative tolerance
-     */
     template <typename scalar_type, typename index_type>
-    int Wscc<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int Wscc<scalar_type, index_type>::setIndices()
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-      return 0;
+      this->setInputIndices(ports_);
+      auto*       w_indices = w_indices_.getData();
+      auto*       h_indices = h_indices_.getData();
+      const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+      h_indices_.setDataUpdated();
+      return w_indices_.setDataUpdated();
     }
 
-    /**
-     * @brief Set the system variable indices of the connected signal inputs
-     */
     template <typename scalar_type, typename index_type>
-    int Wscc<scalar_type, index_type>::setSignalIndices()
+    void Wscc<scalar_type, index_type>::gather()
     {
-      const auto FREQ = static_cast<size_t>(WsccExternalVariables::FREQ);
+      this->gatherInputs(ports_);
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
+    }
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<WsccSignalInputs::freq>())
+    template <typename scalar_type, typename index_type>
+    void Wscc<scalar_type, index_type>::scatter()
+    {
+      const auto* h   = h_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      if (bus.canScatter())
       {
-        ws_indices_[FREQ] = port.signalVariableIndex();
+        bus->Ir() += h[H_IR];
+        bus->Ii() += h[H_II];
       }
-
-      return 0;
     }
 
-    /**
-     * @brief Refresh the interface values and evaluate the residuals
-     */
     template <typename scalar_type, typename index_type>
     int Wscc<scalar_type, index_type>::evaluateResidual()
     {
-      const auto FREQ = static_cast<size_t>(WsccExternalVariables::FREQ);
-
-      auto* ws = ws_.getData();
-
-      ws[FREQ] = freq_set_;
-
-      if (auto port = ports_.in.template get<WsccSignalInputs::freq>())
-      {
-        ws[FREQ] = port.readSignal();
-      }
-
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-
-      evaluateInternalResidual(y, yp, wb, ws, f);
-      f_.setDataUpdated();
-
-      auto* h = h_.getData();
-      evaluateBusResidual(y, yp, wb, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>
@@ -278,37 +179,25 @@ namespace GridKit
       return monitor_.get();
     }
 
-    /**
-     * @brief Evaluate the internal residual
-     *
-     * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[in] ws Signal values.
-     * @param[out] f Internal residuals.
-     */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) inline int Wscc<scalar_type, index_type>::evaluateInternalResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        const ScalarT*                  ws,
-        ScalarT*                        f)
+        const ScalarT* y,
+        const ScalarT*,
+        const ScalarT* w,
+        ScalarT*       f)
     {
-      const auto IR = static_cast<size_t>(WsccInternalVariables::IR);
-      const auto II = static_cast<size_t>(WsccInternalVariables::II);
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
 
-      const auto FREQ = static_cast<size_t>(WsccExternalVariables::FREQ);
+      const ScalarT ir = y[Y_IR];
+      const ScalarT ii = y[Y_II];
 
-      const ScalarT ir = y[IR];
-      const ScalarT ii = y[II];
+      const ScalarT freq = w[FREQ];
 
-      const ScalarT freq = ws[FREQ];
-
-      const ScalarT vr = wb[0];
-      const ScalarT vi = wb[1];
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
 
       const ScalarT v2 = vr * vr + vi * vi;
       const ScalarT v  = std::sqrt(v2);
@@ -317,33 +206,20 @@ namespace GridKit
       const ScalarT p  = Pload_ * ((p1_ * v2 + p2_ * v + p3_) * (ONE<RealT> + whole_ * fp) + p4_ * (ONE<RealT> + fp));
       const ScalarT q  = Qload_ * ((q1_ * v2 + q2_ * v + q3_) * (ONE<RealT> + whole_ * fq) + q4_ * (ONE<RealT> + fq));
 
-      f[IR] = -ir - (vr * p + vi * q) / v2;
-      f[II] = -ii - (vi * p - vr * q) / v2;
-
+      f[Y_IR] = -ir - (vr * p + vi * q) / v2;
+      f[Y_II] = -ii - (vi * p - vr * q) / v2;
       return 0;
     }
 
-    /**
-     * @brief Evaluate the terminal-current contribution to the bus
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] h Bus-current contributions on system base.
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Wscc<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+    __attribute__((always_inline)) inline int Wscc<scalar_type, index_type>::evaluateCouplingResidual(
+        const ScalarT* y,
+        const ScalarT*,
+        const ScalarT*,
+        ScalarT* h)
     {
-      const auto IR = static_cast<size_t>(WsccInternalVariables::IR);
-      const auto II = static_cast<size_t>(WsccInternalVariables::II);
-
-      h[0] = y[IR];
-      h[1] = y[II];
-
+      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
       return 0;
     }
 
@@ -352,9 +228,9 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
-     * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+     * Omitted parameters keep their defaults. The operating point supplies the required values.
      *
      * @param[in] data Parameters and monitored-variable selections.
      */
@@ -365,10 +241,13 @@ namespace GridKit
       using InitialValue = typename ModelDataT::InitialValues;
 
       const Model::InitialValueReader initial_values(data, "Wscc");
-      const Model::ParameterReader    reader(data, "Wscc");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      const Model::ParameterReader reader(data, "Wscc");
 
-      ir_  = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_  = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_   = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+      ii_   = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+      freq_ = initial_values.readReal(InitialValue::freq).value_or(freq_);
+
       p1_  = reader.readReal(Params::p1).value_or(p1_);
       q1_  = reader.readReal(Params::q1).value_or(q1_);
       p2_  = reader.readReal(Params::p2).value_or(p2_);
@@ -392,13 +271,13 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[static_cast<size_t>(WsccInternalVariables::IR)]; });
+                    { return y_.getData()[Y_IR]; });
       monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[static_cast<size_t>(WsccInternalVariables::II)]; });
+                    { return y_.getData()[Y_II]; });
       monitor_->set(Variable::p, [this]
-                    { return Vr() * y_.getData()[static_cast<size_t>(WsccInternalVariables::IR)] + Vi() * y_.getData()[static_cast<size_t>(WsccInternalVariables::II)]; });
+                    { return w_.getData()[VR] * y_.getData()[Y_IR] + w_.getData()[VI] * y_.getData()[Y_II]; });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[static_cast<size_t>(WsccInternalVariables::IR)] - Vr() * y_.getData()[static_cast<size_t>(WsccInternalVariables::II)]; });
+                    { return w_.getData()[VI] * y_.getData()[Y_IR] - w_.getData()[VR] * y_.getData()[Y_II]; });
     }
 
     /**
@@ -413,28 +292,5 @@ namespace GridKit
       }
     }
 
-    template <typename scalar_type, typename index_type>
-    scalar_type& Wscc<scalar_type, index_type>::Vr()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Wscc<scalar_type, index_type>::Vi()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Wscc<scalar_type, index_type>::Ir()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Wscc<scalar_type, index_type>::Ii()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-    }
   } // namespace PhasorDynamics
 } // namespace GridKit

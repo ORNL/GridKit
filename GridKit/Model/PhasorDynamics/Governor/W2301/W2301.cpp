@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the W2301 governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "W2301Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class W2301<double, long int>;
       template class W2301<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::W2301, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

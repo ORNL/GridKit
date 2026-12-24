@@ -7,18 +7,16 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <limits>
-#include <numbers>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/EXPIC1/Expic1.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/EXPIC1/Expic1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -40,25 +38,16 @@ namespace GridKit
       Expic1<scalar_type, index_type>::Expic1(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Expic1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Expic1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Expic1CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Expic1InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Expic1<scalar_type, index_type>::~Expic1()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Expic1<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Expic1<scalar_type, index_type>::~Expic1() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -66,47 +55,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Expic1<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(Expic1InternalVariables::EFD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Expic1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Expic1SignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&y[EFD], &indices[EFD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the EXPIC1 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -115,7 +76,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Expic1");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Ka_ > ZERO<RealT>, "Ka must be positive");
@@ -131,184 +92,86 @@ namespace GridKit
         checks.check(sb_disabled || (E1_ > ZERO<RealT> && E2_ > ZERO<RealT> && sb_ordered), "E1/E2 must be positive and ordered consistently with SE1/SE2");
         checks.check(ports_.out.template get<Expic1SignalOutputs::efd>().connected(), "efd output signal must be assigned");
 
-        auto check_attached_signal = [&]<Expic1SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Expic1SignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Expic1SignalInputs::vuel>("vuel");
-        check_attached_signal.template operator()<Expic1SignalInputs::vs>("vs");
-        check_attached_signal.template operator()<Expic1SignalInputs::voel>("voel");
-        check_attached_signal.template operator()<Expic1SignalInputs::ir>("ir");
-        check_attached_signal.template operator()<Expic1SignalInputs::ii>("ii");
-        check_attached_signal.template operator()<Expic1SignalInputs::ifd>("ifd");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Expic1<scalar_type, index_type>::initialize()
       {
-        const auto EFD  = static_cast<size_t>(Expic1InternalVariables::EFD);
-        const auto ET   = static_cast<size_t>(Expic1InternalVariables::ET);
-        const auto XA   = static_cast<size_t>(Expic1InternalVariables::XA);
-        const auto XR1  = static_cast<size_t>(Expic1InternalVariables::XR1);
-        const auto XR2  = static_cast<size_t>(Expic1InternalVariables::XR2);
-        const auto VF1  = static_cast<size_t>(Expic1InternalVariables::VF1);
-        const auto XF2  = static_cast<size_t>(Expic1InternalVariables::XF2);
-        const auto EV   = static_cast<size_t>(Expic1InternalVariables::EV);
-        const auto VA   = static_cast<size_t>(Expic1InternalVariables::VA);
-        const auto VR   = static_cast<size_t>(Expic1InternalVariables::VR);
-        const auto SE   = static_cast<size_t>(Expic1InternalVariables::SE);
-        const auto VSRC = static_cast<size_t>(Expic1InternalVariables::VSRC);
-        const auto FEX  = static_cast<size_t>(Expic1InternalVariables::FEX);
-        const auto VB   = static_cast<size_t>(Expic1InternalVariables::VB);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Expic1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = w[VREAL];
+        const ScalarT vti = w[VIMAG];
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vuel{vuel_};
+        const ScalarT vs{vs_};
+        const ScalarT voel{voel_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT ifd{ifd_};
 
-        if (auto port = ports_.in.template get<Expic1SignalInputs::vuel>())
+        if (ports_.in.template get<Expic1SignalInputs::vuel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Expic1SignalInputs::vs>())
+        if (ports_.in.template get<Expic1SignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Expic1SignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        const ScalarT srci = Kp_ * vti + Ki_ * ir;
+        const ScalarT srcr = Kp_ * vtr - Ki_ * ii;
+        const ScalarT vsrc = std::sqrt(srcr * srcr + srci * srci + std::numeric_limits<RealT>::epsilon());
+        const ScalarT fex  = rectifier(src_on_ * Kc_ * ifd / vsrc);
+        const ScalarT vb   = src_on_ * vsrc * fex + ONE<RealT> - src_on_;
+        const ScalarT se   = SB_ * Math::qramp(efd - SA_);
+        const ScalarT e0   = exc_on_ * (Ke_ * efd + se) + (ONE<RealT> - exc_on_) * efd;
+        const ScalarT vr   = e0 / vb;
 
-        if (auto port = ports_.in.template get<Expic1SignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Expic1SignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Expic1SignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-        const RealT ir   = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii   = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vuel) && std::isfinite(vs) && std::isfinite(voel) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(ifd);
-        if (!ret)
-        {
-          Log::error() << "Expic1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Expic1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT srcr = Kp_ * vtr - Ki_ * ii;
-        const RealT srci = Kp_ * vti + Ki_ * ir;
-        const RealT vsrc = std::sqrt(srcr * srcr + srci * srci + std::numeric_limits<RealT>::epsilon());
-        const RealT fex  = static_cast<RealT>(rectifier(static_cast<ScalarT>(src_on_ * Kc_ * ifd / vsrc)));
-        const RealT vb   = src_on_ * vsrc * fex + ONE<RealT> - src_on_;
-
-        ret = vb > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Expic1: initial rectified source voltage must be positive\n";
-          return 1;
-        }
-
-        const RealT se = SB_ * Math::qramp(efd - SA_);
-        const RealT e0 = exc_on_ * (Ke_ * efd + se) + (ONE<RealT> - exc_on_) * efd;
-
-        ret = e0 > Efdmin_ && e0 < Efdmax_;
-        if (!ret)
-        {
-          Log::error() << "Expic1: initial exciter input is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vr = inverseClamp(e0, Efdmin_, Efdmax_) / vb;
-
-        ret = vr > Vrmin_ && vr < Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Expic1: initial regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xr1 = inverseClamp(vr, Vrmin_, Vrmax_);
-        const RealT xr2 = xr1;
-        const RealT va  = xr1;
-
-        ret = va > Vr2_ && va < Vr1_;
-        if (!ret)
-        {
-          Log::error() << "Expic1: initial PI regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xa  = inverseClamp(va, Vr2_, Vr1_);
-        const RealT ev  = ZERO<RealT>;
-        const RealT vf1 = vr;
-        const RealT xf2 = vr;
-        const RealT et  = ec;
-
-        y[ET]   = et;
-        y[XA]   = xa;
-        y[XR1]  = xr1;
-        y[XR2]  = xr2;
-        y[VF1]  = vf1;
-        y[XF2]  = xf2;
-        y[EV]   = ev;
-        y[VA]   = va;
+        y[EFD]  = efd_;
+        y[ET]   = ec;
+        y[XA]   = vr;
+        y[XR1]  = vr;
+        y[XR2]  = vr;
+        y[VF1]  = vr;
+        y[XF2]  = vr;
+        y[EV]   = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
+        y[VA]   = vr;
         y[VR]   = vr;
         y[SE]   = se;
         y[VSRC] = vsrc;
         y[FEX]  = fex;
         y[VB]   = vb;
 
-        vref_set_ = ev + et - vuel - vs - voel;
-        if (auto port = ports_.in.template get<Expic1SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        w[VREF] = ScalarT{vref_};
+        w[VUEL] = ScalarT{vuel_};
+        w[VS]   = ScalarT{vs_};
+        w[VOEL] = ScalarT{voel_};
+        w[IR]   = ScalarT{ir_};
+        w[II]   = ScalarT{ii_};
+        w[IFD]  = ScalarT{ifd_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -327,14 +190,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Expic1<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto EFD = static_cast<size_t>(Expic1InternalVariables::EFD);
-        const auto ET  = static_cast<size_t>(Expic1InternalVariables::ET);
-        const auto XA  = static_cast<size_t>(Expic1InternalVariables::XA);
-        const auto XR1 = static_cast<size_t>(Expic1InternalVariables::XR1);
-        const auto XR2 = static_cast<size_t>(Expic1InternalVariables::XR2);
-        const auto VF1 = static_cast<size_t>(Expic1InternalVariables::VF1);
-        const auto XF2 = static_cast<size_t>(Expic1InternalVariables::XF2);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[EFD] = true;
         tag_[ET]  = true;
@@ -346,128 +201,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Expic1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Expic1<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Expic1<scalar_type, index_type>::setSignalIndices()
+      void Expic1<scalar_type, index_type>::gather()
       {
-        const auto VREF = static_cast<size_t>(Expic1ExternalVariables::VREF);
-        const auto VUEL = static_cast<size_t>(Expic1ExternalVariables::VUEL);
-        const auto VS   = static_cast<size_t>(Expic1ExternalVariables::VS);
-        const auto VOEL = static_cast<size_t>(Expic1ExternalVariables::VOEL);
-        const auto IR   = static_cast<size_t>(Expic1ExternalVariables::IR);
-        const auto II   = static_cast<size_t>(Expic1ExternalVariables::II);
-        const auto IFD  = static_cast<size_t>(Expic1ExternalVariables::IFD);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Expic1SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Expic1<scalar_type, index_type>::evaluateResidual()
       {
-        const auto VREF = static_cast<size_t>(Expic1ExternalVariables::VREF);
-        const auto VUEL = static_cast<size_t>(Expic1ExternalVariables::VUEL);
-        const auto VS   = static_cast<size_t>(Expic1ExternalVariables::VS);
-        const auto VOEL = static_cast<size_t>(Expic1ExternalVariables::VOEL);
-        const auto IR   = static_cast<size_t>(Expic1ExternalVariables::IR);
-        const auto II   = static_cast<size_t>(Expic1ExternalVariables::II);
-        const auto IFD  = static_cast<size_t>(Expic1ExternalVariables::IFD);
-
-        auto* ws = ws_.getData();
-
-        ws[VREF] = vref_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VS]   = vs_set_;
-        ws[VOEL] = voel_set_;
-        ws[IR]   = ir_set_;
-        ws[II]   = ii_set_;
-        ws[IFD]  = ifd_set_;
-
-        if (auto port = ports_.in.template get<Expic1SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Expic1SignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -476,48 +234,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Expic1<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto EFD  = static_cast<size_t>(Expic1InternalVariables::EFD);
-        const auto ET   = static_cast<size_t>(Expic1InternalVariables::ET);
-        const auto XA   = static_cast<size_t>(Expic1InternalVariables::XA);
-        const auto XR1  = static_cast<size_t>(Expic1InternalVariables::XR1);
-        const auto XR2  = static_cast<size_t>(Expic1InternalVariables::XR2);
-        const auto VF1  = static_cast<size_t>(Expic1InternalVariables::VF1);
-        const auto XF2  = static_cast<size_t>(Expic1InternalVariables::XF2);
-        const auto EV   = static_cast<size_t>(Expic1InternalVariables::EV);
-        const auto VA   = static_cast<size_t>(Expic1InternalVariables::VA);
-        const auto VR   = static_cast<size_t>(Expic1InternalVariables::VR);
-        const auto SE   = static_cast<size_t>(Expic1InternalVariables::SE);
-        const auto VSRC = static_cast<size_t>(Expic1InternalVariables::VSRC);
-        const auto FEX  = static_cast<size_t>(Expic1InternalVariables::FEX);
-        const auto VB   = static_cast<size_t>(Expic1InternalVariables::VB);
-
-        const auto VREF = static_cast<size_t>(Expic1ExternalVariables::VREF);
-        const auto VUEL = static_cast<size_t>(Expic1ExternalVariables::VUEL);
-        const auto VS   = static_cast<size_t>(Expic1ExternalVariables::VS);
-        const auto VOEL = static_cast<size_t>(Expic1ExternalVariables::VOEL);
-        const auto IR   = static_cast<size_t>(Expic1ExternalVariables::IR);
-        const auto II   = static_cast<size_t>(Expic1ExternalVariables::II);
-        const auto IFD  = static_cast<size_t>(Expic1ExternalVariables::IFD);
-
         const ScalarT efd  = y[EFD];
         const ScalarT et   = y[ET];
         const ScalarT xa   = y[XA];
@@ -541,17 +264,17 @@ namespace GridKit
         const ScalarT vf1_dot = yp[VF1];
         const ScalarT xf2_dot = yp[XF2];
 
-        const ScalarT vref = ws[VREF];
-        const ScalarT vuel = ws[VUEL];
-        const ScalarT vs   = ws[VS];
-        const ScalarT voel = ws[VOEL];
-        const ScalarT ir   = this->toComponentBase(ws[IR]);
-        const ScalarT ii   = this->toComponentBase(ws[II]);
-        const ScalarT ifd  = ws[IFD];
+        const ScalarT vref = w[VREF];
+        const ScalarT vuel = w[VUEL];
+        const ScalarT vs   = w[VS];
+        const ScalarT voel = w[VOEL];
+        const ScalarT ir   = this->toComponentBase(w[IR]);
+        const ScalarT ii   = this->toComponentBase(w[II]);
+        const ScalarT ifd  = w[IFD];
 
-        const ScalarT ec  = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vtr = wb[0];
-        const ScalarT vti = wb[1];
+        const ScalarT ec  = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
+        const ScalarT vtr = w[VREAL];
+        const ScalarT vti = w[VIMAG];
 
         const ScalarT upi  = Ka_ * Ta1_ * ev + xa;
         const ScalarT vf   = Kf_ / Tf2_ * (vf1 - xf2);
@@ -582,55 +305,29 @@ namespace GridKit
       //
 
       /**
-       * @brief Rectifier loading factor
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Smooth form of the three-mode commutation characteristic. Its pieces meet at the mode boundaries.
-       *
-       * @param[in] in Normalized field current.
-       * @return Rectifier loading factor.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Expic1<scalar_type, index_type>::rectifier(ScalarT in)
-      {
-        const RealT   sqrt3 = std::numbers::sqrt3_v<RealT>;
-        const RealT   in1   = static_cast<RealT>(0.25) * sqrt3;
-        const RealT   in2   = static_cast<RealT>(0.75);
-        const ScalarT mode1 = Math::clamp(in, ZERO<RealT>, in1);
-        const ScalarT mode2 = Math::clamp(in, in1, in2);
-        const ScalarT mode3 = Math::clamp(in, in2, ONE<RealT>);
-        return ONE<RealT> - mode1 / sqrt3 + std::sqrt(in2 - mode2 * mode2) - in2 - sqrt3 * (mode3 - in2);
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Expic1<scalar_type, index_type>::RealT Expic1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Expic1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Expic1");
+        const Model::InitialValueReader initial_values(data, "Expic1");
+        const Model::ParameterReader    reader(data, "Expic1");
+
+        efd_  = initial_values.requireReal(InitialValue::efd);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);
@@ -670,38 +367,27 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(Expic1InternalVariables::EFD)]; });
+                      { return y_.getData()[EFD]; });
         monitor_->set(Variable::et, [this]
-                      { return y_.getData()[static_cast<size_t>(Expic1InternalVariables::ET)]; });
+                      { return y_.getData()[ET]; });
         monitor_->set(Variable::va, [this]
-                      { return y_.getData()[static_cast<size_t>(Expic1InternalVariables::VA)]; });
+                      { return y_.getData()[VA]; });
         monitor_->set(Variable::vr1, [this]
-                      { return y_.getData()[static_cast<size_t>(Expic1InternalVariables::XR1)]; });
+                      { return y_.getData()[XR1]; });
         monitor_->set(Variable::vr, [this]
-                      { return y_.getData()[static_cast<size_t>(Expic1InternalVariables::VR)]; });
+                      { return y_.getData()[VR]; });
         monitor_->set(Variable::vf1, [this]
-                      { return y_.getData()[static_cast<size_t>(Expic1InternalVariables::VF1)]; });
+                      { return y_.getData()[VF1]; });
         monitor_->set(Variable::vf, [this]
-                      { return Kf_ / Tf2_ * (y_.getData()[static_cast<size_t>(Expic1InternalVariables::VF1)] - y_.getData()[static_cast<size_t>(Expic1InternalVariables::XF2)]); });
+                      { return Kf_ / Tf2_ * (y_.getData()[VF1] - y_.getData()[XF2]); });
         monitor_->set(Variable::vb, [this]
-                      { return y_.getData()[static_cast<size_t>(Expic1InternalVariables::VB)]; });
+                      { return y_.getData()[VB]; });
         monitor_->set(Variable::in, [this]
-                      { return src_on_ * Kc_ * ws_.getData()[static_cast<size_t>(Expic1ExternalVariables::IFD)] / y_.getData()[static_cast<size_t>(Expic1InternalVariables::VSRC)]; });
+                      { return src_on_ * Kc_ * w_.getData()[IFD] / y_.getData()[VSRC]; });
         monitor_->set(Variable::fex, [this]
-                      { return y_.getData()[static_cast<size_t>(Expic1InternalVariables::FEX)]; });
+                      { return y_.getData()[FEX]; });
         monitor_->set(Variable::se, [this]
-                      { return y_.getData()[static_cast<size_t>(Expic1InternalVariables::SE)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Expic1<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Expic1: Tr, Ta2, Ta4, Tf1, and Tf2 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[SE]; });
       }
 
       /**
@@ -710,40 +396,11 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Expic1<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Ta2_ < TIME_CONSTANT_MINIMUM || Ta4_ < TIME_CONSTANT_MINIMUM || Tf1_ < TIME_CONSTANT_MINIMUM || Tf2_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tr_  = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Ta2_ = std::max(Ta2_, TIME_CONSTANT_MINIMUM);
-        Ta4_ = std::max(Ta4_, TIME_CONSTANT_MINIMUM);
-        Tf1_ = std::max(Tf1_, TIME_CONSTANT_MINIMUM);
-        Tf2_ = std::max(Tf2_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<EXPIC1_MANIFEST>({&Tr_, &Ta2_, &Ta4_, &Tf1_, &Tf2_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
-        // E S(E) = SB qramp(E - SA) through both points; zero when disabled or rejected by verify()
-        if (SE1_ == ZERO<RealT> && E2_ != E1_)
-        {
-          SA_ = E1_;
-          SB_ = SE2_ * E2_ / ((E2_ - E1_) * (E2_ - E1_));
-        }
-        else if (SE2_ == ZERO<RealT> && E2_ != E1_)
-        {
-          SA_ = E2_;
-          SB_ = SE1_ * E1_ / ((E2_ - E1_) * (E2_ - E1_));
-        }
-        else if (SE1_ * E1_ > ZERO<RealT> && SE2_ * E2_ > ZERO<RealT> && SE1_ * E1_ != SE2_ * E2_)
-        {
-          const RealT ratio = std::sqrt(SE2_ * E2_ / (SE1_ * E1_));
-          SA_               = (ratio * E1_ - E2_) / (ratio - ONE<RealT>);
-          SB_               = SE1_ * E1_ / ((E1_ - SA_) * (E1_ - SA_));
-        }
+        std::tie(SA_, SB_) = saturationCoefficients(E1_, SE1_, E2_, SE2_);
 
         if (Kp_ != ZERO<RealT> || Ki_ != ZERO<RealT>)
         {
@@ -753,20 +410,9 @@ namespace GridKit
         {
           exc_on_ = ONE<RealT>;
         }
-        Tex_ = std::max(Te_, TIME_CONSTANT_MINIMUM);
+        Tex_ = std::max(Te_, TIME_CONSTANT_MINIMUM<RealT>);
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Expic1<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Expic1<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

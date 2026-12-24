@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GENQEC machine model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenqecImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Genqec<double, long int>;
     template class Genqec<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Genqec, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

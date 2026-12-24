@@ -12,33 +12,26 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/BPAFG/BpafgData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Bpafg`.
       enum class BpafgInternalVariables : size_t
       {
-        VR,  ///< \f$V_R\f$ Voltage-regulator output
+        VR,  ///< \f$VREAL\f$ Voltage-regulator output
         VC,  ///< \f$V_C\f$ Filtered compensated voltage
         XLL, ///< \f$x_\mathrm{LL}\f$ Lead-lag state
-        VI,  ///< \f$V_I\f$ Limited voltage error
+        VI,  ///< \f$VIMAG\f$ Limited voltage error
         EFD, ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `Bpafg`.
+      /// External variables of a `Bpafg`.
       enum class BpafgExternalVariables : size_t
       {
         IR,   ///< \f$I_r\f$ Machine terminal current, real component on system base
@@ -46,6 +39,12 @@ namespace GridKit
         IFD,  ///< \f$I_\mathrm{fd}\f$ Machine field current
         VREF, ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
         VS,   ///< \f$V_S\f$ Stabilizer input signal
+        VREAL,
+        VIMAG,
+      };
+
+      enum class BpafgCouplingTerms : size_t
+      {
       };
 
       /**
@@ -57,49 +56,55 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Bpafg : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = BpafgData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename BpafgData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Bpafg, BpafgData>;
 
-      public:
-        explicit Bpafg(const ModelDataT& data);
-        ~Bpafg();
+        static constexpr auto VR  = static_cast<size_t>(BpafgInternalVariables::VR);
+        static constexpr auto VC  = static_cast<size_t>(BpafgInternalVariables::VC);
+        static constexpr auto XLL = static_cast<size_t>(BpafgInternalVariables::XLL);
+        static constexpr auto VI  = static_cast<size_t>(BpafgInternalVariables::VI);
+        static constexpr auto EFD = static_cast<size_t>(BpafgInternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IR    = static_cast<size_t>(BpafgExternalVariables::IR);
+        static constexpr auto II    = static_cast<size_t>(BpafgExternalVariables::II);
+        static constexpr auto IFD   = static_cast<size_t>(BpafgExternalVariables::IFD);
+        static constexpr auto VREF  = static_cast<size_t>(BpafgExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(BpafgExternalVariables::VS);
+        static constexpr auto VREAL = static_cast<size_t>(BpafgExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(BpafgExternalVariables::VIMAG);
+
+      public:
+        static constexpr const auto& manifest = BPAFG_MANIFEST;
+
+        explicit Bpafg(const ModelDataT& data);
+        ~Bpafg() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -116,8 +121,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -125,15 +129,12 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Rc_{ZERO<RealT>};
         RealT Xc_{ZERO<RealT>};
@@ -147,13 +148,6 @@ namespace GridKit
         RealT Vrmax_{static_cast<RealT>(5.64)};
         RealT Vrmin_{static_cast<RealT>(-4.53)};
         RealT Kc_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

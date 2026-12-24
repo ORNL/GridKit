@@ -10,18 +10,14 @@
 #include <memory>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PSS4B/Pss4bData.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Stabilizer
     {
       /// Internal variables of a `Pss4b`.
@@ -64,11 +60,15 @@ namespace GridKit
         VSS, ///< \f$V_\mathrm{ss}\f$ Limited stabilizer signal
       };
 
-      /// External signal variables of a `Pss4b`.
+      /// External variables of a `Pss4b`.
       enum class Pss4bExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
         PELEC, ///< \f$P_\mathrm{e}\f$ Machine electrical power on system base
+      };
+
+      enum class Pss4bCouplingTerms : size_t
+      {
       };
 
       /**
@@ -80,47 +80,79 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Pss4b : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Pss4bData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Pss4bData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Pss4b, Pss4bData>;
 
-      public:
-        explicit Pss4b(const ModelDataT& data);
-        ~Pss4b();
+        static constexpr auto X1  = static_cast<size_t>(Pss4bInternalVariables::X1);
+        static constexpr auto X2  = static_cast<size_t>(Pss4bInternalVariables::X2);
+        static constexpr auto X3  = static_cast<size_t>(Pss4bInternalVariables::X3);
+        static constexpr auto X4  = static_cast<size_t>(Pss4bInternalVariables::X4);
+        static constexpr auto X5  = static_cast<size_t>(Pss4bInternalVariables::X5);
+        static constexpr auto X6  = static_cast<size_t>(Pss4bInternalVariables::X6);
+        static constexpr auto X7  = static_cast<size_t>(Pss4bInternalVariables::X7);
+        static constexpr auto X8  = static_cast<size_t>(Pss4bInternalVariables::X8);
+        static constexpr auto X9  = static_cast<size_t>(Pss4bInternalVariables::X9);
+        static constexpr auto X10 = static_cast<size_t>(Pss4bInternalVariables::X10);
+        static constexpr auto X11 = static_cast<size_t>(Pss4bInternalVariables::X11);
+        static constexpr auto X12 = static_cast<size_t>(Pss4bInternalVariables::X12);
+        static constexpr auto X13 = static_cast<size_t>(Pss4bInternalVariables::X13);
+        static constexpr auto X14 = static_cast<size_t>(Pss4bInternalVariables::X14);
+        static constexpr auto X15 = static_cast<size_t>(Pss4bInternalVariables::X15);
+        static constexpr auto X16 = static_cast<size_t>(Pss4bInternalVariables::X16);
+        static constexpr auto X17 = static_cast<size_t>(Pss4bInternalVariables::X17);
+        static constexpr auto X18 = static_cast<size_t>(Pss4bInternalVariables::X18);
+        static constexpr auto X19 = static_cast<size_t>(Pss4bInternalVariables::X19);
+        static constexpr auto X20 = static_cast<size_t>(Pss4bInternalVariables::X20);
+        static constexpr auto X21 = static_cast<size_t>(Pss4bInternalVariables::X21);
+        static constexpr auto X22 = static_cast<size_t>(Pss4bInternalVariables::X22);
+        static constexpr auto X23 = static_cast<size_t>(Pss4bInternalVariables::X23);
+        static constexpr auto X24 = static_cast<size_t>(Pss4bInternalVariables::X24);
+        static constexpr auto X25 = static_cast<size_t>(Pss4bInternalVariables::X25);
+        static constexpr auto X26 = static_cast<size_t>(Pss4bInternalVariables::X26);
+        static constexpr auto X27 = static_cast<size_t>(Pss4bInternalVariables::X27);
+        static constexpr auto X28 = static_cast<size_t>(Pss4bInternalVariables::X28);
+        static constexpr auto X29 = static_cast<size_t>(Pss4bInternalVariables::X29);
+        static constexpr auto X30 = static_cast<size_t>(Pss4bInternalVariables::X30);
+        static constexpr auto X31 = static_cast<size_t>(Pss4bInternalVariables::X31);
+        static constexpr auto X32 = static_cast<size_t>(Pss4bInternalVariables::X32);
+        static constexpr auto WLI = static_cast<size_t>(Pss4bInternalVariables::WLI);
+        static constexpr auto WH  = static_cast<size_t>(Pss4bInternalVariables::WH);
+        static constexpr auto VSS = static_cast<size_t>(Pss4bInternalVariables::VSS);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(Pss4bExternalVariables::OMEGA);
+        static constexpr auto PELEC = static_cast<size_t>(Pss4bExternalVariables::PELEC);
+
+      public:
+        static constexpr const auto& manifest = PSS4B_MANIFEST;
+
+        explicit Pss4b(const ModelDataT& data);
+        ~Pss4b() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -132,8 +164,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -141,9 +172,9 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT output_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT CLI_{ZERO<RealT>};
         RealT DLI_{static_cast<RealT>(0.001759)};
@@ -227,10 +258,6 @@ namespace GridKit
         RealT li2_on_{ZERO<RealT>};
         RealT h1_on_{ZERO<RealT>};
         RealT h2_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

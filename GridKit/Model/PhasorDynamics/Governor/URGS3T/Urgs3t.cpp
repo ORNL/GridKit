@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the URGS3T governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Urgs3tImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Urgs3t<double, long int>;
       template class Urgs3t<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Urgs3t, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the ESST6B exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Esst6bImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Esst6b<double, long int>;
       template class Esst6b<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Esst6b, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

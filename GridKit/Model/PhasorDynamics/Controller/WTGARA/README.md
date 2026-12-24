@@ -46,11 +46,11 @@ Omitted parameters default to the typical value.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|--------------------------------------
-`theta` | Input  | Unknown | Blade pitch angle
-`pm0`   | Input  | Unknown | Mechanical power at the initial pitch
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|--------------------------------------
+`theta` | Input  | Known | Blade pitch angle
+`pm0`   | Input  | Known | Mechanical power at the initial pitch
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -101,29 +101,17 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power}
-\end{aligned}
-```
+Symbol            | Units  | JSON    | Description                           | Default
+------------------|--------|---------|---------------------------------------|--------
+$P_\mathrm{m}$    | [p.u.] | `pmech` | Mechanical power output               |
+$\theta$          | [deg]  | `theta` | Blade pitch angle                     | 0.0
+$P_{\mathrm{m}0}$ | [p.u.] | `pm0`   | Mechanical power at the initial pitch | 0.0
 
 ### Internal Initialization
 
 All internal derivatives initialize to zero.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \theta &\leftarrow \theta_0 \\
-  P_{\mathrm{m}0} &\leftarrow P_\mathrm{m}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

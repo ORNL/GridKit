@@ -48,7 +48,7 @@ namespace GridKit
       enum class Esdc1aSignalInputs : size_t
       {
         speed, ///< \f$\omega\f$ Known machine speed-deviation input [p.u.]; required when \f$s_{\mathrm{spd}}=1\f$
-        vref,  ///< \f$V_{\mathrm{ref}}\f$ Optional Unknown voltage-reference input [p.u.]
+        vref,  ///< \f$V_{\mathrm{ref}}\f$ Optional Known voltage-reference input [p.u.]
         vs,    ///< \f$V_S\f$ Optional Known stabilizer input [p.u.]
         vuel,  ///< \f$V_{\mathrm{UEL}}\f$ Optional Known UEL input [p.u.]
       };

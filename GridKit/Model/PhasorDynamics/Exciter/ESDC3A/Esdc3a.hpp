@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC3A/Esdc3aData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Esdc3a`.
@@ -35,15 +28,21 @@ namespace GridKit
         VC,  ///< \f$V_C\f$ Filtered terminal voltage
         VRH, ///< \f$V_\mathrm{RH}\f$ Rheostat setting
         EV,  ///< \f$e_V\f$ Voltage error
-        VR,  ///< \f$V_R\f$ Regulator output
+        VR,  ///< \f$VREAL\f$ Regulator output
         EFD, ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `Esdc3a`.
+      /// External variables of a `Esdc3a`.
       enum class Esdc3aExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
         VREF,  ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
+        VREAL,
+        VIMAG,
+      };
+
+      enum class Esdc3aCouplingTerms : size_t
+      {
       };
 
       /**
@@ -55,48 +54,52 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Esdc3a : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Esdc3aData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Esdc3aData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Esdc3a, Esdc3aData>;
 
-      public:
-        explicit Esdc3a(const ModelDataT& data);
-        ~Esdc3a();
+        static constexpr auto VE  = static_cast<size_t>(Esdc3aInternalVariables::VE);
+        static constexpr auto VC  = static_cast<size_t>(Esdc3aInternalVariables::VC);
+        static constexpr auto VRH = static_cast<size_t>(Esdc3aInternalVariables::VRH);
+        static constexpr auto EV  = static_cast<size_t>(Esdc3aInternalVariables::EV);
+        static constexpr auto VR  = static_cast<size_t>(Esdc3aInternalVariables::VR);
+        static constexpr auto EFD = static_cast<size_t>(Esdc3aInternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(Esdc3aExternalVariables::OMEGA);
+        static constexpr auto VREF  = static_cast<size_t>(Esdc3aExternalVariables::VREF);
+        static constexpr auto VREAL = static_cast<size_t>(Esdc3aExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Esdc3aExternalVariables::VIMAG);
+
+      public:
+        static constexpr const auto& manifest = ESDC3A_MANIFEST;
+
+        explicit Esdc3a(const ModelDataT& data);
+        ~Esdc3a() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -113,8 +116,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -122,15 +124,9 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Smooth anti-windup derivative above a fixed lower bound.
-        static __attribute__((always_inline)) inline ScalarT awmin(ScalarT x, ScalarT f, RealT xmin);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
         RealT Tr_{ZERO<RealT>};
         RealT Trh_{static_cast<RealT>(120.0)};
         RealT Kv_{static_cast<RealT>(0.05)};
@@ -150,10 +146,6 @@ namespace GridKit
         RealT SB_{ZERO<RealT>};
         RealT spd_on_{ZERO<RealT>};
         RealT lim_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

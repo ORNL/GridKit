@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/WEHGOV/WehgovData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `Wehgov`.
@@ -41,13 +37,17 @@ namespace GridKit
         PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power (system base)
       };
 
-      /// External signal variables of a `Wehgov`.
+      /// External variables of a `Wehgov`.
       enum class WehgovExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
         PELEC, ///< \f$P_\mathrm{e}\f$ Machine electrical power on system base
         PREF,  ///< \f$P^\mathrm{ref}\f$ Active-power reference on system base
         PAUX,  ///< \f$P^\mathrm{aux}\f$ Auxiliary power input on system base
+      };
+
+      enum class WehgovCouplingTerms : size_t
+      {
       };
 
       /**
@@ -59,48 +59,59 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Wehgov : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = WehgovData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename WehgovData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Wehgov, WehgovData>;
 
-      public:
-        explicit Wehgov(const ModelDataT& data);
-        ~Wehgov();
+        static constexpr auto XPV   = static_cast<size_t>(WehgovInternalVariables::XPV);
+        static constexpr auto V     = static_cast<size_t>(WehgovInternalVariables::V);
+        static constexpr auto G     = static_cast<size_t>(WehgovInternalVariables::G);
+        static constexpr auto Q     = static_cast<size_t>(WehgovInternalVariables::Q);
+        static constexpr auto XD    = static_cast<size_t>(WehgovInternalVariables::XD);
+        static constexpr auto XI    = static_cast<size_t>(WehgovInternalVariables::XI);
+        static constexpr auto XE    = static_cast<size_t>(WehgovInternalVariables::XE);
+        static constexpr auto U     = static_cast<size_t>(WehgovInternalVariables::U);
+        static constexpr auto QSS   = static_cast<size_t>(WehgovInternalVariables::QSS);
+        static constexpr auto HEAD  = static_cast<size_t>(WehgovInternalVariables::HEAD);
+        static constexpr auto PMSS  = static_cast<size_t>(WehgovInternalVariables::PMSS);
+        static constexpr auto PMECH = static_cast<size_t>(WehgovInternalVariables::PMECH);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(WehgovExternalVariables::OMEGA);
+        static constexpr auto PELEC = static_cast<size_t>(WehgovExternalVariables::PELEC);
+        static constexpr auto PREF  = static_cast<size_t>(WehgovExternalVariables::PREF);
+        static constexpr auto PAUX  = static_cast<size_t>(WehgovExternalVariables::PAUX);
+
+      public:
+        static constexpr const auto& manifest = WEHGOV_MANIFEST;
+
+        explicit Wehgov(const ModelDataT& data);
+        ~Wehgov() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -112,8 +123,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -121,22 +131,18 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
         /// Evaluate the gate-to-flow curve.
         __attribute__((always_inline)) inline ScalarT gateFlow(ScalarT gate) const;
 
         /// Evaluate the flow-to-power curve.
         __attribute__((always_inline)) inline ScalarT flowPower(ScalarT flow) const;
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pmech_{ZERO<RealT>};
+        RealT gate_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         IdxT  Feedback_{1};
         RealT RpermGate_{static_cast<RealT>(0.05)};
         RealT RpermPE_{ZERO<RealT>};
@@ -190,12 +196,6 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT output_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

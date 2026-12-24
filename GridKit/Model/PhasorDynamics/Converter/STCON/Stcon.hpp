@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/STCON/StconData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Converter
     {
       /// Internal variables of a `Stcon`.
@@ -44,12 +37,20 @@ namespace GridKit
         QBR,   ///< \f$Q^\mathrm{br}\f$ Reactive power into the bus (system base)
       };
 
-      /// External signal variables of a `Stcon`.
+      /// External variables of a `Stcon`.
       enum class StconExternalVariables : size_t
       {
         VREF, ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
         VS,   ///< \f$V_S\f$ Auxiliary voltage signal
         QREF, ///< \f$Q^\mathrm{ref}\f$ Reactive-power reference on system base
+        VR,
+        VI,
+      };
+
+      enum class StconCouplingTerms : size_t
+      {
+        IR,
+        II,
       };
 
       /**
@@ -61,50 +62,67 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Stcon : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = StconData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename StconData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Stcon, StconData>;
 
-      public:
-        explicit Stcon(const ModelDataT& data);
-        ~Stcon();
+        static constexpr auto X1    = static_cast<size_t>(StconInternalVariables::X1);
+        static constexpr auto X2    = static_cast<size_t>(StconInternalVariables::X2);
+        static constexpr auto UMAX  = static_cast<size_t>(StconInternalVariables::UMAX);
+        static constexpr auto UMIN  = static_cast<size_t>(StconInternalVariables::UMIN);
+        static constexpr auto ISENS = static_cast<size_t>(StconInternalVariables::ISENS);
+        static constexpr auto X6    = static_cast<size_t>(StconInternalVariables::X6);
+        static constexpr auto VINT  = static_cast<size_t>(StconInternalVariables::VINT);
+        static constexpr auto IQ    = static_cast<size_t>(StconInternalVariables::IQ);
+        static constexpr auto Y_IR  = static_cast<size_t>(StconInternalVariables::IR);
+        static constexpr auto Y_II  = static_cast<size_t>(StconInternalVariables::II);
+        static constexpr auto QBR   = static_cast<size_t>(StconInternalVariables::QBR);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto VREF = static_cast<size_t>(StconExternalVariables::VREF);
+        static constexpr auto VS   = static_cast<size_t>(StconExternalVariables::VS);
+        static constexpr auto QREF = static_cast<size_t>(StconExternalVariables::QREF);
+        static constexpr auto VR   = static_cast<size_t>(StconExternalVariables::VR);
+        static constexpr auto VI   = static_cast<size_t>(StconExternalVariables::VI);
+
+        static constexpr auto H_IR = static_cast<size_t>(StconCouplingTerms::IR);
+        static constexpr auto H_II = static_cast<size_t>(StconCouplingTerms::II);
+
+        bool in_service_{true};
+
+      public:
+        static constexpr const auto& manifest = STCON_MANIFEST;
+
+        explicit Stcon(const ModelDataT& data);
+        ~Stcon() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        void scatter() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -121,14 +139,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
+            const ScalarT* w,
             ScalarT*       h);
 
       private:
@@ -136,22 +153,12 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Smooth clamp between moving limits.
-        static __attribute__((always_inline)) inline ScalarT clampMoving(ScalarT x, ScalarT lower, ScalarT upper);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT R_{static_cast<RealT>(0.02)};
         RealT Tf_{static_cast<RealT>(0.01)};
@@ -165,14 +172,6 @@ namespace GridKit
         RealT Kqi_{ZERO<RealT>};
         RealT Imxeps_{static_cast<RealT>(0.05)};
         RealT vthresh_{static_cast<RealT>(0.5)};
-
-        /// Derived from the parameters and the initial operating point
-        RealT Ptol_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

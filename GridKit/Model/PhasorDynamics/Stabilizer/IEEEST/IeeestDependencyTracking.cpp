@@ -4,6 +4,8 @@
  * @brief DependencyTracking Jacobian stub and template instantiations for IEEEST Stabilizer.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "IeeestImpl.hpp"
 
 namespace GridKit
@@ -35,5 +37,7 @@ namespace GridKit
       template class Ieeest<DependencyTracking::Variable, size_t>;
 
     } // namespace Stabilizer
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Stabilizer::Ieeest, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

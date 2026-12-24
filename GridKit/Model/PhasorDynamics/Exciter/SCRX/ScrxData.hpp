@@ -38,7 +38,7 @@ namespace GridKit
       {
         ec,   ///< Compensated terminal voltage
         et,   ///< Terminal voltage for the bus-fed source
-        vref, ///< Voltage reference initialized by the exciter
+        vref, ///< Voltage reference
         vuel, ///< Under-excitation limiter input
         vs,   ///< Stabilizer input
         voel, ///< Over-excitation limiter input

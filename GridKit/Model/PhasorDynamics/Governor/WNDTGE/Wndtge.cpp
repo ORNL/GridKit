@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WNDTGE governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "WndtgeImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wndtge<double, long int>;
       template class Wndtge<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Wndtge, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

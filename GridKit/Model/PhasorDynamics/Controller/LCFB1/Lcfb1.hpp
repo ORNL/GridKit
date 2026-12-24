@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/LCFB1/Lcfb1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Lcfb1`.
@@ -33,12 +29,16 @@ namespace GridKit
         PREF, ///< \f$P^\mathrm{ref}\f$ Governor reference (system base)
       };
 
-      /// External signal variables of a `Lcfb1`.
+      /// External variables of a `Lcfb1`.
       enum class Lcfb1ExternalVariables : size_t
       {
         PELEC,  ///< \f$P_\mathrm{e}\f$ Generator electrical power on system base
         FREQ,   ///< \f$f\f$ Bus frequency, absolute per unit
         PMWSET, ///< \f$P_\mathrm{mwset}\f$ Generator power setpoint on system base
+      };
+
+      enum class Lcfb1CouplingTerms : size_t
+      {
       };
 
       /**
@@ -50,47 +50,49 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Lcfb1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Lcfb1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Lcfb1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Lcfb1, Lcfb1Data>;
 
-      public:
-        explicit Lcfb1(const ModelDataT& data);
-        ~Lcfb1();
+        static constexpr auto PF   = static_cast<size_t>(Lcfb1InternalVariables::PF);
+        static constexpr auto XI   = static_cast<size_t>(Lcfb1InternalVariables::XI);
+        static constexpr auto ERR  = static_cast<size_t>(Lcfb1InternalVariables::ERR);
+        static constexpr auto PREF = static_cast<size_t>(Lcfb1InternalVariables::PREF);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PELEC  = static_cast<size_t>(Lcfb1ExternalVariables::PELEC);
+        static constexpr auto FREQ   = static_cast<size_t>(Lcfb1ExternalVariables::FREQ);
+        static constexpr auto PMWSET = static_cast<size_t>(Lcfb1ExternalVariables::PMWSET);
+
+      public:
+        static constexpr const auto& manifest = LCFB1_MANIFEST;
+
+        explicit Lcfb1(const ModelDataT& data);
+        ~Lcfb1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -102,8 +104,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -111,9 +112,10 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pref_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT pmwset_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         IdxT  Type_{0};
         bool  FrequencyBiasFlag_{false};
@@ -132,11 +134,6 @@ namespace GridKit
         RealT power_on_{ZERO<RealT>};
         RealT Kout_{ZERO<RealT>};
         RealT Pref0_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT pmwset_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

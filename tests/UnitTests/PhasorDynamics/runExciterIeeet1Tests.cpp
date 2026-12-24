@@ -11,6 +11,7 @@ int main()
   result += test.zeroTimeConstantsAndDisabledSaturation();
   result += test.invalidSaturationParameters();
   result += test.vrefAndLimiterPorts();
+  result += test.regulatorLimits();
 #ifdef GRIDKIT_ENABLE_ENZYME
   result += test.jacobian();
 #endif

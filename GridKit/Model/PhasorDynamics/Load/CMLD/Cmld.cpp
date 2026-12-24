@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the CMLD load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "CmldImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Cmld<double, long int>;
     template class Cmld<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Cmld, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

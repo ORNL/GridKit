@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the ESDC1A exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Esdc1aImpl.hpp"
 
 namespace GridKit
@@ -33,5 +35,7 @@ namespace GridKit
       template class Esdc1a<DependencyTracking::Variable, size_t>;
 
     } // namespace Exciter
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Exciter::Esdc1a, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

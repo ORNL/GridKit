@@ -123,21 +123,17 @@ $P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
 
 ### Internal Initialization
 
-The machine supplies $P_\mathrm{m}$. TGOV1 computes the valve position
-and reference at steady state.
+The state gives $P_\mathrm{m}$, $\omega$, and $P_\mathrm{ref}$.
 
 ```math
 \begin{aligned}
-P_\mathrm{v} &\leftarrow \dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m}+D_\mathrm{t}\omega \\
+P_\mathrm{v} &\leftarrow \min\!\left(\max\!\left(\dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m}+D_\mathrm{t}\omega,\,P_\mathrm{v}^{\min}\right),\,P_\mathrm{v}^{\max}\right) \\
 x_\mathrm{turb} &\leftarrow P_\mathrm{v} \\
-P_\mathrm{ref} &\leftarrow \dfrac{T_\mathrm{rate}}{S_\mathrm{sys}}(\omega+RP_\mathrm{v}) \\
 \dot P_\mathrm{v},\dot x_\mathrm{turb} &\leftarrow 0
 \end{aligned}
 ```
 
-### Initialization Validation
-
-Initialization rejects $P_\mathrm{v}$ outside the configured valve limits.
+A valve position outside its limits starts at the nearest limit.
 
 ## Monitors
 

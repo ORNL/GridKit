@@ -19,13 +19,17 @@ Each device has one explicit constructor taking `const ModelDataT&`. Set
 `size_`, `w_size_`, and `h_size_` from the model's `InternalVariables`,
 `ExternalVariables`, and `CouplingTerms` enums with `Utilities::enum_size`.
 Use an empty enum for a zero-length vector. Then call `initializeParameters`,
-`setDerivedParams`, and `initializeMonitor` in that order where applicable.
+`setDerivedParameters`, and `initializeMonitor` in that order where applicable.
 
 Use `y`, `yp`, `w`, `f`, `h` order when binding vectors and declaring local
 pointers. Declare only the pointers the function uses. Define fixed
 indices once in the model header as private `static constexpr` members in
 enum order. When two vectors share a name, qualify the index with the
 vector, as in `Y_IR` and `H_IR`.
+
+When using `gatherInputs` and `setInputIndices`, place signal inputs first
+in `ExternalVariables`, in `SignalInputs` order. Initialize their `w_` slots
+from the device state. A disconnected input keeps this value.
 
 In the model Data file, list signal inputs before outputs and keep each
 manifest table in the same order as its enum.
@@ -50,7 +54,9 @@ residuals have independent offsets and add no solver equations.
 
 Allocation orders devices by their computed signal inputs. Devices at the
 same level can gather and evaluate independently. Each level finishes before
-its consumers gather. Initialization and accumulation retain device order.
+its consumers gather. Each device
+initializes from its own [state](STATE.md) and bus voltages. Connected inputs
+are read during `gather()`. Accumulation retains device order.
 
 When evaluating a device directly, call `gather()` before `evaluateResidual()`.
 Read `getCouplingResidual()` to inspect its contributions, or call `scatter()`
@@ -59,27 +65,22 @@ changing connections.
 
 ## Modeling checklist
 
-In current GridKit architecture each component model is implemented in six
-files:
-- `MyModel.cpp`: Basic compilation unit for the case when model does not
-                 provide Jacobian.
-- `MyModel.hpp`: Component model declaration.
-- `MyModelData.hpp`: Definitions of model data including model parameters,
-                     model connection ports and model outputs (monitored
-                     variables), and its `MYMODEL_MANIFEST` holding their units,
-                     symbols and descriptions.
-- `MyModelDependencyTracking.cpp`: Compilation unit for Jacobian evaluation
-                                   using dependency tracking data type (a.k.a
-                                   tapeless automatic differentiation).
-- `MyModelEnzyme.cpp`: Compilation unit for Jacobian evaluation with Enzyme.
-- `MyModelImpl.hpp`: Actual model implementation.
+Each model has six C++ files.
 
-In essence, a component model developer needs to implement model data
-structures in `MyModelData.hpp` file and model equations in `MyModelImpl.hpp`
-file. The remaining four files are just supporting infrastructure for
-compilation and testing.
+| File | Contents |
+|------|----------|
+| `MyModelData.hpp` | Data enums, parameters, ports, initial values and manifest |
+| `MyModel.hpp` | Component declaration and vector indices |
+| `MyModelImpl.hpp` | Initialization, equations, monitors and model-specific calculations |
+| `MyModel.cpp` | Plain instantiations |
+| `MyModelDependencyTracking.cpp` | Dependency tracking and CSR assembly |
+| `MyModelEnzyme.cpp` | Sparse derivatives and COO assembly |
 
-We recommend developers follow these steps when adding new component models:
+Declare the destructor in the model header and define it in `MyModelImpl.hpp`
+where the variable monitor type is complete. Use the same residual functions
+for direct evaluation and differentiation. See [TGOV1D](Governor/TGOV1D/Tgov1dImpl.hpp)
+and its [Enzyme instantiation](Governor/TGOV1D/Tgov1dEnzyme.cpp).
+
 1. Create a subdirectory within appropriate model family directory.
 2. Create a README file in markdown format that contains all information
    needed to implement the model. Model READMEs use the following section
@@ -113,58 +114,59 @@ We recommend developers follow these steps when adding new component models:
        - `Initialization Validation` (when applicable)
     9. `Monitors`
     10. `Testing` (optional)
-3. Create all six `MyModel*.*pp` implementation files and `CMakeLists.txt`
-   file, which specifies build requirements (files to compile, files to
-   include, libraries to link and location to install to). Ensure the code
-   builds correctly.
-    - You may want to start with a "dummy" implementation first to make sure
-      the build and installation works correctly before proceeding to the
-      implementation.
-4. Create unit tests in `tests/UnitTests/PhasorDynamics` directory. The
-   implementation consists of `MyModelTests.hpp` with implementation of
-   individual unit tests, the test driver in `runMyModelTests.cpp`, and
-   `CMakeLists.txt` with build and installation configuration of tests. Unit
-   test should be include:
-    1. Constructor tests (smoke tests).
-    2. Residual evaluation test (substitute variables in the residual that
-       check all computations in the residual function; avoid zeros and ones
-       as inputs).
-    3. Jacobian evaluation test (Enzyme generated Jacobian must match Jacobian
-       created using dependency tracking variables).
-    4. Initialization test (verify that component correctly sets initial
-       values).
-    5. Combined initialization and residual evaluation test (initialization
-       should ensure residual evaluates to zero within prescribed tolerance).
-5. Once model is tested, add it to the system composer. This requires following steps:
-    1. Include `MyModel.hpp` in `ComponentLibrary.hpp` so `MyModel` is visible to
-       `SystemModel`. Add its `visit` call to `ComponentLibrary::forEach`.
-    2. Add the `MyModelData` vector to `SystemModelData.hpp` and pair it with its
-       manifest in `visitDeviceData`.
-    3. Modify `SystemModel.hpp` so that `MyModel` components can be connected by the
-       system composer.
-    4. Recommended: If applicable, add a smoke test to
-       `tests/UnitTests/PhasorDynamics/SystemSingleComponentTests.hpp` for the
-       basic construction of `MyModel` through `SystemModel`.
-6. Recommended: Create an example in `examples/PhasorDynamics` using the new component.
+3. Add the model directory to the family `CMakeLists.txt`. In the model
+   directory call `gridkit_add_phasor_model(target MyModel SIGNALS)`. Omit
+   `SIGNALS` for a model with only bus ports.
+4. Add tests in `tests/UnitTests/PhasorDynamics`. Register the
+   `runMyModelTests.cpp` driver in `CMakeLists.txt` and put the tests in
+   `MyModelTests.hpp`. Check construction, initial values, the residual at
+   rest and individual rows away from equilibrium. Compare Enzyme and
+   dependency-tracking Jacobians.
+5. Register the model.
+    1. Expose the model's manifest as `static constexpr const auto& manifest`
+       and take the data type's `View` in the constructor.
+    2. Instantiate `deviceEntry` alongside the model in its plain, Enzyme and
+       dependency-tracking sources. See [Genrou.cpp](SynchronousMachine/GENROU/Genrou.cpp).
+    3. Forward declare the model and add its entry to the table in
+       `DeviceLibraryImpl.hpp`. Table order determines system vector order.
+    4. Exercise the model in `tests/UnitTests/PhasorDynamics/ModelLibrary.case.json`
+       and supply its operating point in `ModelLibrary.state.json`.
+6. If useful, add an example in `examples/PhasorDynamics`.
+
+## Building a case in C++
+
+`SystemModelData::devices` stores devices in case order. Each manifest defines
+the slots for that class. Use the model's enums to set fields and select
+monitors. Each model checks its required fields and supplies defaults for
+optional fields.
+
+```cpp
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+
+int main()
+{
+  using namespace GridKit::PhasorDynamics;
+
+  SystemModelData<> data;
+  auto machine = data.add(GENROU_MANIFEST, "G1");
+  machine.set(GenrouBuses::bus, 1);
+  machine.set(GenrouParameters::H, 3.0);
+  machine.monitor(GenrouMonitorableVariables::speed);
+}
+```
+
+To reuse standalone `GenrouData`, call `data.add(GENROU_MANIFEST, genrou_data)`.
+To read a device, use `GENROU_MANIFEST.view(data.devices.at(0))`. The view
+borrows the device's fields. Finish adding devices before taking a view.
 
 ## Input file parser
 
-Aside from all of the modeling aspects, one additional part of
-note is the experimental JSON parsing functionality which can take in a JSON
-object (described in `INPUT_FORMAT.md`) and yields a system model. This
-is implemented with the [nlohmann/json](https://github.com/nlohmann/json)
-parser by adding a `from_json` function for each data structure of note
-with the signature `void from_json(const nlohmann::json&, SomeType&)`.
+[SystemModelDataJSONParser.hpp](SystemModelDataJSONParser.hpp) reads the
+[case file](INPUT_FORMAT.md) with [nlohmann/json](https://json.nlohmann.me/api/basic_json/).
+The case, state and monitor readers resolve field names against the same
+manifest. System construction calls the factory for each device and connects
+its bus and signal ports.
 
-The API reference for the `nlohmann::json` type passed in can be found
-[here](https://json.nlohmann.me/api/basic_json) (as well as for the rest
-of the library using the navigation on that page). Documentation for some
-particular methods of note on this type are here:
-
-- `.at`: https://json.nlohmann.me/api/basic_json/at/
-- `.items`: https://json.nlohmann.me/api/basic_json/items/
-- `.get_to`: https://json.nlohmann.me/api/basic_json/get_to/
-
-One final thing to note is that the existing parsing code avoids the use
-of the `operator[]` implementation on `nlohmann::json` due its lack of
-bounds checking. Prefer the use of `.at`.
+Use [`.at()`](https://json.nlohmann.me/api/basic_json/at/) for required
+fields so missing keys are reported.

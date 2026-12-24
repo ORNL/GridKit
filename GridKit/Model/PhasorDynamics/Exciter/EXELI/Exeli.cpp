@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the EXELI exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ExeliImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Exeli<double, long int>;
       template class Exeli<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Exeli, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

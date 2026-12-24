@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the UCBGT governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "UcbgtImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ucbgt<double, long int>;
       template class Ucbgt<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Ucbgt, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

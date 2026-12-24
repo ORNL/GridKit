@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the G2WSCC governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "G2wsccImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class G2wscc<double, long int>;
       template class G2wscc<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::G2wscc, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

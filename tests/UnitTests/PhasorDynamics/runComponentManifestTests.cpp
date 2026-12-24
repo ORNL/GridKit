@@ -7,6 +7,7 @@ int main()
   GridKit::Testing::ComponentManifestTests test;
 
   result += test.manifest();
+  result += test.deviceData();
   result += test.library();
 
   return result.summary();

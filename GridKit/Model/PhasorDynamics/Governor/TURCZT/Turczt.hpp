@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/TURCZT/TurcztData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `Turczt`.
@@ -37,7 +33,7 @@ namespace GridKit
         PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power (system base)
       };
 
-      /// External signal variables of a `Turczt`.
+      /// External variables of a `Turczt`.
       enum class TurcztExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
@@ -45,6 +41,10 @@ namespace GridKit
         PELEC, ///< \f$P_\mathrm{e}\f$ Machine electrical power on system base
         PREF,  ///< \f$P^\mathrm{ref}\f$ Active-power reference on system base
         PAUX,  ///< \f$P^\mathrm{aux}\f$ Auxiliary power input on system base
+      };
+
+      enum class TurcztCouplingTerms : size_t
+      {
       };
 
       /**
@@ -56,47 +56,55 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Turczt : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = TurcztData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename TurcztData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Turczt, TurcztData>;
 
-      public:
-        explicit Turczt(const ModelDataT& data);
-        ~Turczt();
+        static constexpr auto PMEAS = static_cast<size_t>(TurcztInternalVariables::PMEAS);
+        static constexpr auto XNT   = static_cast<size_t>(TurcztInternalVariables::XNT);
+        static constexpr auto XEHP  = static_cast<size_t>(TurcztInternalVariables::XEHP);
+        static constexpr auto GATE  = static_cast<size_t>(TurcztInternalVariables::GATE);
+        static constexpr auto XHP   = static_cast<size_t>(TurcztInternalVariables::XHP);
+        static constexpr auto XW    = static_cast<size_t>(TurcztInternalVariables::XW);
+        static constexpr auto XR    = static_cast<size_t>(TurcztInternalVariables::XR);
+        static constexpr auto PMECH = static_cast<size_t>(TurcztInternalVariables::PMECH);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(TurcztExternalVariables::OMEGA);
+        static constexpr auto FREQ  = static_cast<size_t>(TurcztExternalVariables::FREQ);
+        static constexpr auto PELEC = static_cast<size_t>(TurcztExternalVariables::PELEC);
+        static constexpr auto PREF  = static_cast<size_t>(TurcztExternalVariables::PREF);
+        static constexpr auto PAUX  = static_cast<size_t>(TurcztExternalVariables::PAUX);
+
+      public:
+        static constexpr const auto& manifest = TURCZT_MANIFEST;
+
+        explicit Turczt(const ModelDataT& data);
+        ~Turczt() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -108,8 +116,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -117,12 +124,12 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pmech_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         bool  SWITCH_{true};
         RealT fDEAD_{ZERO<RealT>};
         RealT fMin_{static_cast<RealT>(-0.05)};
@@ -150,13 +157,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT steam_on_{ZERO<RealT>};
         RealT ki_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

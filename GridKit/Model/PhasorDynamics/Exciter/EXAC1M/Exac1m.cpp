@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the EXAC1M exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Exac1mImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Exac1m<double, long int>;
       template class Exac1m<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Exac1m, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

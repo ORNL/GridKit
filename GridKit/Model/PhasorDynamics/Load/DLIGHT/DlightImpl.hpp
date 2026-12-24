@@ -33,61 +33,19 @@ namespace GridKit
     Dlight<scalar_type, index_type>::Dlight(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<DlightInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<DlightExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<DlightCouplingTerms>());
+
       initializeParameters(data);
       initializeMonitor();
-      size_ = static_cast<IdxT>(Utilities::enum_size<DlightInternalVariables>());
     }
 
     template <typename scalar_type, typename index_type>
-    Dlight<scalar_type, index_type>::~Dlight()
-    {
-    }
-
-    /**
-     * @brief Set the component ID
-     */
-    template <typename scalar_type, typename index_type>
-    int Dlight<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-    {
-      gridkit_component_id_ = component_id;
-      return 0;
-    }
-
-    /**
-     * @brief Allocate the model vectors
-     */
-    template <typename scalar_type, typename index_type>
-    int Dlight<scalar_type, index_type>::allocate()
-    {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<size_t>(size_);
-
-      tag_.assign(size, false);
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      wb_.resize(2);
-      wb_.setToZero();
-      h_.resize(2);
-      h_.setToZero();
-
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      allocated_ = true;
-      return 0;
-    }
+    Dlight<scalar_type, index_type>::~Dlight() = default;
 
     /**
      * @brief Validate the DLIGHT configuration
-     *
-     * Operating-point feasibility is checked by initialize().
      *
      * @return The configuration checks; passed() when valid.
      */
@@ -96,7 +54,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Dlight");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
       checks.check(ZERO<RealT> <= Vext_ && Vext_ < Vbreak_, "Vext must be non-negative and less than Vbreak");
 
@@ -104,61 +62,49 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Dlight<scalar_type, index_type>::initialize()
     {
-      const auto LIT = static_cast<size_t>(DlightInternalVariables::LIT);
-      const auto IR  = static_cast<size_t>(DlightInternalVariables::IR);
-      const auto II  = static_cast<size_t>(DlightInternalVariables::II);
-
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Dlight: cannot initialize with invalid configuration\n";
         return 1;
       }
-
-      auto* y = y_.getData();
-
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
-
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
+      if (!in_service_)
       {
-        Log::error() << "Dlight: initial values must be finite\n";
-        return 1;
+        return this->initializeOutOfService();
       }
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Dlight: initial bus voltage must be nonzero\n";
-        return 1;
-      }
+      auto*       y   = y_.getData();
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
 
-      ret = ec > Vbreak_;
-      if (!ret)
-      {
-        Log::error() << "Dlight: initial voltage must be above Vbreak\n";
-        return 1;
-      }
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      const RealT lit = Math::linseg(ec, Vext_, Vbreak_, ONE<RealT>);
-      Pload_          = -(vr * ir + vi * ii) / (lit * std::pow(ec, Pcoeff_));
-      Qload_          = -(vi * ir - vr * ii) / (lit * std::pow(ec, Qcoeff_));
+      const ScalarT v2  = vr * vr + vi * vi;
+      const ScalarT lit = Math::linseg(std::sqrt(v2), Vext_, Vbreak_, ONE<RealT>);
+      Pload_            = static_cast<RealT>(-(vr * ir + vi * ii) / (lit * std::pow(static_cast<RealT>(ec), Pcoeff_)));
+      Qload_            = static_cast<RealT>(-(vi * ir - vr * ii) / (lit * std::pow(static_cast<RealT>(ec), Qcoeff_)));
 
-      y[LIT] = lit;
-      y[IR]  = ir;
-      y[II]  = ii;
+      y[LIT]  = lit;
+      y[Y_IR] = ir_;
+      y[Y_II] = ii_;
 
+      auto* h = h_.getData();
+      h[H_IR] = y[Y_IR];
+      h[H_II] = y[Y_II];
+      h_.setDataUpdated();
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -177,50 +123,49 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Dlight<scalar_type, index_type>::tagDifferentiable()
     {
-      const auto LIT = static_cast<size_t>(DlightInternalVariables::LIT);
-
       std::fill(tag_.begin(), tag_.end(), false);
-      tag_[LIT] = true;
+      tag_[LIT] = in_service_;
       return 0;
     }
 
-    /**
-     * @brief Set every absolute tolerance to the solver relative tolerance
-     */
     template <typename scalar_type, typename index_type>
-    int Dlight<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int Dlight<scalar_type, index_type>::setIndices()
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-      return 0;
+      auto*       w_indices = w_indices_.getData();
+      auto*       h_indices = h_indices_.getData();
+      const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+      h_indices_.setDataUpdated();
+      return w_indices_.setDataUpdated();
     }
 
-    /**
-     * @brief Refresh the interface values and evaluate the residuals
-     */
+    template <typename scalar_type, typename index_type>
+    void Dlight<scalar_type, index_type>::gather()
+    {
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Dlight<scalar_type, index_type>::scatter()
+    {
+      const auto* h   = h_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      if (bus.canScatter())
+      {
+        bus->Ir() += h[H_IR];
+        bus->Ii() += h[H_II];
+      }
+    }
+
     template <typename scalar_type, typename index_type>
     int Dlight<scalar_type, index_type>::evaluateResidual()
     {
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-
-      evaluateInternalResidual(y, yp, wb, f);
-      f_.setDataUpdated();
-
-      auto* h = h_.getData();
-      evaluateBusResidual(y, yp, wb, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>
@@ -229,68 +174,46 @@ namespace GridKit
       return monitor_.get();
     }
 
-    /**
-     * @brief Evaluate the internal residual
-     *
-     * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] f Internal residuals.
-     */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) inline int Dlight<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT* y,
         const ScalarT* yp,
-        const ScalarT* wb,
+        const ScalarT* w,
         ScalarT*       f)
     {
-      const auto LIT = static_cast<size_t>(DlightInternalVariables::LIT);
-      const auto IR  = static_cast<size_t>(DlightInternalVariables::IR);
-      const auto II  = static_cast<size_t>(DlightInternalVariables::II);
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
 
       const ScalarT lit = y[LIT];
-      const ScalarT ir  = y[IR];
-      const ScalarT ii  = y[II];
+      const ScalarT ir  = y[Y_IR];
+      const ScalarT ii  = y[Y_II];
 
       const ScalarT lit_dot = yp[LIT];
 
-      const ScalarT vr = wb[0];
-      const ScalarT vi = wb[1];
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
 
       const ScalarT v2 = vr * vr + vi * vi;
       const ScalarT p  = Pload_ * lit * std::exp(HALF<RealT> * Pcoeff_ * std::log(v2));
       const ScalarT q  = Qload_ * lit * std::exp(HALF<RealT> * Qcoeff_ * std::log(v2));
 
-      f[LIT] = -lit_dot + (Math::linseg(std::sqrt(v2), Vext_, Vbreak_, ONE<RealT>) - lit) / Tlit_;
-      f[IR]  = -ir - (vr * p + vi * q) / v2;
-      f[II]  = -ii - (vi * p - vr * q) / v2;
-
+      f[LIT]  = -lit_dot + (Math::linseg(std::sqrt(v2), Vext_, Vbreak_, ONE<RealT>) - lit) / Tlit_;
+      f[Y_IR] = -ir - (vr * p + vi * q) / v2;
+      f[Y_II] = -ii - (vi * p - vr * q) / v2;
       return 0;
     }
 
-    /**
-     * @brief Evaluate the terminal-current contribution to the bus
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] h Bus-current contributions on system base.
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Dlight<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+    __attribute__((always_inline)) inline int Dlight<scalar_type, index_type>::evaluateCouplingResidual(
+        const ScalarT* y,
+        const ScalarT*,
+        const ScalarT*,
+        ScalarT* h)
     {
-      const auto IR = static_cast<size_t>(DlightInternalVariables::IR);
-      const auto II = static_cast<size_t>(DlightInternalVariables::II);
-
-      h[0] = y[IR];
-      h[1] = y[II];
-
+      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
       return 0;
     }
 
@@ -299,9 +222,9 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
-     * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+     * Omitted parameters keep their defaults. The operating point supplies the required values.
      *
      * @param[in] data Parameters and monitored-variable selections.
      */
@@ -312,10 +235,12 @@ namespace GridKit
       using InitialValue = typename ModelDataT::InitialValues;
 
       const Model::InitialValueReader initial_values(data, "Dlight");
-      const Model::ParameterReader    reader(data, "Dlight");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      const Model::ParameterReader reader(data, "Dlight");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_ = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+      ii_ = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+
       Pcoeff_ = reader.readNonNegative(Params::Pcoeff).value_or(Pcoeff_);
       Qcoeff_ = reader.readNonNegative(Params::Qcoeff).value_or(Qcoeff_);
       Vbreak_ = reader.readReal(Params::Vbreak).value_or(Vbreak_);
@@ -333,13 +258,13 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[static_cast<size_t>(DlightInternalVariables::IR)]; });
+                    { return y_.getData()[Y_IR]; });
       monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[static_cast<size_t>(DlightInternalVariables::II)]; });
+                    { return y_.getData()[Y_II]; });
       monitor_->set(Variable::p, [this]
-                    { return Vr() * y_.getData()[static_cast<size_t>(DlightInternalVariables::IR)] + Vi() * y_.getData()[static_cast<size_t>(DlightInternalVariables::II)]; });
+                    { return w_.getData()[VR] * y_.getData()[Y_IR] + w_.getData()[VI] * y_.getData()[Y_II]; });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[static_cast<size_t>(DlightInternalVariables::IR)] - Vr() * y_.getData()[static_cast<size_t>(DlightInternalVariables::II)]; });
+                    { return w_.getData()[VI] * y_.getData()[Y_IR] - w_.getData()[VR] * y_.getData()[Y_II]; });
     }
 
     /**
@@ -351,28 +276,5 @@ namespace GridKit
       Tlit_ = static_cast<RealT>(1.0e-3);
     }
 
-    template <typename scalar_type, typename index_type>
-    scalar_type& Dlight<scalar_type, index_type>::Vr()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Dlight<scalar_type, index_type>::Vi()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Dlight<scalar_type, index_type>::Ir()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Dlight<scalar_type, index_type>::Ii()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-    }
   } // namespace PhasorDynamics
 } // namespace GridKit

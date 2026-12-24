@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GENIND induction generator model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenindImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Genind<double, long int>;
       template class Genind<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Genind, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

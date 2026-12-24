@@ -7,16 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/CRCMGV/Crcmgv.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/CRCMGV/CrcmgvData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +36,16 @@ namespace GridKit
       Crcmgv<scalar_type, index_type>::Crcmgv(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<CrcmgvInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<CrcmgvExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<CrcmgvCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<CrcmgvInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Crcmgv<scalar_type, index_type>::~Crcmgv()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Crcmgv<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Crcmgv<scalar_type, index_type>::~Crcmgv() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,52 +53,23 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Crcmgv<scalar_type, index_type>::allocate()
       {
-        const auto PMECH   = static_cast<size_t>(CrcmgvInternalVariables::PMECH);
-        const auto PMECHLP = static_cast<size_t>(CrcmgvInternalVariables::PMECHLP);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<CrcmgvExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<CrcmgvSignalOutputs::pmech>())
         {
-          port.link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
+          port.link(&y[PMECH], &indices[PMECH]);
         }
         if (auto port = ports_.out.template get<CrcmgvSignalOutputs::pmechlp>())
         {
-          port.link(&y[PMECHLP], &(this->getVariableIndex(static_cast<IdxT>(PMECHLP))));
+          port.link(&y[PMECHLP], &indices[PMECHLP]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the CRCMGV configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -118,7 +78,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Crcmgv");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(RHP_ > ZERO<RealT> && RLP_ > ZERO<RealT>, "RHP and RLP must be positive");
@@ -127,127 +87,57 @@ namespace GridKit
         checks.check(ports_.out.template get<CrcmgvSignalOutputs::pmech>().connected(), "pmech output signal must be assigned");
         checks.check(ports_.out.template get<CrcmgvSignalOutputs::pmechlp>().connected(), "pmechlp output signal must be assigned");
 
-        auto check_attached_signal = [&]<CrcmgvSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<CrcmgvSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<CrcmgvSignalInputs::speedlp>("speedlp");
-        check_attached_signal.template operator()<CrcmgvSignalInputs::pref>("pref");
-        check_attached_signal.template operator()<CrcmgvSignalInputs::preflp>("preflp");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Crcmgv<scalar_type, index_type>::initialize()
       {
-        const auto XW      = static_cast<size_t>(CrcmgvInternalVariables::XW);
-        const auto P3      = static_cast<size_t>(CrcmgvInternalVariables::P3);
-        const auto P4      = static_cast<size_t>(CrcmgvInternalVariables::P4);
-        const auto XT      = static_cast<size_t>(CrcmgvInternalVariables::XT);
-        const auto XWLP    = static_cast<size_t>(CrcmgvInternalVariables::XWLP);
-        const auto P3LP    = static_cast<size_t>(CrcmgvInternalVariables::P3LP);
-        const auto P4LP    = static_cast<size_t>(CrcmgvInternalVariables::P4LP);
-        const auto XTLP    = static_cast<size_t>(CrcmgvInternalVariables::XTLP);
-        const auto PMECH   = static_cast<size_t>(CrcmgvInternalVariables::PMECH);
-        const auto PMECHLP = static_cast<size_t>(CrcmgvInternalVariables::PMECHLP);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Crcmgv: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT pmech   = static_cast<RealT>(y[PMECH]);
-        const RealT pmechlp = static_cast<RealT>(y[PMECHLP]);
-        const RealT ec      = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT omega{speed_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT preflp{this->toComponentBase(preflp_)};
 
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT xw   = omega / RHP_;
+        const ScalarT p3   = Math::clamp(pref - xw, ZERO<RealT>, PmaxHP_);
+        const ScalarT xwlp = omega / RLP_;
+        const ScalarT p3lp = Math::clamp(scale_ * preflp - xwlp, ZERO<RealT>, PmaxLP_);
 
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::speedlp>())
-        {
-          omegalp_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XW]      = xw;
+        y[P3]      = p3;
+        y[P4]      = p3;
+        y[XT]      = p3;
+        y[XWLP]    = xwlp;
+        y[P3LP]    = p3lp;
+        y[P4LP]    = p3lp;
+        y[XTLP]    = p3lp;
+        y[PMECH]   = pmech_;
+        y[PMECHLP] = pmechlp_;
 
-        const RealT omega   = static_cast<RealT>(omega_set_);
-        const RealT omegalp = static_cast<RealT>(omegalp_set_);
+        w[OMEGA]   = ScalarT{speed_};
+        w[OMEGALP] = ScalarT{speedlp_};
+        w[PREF]    = ScalarT{pref_};
+        w[PREFLP]  = ScalarT{preflp_};
 
-        ret = std::isfinite(pmech) && std::isfinite(pmechlp) && std::isfinite(ec) && std::isfinite(omega) && std::isfinite(omegalp);
-        if (!ret)
-        {
-          Log::error() << "Crcmgv: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Crcmgv: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT damping = ec * ec * (omega - omegalp);
-        const RealT xt      = this->toComponentBase(pmech) + DHHP_ * damping;
-
-        ret = xt > ZERO<RealT> && xt < PmaxHP_;
-        if (!ret)
-        {
-          Log::error() << "Crcmgv: initial high-pressure power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT p4   = xt;
-        const RealT p3   = xt;
-        const RealT xw   = omega / RHP_;
-        const RealT xtlp = scale_ * this->toComponentBase(pmechlp) - DHLP_ * damping;
-
-        ret = xtlp > ZERO<RealT> && xtlp < PmaxLP_;
-        if (!ret)
-        {
-          Log::error() << "Crcmgv: initial low-pressure power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT p4lp = xtlp;
-        const RealT p3lp = xtlp;
-        const RealT xwlp = omega / RLP_;
-
-        y[XW]   = xw;
-        y[P3]   = p3;
-        y[P4]   = p4;
-        y[XT]   = xt;
-        y[XWLP] = xwlp;
-        y[P3LP] = p3lp;
-        y[P4LP] = p4lp;
-        y[XTLP] = xtlp;
-
-        pref_set_ = this->toSystemBase(inverseClamp(p3, ZERO<RealT>, PmaxHP_) + xw);
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        preflp_set_ = this->toSystemBase((inverseClamp(p3lp, ZERO<RealT>, PmaxLP_) + xwlp) / scale_);
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::preflp>())
-        {
-          port.writeValue(preflp_set_);
-        }
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -266,15 +156,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Crcmgv<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XW   = static_cast<size_t>(CrcmgvInternalVariables::XW);
-        const auto P3   = static_cast<size_t>(CrcmgvInternalVariables::P3);
-        const auto P4   = static_cast<size_t>(CrcmgvInternalVariables::P4);
-        const auto XT   = static_cast<size_t>(CrcmgvInternalVariables::XT);
-        const auto XWLP = static_cast<size_t>(CrcmgvInternalVariables::XWLP);
-        const auto P3LP = static_cast<size_t>(CrcmgvInternalVariables::P3LP);
-        const auto P4LP = static_cast<size_t>(CrcmgvInternalVariables::P4LP);
-        const auto XTLP = static_cast<size_t>(CrcmgvInternalVariables::XTLP);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XW]   = true;
         tag_[P3]   = true;
@@ -287,95 +168,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Crcmgv<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Crcmgv<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Crcmgv<scalar_type, index_type>::setSignalIndices()
+      void Crcmgv<scalar_type, index_type>::gather()
       {
-        const auto OMEGA   = static_cast<size_t>(CrcmgvExternalVariables::OMEGA);
-        const auto OMEGALP = static_cast<size_t>(CrcmgvExternalVariables::OMEGALP);
-        const auto PREF    = static_cast<size_t>(CrcmgvExternalVariables::PREF);
-        const auto PREFLP  = static_cast<size_t>(CrcmgvExternalVariables::PREFLP);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::speedlp>())
-        {
-          ws_indices_[OMEGALP] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::preflp>())
-        {
-          ws_indices_[PREFLP] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Crcmgv<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA   = static_cast<size_t>(CrcmgvExternalVariables::OMEGA);
-        const auto OMEGALP = static_cast<size_t>(CrcmgvExternalVariables::OMEGALP);
-        const auto PREF    = static_cast<size_t>(CrcmgvExternalVariables::PREF);
-        const auto PREFLP  = static_cast<size_t>(CrcmgvExternalVariables::PREFLP);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA]   = omega_set_;
-        ws[OMEGALP] = omegalp_set_;
-        ws[PREF]    = pref_set_;
-        ws[PREFLP]  = preflp_set_;
-
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::speedlp>())
-        {
-          ws[OMEGALP] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<CrcmgvSignalInputs::preflp>())
-        {
-          ws[PREFLP] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -384,41 +201,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Crcmgv<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto XW      = static_cast<size_t>(CrcmgvInternalVariables::XW);
-        const auto P3      = static_cast<size_t>(CrcmgvInternalVariables::P3);
-        const auto P4      = static_cast<size_t>(CrcmgvInternalVariables::P4);
-        const auto XT      = static_cast<size_t>(CrcmgvInternalVariables::XT);
-        const auto XWLP    = static_cast<size_t>(CrcmgvInternalVariables::XWLP);
-        const auto P3LP    = static_cast<size_t>(CrcmgvInternalVariables::P3LP);
-        const auto P4LP    = static_cast<size_t>(CrcmgvInternalVariables::P4LP);
-        const auto XTLP    = static_cast<size_t>(CrcmgvInternalVariables::XTLP);
-        const auto PMECH   = static_cast<size_t>(CrcmgvInternalVariables::PMECH);
-        const auto PMECHLP = static_cast<size_t>(CrcmgvInternalVariables::PMECHLP);
-
-        const auto OMEGA   = static_cast<size_t>(CrcmgvExternalVariables::OMEGA);
-        const auto OMEGALP = static_cast<size_t>(CrcmgvExternalVariables::OMEGALP);
-        const auto PREF    = static_cast<size_t>(CrcmgvExternalVariables::PREF);
-        const auto PREFLP  = static_cast<size_t>(CrcmgvExternalVariables::PREFLP);
-
         const ScalarT xw      = y[XW];
         const ScalarT p3      = y[P3];
         const ScalarT p4      = y[P4];
@@ -439,12 +228,12 @@ namespace GridKit
         const ScalarT p4lp_dot = yp[P4LP];
         const ScalarT xtlp_dot = yp[XTLP];
 
-        const ScalarT omega   = ws[OMEGA];
-        const ScalarT omegalp = ws[OMEGALP];
-        const ScalarT pref    = this->toComponentBase(ws[PREF]);
-        const ScalarT preflp  = this->toComponentBase(ws[PREFLP]);
+        const ScalarT omega   = w[OMEGA];
+        const ScalarT omegalp = w[OMEGALP];
+        const ScalarT pref    = this->toComponentBase(w[PREF]);
+        const ScalarT preflp  = this->toComponentBase(w[PREFLP]);
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
 
         const ScalarT damping = ec * ec * (omega - omegalp);
 
@@ -467,35 +256,27 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Crcmgv<scalar_type, index_type>::RealT Crcmgv<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Crcmgv<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Crcmgv");
+        const Model::InitialValueReader initial_values(data, "Crcmgv");
+        const Model::ParameterReader    reader(data, "Crcmgv");
+
+        pmech_   = initial_values.requireReal(InitialValue::pmech);
+        pmechlp_ = initial_values.requireReal(InitialValue::pmechlp);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        speedlp_ = initial_values.readReal(InitialValue::speedlp).value_or(speedlp_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        preflp_  = initial_values.readReal(InitialValue::preflp).value_or(preflp_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         mvalp_  = reader.readNonNegative(Params::mvalp).value_or(mvalp_);
@@ -528,20 +309,9 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(CrcmgvInternalVariables::PMECH)]; });
+                      { return y_.getData()[PMECH]; });
         monitor_->set(Variable::pmechlp, [this]
-                      { return y_.getData()[static_cast<size_t>(CrcmgvInternalVariables::PMECHLP)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Crcmgv<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Crcmgv: T1HP, T3HP, T4HP, T5HP, T1LP, T3LP, T4LP, and T5LP below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[PMECHLP]; });
       }
 
       /**
@@ -550,23 +320,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Crcmgv<scalar_type, index_type>::setDerivedParameters()
       {
-        if (T1HP_ < TIME_CONSTANT_MINIMUM || T3HP_ < TIME_CONSTANT_MINIMUM || T4HP_ < TIME_CONSTANT_MINIMUM || T5HP_ < TIME_CONSTANT_MINIMUM || T1LP_ < TIME_CONSTANT_MINIMUM || T3LP_ < TIME_CONSTANT_MINIMUM || T4LP_ < TIME_CONSTANT_MINIMUM || T5LP_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        T1HP_ = std::max(T1HP_, TIME_CONSTANT_MINIMUM);
-        T3HP_ = std::max(T3HP_, TIME_CONSTANT_MINIMUM);
-        T4HP_ = std::max(T4HP_, TIME_CONSTANT_MINIMUM);
-        T5HP_ = std::max(T5HP_, TIME_CONSTANT_MINIMUM);
-        T1LP_ = std::max(T1LP_, TIME_CONSTANT_MINIMUM);
-        T3LP_ = std::max(T3LP_, TIME_CONSTANT_MINIMUM);
-        T4LP_ = std::max(T4LP_, TIME_CONSTANT_MINIMUM);
-        T5LP_ = std::max(T5LP_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<CRCMGV_MANIFEST>({&T1HP_, &T3HP_, &T4HP_, &T5HP_, &T1LP_, &T3LP_, &T4LP_, &T5LP_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -577,17 +331,6 @@ namespace GridKit
         }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Crcmgv<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Crcmgv<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Governor
   } // namespace PhasorDynamics
 } // namespace GridKit

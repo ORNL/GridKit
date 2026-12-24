@@ -18,9 +18,6 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
     /// Internal variables of a `Ldvfda`.
     enum class LdvfdaInternalVariables : size_t
     {
@@ -33,6 +30,18 @@ namespace GridKit
       II,   ///< \f$I_i\f$ Terminal current, imaginary component (system base)
     };
 
+    enum class LdvfdaExternalVariables : size_t
+    {
+      VR,
+      VI,
+    };
+
+    enum class LdvfdaCouplingTerms : size_t
+    {
+      IR,
+      II,
+    };
+
     /**
      * @brief Variable-frequency drive load model with voltage washouts and low-voltage cut-out.
      *
@@ -42,44 +51,55 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Ldvfda : public Component<scalar_type, index_type>
     {
-      using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::allocated_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::va_system_base_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::wb_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
+      using Component<scalar_type, index_type>::va_system_base_;
 
     private:
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT = LdvfdaData<RealT, IdxT>;
+      using ModelDataT = typename LdvfdaData<RealT, IdxT>::View;
       using BusPortsT  = BusPorts<ScalarT, IdxT, ModelDataT>;
       using MonitorT   = Model::VariableMonitor<Ldvfda, LdvfdaData>;
 
-    public:
-      explicit Ldvfda(const ModelDataT& data);
-      ~Ldvfda();
+      static constexpr auto XP   = static_cast<size_t>(LdvfdaInternalVariables::XP);
+      static constexpr auto XQ   = static_cast<size_t>(LdvfdaInternalVariables::XQ);
+      static constexpr auto MULT = static_cast<size_t>(LdvfdaInternalVariables::MULT);
+      static constexpr auto G    = static_cast<size_t>(LdvfdaInternalVariables::G);
+      static constexpr auto B    = static_cast<size_t>(LdvfdaInternalVariables::B);
+      static constexpr auto Y_IR = static_cast<size_t>(LdvfdaInternalVariables::IR);
+      static constexpr auto Y_II = static_cast<size_t>(LdvfdaInternalVariables::II);
 
-      int setGridKitComponentID(IdxT component_id) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      static constexpr auto VR = static_cast<size_t>(LdvfdaExternalVariables::VR);
+      static constexpr auto VI = static_cast<size_t>(LdvfdaExternalVariables::VI);
+
+      static constexpr auto H_IR = static_cast<size_t>(LdvfdaCouplingTerms::IR);
+      static constexpr auto H_II = static_cast<size_t>(LdvfdaCouplingTerms::II);
+
+      bool in_service_{true};
+
+    public:
+      static constexpr const auto& manifest = LDVFDA_MANIFEST;
+
+      explicit Ldvfda(const ModelDataT& data);
+      ~Ldvfda() override;
+
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setIndices() override final;
+      void gather() override final;
+      void scatter() override final;
+      int  evaluateResidual() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
 
@@ -93,30 +113,19 @@ namespace GridKit
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       f);
 
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       h);
 
     private:
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
       void setDerivedParameters();
-
-      /// Invert the smooth clamp strictly inside its limits.
-      RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-      ScalarT& Vr();
-      ScalarT& Vi();
-      ScalarT& Ir();
-      ScalarT& Ii();
-
-      static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-      static void            logTimeConstantWarning();
 
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};

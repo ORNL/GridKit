@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESURRY/EsurryData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Esurry`.
@@ -38,13 +31,13 @@ namespace GridKit
         X2,    ///< \f$x_2\f$ Second lead-lag state
         X1,    ///< \f$x_1\f$ First lead-lag state
         EV,    ///< \f$e_V\f$ Voltage error
-        VR,    ///< \f$V_R\f$ Voltage-regulator output
+        VR,    ///< \f$VREAL\f$ Voltage-regulator output
         VFE,   ///< \f$V_\mathrm{FE}\f$ Exciter field-current feedback
         VRECT, ///< \f$V_\mathrm{rect}\f$ Rectifier output voltage
         EFD,   ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `Esurry`.
+      /// External variables of a `Esurry`.
       enum class EsurryExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
@@ -53,6 +46,12 @@ namespace GridKit
         VS,    ///< \f$V_S\f$ Stabilizer input signal
         IREF,  ///< \f$I_\mathrm{ref}\f$ Field-current reference
         VUEL,  ///< \f$V_\mathrm{uel}\f$ Under-excitation limiter input
+        VREAL,
+        VIMAG,
+      };
+
+      enum class EsurryCouplingTerms : size_t
+      {
       };
 
       /**
@@ -64,48 +63,61 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Esurry : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = EsurryData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename EsurryData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Esurry, EsurryData>;
 
-      public:
-        explicit Esurry(const ModelDataT& data);
-        ~Esurry();
+        static constexpr auto VE    = static_cast<size_t>(EsurryInternalVariables::VE);
+        static constexpr auto VC    = static_cast<size_t>(EsurryInternalVariables::VC);
+        static constexpr auto VT1   = static_cast<size_t>(EsurryInternalVariables::VT1);
+        static constexpr auto XF    = static_cast<size_t>(EsurryInternalVariables::XF);
+        static constexpr auto X2    = static_cast<size_t>(EsurryInternalVariables::X2);
+        static constexpr auto X1    = static_cast<size_t>(EsurryInternalVariables::X1);
+        static constexpr auto EV    = static_cast<size_t>(EsurryInternalVariables::EV);
+        static constexpr auto VR    = static_cast<size_t>(EsurryInternalVariables::VR);
+        static constexpr auto VFE   = static_cast<size_t>(EsurryInternalVariables::VFE);
+        static constexpr auto VRECT = static_cast<size_t>(EsurryInternalVariables::VRECT);
+        static constexpr auto EFD   = static_cast<size_t>(EsurryInternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(EsurryExternalVariables::OMEGA);
+        static constexpr auto IFD   = static_cast<size_t>(EsurryExternalVariables::IFD);
+        static constexpr auto VREF  = static_cast<size_t>(EsurryExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(EsurryExternalVariables::VS);
+        static constexpr auto IREF  = static_cast<size_t>(EsurryExternalVariables::IREF);
+        static constexpr auto VUEL  = static_cast<size_t>(EsurryExternalVariables::VUEL);
+        static constexpr auto VREAL = static_cast<size_t>(EsurryExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(EsurryExternalVariables::VIMAG);
+
+      public:
+        static constexpr const auto& manifest = ESURRY_MANIFEST;
+
+        explicit Esurry(const ModelDataT& data);
+        ~Esurry() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -122,8 +134,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -131,28 +142,14 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Smooth anti-windup derivative above a fixed lower bound.
-        static __attribute__((always_inline)) inline ScalarT awmin(ScalarT x, ScalarT f, RealT xmin);
-
-        /// Rectifier loading factor.
-        static __attribute__((always_inline)) inline ScalarT rectifier(ScalarT in);
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Solve the source voltage behind a loaded rectifier.
-        RealT rectifierSource(RealT target, RealT drop) const;
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT ve_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT iref_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
         RealT Tr_{ZERO<RealT>};
         RealT Ta_{ONE<RealT>};
         RealT Tb_{static_cast<RealT>(5.0)};
@@ -179,14 +176,6 @@ namespace GridKit
         RealT SA_{ZERO<RealT>};
         RealT SB_{ZERO<RealT>};
         RealT spd_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT iref_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

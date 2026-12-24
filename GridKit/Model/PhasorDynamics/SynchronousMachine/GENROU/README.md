@@ -191,15 +191,11 @@ $P_\mathrm{m}$    | [p.u.]    | `pmech`      | Mechanical power               |
 $E_{\mathrm{fd}}$ | [p.u.]    | `efd`        | Field voltage (machine base)   |
 $\omega$          | [p.u.]    | `speed`      | Machine speed deviation        | 0.0
 
-### Input Initialization
-
-Read $V_r$ and $V_i$ from the bus and convert `ir` and `ii` from system
-base to machine base for $I_r$ and $I_i$.
-
 ### Internal Initialization
 
-At synchronous speed, the subtransient flux magnitude in the network
-frame is independent of rotor angle.
+The state gives $V_r$, $V_i$, $I_r$, $I_i$, $P_\mathrm{m}$, and $E_{\mathrm{fd}}$.
+At synchronous speed, the total subtransient-flux magnitude is available
+directly in the network frame and is independent of rotor angle.
 
 ```math
 \begin{aligned}
@@ -222,9 +218,8 @@ frame is independent of rotor angle.
 \end{aligned}
 ```
 
-With $\delta$ known, the rotor-frame currents, voltages, flux states, field
-voltage, and mechanical power follow directly from the steady-state model
-equations above.
+With $\delta$ known, the rotor-frame currents, voltages, and flux states follow
+directly from the steady-state model equations above.
 
 ## Monitors
 

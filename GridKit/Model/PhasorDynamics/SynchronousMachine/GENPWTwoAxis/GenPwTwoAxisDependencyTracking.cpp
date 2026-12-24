@@ -4,26 +4,23 @@
  * @brief Dependency-tracking instantiations for the GENPWTwoAxis machine model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenPwTwoAxisImpl.hpp"
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    /**
-     * @brief Assemble the Jacobian from the dependency maps
-     *
-     * @note Currently only used for testing.
-     */
     template <typename scalar_type, typename index_type>
     int GenPwTwoAxis<scalar_type, index_type>::evaluateJacobian()
     {
-      this->constructCsr();
-
-      return 0;
+      return this->constructCsr();
     }
 
     template class GenPwTwoAxis<DependencyTracking::Variable, long int>;
     template class GenPwTwoAxis<DependencyTracking::Variable, size_t>;
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<GenPwTwoAxis, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

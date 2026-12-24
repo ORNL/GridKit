@@ -8,16 +8,13 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/DGPV/Dgpv.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/DGPV/DgpvData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -39,25 +36,16 @@ namespace GridKit
       Dgpv<scalar_type, index_type>::Dgpv(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<DgpvInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<DgpvExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<DgpvCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<DgpvInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Dgpv<scalar_type, index_type>::~Dgpv()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Dgpv<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Dgpv<scalar_type, index_type>::~Dgpv() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -65,64 +53,31 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Dgpv<scalar_type, index_type>::allocate()
       {
-        const auto IR  = static_cast<size_t>(DgpvInternalVariables::IR);
-        const auto II  = static_cast<size_t>(DgpvInternalVariables::II);
-        const auto PBR = static_cast<size_t>(DgpvInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(DgpvInternalVariables::QBR);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-        h_.resize(2);
-        h_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<DgpvExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<DgpvSignalOutputs::ir>())
         {
-          port.link(&y[IR], &(this->getVariableIndex(static_cast<IdxT>(IR))));
+          port.link(&y[Y_IR], &indices[Y_IR]);
         }
         if (auto port = ports_.out.template get<DgpvSignalOutputs::ii>())
         {
-          port.link(&y[II], &(this->getVariableIndex(static_cast<IdxT>(II))));
+          port.link(&y[Y_II], &indices[Y_II]);
         }
         if (auto port = ports_.out.template get<DgpvSignalOutputs::pbranch>())
         {
-          port.link(&y[PBR], &(this->getVariableIndex(static_cast<IdxT>(PBR))));
+          port.link(&y[PBR], &indices[PBR]);
         }
         if (auto port = ports_.out.template get<DgpvSignalOutputs::qbranch>())
         {
-          port.link(&y[QBR], &(this->getVariableIndex(static_cast<IdxT>(QBR))));
+          port.link(&y[QBR], &indices[QBR]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the DGPV configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -131,7 +86,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Dgpv");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Imax_ > ZERO<RealT>, "Imax must be positive");
@@ -140,126 +95,57 @@ namespace GridKit
         checks.check(Ft0_ < Ft1_ && Ft1_ < Ft2_ && Ft2_ < Ft3_, "Ft0 to Ft3 must be increasing");
         checks.check(Frflag_ == ONE<RealT>, "Frflag must be 1; partial and permanent frequency cut-out are not modeled");
 
-        auto check_attached_signal = [&]<DgpvSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<DgpvSignalInputs::freq>("freq");
-        check_attached_signal.template operator()<DgpvSignalInputs::pref>("pref");
-        check_attached_signal.template operator()<DgpvSignalInputs::qref>("qref");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Dgpv<scalar_type, index_type>::initialize()
       {
-        const auto CUT = static_cast<size_t>(DgpvInternalVariables::CUT);
-        const auto IR  = static_cast<size_t>(DgpvInternalVariables::IR);
-        const auto II  = static_cast<size_t>(DgpvInternalVariables::II);
-        const auto PBR = static_cast<size_t>(DgpvInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(DgpvInternalVariables::QBR);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Dgpv: cannot initialize with invalid configuration\n";
           return 1;
         }
-
-        auto* y = y_.getData();
-
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
-
-        if (auto port = ports_.in.template get<DgpvSignalInputs::freq>())
+        if (!in_service_)
         {
-          freq_set_ = static_cast<RealT>(port.readSignal());
+          return this->initializeOutOfService();
         }
 
-        const RealT freq = static_cast<RealT>(freq_set_);
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-        if (!ret)
-        {
-          Log::error() << "Dgpv: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT freq{freq_};
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dgpv: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        W0_              = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
+        const ScalarT ff = Math::linseg(W0_ * freq, W0_ * Ft0_, W0_ * Ft1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(W0_ * freq, W0_ * Ft2_, W0_ * Ft3_, ONE<RealT>));
+        const ScalarT fv = Math::linseg(ec, Vt0_, Vt1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(ec, Vt2_, Vt3_, ONE<RealT>));
 
-        W0_             = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT fv  = Math::linseg(ec, Vt0_, Vt1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(ec, Vt2_, Vt3_, ONE<RealT>));
-        const RealT ff  = Math::linseg(W0_ * freq, W0_ * Ft0_, W0_ * Ft1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(W0_ * freq, W0_ * Ft2_, W0_ * Ft3_, ONE<RealT>));
-        const RealT cut = fv * ff;
+        y[CUT]  = fv * ff;
+        y[Y_IR] = ir_;
+        y[Y_II] = ii_;
+        y[PBR]  = pbranch_;
+        y[QBR]  = qbranch_;
 
-        ret = cut > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dgpv: all generation is cut out at the initial voltage and frequency\n";
-          return 1;
-        }
+        w[FREQ] = ScalarT{freq_};
+        w[PREF] = ScalarT{pref_};
+        w[QREF] = ScalarT{qref_};
 
-        RealT iur = this->toComponentBase(ir) / cut;
-        RealT iui = this->toComponentBase(ii) / cut;
-        if (Imax_ > ZERO<RealT>)
-        {
-          const RealT limit  = Imax_ * Imax_;
-          const RealT square = iur * iur + iui * iui;
-          ret                = square < limit;
-          if (!ret)
-          {
-            Log::error() << "Dgpv: initial terminal current exceeds Imax\n";
-            return 1;
-          }
-          if (square > ZERO<RealT>)
-          {
-            // Square of the unlimited current whose limited value is the terminal current
-            const RealT upper   = limit + Math::ramp(ZERO<RealT>) * square / (limit - square);
-            const RealT source  = bisect(square, upper, [limit, square](RealT value)
-                                        { return value * limit - square * (limit + Math::ramp(value - limit)); });
-            iur                *= std::sqrt(source / square);
-            iui                *= std::sqrt(source / square);
-          }
-        }
-        const RealT vdiv = Math::max(ec, Vtmin_);
-
-        y[CUT] = cut;
-        y[IR]  = ir;
-        y[II]  = ii;
-        y[PBR] = pbr;
-        y[QBR] = qbr;
-
-        pref_set_ = this->toSystemBase(vdiv * (vr * iur + vi * iui) / ec);
-        if (auto port = ports_.in.template get<DgpvSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        qref_set_ = this->toSystemBase(vdiv * (vi * iur - vr * iui) / ec);
-        if (auto port = ports_.in.template get<DgpvSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-
+        w_.setDataUpdated();
+        auto* h = h_.getData();
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
+        h_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -278,100 +164,51 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Dgpv<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto CUT = static_cast<size_t>(DgpvInternalVariables::CUT);
-
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[CUT] = true;
+        tag_[CUT] = in_service_;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Dgpv<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Dgpv<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        auto*       h_indices = h_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+        h_indices_.setDataUpdated();
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Dgpv<scalar_type, index_type>::setSignalIndices()
+      void Dgpv<scalar_type, index_type>::gather()
       {
-        const auto FREQ = static_cast<size_t>(DgpvExternalVariables::FREQ);
-        const auto PREF = static_cast<size_t>(DgpvExternalVariables::PREF);
-        const auto QREF = static_cast<size_t>(DgpvExternalVariables::QREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<DgpvSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DgpvSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DgpvSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
+      template <typename scalar_type, typename index_type>
+      void Dgpv<scalar_type, index_type>::scatter()
+      {
+        const auto* h   = h_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        if (bus.canScatter())
+        {
+          bus->Ir() += h[H_IR];
+          bus->Ii() += h[H_II];
+        }
+      }
+
       template <typename scalar_type, typename index_type>
       int Dgpv<scalar_type, index_type>::evaluateResidual()
       {
-        const auto FREQ = static_cast<size_t>(DgpvExternalVariables::FREQ);
-        const auto PREF = static_cast<size_t>(DgpvExternalVariables::PREF);
-        const auto QREF = static_cast<size_t>(DgpvExternalVariables::QREF);
-
-        auto* ws = ws_.getData();
-
-        ws[FREQ] = freq_set_;
-        ws[PREF] = pref_set_;
-        ws[QREF] = qref_set_;
-
-        if (auto port = ports_.in.template get<DgpvSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DgpvSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DgpvSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        auto* h = h_.getData();
-        evaluateBusResidual(y, yp, wb, h);
-        Ir() += h[0];
-        Ii() += h[1];
-        if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-        {
-          bus->getResidual().setDataUpdated();
-        }
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -380,50 +217,33 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Dgpv<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto CUT = static_cast<size_t>(DgpvInternalVariables::CUT);
-        const auto IR  = static_cast<size_t>(DgpvInternalVariables::IR);
-        const auto II  = static_cast<size_t>(DgpvInternalVariables::II);
-        const auto PBR = static_cast<size_t>(DgpvInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(DgpvInternalVariables::QBR);
-
-        const auto FREQ = static_cast<size_t>(DgpvExternalVariables::FREQ);
-        const auto PREF = static_cast<size_t>(DgpvExternalVariables::PREF);
-        const auto QREF = static_cast<size_t>(DgpvExternalVariables::QREF);
+        if (!in_service_)
+        {
+          return this->evaluateOutOfService(y, f);
+        }
 
         const ScalarT cut = y[CUT];
-        const ScalarT ir  = y[IR];
-        const ScalarT ii  = y[II];
+        const ScalarT ir  = y[Y_IR];
+        const ScalarT ii  = y[Y_II];
         const ScalarT pbr = y[PBR];
         const ScalarT qbr = y[QBR];
 
         const ScalarT cut_dot = yp[CUT];
 
-        const ScalarT freq = ws[FREQ];
-        const ScalarT pref = this->toComponentBase(ws[PREF]);
-        const ScalarT qref = this->toComponentBase(ws[QREF]);
+        const ScalarT freq = w[FREQ];
+        const ScalarT pref = this->toComponentBase(w[PREF]);
+        const ScalarT qref = this->toComponentBase(w[QREF]);
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
 
         const ScalarT vdiv  = Math::max(ec, Vtmin_);
         const ScalarT fv    = Math::linseg(ec, Vt0_, Vt1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(ec, Vt2_, Vt3_, ONE<RealT>));
@@ -434,36 +254,23 @@ namespace GridKit
         const ScalarT ip    = cut * scale * ipc;
         const ScalarT iq    = cut * scale * iqc;
 
-        f[CUT] = -cut_dot + (fv * ff - cut) / Tcut_;
-        f[IR]  = -this->toComponentBase(ec * ir) + vr * ip + vi * iq;
-        f[II]  = -this->toComponentBase(ec * ii) + vi * ip - vr * iq;
-        f[PBR] = -pbr + vr * ir + vi * ii;
-        f[QBR] = -qbr + vi * ir - vr * ii;
-
+        f[CUT]  = -cut_dot + (fv * ff - cut) / Tcut_;
+        f[Y_IR] = -this->toComponentBase(ec * ir) + vr * ip + vi * iq;
+        f[Y_II] = -this->toComponentBase(ec * ii) + vi * ip - vr * iq;
+        f[PBR]  = -pbr + vr * ir + vi * ii;
+        f[QBR]  = -qbr + vi * ir - vr * ii;
         return 0;
       }
 
-      /**
-       * @brief Evaluate the terminal-current contribution to the bus
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[out] h Bus-current contributions on system base.
-       */
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Dgpv<scalar_type, index_type>::evaluateBusResidual(
-          const ScalarT*                  y,
-          [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* wb,
-          ScalarT*                        h)
+      __attribute__((always_inline)) inline int Dgpv<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT*,
+          ScalarT* h)
       {
-        const auto IR = static_cast<size_t>(DgpvInternalVariables::IR);
-        const auto II = static_cast<size_t>(DgpvInternalVariables::II);
-
-        h[0] = y[IR];
-        h[1] = y[II];
-
+        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
         return 0;
       }
 
@@ -472,46 +279,9 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Dgpv<scalar_type, index_type>::RealT Dgpv<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
@@ -522,10 +292,17 @@ namespace GridKit
         using InitialValue = typename ModelDataT::InitialValues;
 
         const Model::InitialValueReader initial_values(data, "Dgpv");
-        const Model::ParameterReader    reader(data, "Dgpv");
+        in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+        const Model::ParameterReader reader(data, "Dgpv");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+        ii_      = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+        pbranch_ = initial_values.requireReal(InitialValue::pbranch);
+        qbranch_ = initial_values.requireReal(InitialValue::qbranch);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Imax_   = reader.readReal(Params::Imax).value_or(Imax_);
         Vt0_    = reader.readReal(Params::Vt0).value_or(Vt0_);
@@ -551,15 +328,15 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::ir, [this]
-                      { return y_.getData()[static_cast<size_t>(DgpvInternalVariables::IR)]; });
+                      { return y_.getData()[Y_IR]; });
         monitor_->set(Variable::ii, [this]
-                      { return y_.getData()[static_cast<size_t>(DgpvInternalVariables::II)]; });
+                      { return y_.getData()[Y_II]; });
         monitor_->set(Variable::p, [this]
-                      { return y_.getData()[static_cast<size_t>(DgpvInternalVariables::PBR)]; });
+                      { return y_.getData()[PBR]; });
         monitor_->set(Variable::q, [this]
-                      { return y_.getData()[static_cast<size_t>(DgpvInternalVariables::QBR)]; });
+                      { return y_.getData()[QBR]; });
         monitor_->set(Variable::cut, [this]
-                      { return y_.getData()[static_cast<size_t>(DgpvInternalVariables::CUT)]; });
+                      { return y_.getData()[CUT]; });
       }
 
       /**
@@ -574,29 +351,6 @@ namespace GridKit
         Tcut_  = static_cast<RealT>(1.0e-3);
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dgpv<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dgpv<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dgpv<scalar_type, index_type>::Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dgpv<scalar_type, index_type>::Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
     } // namespace Converter
   } // namespace PhasorDynamics
 } // namespace GridKit

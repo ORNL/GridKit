@@ -7,16 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/DC2C/Dc2c.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/DC2C/Dc2cData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +37,16 @@ namespace GridKit
       Dc2c<scalar_type, index_type>::Dc2c(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Dc2cInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Dc2cExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Dc2cCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Dc2cInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Dc2c<scalar_type, index_type>::~Dc2c()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Dc2c<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Dc2c<scalar_type, index_type>::~Dc2c() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,47 +54,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Dc2c<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(Dc2cInternalVariables::EFD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Dc2cExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Dc2cSignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&y[EFD], &indices[EFD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the DC2C configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -113,7 +75,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Dc2c");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(OEL_ >= static_cast<IdxT>(0) && OEL_ <= static_cast<IdxT>(2), "OEL must be 0, 1, or 2");
         checks.check(UEL_ >= static_cast<IdxT>(0) && UEL_ <= static_cast<IdxT>(2), "UEL must be 0, 1, or 2");
@@ -129,198 +91,91 @@ namespace GridKit
         checks.check(sb_disabled || (E1_ > ZERO<RealT> && E2_ > ZERO<RealT> && sb_ordered), "E1/E2 must be positive and ordered consistently with SE1/SE2");
         checks.check(ports_.out.template get<Dc2cSignalOutputs::efd>().connected(), "efd output signal must be assigned");
 
-        auto check_attached_signal = [&]<Dc2cSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Dc2cSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<Dc2cSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Dc2cSignalInputs::vs>("vs");
-        check_attached_signal.template operator()<Dc2cSignalInputs::vuel>("vuel");
-        check_attached_signal.template operator()<Dc2cSignalInputs::voel>("voel");
-        check_attached_signal.template operator()<Dc2cSignalInputs::vscl>("vscl");
-        check_attached_signal.template operator()<Dc2cSignalInputs::vscluel>("vscluel");
-        check_attached_signal.template operator()<Dc2cSignalInputs::vscloel>("vscloel");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Dc2c<scalar_type, index_type>::initialize()
       {
-        const auto VE  = static_cast<size_t>(Dc2cInternalVariables::VE);
-        const auto VC  = static_cast<size_t>(Dc2cInternalVariables::VC);
-        const auto XA  = static_cast<size_t>(Dc2cInternalVariables::XA);
-        const auto XF  = static_cast<size_t>(Dc2cInternalVariables::XF);
-        const auto XLL = static_cast<size_t>(Dc2cInternalVariables::XLL);
-        const auto EV  = static_cast<size_t>(Dc2cInternalVariables::EV);
-        const auto VHV = static_cast<size_t>(Dc2cInternalVariables::VHV);
-        const auto VLV = static_cast<size_t>(Dc2cInternalVariables::VLV);
-        const auto VR  = static_cast<size_t>(Dc2cInternalVariables::VR);
-        const auto EFD = static_cast<size_t>(Dc2cInternalVariables::EFD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Dc2c: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
+        const ScalarT efd{efd_};
+        const ScalarT omega{speed_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
+        const ScalarT vscl{vscl_};
+        const ScalarT vscluel{vscluel_};
+        const ScalarT vscloel{vscloel_};
 
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::speed>())
+        if (ports_.in.template get<Dc2cSignalInputs::vuel>().connected())
         {
-          omega_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vs>())
+        if (ports_.in.template get<Dc2cSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vuel>())
+        if (ports_.in.template get<Dc2cSignalInputs::vscluel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          vscluel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::voel>())
+        if (ports_.in.template get<Dc2cSignalInputs::vscloel>().connected())
         {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
+          vscloel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vscl>())
-        {
-          vscl_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vscluel>())
-        {
-          vscluel_set_ = static_cast<RealT>(port.readSignal());
-          vscluel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vscloel>())
-        {
-          vscloel_set_ = static_cast<RealT>(port.readSignal());
-          vscloel_on_  = ONE<RealT>;
-        }
-
-        const RealT omega   = static_cast<RealT>(omega_set_);
-        const RealT vs      = static_cast<RealT>(vs_set_);
-        const RealT vuel    = static_cast<RealT>(vuel_set_);
-        const RealT voel    = static_cast<RealT>(voel_set_);
-        const RealT vscl    = static_cast<RealT>(vscl_set_);
-        const RealT vscluel = static_cast<RealT>(vscluel_set_);
-        const RealT vscloel = static_cast<RealT>(vscloel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(omega) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel) && std::isfinite(vscl) && std::isfinite(vscluel) && std::isfinite(vscloel);
-        if (!ret)
-        {
-          Log::error() << "Dc2c: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dc2c: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT ve = efd / (ONE<RealT> + spd_on_ * omega);
-
-        ret = ve >= Vemin_ && ve <= Vemax_;
-        if (!ret)
-        {
-          Log::error() << "Dc2c: initial exciter voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vr = Ke_ * ve + SB_ * Math::qramp(ve - SA_);
-
-        ret = vr > ec * Vrmin_ && vr < ec * Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Dc2c: initial regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xa      = inverseClamp(vr, ec * Vrmin_, ec * Vrmax_);
-        const RealT vlv     = xa / Ka_;
-        const RealT sclo_on = scl2_ * vscloel_on_;
-        const RealT oel_on  = oel2_ * voel_on_;
-
-        ret = sclo_on == ZERO<RealT> || vlv < vscloel;
-        if (!ret)
-        {
-          Log::error() << "Dc2c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vl = inverseMin(Ka_ * vlv, Ka_ * vscloel, sclo_on) / Ka_;
-
-        ret = oel_on == ZERO<RealT> || vl < voel;
-        if (!ret)
-        {
-          Log::error() << "Dc2c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vhv     = inverseMin(Ka_ * vl, Ka_ * voel, oel_on) / Ka_;
-        const RealT sclu_on = scl2_ * vscluel_on_;
-        const RealT uel_on  = uel2_ * vuel_on_;
-
-        ret = sclu_on == ZERO<RealT> || vhv > vscluel;
-        if (!ret)
-        {
-          Log::error() << "Dc2c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vh = inverseMax(Ka_ * vhv, Ka_ * vscluel, sclu_on) / Ka_;
-
-        ret = uel_on == ZERO<RealT> || vh > vuel;
-        if (!ret)
-        {
-          Log::error() << "Dc2c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT ev  = inverseMax(Ka_ * vh, Ka_ * vuel, uel_on) / Ka_;
-        const RealT xll = ev;
-        const RealT xf  = ve;
-        const RealT vc  = ec;
+        const ScalarT ve  = efd / (ONE<RealT> + spd_on_ * omega);
+        const ScalarT ev  = vref + vs + uel1_ * vuel + oel1_ * voel + scl1_ * vscl - ec;
+        const ScalarT vh  = ev + uel2_ * vuel_on_ * (Math::max(Ka_ * ev, Ka_ * vuel) / Ka_ - ev);
+        const ScalarT vhv = vh + scl2_ * vscluel_on_ * (Math::max(Ka_ * vh, Ka_ * vscluel) / Ka_ - vh);
+        const ScalarT vl  = vhv + oel2_ * voel_on_ * (Math::min(Ka_ * vhv, Ka_ * voel) / Ka_ - vhv);
+        const ScalarT vlv = vl + scl2_ * vscloel_on_ * (Math::min(Ka_ * vl, Ka_ * vscloel) / Ka_ - vl);
+        const ScalarT xa{std::clamp(static_cast<RealT>(Ka_ * vlv), static_cast<RealT>(ec * Vrmin_), static_cast<RealT>(ec * Vrmax_))};
 
         y[VE]  = ve;
-        y[VC]  = vc;
+        y[VC]  = ec;
         y[XA]  = xa;
-        y[XF]  = xf;
-        y[XLL] = xll;
+        y[XF]  = ve;
+        y[XLL] = ev;
         y[EV]  = ev;
         y[VHV] = vhv;
         y[VLV] = vlv;
-        y[VR]  = vr;
+        y[VR]  = Math::clamp(xa, ec * Vrmin_, ec * Vrmax_);
+        y[EFD] = efd_;
 
-        vref_set_ = ev + vc - vs - uel1_ * vuel - oel1_ * voel - scl1_ * vscl;
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        w[OMEGA]   = ScalarT{speed_};
+        w[VREF]    = ScalarT{vref_};
+        w[VS]      = ScalarT{vs_};
+        w[VUEL]    = ScalarT{vuel_};
+        w[VOEL]    = ScalarT{voel_};
+        w[VSCL]    = ScalarT{vscl_};
+        w[VSCLUEL] = ScalarT{vscluel_};
+        w[VSCLOEL] = ScalarT{vscloel_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -339,12 +194,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Dc2c<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VE  = static_cast<size_t>(Dc2cInternalVariables::VE);
-        const auto VC  = static_cast<size_t>(Dc2cInternalVariables::VC);
-        const auto XA  = static_cast<size_t>(Dc2cInternalVariables::XA);
-        const auto XF  = static_cast<size_t>(Dc2cInternalVariables::XF);
-        const auto XLL = static_cast<size_t>(Dc2cInternalVariables::XLL);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VE]  = true;
         tag_[VC]  = true;
@@ -354,139 +203,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Dc2c<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Dc2c<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Dc2c<scalar_type, index_type>::setSignalIndices()
+      void Dc2c<scalar_type, index_type>::gather()
       {
-        const auto OMEGA   = static_cast<size_t>(Dc2cExternalVariables::OMEGA);
-        const auto VREF    = static_cast<size_t>(Dc2cExternalVariables::VREF);
-        const auto VS      = static_cast<size_t>(Dc2cExternalVariables::VS);
-        const auto VUEL    = static_cast<size_t>(Dc2cExternalVariables::VUEL);
-        const auto VOEL    = static_cast<size_t>(Dc2cExternalVariables::VOEL);
-        const auto VSCL    = static_cast<size_t>(Dc2cExternalVariables::VSCL);
-        const auto VSCLUEL = static_cast<size_t>(Dc2cExternalVariables::VSCLUEL);
-        const auto VSCLOEL = static_cast<size_t>(Dc2cExternalVariables::VSCLOEL);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vscl>())
-        {
-          ws_indices_[VSCL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vscluel>())
-        {
-          ws_indices_[VSCLUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vscloel>())
-        {
-          ws_indices_[VSCLOEL] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Dc2c<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA   = static_cast<size_t>(Dc2cExternalVariables::OMEGA);
-        const auto VREF    = static_cast<size_t>(Dc2cExternalVariables::VREF);
-        const auto VS      = static_cast<size_t>(Dc2cExternalVariables::VS);
-        const auto VUEL    = static_cast<size_t>(Dc2cExternalVariables::VUEL);
-        const auto VOEL    = static_cast<size_t>(Dc2cExternalVariables::VOEL);
-        const auto VSCL    = static_cast<size_t>(Dc2cExternalVariables::VSCL);
-        const auto VSCLUEL = static_cast<size_t>(Dc2cExternalVariables::VSCLUEL);
-        const auto VSCLOEL = static_cast<size_t>(Dc2cExternalVariables::VSCLOEL);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA]   = omega_set_;
-        ws[VREF]    = vref_set_;
-        ws[VS]      = vs_set_;
-        ws[VUEL]    = vuel_set_;
-        ws[VOEL]    = voel_set_;
-        ws[VSCL]    = vscl_set_;
-        ws[VSCLUEL] = vscluel_set_;
-        ws[VSCLOEL] = vscloel_set_;
-
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vscl>())
-        {
-          ws[VSCL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vscluel>())
-        {
-          ws[VSCLUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Dc2cSignalInputs::vscloel>())
-        {
-          ws[VSCLOEL] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -495,45 +236,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Dc2c<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VE  = static_cast<size_t>(Dc2cInternalVariables::VE);
-        const auto VC  = static_cast<size_t>(Dc2cInternalVariables::VC);
-        const auto XA  = static_cast<size_t>(Dc2cInternalVariables::XA);
-        const auto XF  = static_cast<size_t>(Dc2cInternalVariables::XF);
-        const auto XLL = static_cast<size_t>(Dc2cInternalVariables::XLL);
-        const auto EV  = static_cast<size_t>(Dc2cInternalVariables::EV);
-        const auto VHV = static_cast<size_t>(Dc2cInternalVariables::VHV);
-        const auto VLV = static_cast<size_t>(Dc2cInternalVariables::VLV);
-        const auto VR  = static_cast<size_t>(Dc2cInternalVariables::VR);
-        const auto EFD = static_cast<size_t>(Dc2cInternalVariables::EFD);
-
-        const auto OMEGA   = static_cast<size_t>(Dc2cExternalVariables::OMEGA);
-        const auto VREF    = static_cast<size_t>(Dc2cExternalVariables::VREF);
-        const auto VS      = static_cast<size_t>(Dc2cExternalVariables::VS);
-        const auto VUEL    = static_cast<size_t>(Dc2cExternalVariables::VUEL);
-        const auto VOEL    = static_cast<size_t>(Dc2cExternalVariables::VOEL);
-        const auto VSCL    = static_cast<size_t>(Dc2cExternalVariables::VSCL);
-        const auto VSCLUEL = static_cast<size_t>(Dc2cExternalVariables::VSCLUEL);
-        const auto VSCLOEL = static_cast<size_t>(Dc2cExternalVariables::VSCLOEL);
-
         const ScalarT ve  = y[VE];
         const ScalarT vc  = y[VC];
         const ScalarT xa  = y[XA];
@@ -551,16 +260,16 @@ namespace GridKit
         const ScalarT xf_dot  = yp[XF];
         const ScalarT xll_dot = yp[XLL];
 
-        const ScalarT omega   = ws[OMEGA];
-        const ScalarT vref    = ws[VREF];
-        const ScalarT vs      = ws[VS];
-        const ScalarT vuel    = ws[VUEL];
-        const ScalarT voel    = ws[VOEL];
-        const ScalarT vscl    = ws[VSCL];
-        const ScalarT vscluel = ws[VSCLUEL];
-        const ScalarT vscloel = ws[VSCLOEL];
+        const ScalarT omega   = w[OMEGA];
+        const ScalarT vref    = w[VREF];
+        const ScalarT vs      = w[VS];
+        const ScalarT vuel    = w[VUEL];
+        const ScalarT voel    = w[VOEL];
+        const ScalarT vscl    = w[VSCL];
+        const ScalarT vscluel = w[VSCLUEL];
+        const ScalarT vscloel = w[VSCLOEL];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
 
         const ScalarT vf  = Kf_ / Tf1_ * (ve - xf);
         const ScalarT vll = Math::leadlag(ev, xll, Tc_, Tb_);
@@ -569,7 +278,7 @@ namespace GridKit
 
         f[VE]  = -ve_dot + Math::antiwindup(ve, (vr - Ke_ * ve - SB_ * Math::qramp(ve - SA_)) / Te_, Vemin_, Vemax_);
         f[VC]  = -vc_dot + (ec - vc) / Tr_;
-        f[XA]  = -xa_dot + awmoving(xa, (Ka_ * vlv - xa) / Ta_, ec * Vrmin_, ec * Vrmax_);
+        f[XA]  = -xa_dot + awmoving<ScalarT>(xa, (Ka_ * vlv - xa) / Ta_, ec * Vrmin_, ec * Vrmax_);
         f[XF]  = -xf_dot + (ve - xf) / Tf1_;
         f[XLL] = -xll_dot + (ev - xll) / Tb_;
         f[EV]  = -ev + vref + vs + uel1_ * vuel + oel1_ * voel + scl1_ * vscl - vc - vf;
@@ -586,107 +295,30 @@ namespace GridKit
       //
 
       /**
-       * @brief Smooth anti-windup derivative between moving limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * @param[in] x Limited state.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Anti-windup-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Dc2c<scalar_type, index_type>::awmoving(ScalarT x, ScalarT f, ScalarT lower, ScalarT upper)
-      {
-        const ScalarT above = Math::above(x - lower, ZERO<RealT>);
-        const ScalarT below = Math::below(x - upper, ZERO<RealT>);
-        return (above * below + (ONE<RealT> - below) * Math::sigmoid(-f) + (ONE<RealT> - above) * Math::sigmoid(f)) * f;
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Dc2c<scalar_type, index_type>::RealT Dc2c<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Dc2c<scalar_type, index_type>::RealT Dc2c<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Dc2c<scalar_type, index_type>::RealT Dc2c<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Dc2c<scalar_type, index_type>::RealT Dc2c<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Dc2c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Dc2c");
+        const Model::InitialValueReader initial_values(data, "Dc2c");
+        const Model::ParameterReader    reader(data, "Dc2c");
+
+        efd_     = initial_values.requireReal(InitialValue::efd);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_    = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_    = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        vscl_    = initial_values.readReal(InitialValue::vscl).value_or(vscl_);
+        vscluel_ = initial_values.readReal(InitialValue::vscluel).value_or(vscluel_);
+        vscloel_ = initial_values.readReal(InitialValue::vscloel).value_or(vscloel_);
 
         OEL_    = reader.readInteger(Params::OEL).value_or(OEL_);
         UEL_    = reader.readInteger(Params::UEL).value_or(UEL_);
@@ -722,22 +354,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(Dc2cInternalVariables::EFD)]; });
+                      { return y_.getData()[EFD]; });
         monitor_->set(Variable::ve, [this]
-                      { return y_.getData()[static_cast<size_t>(Dc2cInternalVariables::VE)]; });
+                      { return y_.getData()[VE]; });
         monitor_->set(Variable::vr, [this]
-                      { return y_.getData()[static_cast<size_t>(Dc2cInternalVariables::VR)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Dc2c<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Dc2c: Tr, Ta, Tb, Te, and Tf1 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[VR]; });
       }
 
       /**
@@ -746,38 +367,9 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Dc2c<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Ta_ < TIME_CONSTANT_MINIMUM || Tb_ < TIME_CONSTANT_MINIMUM || Te_ < TIME_CONSTANT_MINIMUM || Tf1_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
+        floorTimeConstants<DC2C_MANIFEST>({&Tr_, &Ta_, &Tb_, &Te_, &Tf1_});
 
-        Tr_  = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Ta_  = std::max(Ta_, TIME_CONSTANT_MINIMUM);
-        Tb_  = std::max(Tb_, TIME_CONSTANT_MINIMUM);
-        Te_  = std::max(Te_, TIME_CONSTANT_MINIMUM);
-        Tf1_ = std::max(Tf1_, TIME_CONSTANT_MINIMUM);
-
-        // E S(E) = SB qramp(E - SA) through both points; zero when disabled or rejected by verify()
-        if (SE1_ == ZERO<RealT> && E2_ != E1_)
-        {
-          SA_ = E1_;
-          SB_ = SE2_ * E2_ / ((E2_ - E1_) * (E2_ - E1_));
-        }
-        else if (SE2_ == ZERO<RealT> && E2_ != E1_)
-        {
-          SA_ = E2_;
-          SB_ = SE1_ * E1_ / ((E2_ - E1_) * (E2_ - E1_));
-        }
-        else if (SE1_ * E1_ > ZERO<RealT> && SE2_ * E2_ > ZERO<RealT> && SE1_ * E1_ != SE2_ * E2_)
-        {
-          const RealT ratio = std::sqrt(SE2_ * E2_ / (SE1_ * E1_));
-          SA_               = (ratio * E1_ - E2_) / (ratio - ONE<RealT>);
-          SB_               = SE1_ * E1_ / ((E1_ - SA_) * (E1_ - SA_));
-        }
+        std::tie(SA_, SB_) = saturationCoefficients(E1_, SE1_, E2_, SE2_);
 
         if (OEL_ == static_cast<IdxT>(1))
         {
@@ -809,17 +401,6 @@ namespace GridKit
         }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dc2c<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dc2c<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

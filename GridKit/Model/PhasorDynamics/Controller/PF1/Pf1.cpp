@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the PF1 power factor controller model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Pf1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Pf1<double, long int>;
       template class Pf1<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Pf1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

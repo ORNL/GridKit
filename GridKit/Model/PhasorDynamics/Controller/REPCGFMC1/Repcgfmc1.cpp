@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the REPCGFMC1 plant control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Repcgfmc1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Repcgfmc1<double, long int>;
       template class Repcgfmc1<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Repcgfmc1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

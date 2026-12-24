@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the LCFB1PTI turbine load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Lcfb1ptiImpl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Controller
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Lcfb1pti<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Lcfb1pti<DependencyTracking::Variable, long int>;
       template class Lcfb1pti<DependencyTracking::Variable, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Controller::Lcfb1pti, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

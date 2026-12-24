@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WT3P1 pitch-control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Wt3p1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wt3p1<double, long int>;
       template class Wt3p1<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Wt3p1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -154,14 +154,14 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  I_\mathrm{fd} &\leftarrow \text{machine field current} \\
-  E_\mathrm{fd} &\leftarrow \text{machine field voltage or 0}
-\end{aligned}
-```
+Symbol            | Units  | JSON    | Description                     | Default
+------------------|--------|---------|---------------------------------|--------
+$V_\mathrm{oel}$  | [p.u.] | `voel`  | Bias of the voltage reference   |
+$V_\mathrm{hard}$ | [p.u.] | `vhard` | Hard limit of the field voltage |
+$I_\mathrm{fd}$   | [p.u.] | `ifd`   | Machine field current           | 0.0
+$E_\mathrm{fd}$   | [p.u.] | `efd`   | Machine field voltage           | 0.0
 
 ### Internal Initialization
 
@@ -169,17 +169,9 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  u_F &\leftarrow (1 - s_E)I_\mathrm{fd} + s_E E_\mathrm{fd} \\
-  x_T, V_\mathrm{oel} &\leftarrow 0 \\
-  V_\mathrm{hard} &\leftarrow V^\mathrm{open} + s_H(I_\mathrm{hard} - V^\mathrm{open})
+  x_T &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects $u_F$ at or above $I_\mathrm{set}$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

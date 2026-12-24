@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the REPCA plant-control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "RepcaImpl.hpp"
 
 namespace GridKit
@@ -33,5 +35,7 @@ namespace GridKit
       template class Repca<DependencyTracking::Variable, size_t>;
 
     } // namespace Controller
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Controller::Repca, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

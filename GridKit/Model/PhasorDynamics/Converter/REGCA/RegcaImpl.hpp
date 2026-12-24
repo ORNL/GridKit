@@ -98,26 +98,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * This initialization-only helper is not called by the differentiated
-       * residual path.
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals `value`.
-       *
-       * @pre `value` is finite and strictly positive.
-       */
-      template <typename scalar_type, typename index_type>
-      auto Regca<scalar_type, index_type>::iramp(RealT value) -> RealT
-      {
-        assert(std::isfinite(value) && value > ZERO<RealT>);
-
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
        * @brief Read parameters and initial values from the model data.
        *
        * Every parameter keeps its default when omitted. Invalid values throw
@@ -134,6 +114,9 @@ namespace GridKit
 
         const Model::ParameterReader    parameters(data, "Regca");
         const Model::InitialValueReader initial_values(data, "Regca");
+        in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+        ipcmd_      = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+        iqcmd_      = initial_values.readReal(InitialValue::iqcmd).value_or(iqcmd_);
 
         ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
         ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
@@ -300,87 +283,45 @@ namespace GridKit
         return checks;
       }
 
-      /**
-       * @brief Initialize REGCA from the state.
-       *
-       * Resolves the internal states and current-command setpoints from the
-       * initialized terminal-bus voltage and the state terminal current, then
-       * publishes the resolved commands to attached ports.
-       *
-       * @pre allocate() has completed, verify() reports no errors, and the
-       *      terminal bus has been initialized.
-       * @pre \f$V_{A1} \le V_T < V_\mathrm{hv}^{\max}\f$, and with LVPL enabled
-       *      \f$I_p \le I_L\f$.
-       * @post All internal derivatives are zero. Unattached command ports retain
-       *       the resolved setpoints as constant commands.
-       * @return Zero on success; nonzero when the operating point is rejected.
-       */
+      /// Initialize from this device's operating point and bus voltages.
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::initialize()
       {
+        if (!this->verifyAndLog())
+        {
+          return 1;
+        }
+        if (!in_service_)
+        {
+          return this->initializeOutOfService();
+        }
+
         auto* y = y_.getData();
+        auto* h = h_.getData();
 
-        const auto&   bus = bus_ports_.template get<ModelDataT::Buses::bus>();
-        const auto&   vr  = bus->Vr();
-        const auto&   vi  = bus->Vi();
-        const ScalarT vt  = std::sqrt(vr * vr + vi * vi);
+        const ScalarT vr = bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
+        const ScalarT vi = bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
+        const ScalarT vt = std::sqrt(vr * vr + vi * vi);
 
-        if (vt <= ZERO<RealT>)
+        if (!(vt > ZERO<RealT>) )
         {
-          Log::error() << "Regca: terminal voltage magnitude must be positive at initialization\n";
+          Log::error() << "Regca: terminal voltage must be positive\n";
           return 1;
         }
-        if (vt < VA1_)
-        {
-          Log::error()
-              << "Regca: terminal voltage magnitude must be at least VA1 at initialization\n";
-          return 1;
-        }
-        if (vt >= Vhvmax_)
-        {
-          Log::error()
-              << "Regca: terminal voltage magnitude must be below Vhvmax at initialization\n";
-          return 1;
-        }
-
-        const ScalarT ir = static_cast<ScalarT>(ir_);
-        const ScalarT ii = static_cast<ScalarT>(ii_);
-        const ScalarT p  = vr * ir + vi * ii;
-        const ScalarT q  = vi * ir - vr * ii;
-
-        // Resolve the component-base active current through the LVACM
-        // network-interface gain.
-        const ScalarT lvacm = Math::linseg(vt, VA0_, VA1_, ONE<RealT>);
-        const ScalarT ip    = this->toComponentBase(p / vt) / lvacm;
-        const ScalarT il    = Math::linseg(vt, VL0_, VL1_, IL1_)
-                           + KL_ * Math::ramp(vt - VL1_);
-
-        if (sL_ && ip > il)
-        {
-          Log::error() << "Regca: initial active current exceeds the LVPL ceiling\n";
-          return 1;
-        }
-        const ScalarT ipcmd = ip;
-
-        // Invert the HVRCM ceiling and preserve Q.
-        const RealT   margin  = Vhvmax_ - static_cast<RealT>(vt);
-        const ScalarT iqextra = static_cast<ScalarT>(margin - iramp(margin));
-        const ScalarT qnet    = this->toComponentBase(q / vt);
-        const ScalarT iqcmd   = qnet + iqextra;
+        const ScalarT p  = vr * ir_ + vi * ii_;
+        const ScalarT q  = vi * ir_ - vr * ii_;
+        const RealT   iq = this->toComponentBase(iqcmd_);
 
         y[VM]      = vt;
         y[VT]      = vt;
-        y[IP]      = ip;
-        y[IQ]      = iqcmd;
-        y[IQEXTRA] = iqextra;
-        y[IL]      = il;
-        y[Y_IR]    = ir;
-        y[Y_II]    = ii;
+        y[IP]      = this->toComponentBase(ipcmd_);
+        y[IQ]      = iq;
+        y[IQEXTRA] = iq - this->toComponentBase(q / vt);
+        y[IL]      = Math::linseg(vt, VL0_, VL1_, IL1_) + KL_ * Math::ramp(vt - VL1_);
+        y[Y_IR]    = ir_;
+        y[Y_II]    = ii_;
         y[PBR]     = p;
         y[QBR]     = q;
-
-        ipcmd_set_ = static_cast<RealT>(this->toSystemBase(ipcmd));
-        iqcmd_set_ = static_cast<RealT>(this->toSystemBase(iqcmd));
 
         // The sign of the initial reactive power selects the recovery-rate limit.
         use_rqmax_ = ZERO<RealT>;
@@ -394,19 +335,14 @@ namespace GridKit
           use_rqmin_ = ONE<RealT>;
         }
 
-        // Publish the resolved system-base commands for downstream controller
-        // initialization. Unattached ports retain these values as constant
-        // commands.
-        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
-        {
-          ipcmd_port.writeValue(ipcmd_set_);
-        }
-        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
-        {
-          iqcmd_port.writeValue(iqcmd_set_);
-        }
-
+        h[H_IR]  = ir_;
+        h[H_II]  = ii_;
+        auto* w  = w_.getData();
+        w[IPCMD] = ipcmd_;
+        w[IQCMD] = iqcmd_;
+        w_.setDataUpdated();
         y_.setDataUpdated();
+        h_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
         // For DependencyTracking::Variable, set variable numbers
@@ -425,9 +361,9 @@ namespace GridKit
       int Regca<scalar_type, index_type>::tagDifferentiable()
       {
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[VM] = true;
-        tag_[IQ] = true;
-        tag_[IP] = true;
+        tag_[VM] = in_service_;
+        tag_[IQ] = in_service_;
+        tag_[IP] = in_service_;
         return 0;
       }
 
@@ -463,6 +399,11 @@ namespace GridKit
           const ScalarT* w,
           ScalarT*       f)
       {
+        if (!in_service_)
+        {
+          return this->evaluateOutOfService(y, f);
+        }
+
         const ScalarT vm      = y[VM];
         const ScalarT iq      = y[IQ];
         const ScalarT ip      = y[IP];
@@ -537,9 +478,8 @@ namespace GridKit
           [[maybe_unused]] const ScalarT* w,
           ScalarT*                        h)
       {
-        h[H_IR] = y[Y_IR];
-        h[H_II] = y[Y_II];
-
+        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
         return 0;
       }
 
@@ -581,9 +521,6 @@ namespace GridKit
         auto* w = w_.getData();
 
         const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
-
-        w[IPCMD] = ipcmd_set_;
-        w[IQCMD] = iqcmd_set_;
 
         if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {

@@ -7,16 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTGE/Gastge.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTGE/GastgeData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +35,16 @@ namespace GridKit
       Gastge<scalar_type, index_type>::Gastge(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<GastgeInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<GastgeExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<GastgeCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<GastgeInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Gastge<scalar_type, index_type>::~Gastge()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Gastge<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Gastge<scalar_type, index_type>::~Gastge() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Gastge<scalar_type, index_type>::allocate()
       {
-        const auto PMECH = static_cast<size_t>(GastgeInternalVariables::PMECH);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<GastgeExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<GastgeSignalOutputs::pmech>())
         {
-          port.link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
+          port.link(&y[PMECH], &indices[PMECH]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the GASTGE configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -123,114 +86,50 @@ namespace GridKit
         checks.check(db2pu_ == ZERO<RealT>, "backlash db2pu is not supported");
         checks.check(ports_.out.template get<GastgeSignalOutputs::pmech>().connected(), "pmech output signal must be assigned");
 
-        auto check_attached_signal = [&]<GastgeSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<GastgeSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<GastgeSignalInputs::pref>("pref");
-        check_attached_signal.template operator()<GastgeSignalInputs::paux>("paux");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Gastge<scalar_type, index_type>::initialize()
       {
-        const auto XLL   = static_cast<size_t>(GastgeInternalVariables::XLL);
-        const auto VALVE = static_cast<size_t>(GastgeInternalVariables::VALVE);
-        const auto XT    = static_cast<size_t>(GastgeInternalVariables::XT);
-        const auto TEX   = static_cast<size_t>(GastgeInternalVariables::TEX);
-        const auto VAVG  = static_cast<size_t>(GastgeInternalVariables::VAVG);
-        const auto PMECH = static_cast<size_t>(GastgeInternalVariables::PMECH);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Gastge: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT omega{speed_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<GastgeSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT wdb  = Math::deadband1(freq_system_base_ * omega, -freq_system_base_ * db1pu_, freq_system_base_ * db1pu_) / freq_system_base_;
+        const ScalarT ep   = pref + paux - wdb / R_;
+        const ScalarT vgov = Ka_ * ep;
+        const ScalarT valve{std::clamp(static_cast<RealT>(std::min(static_cast<RealT>(vgov), Fidle_ + Lmax_)), Vmin_, Vmax_)};
+        const ScalarT xt = valve - Fidle_;
 
-        if (auto port = ports_.in.template get<GastgeSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Gastge: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pgv = this->toComponentBase(pmech) + Dturb_ * omega;
-
-        ret = curve_on_ == ZERO<RealT> || (pgv >= static_cast<RealT>(gatePower(static_cast<ScalarT>(Gv1_))) && pgv <= static_cast<RealT>(gatePower(static_cast<ScalarT>(Gv6_))));
-        if (!ret)
-        {
-          Log::error() << "Gastge: initial turbine power is outside the gain curve\n";
-          return 1;
-        }
-
-        const RealT xt    = solveGate(pgv);
-        const RealT tex   = xt;
-        const RealT valve = xt + Fidle_;
-
-        ret = valve >= Vmin_ && valve <= Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Gastge: initial valve position is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vavg  = valve;
-        const RealT rlim  = Rmax_ + (Ltrat_ - Rmax_) * Math::above(ZERO<RealT>, Linc_);
-        const RealT vlv   = valve + T1_ * inverseMin(ZERO<RealT>, rlim, ONE<RealT>);
-        const RealT vtemp = Fidle_ + Lmax_ - Kt_ * (tex - Lmax_);
-
-        ret = vlv < vtemp;
-        if (!ret)
-        {
-          Log::error() << "Gastge: temperature load limit is active at initialization\n";
-          return 1;
-        }
-
-        const RealT xll = inverseMin(vlv, vtemp, ONE<RealT>) / Ka_;
-        const RealT wdb = Math::deadband1(freq_system_base_ * omega, -freq_system_base_ * db1pu_, freq_system_base_ * db1pu_) / freq_system_base_;
-
-        y[XLL]   = xll;
+        y[XLL]   = ep;
         y[VALVE] = valve;
         y[XT]    = xt;
-        y[TEX]   = tex;
-        y[VAVG]  = vavg;
+        y[TEX]   = xt;
+        y[VAVG]  = valve;
+        y[PMECH] = pmech_;
 
-        pref_set_ = this->toSystemBase(xll + wdb / R_ - paux);
-        if (auto port = ports_.in.template get<GastgeSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        w[OMEGA] = ScalarT{speed_};
+        w[PREF]  = ScalarT{pref_};
+        w[PAUX]  = ScalarT{paux_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -249,12 +148,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Gastge<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XLL   = static_cast<size_t>(GastgeInternalVariables::XLL);
-        const auto VALVE = static_cast<size_t>(GastgeInternalVariables::VALVE);
-        const auto XT    = static_cast<size_t>(GastgeInternalVariables::XT);
-        const auto TEX   = static_cast<size_t>(GastgeInternalVariables::TEX);
-        const auto VAVG  = static_cast<size_t>(GastgeInternalVariables::VAVG);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XLL]   = true;
         tag_[VALVE] = true;
@@ -264,80 +157,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Gastge<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Gastge<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Gastge<scalar_type, index_type>::setSignalIndices()
+      void Gastge<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(GastgeExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastgeExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(GastgeExternalVariables::PAUX);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<GastgeSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<GastgeSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<GastgeSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Gastge<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(GastgeExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastgeExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(GastgeExternalVariables::PAUX);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<GastgeSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<GastgeSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<GastgeSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -346,36 +183,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Gastge<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto XLL   = static_cast<size_t>(GastgeInternalVariables::XLL);
-        const auto VALVE = static_cast<size_t>(GastgeInternalVariables::VALVE);
-        const auto XT    = static_cast<size_t>(GastgeInternalVariables::XT);
-        const auto TEX   = static_cast<size_t>(GastgeInternalVariables::TEX);
-        const auto VAVG  = static_cast<size_t>(GastgeInternalVariables::VAVG);
-        const auto PMECH = static_cast<size_t>(GastgeInternalVariables::PMECH);
-
-        const auto OMEGA = static_cast<size_t>(GastgeExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastgeExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(GastgeExternalVariables::PAUX);
-
         const ScalarT xll   = y[XLL];
         const ScalarT valve = y[VALVE];
         const ScalarT xt    = y[XT];
@@ -389,9 +203,9 @@ namespace GridKit
         const ScalarT tex_dot   = yp[TEX];
         const ScalarT vavg_dot  = yp[VAVG];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
-        const ScalarT paux  = this->toComponentBase(ws[PAUX]);
+        const ScalarT omega = w[OMEGA];
+        const ScalarT pref  = this->toComponentBase(w[PREF]);
+        const ScalarT paux  = this->toComponentBase(w[PAUX]);
 
         const ScalarT wdb   = Math::deadband1(freq_system_base_ * omega, -freq_system_base_ * db1pu_, freq_system_base_ * db1pu_) / freq_system_base_;
         const ScalarT ep    = pref + paux - wdb / R_;
@@ -435,109 +249,25 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Gastge<scalar_type, index_type>::RealT Gastge<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the nonlinear gain curve
-       *
-       * Used only by initialize().
-       *
-       * @param[in] power Turbine power within the range of the curve.
-       * @return Fuel flow whose curve value equals @p power.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gastge<scalar_type, index_type>::RealT Gastge<scalar_type, index_type>::solveGate(RealT power) const
-      {
-        if (curve_on_ == ZERO<RealT>)
-        {
-          return power;
-        }
-        return bisect(Gv1_, Gv6_, [this, power](RealT gate)
-                      { return static_cast<RealT>(gatePower(static_cast<ScalarT>(gate))) - power; });
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gastge<scalar_type, index_type>::RealT Gastge<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gastge<scalar_type, index_type>::RealT Gastge<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Gastge<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Gastge");
+        const Model::InitialValueReader initial_values(data, "Gastge");
+        const Model::ParameterReader    reader(data, "Gastge");
+
+        pmech_ = initial_values.requireReal(InitialValue::pmech);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::MWCap))
@@ -591,22 +321,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(GastgeInternalVariables::PMECH)]; });
+                      { return y_.getData()[PMECH]; });
         monitor_->set(Variable::valve, [this]
-                      { return y_.getData()[static_cast<size_t>(GastgeInternalVariables::VALVE)]; });
+                      { return y_.getData()[VALVE]; });
         monitor_->set(Variable::temperature, [this]
-                      { return y_.getData()[static_cast<size_t>(GastgeInternalVariables::TEX)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Gastge<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Gastge: T1, T2, T3, Tltr, and T5 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[TEX]; });
       }
 
       /**
@@ -615,20 +334,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Gastge<scalar_type, index_type>::setDerivedParameters()
       {
-        if (T1_ < TIME_CONSTANT_MINIMUM || T2_ < TIME_CONSTANT_MINIMUM || T3_ < TIME_CONSTANT_MINIMUM || Tltr_ < TIME_CONSTANT_MINIMUM || T5_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        T1_   = std::max(T1_, TIME_CONSTANT_MINIMUM);
-        T2_   = std::max(T2_, TIME_CONSTANT_MINIMUM);
-        T3_   = std::max(T3_, TIME_CONSTANT_MINIMUM);
-        Tltr_ = std::max(Tltr_, TIME_CONSTANT_MINIMUM);
-        T5_   = std::max(T5_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<GASTGE_MANIFEST>({&T1_, &T2_, &T3_, &Tltr_, &T5_});
 
         const bool curve_supplied = Gv1_ != ZERO<RealT> || Gv2_ != ZERO<RealT> || Gv3_ != ZERO<RealT> || Gv4_ != ZERO<RealT> || Gv5_ != ZERO<RealT> || Gv6_ != ZERO<RealT>
                                     || Pgv1_ != ZERO<RealT> || Pgv2_ != ZERO<RealT> || Pgv3_ != ZERO<RealT> || Pgv4_ != ZERO<RealT> || Pgv5_ != ZERO<RealT> || Pgv6_ != ZERO<RealT>;

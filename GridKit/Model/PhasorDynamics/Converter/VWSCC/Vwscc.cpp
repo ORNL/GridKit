@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the VWSCC converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "VwsccImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Vwscc<double, long int>;
       template class Vwscc<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Vwscc, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

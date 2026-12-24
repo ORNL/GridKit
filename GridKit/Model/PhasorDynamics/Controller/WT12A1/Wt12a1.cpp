@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WT12A1 aerodynamic model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Wt12a1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wt12a1<double, long int>;
       template class Wt12a1<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Wt12a1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

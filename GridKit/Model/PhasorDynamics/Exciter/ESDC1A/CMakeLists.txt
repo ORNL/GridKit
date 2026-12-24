@@ -3,44 +3,4 @@
 #    - Luke Lowery <lukel@tamu.edu>
 # ]]
 
-set(_install_headers Esdc1a.hpp Esdc1aData.hpp)
-
-if(GRIDKIT_ENABLE_ENZYME)
-  gridkit_add_library(
-    phasor_dynamics_exciter_esdc1a
-    SOURCES Esdc1aEnzyme.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals
-      PRIVATE
-      $<BUILD_INTERFACE:GridKit::enzyme>)
-else()
-  gridkit_add_library(
-    phasor_dynamics_exciter_esdc1a
-    SOURCES Esdc1a.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals)
-endif()
-
-gridkit_add_library(
-  phasor_dynamics_exciter_esdc1a_dependency_tracking
-  SOURCES Esdc1aDependencyTracking.cpp
-  LINK_LIBRARIES
-    PUBLIC
-    GridKit::phasor_dynamics_core
-    PUBLIC
-    GridKit::signals_dependency_tracking)
-
-target_link_libraries(
-  phasor_dynamics_components
-  INTERFACE GridKit::phasor_dynamics_exciter_esdc1a)
-target_link_libraries(
-  phasor_dynamics_components_dependency_tracking
-  INTERFACE GridKit::phasor_dynamics_exciter_esdc1a_dependency_tracking)
+gridkit_add_phasor_model(phasor_dynamics_exciter_esdc1a Esdc1a SIGNALS)

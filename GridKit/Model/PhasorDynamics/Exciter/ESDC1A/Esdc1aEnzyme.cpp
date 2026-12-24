@@ -5,6 +5,7 @@
  */
 
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
 
 #include "Esdc1aImpl.hpp"
 
@@ -135,5 +136,7 @@ namespace GridKit
       template class Esdc1a<double, long int>;
       template class Esdc1a<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Esdc1a, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

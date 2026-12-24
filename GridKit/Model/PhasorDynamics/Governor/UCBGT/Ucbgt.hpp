@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/UCBGT/UcbgtData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `Ucbgt`.
@@ -44,13 +40,17 @@ namespace GridKit
         PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power (system base)
       };
 
-      /// External signal variables of a `Ucbgt`.
+      /// External variables of a `Ucbgt`.
       enum class UcbgtExternalVariables : size_t
       {
         OMEGA,  ///< \f$\omega\f$ Machine speed deviation
         PELEC,  ///< \f$P_\mathrm{e}\f$ Machine electrical power on system base
         PREF,   ///< \f$P^\mathrm{ref}\f$ Active-power reference on system base
         PMWSET, ///< \f$P^\mathrm{mw}\f$ Outer loop power setpoint on system base
+      };
+
+      enum class UcbgtCouplingTerms : size_t
+      {
       };
 
       /**
@@ -62,48 +62,62 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Ucbgt : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = UcbgtData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename UcbgtData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Ucbgt, UcbgtData>;
 
-      public:
-        explicit Ucbgt(const ModelDataT& data);
-        ~Ucbgt();
+        static constexpr auto Z1    = static_cast<size_t>(UcbgtInternalVariables::Z1);
+        static constexpr auto Z2    = static_cast<size_t>(UcbgtInternalVariables::Z2);
+        static constexpr auto VALVE = static_cast<size_t>(UcbgtInternalVariables::VALVE);
+        static constexpr auto XD    = static_cast<size_t>(UcbgtInternalVariables::XD);
+        static constexpr auto TEX   = static_cast<size_t>(UcbgtInternalVariables::TEX);
+        static constexpr auto XW    = static_cast<size_t>(UcbgtInternalVariables::XW);
+        static constexpr auto XE    = static_cast<size_t>(UcbgtInternalVariables::XE);
+        static constexpr auto XG    = static_cast<size_t>(UcbgtInternalVariables::XG);
+        static constexpr auto XA    = static_cast<size_t>(UcbgtInternalVariables::XA);
+        static constexpr auto XT    = static_cast<size_t>(UcbgtInternalVariables::XT);
+        static constexpr auto XH    = static_cast<size_t>(UcbgtInternalVariables::XH);
+        static constexpr auto XMW   = static_cast<size_t>(UcbgtInternalVariables::XMW);
+        static constexpr auto EG    = static_cast<size_t>(UcbgtInternalVariables::EG);
+        static constexpr auto FV    = static_cast<size_t>(UcbgtInternalVariables::FV);
+        static constexpr auto PMECH = static_cast<size_t>(UcbgtInternalVariables::PMECH);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA  = static_cast<size_t>(UcbgtExternalVariables::OMEGA);
+        static constexpr auto PELEC  = static_cast<size_t>(UcbgtExternalVariables::PELEC);
+        static constexpr auto PREF   = static_cast<size_t>(UcbgtExternalVariables::PREF);
+        static constexpr auto PMWSET = static_cast<size_t>(UcbgtExternalVariables::PMWSET);
+
+      public:
+        static constexpr const auto& manifest = UCBGT_MANIFEST;
+
+        explicit Ucbgt(const ModelDataT& data);
+        ~Ucbgt() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -115,8 +129,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -124,31 +137,17 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
         /// Evaluate the temperature curve of speed.
         __attribute__((always_inline)) inline ScalarT speedCurve(ScalarT omega) const;
 
         /// Apply the deadband and the limit to the speed error.
         __attribute__((always_inline)) inline ScalarT limitError(ScalarT error) const;
 
-        /// Invert the deadband and limit of the speed error.
-        RealT inverseError(RealT value) const;
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pmech_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT pmwset_{ZERO<RealT>};
         RealT Rp_{ZERO<RealT>};
         RealT Tp_{static_cast<RealT>(0.1)};
         RealT Rv_{static_cast<RealT>(0.06)};
@@ -196,12 +195,6 @@ namespace GridKit
         RealT errmax_{ZERO<RealT>};
         RealT tden2_{ZERO<RealT>};
         RealT curve_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT pmwset_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

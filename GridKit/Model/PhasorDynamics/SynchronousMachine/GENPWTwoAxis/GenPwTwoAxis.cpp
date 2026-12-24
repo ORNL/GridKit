@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GENPWTwoAxis machine model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenPwTwoAxisImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class GenPwTwoAxis<double, long int>;
     template class GenPwTwoAxis<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<GenPwTwoAxis, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

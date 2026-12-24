@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESST7B/Esst7bData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Esst7b`.
@@ -38,10 +31,10 @@ namespace GridKit
         XF,  ///< \f$x_F\f$ Output feedback state
         VRF, ///< \f$V_\mathrm{RF}\f$ Limited reference signal
         VPI, ///< \f$V_\mathrm{PI}\f$ Regulator output
-        VR,  ///< \f$V_R\f$ Limited field-voltage command
+        VR,  ///< \f$VREAL\f$ Limited field-voltage command
       };
 
-      /// External signal variables of a `Esst7b`.
+      /// External variables of a `Esst7b`.
       enum class Esst7bExternalVariables : size_t
       {
         VREF, ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
@@ -49,6 +42,12 @@ namespace GridKit
         VUEL, ///< \f$V_\mathrm{uel}\f$ Under-excitation limiter input
         VOEL, ///< \f$V_\mathrm{oel}\f$ Over-excitation limiter input
         VSCL, ///< \f$V_\mathrm{scl}\f$ Stator-current limiter input
+        VREAL,
+        VIMAG,
+      };
+
+      enum class Esst7bCouplingTerms : size_t
+      {
       };
 
       /**
@@ -60,48 +59,57 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Esst7b : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Esst7bData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Esst7bData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Esst7b, Esst7bData>;
 
-      public:
-        explicit Esst7b(const ModelDataT& data);
-        ~Esst7b();
+        static constexpr auto EFD = static_cast<size_t>(Esst7bInternalVariables::EFD);
+        static constexpr auto VC  = static_cast<size_t>(Esst7bInternalVariables::VC);
+        static constexpr auto XG  = static_cast<size_t>(Esst7bInternalVariables::XG);
+        static constexpr auto XLL = static_cast<size_t>(Esst7bInternalVariables::XLL);
+        static constexpr auto XF  = static_cast<size_t>(Esst7bInternalVariables::XF);
+        static constexpr auto VRF = static_cast<size_t>(Esst7bInternalVariables::VRF);
+        static constexpr auto VPI = static_cast<size_t>(Esst7bInternalVariables::VPI);
+        static constexpr auto VR  = static_cast<size_t>(Esst7bInternalVariables::VR);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto VREF  = static_cast<size_t>(Esst7bExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(Esst7bExternalVariables::VS);
+        static constexpr auto VUEL  = static_cast<size_t>(Esst7bExternalVariables::VUEL);
+        static constexpr auto VOEL  = static_cast<size_t>(Esst7bExternalVariables::VOEL);
+        static constexpr auto VSCL  = static_cast<size_t>(Esst7bExternalVariables::VSCL);
+        static constexpr auto VREAL = static_cast<size_t>(Esst7bExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Esst7bExternalVariables::VIMAG);
+
+      public:
+        static constexpr const auto& manifest = ESST7B_MANIFEST;
+
+        explicit Esst7b(const ModelDataT& data);
+        ~Esst7b() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -118,8 +126,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -127,24 +134,12 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth high-value gate.
-        RealT inverseMax(RealT value, RealT other, RealT on) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
+        RealT vscl_{ZERO<RealT>};
         RealT Tr_{ZERO<RealT>};
         RealT Kpa_{static_cast<RealT>(40.0)};
         RealT Kia_{ONE<RealT>};
@@ -172,13 +167,6 @@ namespace GridKit
         RealT oel3_{ZERO<RealT>};
         RealT vuel_on_{ZERO<RealT>};
         RealT voel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
-        ScalarT voel_set_{ZERO<RealT>};
-        ScalarT vscl_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

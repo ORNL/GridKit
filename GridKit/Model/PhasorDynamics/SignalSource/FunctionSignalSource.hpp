@@ -43,11 +43,13 @@ namespace GridKit
       using IdxT                = index_type;
       using RealT               = typename Component<ScalarT, IdxT>::RealT;
       using FuncT               = std::function<ScalarT(RealT)>;
-      using ModelDataT          = FunctionSignalSourceData<RealT, IdxT>;
+      using ModelDataT          = typename FunctionSignalSourceData<RealT, IdxT>::View;
       using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
       using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
 
     public:
+      static constexpr const auto& manifest = FUNCTION_SIGNAL_SOURCE_MANIFEST;
+
       explicit FunctionSignalSource(const ModelDataT& data);
       ~FunctionSignalSource();
 

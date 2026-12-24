@@ -149,15 +149,19 @@ namespace GridKit
     private:
       friend class BusPort<ScalarT, IdxT>;
 
-      BusT*             findBus(IdxT bus_id);
-      SignalConnectorT* findSignalConnector(IdxT signal_id);
-      ComponentT*       findComponent(const std::string& label);
-      void              checkUniqueIds(Model::ConfigurationChecks& checks) const;
-      IdxT              computeSize();
-      void              bindChildren(IdxT global_offset, IdxT& next_signal);
-      void              addMonitorsTo(MonitorT& monitor) const;
-      int               evaluateInternalResidual();
-      int               evaluateCooJacobians();
+      BusT*                  findBus(IdxT bus_id);
+      SignalConnectorT*      findSignalConnector(IdxT signal_id);
+      ComponentT*            findComponent(const std::string& label);
+      void                   checkUniqueIds(Model::ConfigurationChecks& checks) const;
+      static constexpr RealT REST_TOLERANCE = static_cast<RealT>(1.0e-6);
+      int                    initializeComponents();
+      void                   warnIfNotAtRest() const;
+
+      IdxT computeSize();
+      void bindChildren(IdxT global_offset, IdxT& next_signal);
+      void addMonitorsTo(MonitorT& monitor) const;
+      int  evaluateInternalResidual();
+      int  evaluateCooJacobians();
 
       std::vector<BusT*>        buses_;
       std::vector<BusT*>        residual_buses_;

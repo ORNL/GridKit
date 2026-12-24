@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the HYGOV2 governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Hygov2Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Hygov2<double, long int>;
       template class Hygov2<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Hygov2, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

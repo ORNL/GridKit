@@ -7,17 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <numbers>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PTIST1/Ptist1.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PTIST1/Ptist1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -39,25 +37,16 @@ namespace GridKit
       Ptist1<scalar_type, index_type>::Ptist1(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Ptist1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Ptist1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Ptist1CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Ptist1InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Ptist1<scalar_type, index_type>::~Ptist1()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Ptist1<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Ptist1<scalar_type, index_type>::~Ptist1() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -65,47 +54,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ptist1<scalar_type, index_type>::allocate()
       {
-        const auto VSS = static_cast<size_t>(Ptist1InternalVariables::VSS);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Ptist1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Ptist1SignalOutputs::output>())
         {
-          port.link(&y[VSS], &(this->getVariableIndex(static_cast<IdxT>(VSS))));
+          port.link(&y[VSS], &indices[VSS]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the PTIST1 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -114,106 +75,68 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Ptist1");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(ports_.in.template get<Ptist1SignalInputs::ir>().connected(), "ir input signal must be assigned");
         checks.check(ports_.in.template get<Ptist1SignalInputs::ii>().connected(), "ii input signal must be assigned");
         checks.check(ports_.in.template get<Ptist1SignalInputs::pelec>().connected(), "pelec input signal must be assigned");
 
-        auto check_attached_signal = [&]<Ptist1SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Ptist1SignalInputs::ir>("ir");
-        check_attached_signal.template operator()<Ptist1SignalInputs::ii>("ii");
-        check_attached_signal.template operator()<Ptist1SignalInputs::pelec>("pelec");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ptist1<scalar_type, index_type>::initialize()
       {
-        const auto X1  = static_cast<size_t>(Ptist1InternalVariables::X1);
-        const auto X2  = static_cast<size_t>(Ptist1InternalVariables::X2);
-        const auto X3  = static_cast<size_t>(Ptist1InternalVariables::X3);
-        const auto X4  = static_cast<size_t>(Ptist1InternalVariables::X4);
-        const auto X5  = static_cast<size_t>(Ptist1InternalVariables::X5);
-        const auto X6  = static_cast<size_t>(Ptist1InternalVariables::X6);
-        const auto X7  = static_cast<size_t>(Ptist1InternalVariables::X7);
-        const auto YC  = static_cast<size_t>(Ptist1InternalVariables::YC);
-        const auto VSS = static_cast<size_t>(Ptist1InternalVariables::VSS);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ptist1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Ptist1SignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ptist1SignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ptist1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir    = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii    = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-
-        ret = std::isfinite(ir) && std::isfinite(ii) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Ptist1: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT er  = vtr - Xq_ * ii;
-        const RealT ei  = vti + Xq_ * ir;
-        const RealT x1  = std::atan2(ei, er);
-        const RealT x4  = pelec;
-        const RealT x5  = x4;
-        const RealT x2  = ZERO<RealT>;
-        const RealT x3  = ZERO<RealT>;
-        const RealT x6  = ZERO<RealT>;
-        const RealT x7  = ZERO<RealT>;
-        const RealT yc  = ZERO<RealT>;
-        const RealT vss = ZERO<RealT>;
+        const ScalarT ei  = vti + Xq_ * ir;
+        const ScalarT er  = vtr - Xq_ * ii;
+        const ScalarT x1  = std::atan2(ei, er);
+        const ScalarT cth = er * std::cos(x1) + ei * std::sin(x1);
+        const ScalarT sth = ei * std::cos(x1) - er * std::sin(x1);
+        const ScalarT dth{TWO<RealT> * std::atan(sth / (std::sqrt(sth * sth + cth * cth + static_cast<RealT>(1.0e-12)) + cth))};
+        const ScalarT w0{static_cast<ScalarT>(TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_)};
+        const ScalarT x2 = dth / (DeltaTc_ * w0);
 
         y[X1]  = x1;
         y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
-        y[X7]  = x7;
-        y[YC]  = yc;
-        y[VSS] = vss;
+        y[X3]  = x2;
+        y[X4]  = pelec;
+        y[X5]  = pelec;
+        y[X6]  = ZERO<RealT>;
+        y[X7]  = ZERO<RealT>;
+        y[YC]  = ZERO<RealT>;
+        y[VSS] = output_;
 
+        w[IR]    = ScalarT{ir_};
+        w[II]    = ScalarT{ii_};
+        w[PELEC] = ScalarT{pelec_};
+
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -232,14 +155,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ptist1<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto X1 = static_cast<size_t>(Ptist1InternalVariables::X1);
-        const auto X2 = static_cast<size_t>(Ptist1InternalVariables::X2);
-        const auto X3 = static_cast<size_t>(Ptist1InternalVariables::X3);
-        const auto X4 = static_cast<size_t>(Ptist1InternalVariables::X4);
-        const auto X5 = static_cast<size_t>(Ptist1InternalVariables::X5);
-        const auto X6 = static_cast<size_t>(Ptist1InternalVariables::X6);
-        const auto X7 = static_cast<size_t>(Ptist1InternalVariables::X7);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[X1] = true;
         tag_[X2] = true;
@@ -251,84 +166,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Ptist1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Ptist1<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Ptist1<scalar_type, index_type>::setSignalIndices()
+      void Ptist1<scalar_type, index_type>::gather()
       {
-        const auto IR    = static_cast<size_t>(Ptist1ExternalVariables::IR);
-        const auto II    = static_cast<size_t>(Ptist1ExternalVariables::II);
-        const auto PELEC = static_cast<size_t>(Ptist1ExternalVariables::PELEC);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ptist1SignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ptist1SignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ptist1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Ptist1<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IR    = static_cast<size_t>(Ptist1ExternalVariables::IR);
-        const auto II    = static_cast<size_t>(Ptist1ExternalVariables::II);
-        const auto PELEC = static_cast<size_t>(Ptist1ExternalVariables::PELEC);
-
-        auto* ws = ws_.getData();
-
-        ws[IR]    = ir_set_;
-        ws[II]    = ii_set_;
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Ptist1SignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ptist1SignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ptist1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -337,39 +199,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Ptist1<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto X1  = static_cast<size_t>(Ptist1InternalVariables::X1);
-        const auto X2  = static_cast<size_t>(Ptist1InternalVariables::X2);
-        const auto X3  = static_cast<size_t>(Ptist1InternalVariables::X3);
-        const auto X4  = static_cast<size_t>(Ptist1InternalVariables::X4);
-        const auto X5  = static_cast<size_t>(Ptist1InternalVariables::X5);
-        const auto X6  = static_cast<size_t>(Ptist1InternalVariables::X6);
-        const auto X7  = static_cast<size_t>(Ptist1InternalVariables::X7);
-        const auto YC  = static_cast<size_t>(Ptist1InternalVariables::YC);
-        const auto VSS = static_cast<size_t>(Ptist1InternalVariables::VSS);
-
-        const auto IR    = static_cast<size_t>(Ptist1ExternalVariables::IR);
-        const auto II    = static_cast<size_t>(Ptist1ExternalVariables::II);
-        const auto PELEC = static_cast<size_t>(Ptist1ExternalVariables::PELEC);
-
         const ScalarT x1  = y[X1];
         const ScalarT x2  = y[X2];
         const ScalarT x3  = y[X3];
@@ -388,13 +224,13 @@ namespace GridKit
         const ScalarT x6_dot = yp[X6];
         const ScalarT x7_dot = yp[X7];
 
-        const ScalarT ir    = this->toComponentBase(ws[IR]);
-        const ScalarT ii    = this->toComponentBase(ws[II]);
-        const ScalarT pelec = this->toComponentBase(ws[PELEC]);
+        const ScalarT ir    = this->toComponentBase(w[IR]);
+        const ScalarT ii    = this->toComponentBase(w[II]);
+        const ScalarT pelec = this->toComponentBase(w[PELEC]);
 
-        const ScalarT ec  = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vtr = wb[0];
-        const ScalarT vti = wb[1];
+        const ScalarT ec  = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
 
         const ScalarT w0   = static_cast<ScalarT>(TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_);
         const ScalarT er   = vtr - Xq_ * ii;
@@ -456,18 +292,25 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Ptist1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ptist1");
+        const Model::InitialValueReader initial_values(data, "Ptist1");
+        const Model::ParameterReader    reader(data, "Ptist1");
+
+        output_ = initial_values.requireReal(InitialValue::output);
+        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         DeltaTf_ = reader.readNonNegative(Params::DeltaTf).value_or(DeltaTf_);
@@ -495,22 +338,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::vss, [this]
-                      { return y_.getData()[static_cast<size_t>(Ptist1InternalVariables::VSS)]; });
+                      { return y_.getData()[VSS]; });
         monitor_->set(Variable::yc, [this]
-                      { return y_.getData()[static_cast<size_t>(Ptist1InternalVariables::YC)]; });
+                      { return y_.getData()[YC]; });
         monitor_->set(Variable::speed, [this]
-                      { return y_.getData()[static_cast<size_t>(Ptist1InternalVariables::X2)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Ptist1<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Ptist1: DeltaTf, DeltaTp, DeltaTc, Tp, Tf, T2, and T4 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[X2]; });
       }
 
       /**
@@ -519,37 +351,11 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ptist1<scalar_type, index_type>::setDerivedParameters()
       {
-        if (DeltaTf_ < TIME_CONSTANT_MINIMUM || DeltaTp_ < TIME_CONSTANT_MINIMUM || DeltaTc_ < TIME_CONSTANT_MINIMUM || Tp_ < TIME_CONSTANT_MINIMUM || Tf_ < TIME_CONSTANT_MINIMUM || T2_ < TIME_CONSTANT_MINIMUM || T4_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        DeltaTf_ = std::max(DeltaTf_, TIME_CONSTANT_MINIMUM);
-        DeltaTp_ = std::max(DeltaTp_, TIME_CONSTANT_MINIMUM);
-        DeltaTc_ = std::max(DeltaTc_, TIME_CONSTANT_MINIMUM);
-        Tp_      = std::max(Tp_, TIME_CONSTANT_MINIMUM);
-        Tf_      = std::max(Tf_, TIME_CONSTANT_MINIMUM);
-        T2_      = std::max(T2_, TIME_CONSTANT_MINIMUM);
-        T4_      = std::max(T4_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<PTIST1_MANIFEST>({&DeltaTf_, &DeltaTp_, &DeltaTc_, &Tp_, &Tf_, &T2_, &T4_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Ptist1<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Ptist1<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Stabilizer
   } // namespace PhasorDynamics
 } // namespace GridKit

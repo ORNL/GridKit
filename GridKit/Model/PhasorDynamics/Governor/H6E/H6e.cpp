@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the H6E governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "H6eImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class H6e<double, long int>;
       template class H6e<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::H6e, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

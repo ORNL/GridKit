@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the UCCPSS governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "UccpssImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Uccpss<double, long int>;
       template class Uccpss<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Uccpss, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

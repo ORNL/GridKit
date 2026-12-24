@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the EXWTGE electrical control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ExwtgeImpl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Controller
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Exwtge<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Exwtge<DependencyTracking::Variable, long int>;
       template class Exwtge<DependencyTracking::Variable, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Controller::Exwtge, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

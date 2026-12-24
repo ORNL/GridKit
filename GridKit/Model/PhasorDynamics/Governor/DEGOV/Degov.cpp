@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the DEGOV governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "DegovImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Degov<double, long int>;
       template class Degov<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Degov, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

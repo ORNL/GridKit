@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the REECC electrical control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ReeccImpl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Controller
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Reecc<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Reecc<DependencyTracking::Variable, long int>;
       template class Reecc<DependencyTracking::Variable, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Controller::Reecc, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

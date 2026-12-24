@@ -74,6 +74,7 @@ namespace GridKit
         pbranch,    ///< Active power into the bus
         qbranch,    ///< Reactive power into the bus
         pmech,      ///< Mechanical power
+        bsh,        ///< Shunt susceptance on component base
       };
 
       /**
@@ -150,6 +151,7 @@ namespace GridKit
               {Cimtr3InitialValues::pbranch, "p.u.", "Active power into the bus"},
               {Cimtr3InitialValues::qbranch, "p.u.", "Reactive power into the bus"},
               {Cimtr3InitialValues::pmech, "p.u.", "Mechanical power"},
+              {Cimtr3InitialValues::bsh, "p.u.", "Shunt susceptance on component base"},
           }},
       };
 

@@ -69,7 +69,7 @@ namespace GridKit
         using ScalarT             = scalar_type;
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT          = SexsPtiData<RealT, IdxT>;
+        using ModelDataT          = typename SexsPtiData<RealT, IdxT>::View;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<SexsPti, SexsPtiData>;
@@ -86,6 +86,8 @@ namespace GridKit
         static constexpr auto VI   = static_cast<size_t>(SexsPtiExternalVariables::VI);
 
       public:
+        static constexpr const auto& manifest = SEXSPTI_MANIFEST;
+
         explicit SexsPti(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -136,17 +138,19 @@ namespace GridKit
         RealT uel_on_{0};
         RealT oel_on_{0};
 
-        ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
-        ScalarT voel_set_{0};
-
         SignalPortsT ports_;
 
         std::unique_ptr<MonitorT> monitor_;
 
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
+
+        /// Device operating point on system base.
+        RealT efd_{0};
+        RealT vs_{0};
+        RealT vuel_{0};
+        RealT voel_{0};
+        RealT vref_{0};
       };
 
     } // namespace Exciter

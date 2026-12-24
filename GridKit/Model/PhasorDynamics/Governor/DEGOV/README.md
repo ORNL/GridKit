@@ -140,14 +140,12 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0}
-\end{aligned}
-```
+Symbol         | Units  | JSON    | Description             | Default
+---------------|--------|---------|-------------------------|--------
+$P_\mathrm{m}$ | [p.u.] | `pmech` | Mechanical power output |
+$\omega$       | [p.u.] | `speed` | Machine speed deviation | 0.0
 
 ### Internal Initialization
 
@@ -156,16 +154,14 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   T_\mathrm{q} &\leftarrow \dfrac{k_\mathrm{base}P_\mathrm{m}}{1 + \omega} \\
-  x_1, x_2, x_3, x_4 &\leftarrow 0
+  x_1 &\leftarrow 0 \\
+  e &\leftarrow -\omega \\
+  x_2 &\leftarrow e - x_1 \\
+  y &\leftarrow x_1 + \dfrac{T_3}{T_1}x_2 \\
+  x_3 &\leftarrow y \\
+  x_4 &\leftarrow x_3
 \end{aligned}
 ```
-
-Initialization rejects nonzero $\omega$ and $T_\mathrm{q}$ outside $[T^{\min},
-T^{\max}]$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

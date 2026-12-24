@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/WTDTA1/Wtdta1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `Wtdta1`.
@@ -33,11 +29,15 @@ namespace GridKit
         DELTAG, ///< \f$\delta_g\f$ Generator angle
       };
 
-      /// External signal variables of a `Wtdta1`.
+      /// External variables of a `Wtdta1`.
       enum class Wtdta1ExternalVariables : size_t
       {
         PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power on system base
         PELEC, ///< \f$P_\mathrm{e}\f$ Electrical power on system base
+      };
+
+      enum class Wtdta1CouplingTerms : size_t
+      {
       };
 
       /**
@@ -49,48 +49,49 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Wtdta1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Wtdta1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Wtdta1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Wtdta1, Wtdta1Data>;
 
-      public:
-        explicit Wtdta1(const ModelDataT& data);
-        ~Wtdta1();
+        static constexpr auto OMEGAT = static_cast<size_t>(Wtdta1InternalVariables::OMEGAT);
+        static constexpr auto TWIST  = static_cast<size_t>(Wtdta1InternalVariables::TWIST);
+        static constexpr auto OMEGAG = static_cast<size_t>(Wtdta1InternalVariables::OMEGAG);
+        static constexpr auto DELTAG = static_cast<size_t>(Wtdta1InternalVariables::DELTAG);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PMECH = static_cast<size_t>(Wtdta1ExternalVariables::PMECH);
+        static constexpr auto PELEC = static_cast<size_t>(Wtdta1ExternalVariables::PELEC);
+
+      public:
+        static constexpr const auto& manifest = WTDTA1_MANIFEST;
+
+        explicit Wtdta1(const ModelDataT& data);
+        ~Wtdta1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -102,8 +103,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -111,6 +111,10 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
+        RealT speedt_{ZERO<RealT>};
+        RealT speedg_{ZERO<RealT>};
+        RealT pmech_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT H_{static_cast<RealT>(5.1)};
         RealT Damp_{ZERO<RealT>};
@@ -126,10 +130,6 @@ namespace GridKit
         RealT KShaft_{ZERO<RealT>};
         RealT gain_gen_{ZERO<RealT>};
         RealT compliance_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pmech_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

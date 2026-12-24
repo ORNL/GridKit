@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/WNDTGE/WndtgeData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `Wndtge`.
@@ -43,12 +39,16 @@ namespace GridKit
         PORD,     ///< \f$P_\mathrm{ord}\f$ Active-power order (system base)
       };
 
-      /// External signal variables of a `Wndtge`.
+      /// External variables of a `Wndtge`.
       enum class WndtgeExternalVariables : size_t
       {
         PELEC, ///< \f$P_\mathrm{e}\f$ Electrical power on system base
         PDBR,  ///< \f$P_\mathrm{dbr}\f$ Power of the dynamic braking resistor on system base
         VWIND, ///< \f$v_w\f$ Wind speed
+      };
+
+      enum class WndtgeCouplingTerms : size_t
+      {
       };
 
       /**
@@ -60,47 +60,59 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Wndtge : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = WndtgeData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename WndtgeData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Wndtge, WndtgeData>;
 
-      public:
-        explicit Wndtge(const ModelDataT& data);
-        ~Wndtge();
+        static constexpr auto THETA    = static_cast<size_t>(WndtgeInternalVariables::THETA);
+        static constexpr auto XP       = static_cast<size_t>(WndtgeInternalVariables::XP);
+        static constexpr auto XT       = static_cast<size_t>(WndtgeInternalVariables::XT);
+        static constexpr auto XC       = static_cast<size_t>(WndtgeInternalVariables::XC);
+        static constexpr auto PO       = static_cast<size_t>(WndtgeInternalVariables::PO);
+        static constexpr auto WREF     = static_cast<size_t>(WndtgeInternalVariables::WREF);
+        static constexpr auto OMEGAT   = static_cast<size_t>(WndtgeInternalVariables::OMEGAT);
+        static constexpr auto TWIST    = static_cast<size_t>(WndtgeInternalVariables::TWIST);
+        static constexpr auto OMEGAG   = static_cast<size_t>(WndtgeInternalVariables::OMEGAG);
+        static constexpr auto XW       = static_cast<size_t>(WndtgeInternalVariables::XW);
+        static constexpr auto RATIO    = static_cast<size_t>(WndtgeInternalVariables::RATIO);
+        static constexpr auto PMECH    = static_cast<size_t>(WndtgeInternalVariables::PMECH);
+        static constexpr auto THETAREF = static_cast<size_t>(WndtgeInternalVariables::THETAREF);
+        static constexpr auto PORD     = static_cast<size_t>(WndtgeInternalVariables::PORD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PELEC = static_cast<size_t>(WndtgeExternalVariables::PELEC);
+        static constexpr auto PDBR  = static_cast<size_t>(WndtgeExternalVariables::PDBR);
+        static constexpr auto VWIND = static_cast<size_t>(WndtgeExternalVariables::VWIND);
+
+      public:
+        static constexpr const auto& manifest = WNDTGE_MANIFEST;
+
+        explicit Wndtge(const ModelDataT& data);
+        ~Wndtge() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -112,8 +124,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -121,25 +132,16 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
         /// Evaluate the wind power coefficient.
         __attribute__((always_inline)) inline ScalarT powerCoefficient(ScalarT ratio, ScalarT theta) const;
 
-        /// Invert the smooth clamp on its closed range.
-        RealT limiterInput(RealT value, RealT lower, RealT upper) const;
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pord_{ZERO<RealT>};
+        RealT speedt_{ZERO<RealT>};
+        RealT speedg_{ZERO<RealT>};
+        RealT theta_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pdbr_{ZERO<RealT>};
+        RealT vwind_{ZERO<RealT>};
         RealT Usize_{static_cast<RealT>(1.5)};
         RealT Spdwl_{static_cast<RealT>(14.0)};
         RealT Tp_{static_cast<RealT>(0.3)};
@@ -192,11 +194,6 @@ namespace GridKit
         RealT rotor_{ZERO<RealT>};
         RealT Kb_{ZERO<RealT>};
         RealT pstl_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pdbr_set_{ZERO<RealT>};
-        ScalarT vwind_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

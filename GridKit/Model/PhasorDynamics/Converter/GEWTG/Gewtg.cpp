@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GEWTG converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GewtgImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Gewtg<double, long int>;
       template class Gewtg<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Gewtg, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

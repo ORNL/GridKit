@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GENROE machine model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenroeImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Genroe<double, long int>;
     template class Genroe<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Genroe, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

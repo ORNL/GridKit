@@ -174,14 +174,13 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  u_1 &\leftarrow \text{first stabilizer input} \\
-  u_2 &\leftarrow \text{second stabilizer input or 0}
-\end{aligned}
-```
+Symbol          | Units  | JSON     | Description               | Default
+----------------|--------|----------|---------------------------|--------
+$V_\mathrm{ss}$ | [p.u.] | `output` | Limited stabilizer signal |
+$u_1$           | [p.u.] | `input1` | First stabilizer input    | 0.0
+$u_2$           | [p.u.] | `input2` | Second stabilizer input   | 0.0
 
 ### Internal Initialization
 
@@ -193,17 +192,15 @@ All internal derivatives initialize to zero.
   x_2 &\leftarrow u_2 \\
   x_3 &\leftarrow K_{S1} x_1 \\
   x_4 &\leftarrow K_{S2} x_2 \\
-  x_5 &\leftarrow (1 - s_{W1}) x_3 + (1 - s_{W2}) x_4 \\
+  v_3 &\leftarrow K_{S1} x_1 - s_{W1} x_3 \\
+  v_4 &\leftarrow K_{S2} x_2 - s_{W2} x_4 \\
+  x_5 &\leftarrow v_3 + v_4 \\
   x_7 &\leftarrow (1 - s_{W3}) x_5 \\
   x_9 &\leftarrow x_7 \\
-  x_6, x_8 &\leftarrow 0 \\
-  V_\mathrm{ss} &\leftarrow \text{clamp}(x_9;\, V_S^{\min}, V_S^{\max})
+  x_6 &\leftarrow 0 \\
+  x_8 &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

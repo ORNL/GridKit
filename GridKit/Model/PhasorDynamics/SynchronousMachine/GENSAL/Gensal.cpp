@@ -4,6 +4,8 @@
  * @brief Definition of a GENSAL generator model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GensalImpl.hpp"
 
 namespace GridKit
@@ -25,5 +27,7 @@ namespace GridKit
     // Available template instantiations
     template class Gensal<double, long int>;
     template class Gensal<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Gensal, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

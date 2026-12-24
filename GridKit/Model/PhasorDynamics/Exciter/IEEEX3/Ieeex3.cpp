@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the IEEEX3 exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Ieeex3Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ieeex3<double, long int>;
       template class Ieeex3<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Ieeex3, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

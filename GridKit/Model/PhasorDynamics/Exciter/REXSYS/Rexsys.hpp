@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/REXSYS/RexsysData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Rexsys`.
@@ -42,13 +35,13 @@ namespace GridKit
         XF,   ///< \f$x_F\f$ Rate feedback state
         XFL,  ///< \f$x_\mathrm{FL}\f$ Feedback lead-lag state
         FLIM, ///< \f$F\f$ Limit factor
-        VR,   ///< \f$V_R\f$ Limited voltage-regulator output
+        VR,   ///< \f$VREAL\f$ Limited voltage-regulator output
         VP,   ///< \f$V_P\f$ Limited field-current bridge output
         IFE,  ///< \f$I_\mathrm{FE}\f$ Exciter field current
         EFD,  ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `Rexsys`.
+      /// External variables of a `Rexsys`.
       enum class RexsysExternalVariables : size_t
       {
         IFD,  ///< \f$I_\mathrm{fd}\f$ Machine field current
@@ -56,6 +49,12 @@ namespace GridKit
         VS,   ///< \f$V_S\f$ Stabilizer input signal
         VUEL, ///< \f$V_\mathrm{uel}\f$ Under-excitation limiter input
         VOEL, ///< \f$V_\mathrm{oel}\f$ Over-excitation limiter input
+        VREAL,
+        VIMAG,
+      };
+
+      enum class RexsysCouplingTerms : size_t
+      {
       };
 
       /**
@@ -67,48 +66,64 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Rexsys : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = RexsysData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename RexsysData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Rexsys, RexsysData>;
 
-      public:
-        explicit Rexsys(const ModelDataT& data);
-        ~Rexsys();
+        static constexpr auto VE   = static_cast<size_t>(RexsysInternalVariables::VE);
+        static constexpr auto VC   = static_cast<size_t>(RexsysInternalVariables::VC);
+        static constexpr auto XP   = static_cast<size_t>(RexsysInternalVariables::XP);
+        static constexpr auto XI   = static_cast<size_t>(RexsysInternalVariables::XI);
+        static constexpr auto XA   = static_cast<size_t>(RexsysInternalVariables::XA);
+        static constexpr auto XV   = static_cast<size_t>(RexsysInternalVariables::XV);
+        static constexpr auto X1   = static_cast<size_t>(RexsysInternalVariables::X1);
+        static constexpr auto X2   = static_cast<size_t>(RexsysInternalVariables::X2);
+        static constexpr auto XF   = static_cast<size_t>(RexsysInternalVariables::XF);
+        static constexpr auto XFL  = static_cast<size_t>(RexsysInternalVariables::XFL);
+        static constexpr auto FLIM = static_cast<size_t>(RexsysInternalVariables::FLIM);
+        static constexpr auto VR   = static_cast<size_t>(RexsysInternalVariables::VR);
+        static constexpr auto VP   = static_cast<size_t>(RexsysInternalVariables::VP);
+        static constexpr auto IFE  = static_cast<size_t>(RexsysInternalVariables::IFE);
+        static constexpr auto EFD  = static_cast<size_t>(RexsysInternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IFD   = static_cast<size_t>(RexsysExternalVariables::IFD);
+        static constexpr auto VREF  = static_cast<size_t>(RexsysExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(RexsysExternalVariables::VS);
+        static constexpr auto VUEL  = static_cast<size_t>(RexsysExternalVariables::VUEL);
+        static constexpr auto VOEL  = static_cast<size_t>(RexsysExternalVariables::VOEL);
+        static constexpr auto VREAL = static_cast<size_t>(RexsysExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(RexsysExternalVariables::VIMAG);
+
+      public:
+        static constexpr const auto& manifest = REXSYS_MANIFEST;
+
+        explicit Rexsys(const ModelDataT& data);
+        ~Rexsys() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -125,8 +140,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -134,31 +148,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Smooth anti-windup derivative above a fixed lower bound.
-        static __attribute__((always_inline)) inline ScalarT awmin(ScalarT x, ScalarT f, RealT xmin);
-
-        /// Smooth anti-windup derivative between moving limits.
-        static __attribute__((always_inline)) inline ScalarT awmoving(ScalarT x, ScalarT f, ScalarT lower, ScalarT upper);
-
-        /// Rectifier loading factor.
-        static __attribute__((always_inline)) inline ScalarT rectifier(ScalarT in);
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Solve the source voltage behind a loaded rectifier.
-        RealT rectifierSource(RealT target, RealT drop) const;
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT ve_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
         RealT Tr_{ZERO<RealT>};
         RealT Kvp_{static_cast<RealT>(800.0)};
         RealT Kvi_{ZERO<RealT>};
@@ -200,13 +196,6 @@ namespace GridKit
         RealT lim_on_{ZERO<RealT>};
         RealT vuel_on_{ZERO<RealT>};
         RealT voel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
-        ScalarT voel_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

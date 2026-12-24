@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <format>
 #include <numeric>
 #include <stdexcept>
 #include <vector>
@@ -9,6 +10,7 @@
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -342,7 +344,16 @@ namespace GridKit
         va_system_base_   = va_system_base;
       }
 
-      virtual int setGridKitComponentID(IdxT) = 0;
+      virtual int setGridKitComponentID(IdxT id)
+      {
+        gridkit_component_id_ = id;
+        return 0;
+      }
+
+      int setAbsoluteTolerance(RealT rel_tol) override
+      {
+        return size_ == 0 ? 0 : abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
+      }
 
       IdxT getGridKitComponentID() const
       {
@@ -368,6 +379,97 @@ namespace GridKit
       }
 
     protected:
+      /// Signal inputs occupy the first w entries, in SignalInputs order.
+      template <typename Ports>
+      static void verifySignalInputs(const Ports& ports, Model::ConfigurationChecks& checks)
+      {
+        for (auto input : Utilities::enum_values<typename Ports::SignalInletEnumT>())
+        {
+          const auto& port = ports.in[input];
+          if (port.connected() && !port.linked())
+          {
+            checks.fail(std::format("{} signal attached with no linked source", Utilities::enum_name(input)));
+          }
+        }
+      }
+
+      template <typename Ports>
+      void setInputIndices(const Ports& ports)
+      {
+        auto* indices = w_indices_.getData();
+        for (auto input : Utilities::enum_values<typename Ports::SignalInletEnumT>())
+        {
+          const auto& port                    = ports.in[input];
+          indices[static_cast<size_t>(input)] = port.connected() ? port.signalVariableIndex() : INVALID_INDEX<IdxT>;
+        }
+      }
+
+      /// Leave the device's own initial value in unconnected slots.
+      template <typename Ports>
+      void gatherInputs(const Ports& ports)
+      {
+        auto* w = w_.getData();
+        for (auto input : Utilities::enum_values<typename Ports::SignalInletEnumT>())
+        {
+          if (const auto& port = ports.in[input]; port.connected())
+          {
+            w[static_cast<size_t>(input)] = port.readSignal();
+          }
+        }
+      }
+
+      /// An open device has zero current and no dynamic states. Keep its
+      /// allocated rows so that wiring and system offsets do not change.
+      int initializeOutOfService()
+      {
+        y_.setToZero();
+        yp_.setToZero();
+        w_.setToZero();
+        h_.setToZero();
+        if constexpr (std::is_same_v<ScalarT, DependencyTracking::Variable>)
+        {
+          return initializeDependencyTrackingVariableNumbers();
+        }
+        return 0;
+      }
+
+      int evaluateOutOfService(const ScalarT* y, ScalarT* f) const
+      {
+        for (IdxT i = 0; i < size_; ++i)
+        {
+          f[i] = -y[i];
+        }
+        return 0;
+      }
+
+      /// The system gathers inputs before evaluating the component equations.
+      template <typename ModelT>
+      int evaluateResiduals(ModelT& model)
+      {
+        const auto* y  = y_.getData();
+        const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
+
+        if (const int status = model.evaluateInternalResidual(y, yp, w, f_.getData()); status != 0)
+        {
+          return status;
+        }
+        f_.setDataUpdated();
+
+        if constexpr (requires { model.evaluateCouplingResidual(y, yp, w, h_.getData()); })
+        {
+          if (const int status = model.evaluateCouplingResidual(y, yp, w, h_.getData()); status != 0)
+          {
+            return status;
+          }
+          h_.setDataUpdated();
+        }
+        return 0;
+      }
+
+      template <typename ModelT>
+      int evaluateSparseJacobian(ModelT& model);
+
       /**
        * @brief Log every problem verify() reports.
        *

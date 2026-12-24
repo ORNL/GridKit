@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the PFQRG regulator model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "PfqrgImpl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Stabilizer
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Pfqrg<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Pfqrg<DependencyTracking::Variable, long int>;
       template class Pfqrg<DependencyTracking::Variable, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Stabilizer::Pfqrg, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

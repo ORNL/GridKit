@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/PV1G/Pv1gData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Converter
     {
       /// Internal variables of a `Pv1g`.
@@ -41,11 +34,19 @@ namespace GridKit
         QBR, ///< \f$Q^\mathrm{br}\f$ Reactive power into the bus (system base)
       };
 
-      /// External signal variables of a `Pv1g`.
+      /// External variables of a `Pv1g`.
       enum class Pv1gExternalVariables : size_t
       {
         IPCMD, ///< \f$I_p^\mathrm{cmd}\f$ Active-current command on system base
         IQCMD, ///< \f$I_q^\mathrm{cmd}\f$ Reactive-current command on system base
+        VR,
+        VI,
+      };
+
+      enum class Pv1gCouplingTerms : size_t
+      {
+        IR,
+        II,
       };
 
       /**
@@ -57,50 +58,63 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Pv1g : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Pv1gData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Pv1gData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Pv1g, Pv1gData>;
 
-      public:
-        explicit Pv1g(const ModelDataT& data);
-        ~Pv1g();
+        static constexpr auto IQ   = static_cast<size_t>(Pv1gInternalVariables::IQ);
+        static constexpr auto IP   = static_cast<size_t>(Pv1gInternalVariables::IP);
+        static constexpr auto VM   = static_cast<size_t>(Pv1gInternalVariables::VM);
+        static constexpr auto IQX  = static_cast<size_t>(Pv1gInternalVariables::IQX);
+        static constexpr auto Y_IR = static_cast<size_t>(Pv1gInternalVariables::IR);
+        static constexpr auto Y_II = static_cast<size_t>(Pv1gInternalVariables::II);
+        static constexpr auto PBR  = static_cast<size_t>(Pv1gInternalVariables::PBR);
+        static constexpr auto QBR  = static_cast<size_t>(Pv1gInternalVariables::QBR);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IPCMD = static_cast<size_t>(Pv1gExternalVariables::IPCMD);
+        static constexpr auto IQCMD = static_cast<size_t>(Pv1gExternalVariables::IQCMD);
+        static constexpr auto VR    = static_cast<size_t>(Pv1gExternalVariables::VR);
+        static constexpr auto VI    = static_cast<size_t>(Pv1gExternalVariables::VI);
+
+        static constexpr auto H_IR = static_cast<size_t>(Pv1gCouplingTerms::IR);
+        static constexpr auto H_II = static_cast<size_t>(Pv1gCouplingTerms::II);
+
+        bool in_service_{true};
+
+      public:
+        static constexpr const auto& manifest = PV1G_MANIFEST;
+
+        explicit Pv1g(const ModelDataT& data);
+        ~Pv1g() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        void scatter() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -117,14 +131,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
+            const ScalarT* w,
             ScalarT*       h);
 
       private:
@@ -132,22 +145,12 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Smooth rate limit in the direction that increases the magnitude.
-        static __attribute__((always_inline)) inline ScalarT rrpwr(ScalarT x, ScalarT f, RealT rate);
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
-
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT ipcmd_{ZERO<RealT>};
+        RealT iqcmd_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         bool  LVPLSW_{true};
         RealT rrpwr_{static_cast<RealT>(10.0)};
@@ -163,10 +166,6 @@ namespace GridKit
         RealT KL_{ZERO<RealT>};
         RealT Tg_{ZERO<RealT>};
         RealT Tlim_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ipcmd_set_{ZERO<RealT>};
-        ScalarT iqcmd_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

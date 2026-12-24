@@ -7,15 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/BPAGWTW/Bpagwtw.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/BPAGWTW/BpagwtwData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
       Bpagwtw<scalar_type, index_type>::Bpagwtw(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<BpagwtwInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<BpagwtwExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<BpagwtwCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<BpagwtwInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Bpagwtw<scalar_type, index_type>::~Bpagwtw()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Bpagwtw<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Bpagwtw<scalar_type, index_type>::~Bpagwtw() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Bpagwtw<scalar_type, index_type>::allocate()
       {
-        const auto PMECH = static_cast<size_t>(BpagwtwInternalVariables::PMECH);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<BpagwtwExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<BpagwtwSignalOutputs::pmech>())
         {
-          port.link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
+          port.link(&y[PMECH], &indices[PMECH]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the BPAGWTW configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -113,90 +77,46 @@ namespace GridKit
         checks.check(Pmin_ < Pmax_, "Pmin must be less than Pmax");
         checks.check(ports_.out.template get<BpagwtwSignalOutputs::pmech>().connected(), "pmech output signal must be assigned");
 
-        auto check_attached_signal = [&]<BpagwtwSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<BpagwtwSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<BpagwtwSignalInputs::pref>("pref");
-        check_attached_signal.template operator()<BpagwtwSignalInputs::paux>("paux");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Bpagwtw<scalar_type, index_type>::initialize()
       {
-        const auto XT    = static_cast<size_t>(BpagwtwInternalVariables::XT);
-        const auto X1    = static_cast<size_t>(BpagwtwInternalVariables::X1);
-        const auto X2    = static_cast<size_t>(BpagwtwInternalVariables::X2);
-        const auto PGV   = static_cast<size_t>(BpagwtwInternalVariables::PGV);
-        const auto PMECH = static_cast<size_t>(BpagwtwInternalVariables::PMECH);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Bpagwtw: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT omega{speed_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<BpagwtwSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT x1  = K_ * omega;
+        const ScalarT pgv = Math::clamp(pref + paux - x1, Pmin_, Pmax_);
 
-        if (auto port = ports_.in.template get<BpagwtwSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XT]    = pgv;
+        y[X1]    = x1;
+        y[X2]    = x1;
+        y[PGV]   = pgv;
+        y[PMECH] = pmech_;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
+        w[OMEGA] = ScalarT{speed_};
+        w[PREF]  = ScalarT{pref_};
+        w[PAUX]  = ScalarT{paux_};
 
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Bpagwtw: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pgv = this->toComponentBase(pmech);
-
-        ret = pgv > Pmin_ && pgv < Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Bpagwtw: initial gate power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xt = pgv;
-        const RealT x1 = K_ * omega;
-        const RealT x2 = x1;
-
-        y[XT]  = xt;
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[PGV] = pgv;
-
-        pref_set_ = this->toSystemBase(inverseClamp(pgv, Pmin_, Pmax_) + x2 - paux);
-        if (auto port = ports_.in.template get<BpagwtwSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -215,10 +135,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Bpagwtw<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XT = static_cast<size_t>(BpagwtwInternalVariables::XT);
-        const auto X1 = static_cast<size_t>(BpagwtwInternalVariables::X1);
-        const auto X2 = static_cast<size_t>(BpagwtwInternalVariables::X2);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XT] = true;
         tag_[X1] = true;
@@ -226,80 +142,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Bpagwtw<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Bpagwtw<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Bpagwtw<scalar_type, index_type>::setSignalIndices()
+      void Bpagwtw<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(BpagwtwExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(BpagwtwExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(BpagwtwExternalVariables::PAUX);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<BpagwtwSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpagwtwSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpagwtwSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Bpagwtw<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(BpagwtwExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(BpagwtwExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(BpagwtwExternalVariables::PAUX);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<BpagwtwSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpagwtwSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpagwtwSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -308,35 +168,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Bpagwtw<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto XT    = static_cast<size_t>(BpagwtwInternalVariables::XT);
-        const auto X1    = static_cast<size_t>(BpagwtwInternalVariables::X1);
-        const auto X2    = static_cast<size_t>(BpagwtwInternalVariables::X2);
-        const auto PGV   = static_cast<size_t>(BpagwtwInternalVariables::PGV);
-        const auto PMECH = static_cast<size_t>(BpagwtwInternalVariables::PMECH);
-
-        const auto OMEGA = static_cast<size_t>(BpagwtwExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(BpagwtwExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(BpagwtwExternalVariables::PAUX);
-
         const ScalarT xt    = y[XT];
         const ScalarT x1    = y[X1];
         const ScalarT x2    = y[X2];
@@ -347,9 +185,9 @@ namespace GridKit
         const ScalarT x1_dot = yp[X1];
         const ScalarT x2_dot = yp[X2];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
-        const ScalarT paux  = this->toComponentBase(ws[PAUX]);
+        const ScalarT omega = w[OMEGA];
+        const ScalarT pref  = this->toComponentBase(w[PREF]);
+        const ScalarT paux  = this->toComponentBase(w[PAUX]);
 
         f[XT]    = -xt_dot + TWO<RealT> * (pgv - xt) / Tw_;
         f[X1]    = -x1_dot + (K_ * omega - x1) / T1_;
@@ -365,35 +203,25 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Bpagwtw<scalar_type, index_type>::RealT Bpagwtw<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Bpagwtw<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Bpagwtw");
+        const Model::InitialValueReader initial_values(data, "Bpagwtw");
+        const Model::ParameterReader    reader(data, "Bpagwtw");
+
+        pmech_ = initial_values.requireReal(InitialValue::pmech);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         mva_  = reader.readReal(Params::mva).value_or(mva_);
         K_    = reader.readReal(Params::K).value_or(K_);
@@ -416,20 +244,9 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(BpagwtwInternalVariables::PMECH)]; });
+                      { return y_.getData()[PMECH]; });
         monitor_->set(Variable::gatepower, [this]
-                      { return y_.getData()[static_cast<size_t>(BpagwtwInternalVariables::PGV)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Bpagwtw<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Bpagwtw: T1, T3, and Tw below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[PGV]; });
       }
 
       /**
@@ -438,18 +255,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Bpagwtw<scalar_type, index_type>::setDerivedParameters()
       {
-        if (T1_ < TIME_CONSTANT_MINIMUM || T3_ < TIME_CONSTANT_MINIMUM || Tw_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        T1_ = std::max(T1_, TIME_CONSTANT_MINIMUM);
-        T3_ = std::max(T3_, TIME_CONSTANT_MINIMUM);
-        Tw_ = std::max(Tw_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<BPAGWTW_MANIFEST>({&T1_, &T3_, &Tw_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
       }

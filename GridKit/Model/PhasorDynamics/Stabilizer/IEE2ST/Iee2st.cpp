@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the IEE2ST stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Iee2stImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Iee2st<double, long int>;
       template class Iee2st<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::Iee2st, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WPIDHY governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "WpidhyImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wpidhy<double, long int>;
       template class Wpidhy<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Wpidhy, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

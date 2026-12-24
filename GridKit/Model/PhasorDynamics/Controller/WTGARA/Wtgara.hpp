@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/WTGARA/WtgaraData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Wtgara`.
@@ -30,11 +26,15 @@ namespace GridKit
         PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power (system base)
       };
 
-      /// External signal variables of a `Wtgara`.
+      /// External variables of a `Wtgara`.
       enum class WtgaraExternalVariables : size_t
       {
         THETA, ///< \f$\theta\f$ Blade pitch angle
         PM0,   ///< \f$P_{\mathrm{m}0}\f$ Mechanical power at the initial pitch on system base
+      };
+
+      enum class WtgaraCouplingTerms : size_t
+      {
       };
 
       /**
@@ -46,47 +46,45 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Wtgara : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = WtgaraData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename WtgaraData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Wtgara, WtgaraData>;
 
-      public:
-        explicit Wtgara(const ModelDataT& data);
-        ~Wtgara();
+        static constexpr auto PMECH = static_cast<size_t>(WtgaraInternalVariables::PMECH);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto THETA = static_cast<size_t>(WtgaraExternalVariables::THETA);
+        static constexpr auto PM0   = static_cast<size_t>(WtgaraExternalVariables::PM0);
+
+      public:
+        static constexpr const auto& manifest = WTGARA_MANIFEST;
+
+        explicit Wtgara(const ModelDataT& data);
+        ~Wtgara() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -98,8 +96,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -107,13 +104,12 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT theta_{ZERO<RealT>};
+        RealT pm0_{ZERO<RealT>};
         RealT Ka_{static_cast<RealT>(0.007)};
         RealT Theta_{ZERO<RealT>};
         RealT MVABase_{static_cast<RealT>(100.0)};
-
-        /// Values of unattached signal inputs
-        ScalarT theta_set_{ZERO<RealT>};
-        ScalarT pm0_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

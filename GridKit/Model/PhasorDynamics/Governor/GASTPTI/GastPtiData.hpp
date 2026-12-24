@@ -38,7 +38,7 @@ namespace GridKit
       enum class GastPtiSignalInputs : size_t
       {
         speed, ///< \f$\omega\f$ Optional Known machine speed-deviation input [p.u.]
-        pref,  ///< \f$P^\mathrm{ref}\f$ Optional Unknown load-reference input on system base [p.u.]
+        pref,  ///< \f$P^\mathrm{ref}\f$ Optional Known load-reference input on system base [p.u.]
       };
 
       /// Signal outputs for the GASTPTI governor model.

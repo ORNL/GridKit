@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the BPAFL exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "BpaflImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Bpafl<double, long int>;
       template class Bpafl<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Bpafl, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

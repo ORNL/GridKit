@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/BASOEL2/Basoel2Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Basoel2`.
@@ -43,7 +36,7 @@ namespace GridKit
         VOEL, ///< \f$V_\mathrm{oel}\f$ Limiter output
       };
 
-      /// External signal variables of a `Basoel2`.
+      /// External variables of a `Basoel2`.
       enum class Basoel2ExternalVariables : size_t
       {
         EFD,  ///< \f$E_\mathrm{fd}\f$ Machine field voltage
@@ -51,6 +44,12 @@ namespace GridKit
         VFE,  ///< \f$V_\mathrm{FE}\f$ Exciter field-current signal
         FREQ, ///< \f$f\f$ Bus frequency, absolute per unit
         VREF, ///< \f$V_\mathrm{ref}\f$ Exciter voltage reference
+        VR,
+        VI,
+      };
+
+      enum class Basoel2CouplingTerms : size_t
+      {
       };
 
       /**
@@ -62,48 +61,59 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Basoel2 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Basoel2Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Basoel2Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Basoel2, Basoel2Data>;
 
-      public:
-        explicit Basoel2(const ModelDataT& data);
-        ~Basoel2();
+        static constexpr auto OELS = static_cast<size_t>(Basoel2InternalVariables::OELS);
+        static constexpr auto XI   = static_cast<size_t>(Basoel2InternalVariables::XI);
+        static constexpr auto FS   = static_cast<size_t>(Basoel2InternalVariables::FS);
+        static constexpr auto X1   = static_cast<size_t>(Basoel2InternalVariables::X1);
+        static constexpr auto X2   = static_cast<size_t>(Basoel2InternalVariables::X2);
+        static constexpr auto X3   = static_cast<size_t>(Basoel2InternalVariables::X3);
+        static constexpr auto VTF  = static_cast<size_t>(Basoel2InternalVariables::VTF);
+        static constexpr auto EF   = static_cast<size_t>(Basoel2InternalVariables::EF);
+        static constexpr auto VTOP = static_cast<size_t>(Basoel2InternalVariables::VTOP);
+        static constexpr auto VOEL = static_cast<size_t>(Basoel2InternalVariables::VOEL);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto EFD  = static_cast<size_t>(Basoel2ExternalVariables::EFD);
+        static constexpr auto IFD  = static_cast<size_t>(Basoel2ExternalVariables::IFD);
+        static constexpr auto VFE  = static_cast<size_t>(Basoel2ExternalVariables::VFE);
+        static constexpr auto FREQ = static_cast<size_t>(Basoel2ExternalVariables::FREQ);
+        static constexpr auto VREF = static_cast<size_t>(Basoel2ExternalVariables::VREF);
+        static constexpr auto VR   = static_cast<size_t>(Basoel2ExternalVariables::VR);
+        static constexpr auto VI   = static_cast<size_t>(Basoel2ExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = BASOEL2_MANIFEST;
+
+        explicit Basoel2(const ModelDataT& data);
+        ~Basoel2() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -120,8 +130,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -129,18 +138,15 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Smooth anti-windup derivative with a narrow transition.
-        static __attribute__((always_inline)) inline ScalarT sharpAntiwindup(ScalarT x, ScalarT f, RealT lower, RealT upper);
-
         /// Smooth anti-windup derivative between 0 and a signal.
         static __attribute__((always_inline)) inline ScalarT integratorRate(ScalarT x, ScalarT f, ScalarT upper);
 
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT voel_{ZERO<RealT>};
+        RealT efd_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT vfe_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT vref_{ONE<RealT>};
         IdxT  OELFlag_{1};
         IdxT  VHzFlag_{1};
         IdxT  OELIn_{1};
@@ -169,13 +175,6 @@ namespace GridKit
         RealT DROP_{ZERO<RealT>};
         RealT sharp_{ZERO<RealT>};
         RealT Tm_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT efd_set_{ZERO<RealT>};
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT vfe_set_{ZERO<RealT>};
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT vref_set_{ONE<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

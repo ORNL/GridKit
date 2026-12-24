@@ -7,18 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
-#include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESAC7B/Esac7b.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESAC7B/Esac7bData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -40,25 +37,16 @@ namespace GridKit
       Esac7b<scalar_type, index_type>::Esac7b(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Esac7bInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Esac7bExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Esac7bCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Esac7bInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Esac7b<scalar_type, index_type>::~Esac7b()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Esac7b<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Esac7b<scalar_type, index_type>::~Esac7b() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -66,47 +54,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Esac7b<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(Esac7bInternalVariables::EFD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Esac7bExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Esac7bSignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&y[EFD], &indices[EFD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the ESAC7B configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -115,7 +75,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Esac7b");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(Kpr_ != ZERO<RealT> || Kir_ != ZERO<RealT>, "Kpr and Kir must not both be zero");
         checks.check(Kpa_ != ZERO<RealT> || Kia_ != ZERO<RealT>, "Kpa and Kia must not both be zero");
@@ -131,192 +91,85 @@ namespace GridKit
         checks.check(sb_disabled || (E1_ > ZERO<RealT> && E2_ > ZERO<RealT> && sb_ordered), "E1/E2 must be positive and ordered consistently with SE1/SE2");
         checks.check(ports_.out.template get<Esac7bSignalOutputs::efd>().connected(), "efd output signal must be assigned");
 
-        auto check_attached_signal = [&]<Esac7bSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Esac7bSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<Esac7bSignalInputs::ifd>("ifd");
-        check_attached_signal.template operator()<Esac7bSignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Esac7bSignalInputs::vs>("vs");
-        check_attached_signal.template operator()<Esac7bSignalInputs::vuel>("vuel");
-        check_attached_signal.template operator()<Esac7bSignalInputs::voel>("voel");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Esac7b<scalar_type, index_type>::initialize()
       {
-        const auto VE    = static_cast<size_t>(Esac7bInternalVariables::VE);
-        const auto VC    = static_cast<size_t>(Esac7bInternalVariables::VC);
-        const auto XR    = static_cast<size_t>(Esac7bInternalVariables::XR);
-        const auto XD    = static_cast<size_t>(Esac7bInternalVariables::XD);
-        const auto XA    = static_cast<size_t>(Esac7bInternalVariables::XA);
-        const auto XF    = static_cast<size_t>(Esac7bInternalVariables::XF);
-        const auto EV    = static_cast<size_t>(Esac7bInternalVariables::EV);
-        const auto VPID  = static_cast<size_t>(Esac7bInternalVariables::VPID);
-        const auto EA    = static_cast<size_t>(Esac7bInternalVariables::EA);
-        const auto VA    = static_cast<size_t>(Esac7bInternalVariables::VA);
-        const auto VR    = static_cast<size_t>(Esac7bInternalVariables::VR);
-        const auto VFE   = static_cast<size_t>(Esac7bInternalVariables::VFE);
-        const auto VRECT = static_cast<size_t>(Esac7bInternalVariables::VRECT);
-        const auto EFD   = static_cast<size_t>(Esac7bInternalVariables::EFD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Esac7b: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
+        const ScalarT efd{efd_};
+        const ScalarT ve{ve_};
+        const ScalarT ifd{ifd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::speed>())
+        if (ports_.in.template get<Esac7bSignalInputs::vuel>().connected())
         {
-          omega_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::ifd>())
+        if (ports_.in.template get<Esac7bSignalInputs::voel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vfe = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
+        const ScalarT ev  = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
+        const ScalarT va  = vfe / (Kp_ * ec);
 
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT ifd   = static_cast<RealT>(ifd_set_);
-        const RealT vs    = static_cast<RealT>(vs_set_);
-        const RealT vuel  = static_cast<RealT>(vuel_set_);
-        const RealT voel  = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(omega) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Esac7b: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esac7b: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vrect = efd / (ONE<RealT> + spd_on_ * omega);
-
-        ret = vrect > ZERO<RealT> && ifd >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esac7b: initial field voltage must be positive and field current nonnegative\n";
-          return 1;
-        }
-
-        const RealT ve  = rectifierSource(vrect, Kc_ * ifd);
-        const RealT vfe = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
-
-        ret = ve >= Vemin_ && vfe <= Vfemax_;
-        if (!ret)
-        {
-          Log::error() << "Esac7b: initial alternator voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vr = vfe;
-
-        ret = vr > -Kl_ * vfe;
-        if (!ret)
-        {
-          Log::error() << "Esac7b: initial exciter field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT va = inverseMax(vr, -Kl_ * vfe, ONE<RealT>) / (Kp_ * ec);
-
-        ret = va > VaMin_ && va < VaMax_;
-        if (!ret)
-        {
-          Log::error() << "Esac7b: initial amplifier output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ua              = inverseClamp(va, VaMin_, VaMax_);
-        RealT       amplifier_error = ZERO<RealT>;
+        ScalarT amplifier_error{ZERO<RealT>};
         if (Kia_ == ZERO<RealT>)
         {
-          amplifier_error = ua / Kpa_;
-        }
-        const RealT ea   = amplifier_error;
-        const RealT xa   = ua - Kpa_ * ea;
-        const RealT vpid = ea + KF1_ * efd + KF2_ * vfe;
-
-        ret = vpid > Vrmin_ && vpid < Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Esac7b: initial voltage-regulator output is outside the limits\n";
-          return 1;
+          amplifier_error = va / Kpa_;
         }
 
-        const RealT upid          = inverseClamp(vpid, Vrmin_, Vrmax_);
-        RealT       voltage_error = ZERO<RealT>;
-        if (Kir_ == ZERO<RealT>)
-        {
-          voltage_error = upid / Kpr_;
-        }
-        const RealT ev = voltage_error;
-        const RealT xr = upid - Kpr_ * ev;
-        const RealT xd = ev;
-        const RealT xf = vfe;
-        const RealT vc = ec;
+        const ScalarT vpid = amplifier_error + KF1_ * efd + KF2_ * vfe;
 
-        y[VE]    = ve;
-        y[VC]    = vc;
-        y[XR]    = xr;
-        y[XD]    = xd;
-        y[XA]    = xa;
-        y[XF]    = xf;
+        y[VE]    = ve_;
+        y[VC]    = ec;
+        y[XR]    = vpid - Kpr_ * ev;
+        y[XD]    = ev;
+        y[XA]    = va - Kpa_ * amplifier_error;
+        y[XF]    = vfe;
         y[EV]    = ev;
         y[VPID]  = vpid;
-        y[EA]    = ea;
+        y[EA]    = amplifier_error;
         y[VA]    = va;
-        y[VR]    = vr;
+        y[VR]    = vfe;
         y[VFE]   = vfe;
-        y[VRECT] = vrect;
+        y[VRECT] = ve * rectifier(Kc_ * ifd / ve);
+        y[EFD]   = efd_;
 
-        vref_set_ = ev + vc - vs - vuel_on_ * vuel - voel_on_ * voel;
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        w[OMEGA] = ScalarT{speed_};
+        w[IFD]   = ScalarT{ifd_};
+        w[VREF]  = ScalarT{vref_};
+        w[VS]    = ScalarT{vs_};
+        w[VUEL]  = ScalarT{vuel_};
+        w[VOEL]  = ScalarT{voel_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -335,13 +188,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Esac7b<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VE = static_cast<size_t>(Esac7bInternalVariables::VE);
-        const auto VC = static_cast<size_t>(Esac7bInternalVariables::VC);
-        const auto XR = static_cast<size_t>(Esac7bInternalVariables::XR);
-        const auto XD = static_cast<size_t>(Esac7bInternalVariables::XD);
-        const auto XA = static_cast<size_t>(Esac7bInternalVariables::XA);
-        const auto XF = static_cast<size_t>(Esac7bInternalVariables::XF);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VE] = true;
         tag_[VC] = true;
@@ -352,117 +198,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Esac7b<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Esac7b<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Esac7b<scalar_type, index_type>::setSignalIndices()
+      void Esac7b<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(Esac7bExternalVariables::OMEGA);
-        const auto IFD   = static_cast<size_t>(Esac7bExternalVariables::IFD);
-        const auto VREF  = static_cast<size_t>(Esac7bExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Esac7bExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Esac7bExternalVariables::VUEL);
-        const auto VOEL  = static_cast<size_t>(Esac7bExternalVariables::VOEL);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VREAL]        = bus->Vr();
+        w[VIMAG]        = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Esac7b<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(Esac7bExternalVariables::OMEGA);
-        const auto IFD   = static_cast<size_t>(Esac7bExternalVariables::IFD);
-        const auto VREF  = static_cast<size_t>(Esac7bExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Esac7bExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Esac7bExternalVariables::VUEL);
-        const auto VOEL  = static_cast<size_t>(Esac7bExternalVariables::VOEL);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-        ws[IFD]   = ifd_set_;
-        ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
-        ws[VOEL]  = voel_set_;
-
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac7bSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -471,47 +231,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Esac7b<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VE    = static_cast<size_t>(Esac7bInternalVariables::VE);
-        const auto VC    = static_cast<size_t>(Esac7bInternalVariables::VC);
-        const auto XR    = static_cast<size_t>(Esac7bInternalVariables::XR);
-        const auto XD    = static_cast<size_t>(Esac7bInternalVariables::XD);
-        const auto XA    = static_cast<size_t>(Esac7bInternalVariables::XA);
-        const auto XF    = static_cast<size_t>(Esac7bInternalVariables::XF);
-        const auto EV    = static_cast<size_t>(Esac7bInternalVariables::EV);
-        const auto VPID  = static_cast<size_t>(Esac7bInternalVariables::VPID);
-        const auto EA    = static_cast<size_t>(Esac7bInternalVariables::EA);
-        const auto VA    = static_cast<size_t>(Esac7bInternalVariables::VA);
-        const auto VR    = static_cast<size_t>(Esac7bInternalVariables::VR);
-        const auto VFE   = static_cast<size_t>(Esac7bInternalVariables::VFE);
-        const auto VRECT = static_cast<size_t>(Esac7bInternalVariables::VRECT);
-        const auto EFD   = static_cast<size_t>(Esac7bInternalVariables::EFD);
-
-        const auto OMEGA = static_cast<size_t>(Esac7bExternalVariables::OMEGA);
-        const auto IFD   = static_cast<size_t>(Esac7bExternalVariables::IFD);
-        const auto VREF  = static_cast<size_t>(Esac7bExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Esac7bExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Esac7bExternalVariables::VUEL);
-        const auto VOEL  = static_cast<size_t>(Esac7bExternalVariables::VOEL);
-
         const ScalarT ve    = y[VE];
         const ScalarT vc    = y[VC];
         const ScalarT xr    = y[XR];
@@ -534,20 +260,20 @@ namespace GridKit
         const ScalarT xa_dot = yp[XA];
         const ScalarT xf_dot = yp[XF];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT ifd   = ws[IFD];
-        const ScalarT vref  = ws[VREF];
-        const ScalarT vs    = ws[VS];
-        const ScalarT vuel  = ws[VUEL];
-        const ScalarT voel  = ws[VOEL];
+        const ScalarT omega = w[OMEGA];
+        const ScalarT ifd   = w[IFD];
+        const ScalarT vref  = w[VREF];
+        const ScalarT vs    = w[VS];
+        const ScalarT vuel  = w[VUEL];
+        const ScalarT voel  = w[VOEL];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        const ScalarT ec = std::sqrt(w[VREAL] * w[VREAL] + w[VIMAG] * w[VIMAG]);
 
         const ScalarT upid = Kpr_ * ev + xr + Kdr_ / Tdr_ * (ev - xd);
         const ScalarT ua   = Kpa_ * ea + xa;
         const ScalarT vf   = KF3_ / Tf_ * (vfe - xf);
 
-        f[VE]    = -ve_dot + awfe(ve, vfe, (vr - vfe) / Te_, Vemin_, Vfemax_);
+        f[VE]    = -ve_dot + awfe<ScalarT>(ve, vfe, (vr - vfe) / Te_, Vemin_, Vfemax_);
         f[VC]    = -vc_dot + (ec - vc) / Tr_;
         f[XR]    = -xr_dot + Math::antiwindup(upid, Kir_ * ev, Vrmin_, Vrmax_);
         f[XD]    = -xd_dot + (ev - xd) / Tdr_;
@@ -570,164 +296,29 @@ namespace GridKit
       //
 
       /**
-       * @brief Smooth anti-windup derivative of the limited alternator voltage
+       * @brief Read the parameters and initial values out of the model data
        *
-       * The field-current limit blocks growth when the feedback @p vfe exceeds @p vfemax.
-       *
-       * @param[in] ve Alternator voltage.
-       * @param[in] vfe Exciter field-current feedback.
-       * @param[in] f Unconstrained derivative of @p ve.
-       * @param[in] vemin Lower limit of @p ve.
-       * @param[in] vfemax Upper limit of @p vfe.
-       * @return Anti-windup-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Esac7b<scalar_type, index_type>::awfe(ScalarT ve, ScalarT vfe, ScalarT f, RealT vemin, RealT vfemax)
-      {
-        const ScalarT above = Math::above(ve, vemin);
-        const ScalarT below = Math::below(vfe, vfemax);
-        return (above * below + (ONE<RealT> - below) * Math::sigmoid(-f) + (ONE<RealT> - above) * Math::sigmoid(f)) * f;
-      }
-
-      /**
-       * @brief Rectifier loading factor
-       *
-       * Smooth form of the three-mode commutation characteristic. Its pieces meet at the mode boundaries.
-       *
-       * @param[in] in Normalized field current.
-       * @return Rectifier loading factor.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Esac7b<scalar_type, index_type>::rectifier(ScalarT in)
-      {
-        const RealT   sqrt3 = std::numbers::sqrt3_v<RealT>;
-        const RealT   in1   = static_cast<RealT>(0.25) * sqrt3;
-        const RealT   in2   = static_cast<RealT>(0.75);
-        const ScalarT mode1 = Math::clamp(in, ZERO<RealT>, in1);
-        const ScalarT mode2 = Math::clamp(in, in1, in2);
-        const ScalarT mode3 = Math::clamp(in, in2, ONE<RealT>);
-        return ONE<RealT> - mode1 / sqrt3 + std::sqrt(in2 - mode2 * mode2) - in2 - sqrt3 * (mode3 - in2);
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Esac7b<scalar_type, index_type>::RealT Esac7b<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Solve the source voltage behind a loaded rectifier
-       *
-       * Used only by initialize(). Finds the voltage @f$V@f$ with @f$V F_\mathrm{ex}(D/V)@f$ equal to the target.
-       *
-       * @param[in] target Positive rectifier output voltage.
-       * @param[in] drop Nonnegative commutation drop @f$D = K_C I_\mathrm{fd}@f$.
-       * @return Source voltage.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esac7b<scalar_type, index_type>::RealT Esac7b<scalar_type, index_type>::rectifierSource(RealT target, RealT drop) const
-      {
-        const RealT upper = std::max(static_cast<RealT>(3.0) * target, static_cast<RealT>(1.5) * drop);
-        return bisect(std::max(target, drop), upper, [target, drop](RealT v)
-                      { return v * static_cast<RealT>(rectifier(static_cast<ScalarT>(drop / v))) - target; });
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esac7b<scalar_type, index_type>::RealT Esac7b<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esac7b<scalar_type, index_type>::RealT Esac7b<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esac7b<scalar_type, index_type>::RealT Esac7b<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Esac7b<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Esac7b");
+        const Model::InitialValueReader initial_values(data, "Esac7b");
+        const Model::ParameterReader    reader(data, "Esac7b");
+
+        efd_   = initial_values.requireReal(InitialValue::efd);
+        ve_    = initial_values.requireReal(InitialValue::ve);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        ifd_   = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_  = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_    = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_  = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_  = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Kpr_    = reader.readReal(Params::Kpr).value_or(Kpr_);
@@ -770,26 +361,15 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(Esac7bInternalVariables::EFD)]; });
+                      { return y_.getData()[EFD]; });
         monitor_->set(Variable::ve, [this]
-                      { return y_.getData()[static_cast<size_t>(Esac7bInternalVariables::VE)]; });
+                      { return y_.getData()[VE]; });
         monitor_->set(Variable::va, [this]
-                      { return y_.getData()[static_cast<size_t>(Esac7bInternalVariables::VA)]; });
+                      { return y_.getData()[VA]; });
         monitor_->set(Variable::vr, [this]
-                      { return y_.getData()[static_cast<size_t>(Esac7bInternalVariables::VR)]; });
+                      { return y_.getData()[VR]; });
         monitor_->set(Variable::vfe, [this]
-                      { return y_.getData()[static_cast<size_t>(Esac7bInternalVariables::VFE)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Esac7b<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Esac7b: Tr, Tdr, Te, and Tf below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[VFE]; });
       }
 
       /**
@@ -798,37 +378,9 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esac7b<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Tdr_ < TIME_CONSTANT_MINIMUM || Te_ < TIME_CONSTANT_MINIMUM || Tf_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
+        floorTimeConstants<ESAC7B_MANIFEST>({&Tr_, &Tdr_, &Te_, &Tf_});
 
-        Tr_  = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Tdr_ = std::max(Tdr_, TIME_CONSTANT_MINIMUM);
-        Te_  = std::max(Te_, TIME_CONSTANT_MINIMUM);
-        Tf_  = std::max(Tf_, TIME_CONSTANT_MINIMUM);
-
-        // E S(E) = SB qramp(E - SA) through both points; zero when disabled or rejected by verify()
-        if (SE1_ == ZERO<RealT> && E2_ != E1_)
-        {
-          SA_ = E1_;
-          SB_ = SE2_ * E2_ / ((E2_ - E1_) * (E2_ - E1_));
-        }
-        else if (SE2_ == ZERO<RealT> && E2_ != E1_)
-        {
-          SA_ = E2_;
-          SB_ = SE1_ * E1_ / ((E2_ - E1_) * (E2_ - E1_));
-        }
-        else if (SE1_ * E1_ > ZERO<RealT> && SE2_ * E2_ > ZERO<RealT> && SE1_ * E1_ != SE2_ * E2_)
-        {
-          const RealT ratio = std::sqrt(SE2_ * E2_ / (SE1_ * E1_));
-          SA_               = (ratio * E1_ - E2_) / (ratio - ONE<RealT>);
-          SB_               = SE1_ * E1_ / ((E1_ - SA_) * (E1_ - SA_));
-        }
+        std::tie(SA_, SB_) = saturationCoefficients(E1_, SE1_, E2_, SE2_);
 
         if (Spdmlt_)
         {
@@ -836,17 +388,6 @@ namespace GridKit
         }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Esac7b<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Esac7b<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

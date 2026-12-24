@@ -7,19 +7,16 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <limits>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/CMPLDWNF/Cmpldwnf.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/CMPLDWNF/CmpldwnfData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -39,66 +36,19 @@ namespace GridKit
     Cmpldwnf<scalar_type, index_type>::Cmpldwnf(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<CmpldwnfInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<CmpldwnfExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<CmpldwnfCouplingTerms>());
+
       initializeParameters(data);
       initializeMonitor();
-      size_ = static_cast<IdxT>(Utilities::enum_size<CmpldwnfInternalVariables>());
     }
 
     template <typename scalar_type, typename index_type>
-    Cmpldwnf<scalar_type, index_type>::~Cmpldwnf()
-    {
-    }
-
-    /**
-     * @brief Set the component ID
-     */
-    template <typename scalar_type, typename index_type>
-    int Cmpldwnf<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-    {
-      gridkit_component_id_ = component_id;
-      return 0;
-    }
-
-    /**
-     * @brief Allocate the model vectors
-     */
-    template <typename scalar_type, typename index_type>
-    int Cmpldwnf<scalar_type, index_type>::allocate()
-    {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<size_t>(size_);
-
-      tag_.assign(size, false);
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      wb_.resize(2);
-      wb_.setToZero();
-      h_.resize(2);
-      h_.setToZero();
-
-      const auto signal_size = Utilities::enum_size<CmpldwnfExternalVariables>();
-      ws_.resize(static_cast<IdxT>(signal_size));
-      ws_.setToZero();
-      ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      allocated_ = true;
-      return 0;
-    }
+    Cmpldwnf<scalar_type, index_type>::~Cmpldwnf() = default;
 
     /**
      * @brief Validate the CMPLDWNF configuration
-     *
-     * Operating-point feasibility is checked by initialize().
      *
      * @return The configuration checks; passed() when valid.
      */
@@ -107,7 +57,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Cmpldwnf");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
       checks.check(Fst_ >= ZERO<RealT>, "the sum of FmA, FmB, FmC, FmD, and Fel must not exceed 1");
       checks.check(ZERO<RealT> < Vd2_ && Vd2_ < Vd1_, "Vd2 must be positive and less than Vd1");
@@ -166,444 +116,221 @@ namespace GridKit
       checks.check(FmD_ == ZERO<RealT> || Mtypd_ == 3 || (Vtr1d_Fuvrd_ == ZERO<RealT>), "Vtr1d_Fuvrd must be 0 for type 1; undervoltage relays are not modeled");
       checks.check(FmD_ == ZERO<RealT> || Mtypd_ == 3 || (Ftr2d_Vc1ond_ == Vtr2d_Vc1offd_ && Vrc2d_Vc2ond_ == Ttr2d_Vc2offd_), "Ftr2d_Vc1ond and Vrc2d_Vc2ond must equal Vtr2d_Vc1offd and Ttr2d_Vc2offd for type 1; contactor hysteresis is not modeled");
 
-      auto check_attached_signal = [&]<CmpldwnfSignalInputs variable>(const char* name)
-      {
-        if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-        {
-          checks.fail(std::format("{} signal attached with no linked source", name));
-        }
-      };
-
-      check_attached_signal.template operator()<CmpldwnfSignalInputs::freq>("freq");
+      this->verifySignalInputs(ports_, checks);
 
       return checks;
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Cmpldwnf<scalar_type, index_type>::initialize()
     {
-      const auto OMEGA_A = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_A);
-      const auto EPR_A   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_A);
-      const auto EPI_A   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_A);
-      const auto EPPR_A  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_A);
-      const auto EPPI_A  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_A);
-      const auto VF_A    = static_cast<size_t>(CmpldwnfInternalVariables::VF_A);
-      const auto TEMP_A  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_A);
-      const auto OMEGA_B = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_B);
-      const auto EPR_B   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_B);
-      const auto EPI_B   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_B);
-      const auto EPPR_B  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_B);
-      const auto EPPI_B  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_B);
-      const auto VF_B    = static_cast<size_t>(CmpldwnfInternalVariables::VF_B);
-      const auto TEMP_B  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_B);
-      const auto OMEGA_C = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_C);
-      const auto EPR_C   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_C);
-      const auto EPI_C   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_C);
-      const auto EPPR_C  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_C);
-      const auto EPPI_C  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_C);
-      const auto VF_C    = static_cast<size_t>(CmpldwnfInternalVariables::VF_C);
-      const auto TEMP_C  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_C);
-      const auto OMEGA_D = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_D);
-      const auto EPR_D   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_D);
-      const auto EPI_D   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_D);
-      const auto EPPR_D  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_D);
-      const auto EPPI_D  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_D);
-      const auto VF_D    = static_cast<size_t>(CmpldwnfInternalVariables::VF_D);
-      const auto TEMP_D  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_D);
-      const auto FF      = static_cast<size_t>(CmpldwnfInternalVariables::FF);
-      const auto GEL     = static_cast<size_t>(CmpldwnfInternalVariables::GEL);
-      const auto GS      = static_cast<size_t>(CmpldwnfInternalVariables::GS);
-      const auto BS      = static_cast<size_t>(CmpldwnfInternalVariables::BS);
-      const auto GM_A    = static_cast<size_t>(CmpldwnfInternalVariables::GM_A);
-      const auto BM_A    = static_cast<size_t>(CmpldwnfInternalVariables::BM_A);
-      const auto IR_A    = static_cast<size_t>(CmpldwnfInternalVariables::IR_A);
-      const auto II_A    = static_cast<size_t>(CmpldwnfInternalVariables::II_A);
-      const auto GM_B    = static_cast<size_t>(CmpldwnfInternalVariables::GM_B);
-      const auto BM_B    = static_cast<size_t>(CmpldwnfInternalVariables::BM_B);
-      const auto IR_B    = static_cast<size_t>(CmpldwnfInternalVariables::IR_B);
-      const auto II_B    = static_cast<size_t>(CmpldwnfInternalVariables::II_B);
-      const auto GM_C    = static_cast<size_t>(CmpldwnfInternalVariables::GM_C);
-      const auto BM_C    = static_cast<size_t>(CmpldwnfInternalVariables::BM_C);
-      const auto IR_C    = static_cast<size_t>(CmpldwnfInternalVariables::IR_C);
-      const auto II_C    = static_cast<size_t>(CmpldwnfInternalVariables::II_C);
-      const auto GM_D    = static_cast<size_t>(CmpldwnfInternalVariables::GM_D);
-      const auto BM_D    = static_cast<size_t>(CmpldwnfInternalVariables::BM_D);
-      const auto IR_D    = static_cast<size_t>(CmpldwnfInternalVariables::IR_D);
-      const auto II_D    = static_cast<size_t>(CmpldwnfInternalVariables::II_D);
-      const auto IR      = static_cast<size_t>(CmpldwnfInternalVariables::IR);
-      const auto II      = static_cast<size_t>(CmpldwnfInternalVariables::II);
-
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Cmpldwnf: cannot initialize with invalid configuration\n";
         return 1;
       }
-
-      auto* y = y_.getData();
-
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
-
-      if (auto port = ports_.in.template get<CmpldwnfSignalInputs::freq>())
+      if (!in_service_)
       {
-        freq_set_ = static_cast<RealT>(port.readSignal());
+        return this->initializeOutOfService();
       }
 
-      const RealT freq = static_cast<RealT>(freq_set_);
+      auto*       y   = y_.getData();
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-      if (!ret)
-      {
-        Log::error() << "Cmpldwnf: initial values must be finite\n";
-        return 1;
-      }
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT omega_a{speed_a_};
+      const ScalarT omega_b{speed_b_};
+      const ScalarT omega_c{speed_c_};
+      const ScalarT omega_d{speed_d_};
+      const ScalarT freq{freq_};
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Cmpldwnf: initial bus voltage must be nonzero\n";
-        return 1;
-      }
+      QoA_                 = KqA_ * LFma_ - Kq1_ * std::pow(ONE<RealT> - Vbk_, Nq1_);
+      const ScalarT dn_a   = Math::ramp(Vbk_ - ec);
+      const ScalarT df     = freq - ONE<RealT>;
+      const ScalarT kq     = ONE<RealT> + CmpKqf_ * df;
+      const ScalarT up_a   = Math::ramp(ec - Vbk_);
+      const ScalarT qr_a   = (QoA_ + Kq1_ * std::exp(Nq1_ * std::log(up_a + std::numeric_limits<RealT>::epsilon())) + Kq2_ * std::exp(Nq2_ * std::log(dn_a + std::numeric_limits<RealT>::epsilon()))) * kq;
+      const ScalarT kf     = ONE<RealT> + CmpKpf_ * df;
+      PoA_                 = static_cast<RealT>(LFma_ / kf - Kp2_ * std::exp(Np2_ * std::log(dn_a + std::numeric_limits<RealT>::epsilon())));
+      const ScalarT pr_a   = (PoA_ + Kp2_ * std::exp(Np2_ * std::log(dn_a + std::numeric_limits<RealT>::epsilon()))) * kf;
+      const ScalarT sst_a  = Math::above(pr_a, GstA_ * ec * ec);
+      const ScalarT bm_a   = M1A_ * (qr_a / (ec * ec) + sst_a * (BstA_ - qr_a / (ec * ec)));
+      const ScalarT gm_a   = M1A_ * (pr_a / (ec * ec) + sst_a * (GstA_ - pr_a / (ec * ec)));
+      const ScalarT kcon_a = Math::linseg(ec, Vc2A_, Vc1A_, ONE<RealT>);
+      const ScalarT temp_a = RstA_ * kcon_a * kcon_a * ec * ec * (gm_a * gm_a + bm_a * bm_a);
+      const ScalarT kon_a  = kcon_a * (ONE<RealT> - Math::linseg(temp_a, Th1A_, Th2A_, ONE<RealT>));
+      const ScalarT w0{static_cast<ScalarT>(TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_)};
 
-      const RealT p = -(vr * ir + vi * ii);
+      // Impedance of motor A at its initial speed
+      const ScalarT na_a = w0 * Tpoa_Tstalla_ * omega_a;
+      const ScalarT nb_a = w0 * TkA_ * omega_a;
+      const ScalarT ka_a = dXsA_ / (ONE<RealT> + na_a * na_a);
+      const ScalarT kb_a = dXpA_ / (ONE<RealT> + nb_a * nb_a);
+      const ScalarT rz_a = Rsa_CompPFa_ - na_a * ka_a - nb_a * kb_a;
+      const ScalarT xz_a = XsA_ + ka_a + kb_a;
 
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Cmpldwnf: initial active power must be drawn from the bus\n";
-        return 1;
-      }
+      const ScalarT ii_a   = M3A_ * (vi * rz_a - vr * xz_a) / (rz_a * rz_a + xz_a * xz_a) + kon_a * (gm_a * vi - bm_a * vr);
+      const ScalarT ir_a   = M3A_ * (vr * rz_a + vi * xz_a) / (rz_a * rz_a + xz_a * xz_a) + kon_a * (gm_a * vr + bm_a * vi);
+      const ScalarT epr_a  = -ka_a * (ii_a + na_a * ir_a);
+      const ScalarT epi_a  = ka_a * (ir_a - na_a * ii_a);
+      const ScalarT eppr_a = epr_a - kb_a * (ii_a + nb_a * ir_a);
+      const ScalarT eppi_a = epi_a + kb_a * (ir_a - nb_a * ii_a);
+      QoB_                 = KqB_ * LFmb_ - Kq1_ * std::pow(ONE<RealT> - Vbk_, Nq1_);
+      const ScalarT dn_b   = Math::ramp(Vbk_ - ec);
+      const ScalarT up_b   = Math::ramp(ec - Vbk_);
+      const ScalarT qr_b   = (QoB_ + Kq1_ * std::exp(Nq1_ * std::log(up_b + std::numeric_limits<RealT>::epsilon())) + Kq2_ * std::exp(Nq2_ * std::log(dn_b + std::numeric_limits<RealT>::epsilon()))) * kq;
+      PoB_                 = static_cast<RealT>(LFmb_ / kf - Kp2_ * std::exp(Np2_ * std::log(dn_b + std::numeric_limits<RealT>::epsilon())));
+      const ScalarT pr_b   = (PoB_ + Kp2_ * std::exp(Np2_ * std::log(dn_b + std::numeric_limits<RealT>::epsilon()))) * kf;
+      const ScalarT sst_b  = Math::above(pr_b, GstB_ * ec * ec);
+      const ScalarT bm_b   = M1B_ * (qr_b / (ec * ec) + sst_b * (BstB_ - qr_b / (ec * ec)));
+      const ScalarT gm_b   = M1B_ * (pr_b / (ec * ec) + sst_b * (GstB_ - pr_b / (ec * ec)));
+      const ScalarT kcon_b = Math::linseg(ec, Vc2B_, Vc1B_, ONE<RealT>);
+      const ScalarT temp_b = RstB_ * kcon_b * kcon_b * ec * ec * (gm_b * gm_b + bm_b * bm_b);
+      const ScalarT kon_b  = kcon_b * (ONE<RealT> - Math::linseg(temp_b, Th1B_, Th2B_, ONE<RealT>));
 
-      // Operating point of one motor on its own base
-      struct Motor
-      {
-        char  name;              ///< Motor letter
-        bool  three;             ///< Three-phase motor
-        RealT share;             ///< Fraction of the load power
-        RealT load;              ///< Loading factor
-        RealT ra{ZERO<RealT>};   ///< Stator resistance
-        RealT xs{ZERO<RealT>};   ///< Source reactance
-        RealT dxs{ZERO<RealT>};  ///< Synchronous minus transient reactance
-        RealT dxp{ZERO<RealT>};  ///< Transient minus source reactance
-        RealT tpo{ZERO<RealT>};  ///< Transient time constant
-        RealT tk{ZERO<RealT>};   ///< Sub-transient time constant
-        RealT etrq{ZERO<RealT>}; ///< Torque exponent
-        RealT pf{ONE<RealT>};    ///< Power factor
-        RealT gst{ZERO<RealT>};  ///< Stall conductance
-        RealT bst{ZERO<RealT>};  ///< Stall susceptance
-        RealT rst{ZERO<RealT>};  ///< Stall resistance
-        RealT vc1{ZERO<RealT>};  ///< Voltage at which contactors start to open
-        RealT vc2{ZERO<RealT>};  ///< Voltage at which all contactors are open
-        RealT th1{ZERO<RealT>};  ///< Temperature at which relays start to trip
-        RealT th2{ZERO<RealT>};  ///< Temperature at which all relays have tripped
-        RealT slip{ZERO<RealT>}; ///< Slip
-        RealT epr{ZERO<RealT>};  ///< Transient voltage, real component
-        RealT epi{ZERO<RealT>};  ///< Transient voltage, imaginary component
-        RealT eppr{ZERO<RealT>}; ///< Sub-transient voltage, real component
-        RealT eppi{ZERO<RealT>}; ///< Sub-transient voltage, imaginary component
-        RealT ir{ZERO<RealT>};   ///< Current, real component
-        RealT ii{ZERO<RealT>};   ///< Current, imaginary component
-        RealT po{ZERO<RealT>};   ///< Running active power at breakdown
-        RealT qo{ZERO<RealT>};   ///< Running reactive power at breakdown
-        RealT vsb{HALF<RealT>};  ///< Voltage of transition to the stall curve
-        RealT temp{ZERO<RealT>}; ///< Temperature
-        RealT gm{ZERO<RealT>};   ///< Conductance before contactors and relays
-        RealT bm{ZERO<RealT>};   ///< Susceptance before contactors and relays
-        RealT q{ZERO<RealT>};    ///< Reactive power
-      };
+      // Impedance of motor B at its initial speed
+      const ScalarT na_b = w0 * Tpob_Tstallb_ * omega_b;
+      const ScalarT nb_b = w0 * TkB_ * omega_b;
+      const ScalarT ka_b = dXsB_ / (ONE<RealT> + na_b * na_b);
+      const ScalarT kb_b = dXpB_ / (ONE<RealT> + nb_b * nb_b);
+      const ScalarT rz_b = Rsb_CompPFb_ - na_b * ka_b - nb_b * kb_b;
+      const ScalarT xz_b = XsB_ + ka_b + kb_b;
 
-      Motor motors[] = {
-          {.name = 'A', .three = Mtypa_ == 3, .share = FmA_, .load = LFma_, .ra = Rsa_CompPFa_, .xs = XsA_, .dxs = dXsA_, .dxp = dXpA_, .tpo = Tpoa_Tstalla_, .tk = TkA_, .etrq = Etrqa_Trsta_, .pf = Rsa_CompPFa_, .gst = GstA_, .bst = BstA_, .rst = RstA_, .vc1 = Vc1A_, .vc2 = Vc2A_, .th1 = Th1A_, .th2 = Th2A_},
-          {.name = 'B', .three = Mtypb_ == 3, .share = FmB_, .load = LFmb_, .ra = Rsb_CompPFb_, .xs = XsB_, .dxs = dXsB_, .dxp = dXpB_, .tpo = Tpob_Tstallb_, .tk = TkB_, .etrq = Etrqb_Trstb_, .pf = Rsb_CompPFb_, .gst = GstB_, .bst = BstB_, .rst = RstB_, .vc1 = Vc1B_, .vc2 = Vc2B_, .th1 = Th1B_, .th2 = Th2B_},
-          {.name = 'C', .three = Mtypc_ == 3, .share = FmC_, .load = LFmc_, .ra = Rsc_CompPFc_, .xs = XsC_, .dxs = dXsC_, .dxp = dXpC_, .tpo = Tpoc_Tstallc_, .tk = TkC_, .etrq = Etrqc_Trstc_, .pf = Rsc_CompPFc_, .gst = GstC_, .bst = BstC_, .rst = RstC_, .vc1 = Vc1C_, .vc2 = Vc2C_, .th1 = Th1C_, .th2 = Th2C_},
-          {.name = 'D', .three = Mtypd_ == 3, .share = FmD_, .load = LFmd_, .ra = Rsd_CompPFd_, .xs = XsD_, .dxs = dXsD_, .dxp = dXpD_, .tpo = Tpod_Tstalld_, .tk = TkD_, .etrq = Etrqd_Trstd_, .pf = Rsd_CompPFd_, .gst = GstD_, .bst = BstD_, .rst = RstD_, .vc1 = Vc1D_, .vc2 = Vc2D_, .th1 = Th1D_, .th2 = Th2D_}};
+      const ScalarT ii_b   = M3B_ * (vi * rz_b - vr * xz_b) / (rz_b * rz_b + xz_b * xz_b) + kon_b * (gm_b * vi - bm_b * vr);
+      const ScalarT ir_b   = M3B_ * (vr * rz_b + vi * xz_b) / (rz_b * rz_b + xz_b * xz_b) + kon_b * (gm_b * vr + bm_b * vi);
+      const ScalarT epr_b  = -ka_b * (ii_b + na_b * ir_b);
+      const ScalarT epi_b  = ka_b * (ir_b - na_b * ii_b);
+      const ScalarT eppr_b = epr_b - kb_b * (ii_b + nb_b * ir_b);
+      const ScalarT eppi_b = epi_b + kb_b * (ir_b - nb_b * ii_b);
+      QoC_                 = KqC_ * LFmc_ - Kq1_ * std::pow(ONE<RealT> - Vbk_, Nq1_);
+      const ScalarT dn_c   = Math::ramp(Vbk_ - ec);
+      const ScalarT up_c   = Math::ramp(ec - Vbk_);
+      const ScalarT qr_c   = (QoC_ + Kq1_ * std::exp(Nq1_ * std::log(up_c + std::numeric_limits<RealT>::epsilon())) + Kq2_ * std::exp(Nq2_ * std::log(dn_c + std::numeric_limits<RealT>::epsilon()))) * kq;
+      PoC_                 = static_cast<RealT>(LFmc_ / kf - Kp2_ * std::exp(Np2_ * std::log(dn_c + std::numeric_limits<RealT>::epsilon())));
+      const ScalarT pr_c   = (PoC_ + Kp2_ * std::exp(Np2_ * std::log(dn_c + std::numeric_limits<RealT>::epsilon()))) * kf;
+      const ScalarT sst_c  = Math::above(pr_c, GstC_ * ec * ec);
+      const ScalarT bm_c   = M1C_ * (qr_c / (ec * ec) + sst_c * (BstC_ - qr_c / (ec * ec)));
+      const ScalarT gm_c   = M1C_ * (pr_c / (ec * ec) + sst_c * (GstC_ - pr_c / (ec * ec)));
+      const ScalarT kcon_c = Math::linseg(ec, Vc2C_, Vc1C_, ONE<RealT>);
+      const ScalarT temp_c = RstC_ * kcon_c * kcon_c * ec * ec * (gm_c * gm_c + bm_c * bm_c);
+      const ScalarT kon_c  = kcon_c * (ONE<RealT> - Math::linseg(temp_c, Th1C_, Th2C_, ONE<RealT>));
 
-      const RealT ff = freq - ONE<RealT>;
-      const RealT w0 = TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_;
+      // Impedance of motor C at its initial speed
+      const ScalarT na_c = w0 * Tpoc_Tstallc_ * omega_c;
+      const ScalarT nb_c = w0 * TkC_ * omega_c;
+      const ScalarT ka_c = dXsC_ / (ONE<RealT> + na_c * na_c);
+      const ScalarT kb_c = dXpC_ / (ONE<RealT> + nb_c * nb_c);
+      const ScalarT rz_c = Rsc_CompPFc_ - na_c * ka_c - nb_c * kb_c;
+      const ScalarT xz_c = XsC_ + ka_c + kb_c;
 
-      // Solve a three-phase motor for the smallest slip that draws its load. Returns the reason of a failure
-      auto induction = [&](Motor& m, RealT wr, RealT wi) -> std::string
-      {
-        auto power = [&](RealT slip) -> RealT
-        {
-          const RealT a  = w0 * m.tpo * slip;
-          const RealT b  = w0 * m.tk * slip;
-          const RealT ka = m.dxs / (ONE<RealT> + a * a);
-          const RealT kb = m.dxp / (ONE<RealT> + b * b);
-          const RealT zr = m.ra + ka * a + kb * b;
-          const RealT zi = m.xs + ka + kb;
-          const RealT z2 = zr * zr + zi * zi;
+      const ScalarT ii_c   = M3C_ * (vi * rz_c - vr * xz_c) / (rz_c * rz_c + xz_c * xz_c) + kon_c * (gm_c * vi - bm_c * vr);
+      const ScalarT ir_c   = M3C_ * (vr * rz_c + vi * xz_c) / (rz_c * rz_c + xz_c * xz_c) + kon_c * (gm_c * vr + bm_c * vi);
+      const ScalarT epr_c  = -ka_c * (ii_c + na_c * ir_c);
+      const ScalarT epi_c  = ka_c * (ir_c - na_c * ii_c);
+      const ScalarT eppr_c = epr_c - kb_c * (ii_c + nb_c * ir_c);
+      const ScalarT eppi_c = epi_c + kb_c * (ir_c - nb_c * ii_c);
+      QoD_                 = KqD_ * LFmd_ - Kq1_ * std::pow(ONE<RealT> - Vbk_, Nq1_);
+      const ScalarT dn_d   = Math::ramp(Vbk_ - ec);
+      const ScalarT up_d   = Math::ramp(ec - Vbk_);
+      const ScalarT qr_d   = (QoD_ + Kq1_ * std::exp(Nq1_ * std::log(up_d + std::numeric_limits<RealT>::epsilon())) + Kq2_ * std::exp(Nq2_ * std::log(dn_d + std::numeric_limits<RealT>::epsilon()))) * kq;
+      PoD_                 = static_cast<RealT>(LFmd_ / kf - Kp2_ * std::exp(Np2_ * std::log(dn_d + std::numeric_limits<RealT>::epsilon())));
+      const ScalarT pr_d   = (PoD_ + Kp2_ * std::exp(Np2_ * std::log(dn_d + std::numeric_limits<RealT>::epsilon()))) * kf;
+      const ScalarT sst_d  = Math::above(pr_d, GstD_ * ec * ec);
+      const ScalarT bm_d   = M1D_ * (qr_d / (ec * ec) + sst_d * (BstD_ - qr_d / (ec * ec)));
+      const ScalarT gm_d   = M1D_ * (pr_d / (ec * ec) + sst_d * (GstD_ - pr_d / (ec * ec)));
+      const ScalarT kcon_d = Math::linseg(ec, Vc2D_, Vc1D_, ONE<RealT>);
+      const ScalarT temp_d = RstD_ * kcon_d * kcon_d * ec * ec * (gm_d * gm_d + bm_d * bm_d);
+      const ScalarT kon_d  = kcon_d * (ONE<RealT> - Math::linseg(temp_d, Th1D_, Th2D_, ONE<RealT>));
 
-          m.ir   = (wr * zr + wi * zi) / z2;
-          m.ii   = (wi * zr - wr * zi) / z2;
-          m.epr  = ka * (a * m.ir - m.ii);
-          m.epi  = ka * (a * m.ii + m.ir);
-          m.eppr = m.epr + kb * (b * m.ir - m.ii);
-          m.eppi = m.epi + kb * (b * m.ii + m.ir);
-          return wr * m.ir + wi * m.ii;
-        };
+      // Impedance of motor D at its initial speed
+      const ScalarT na_d = w0 * Tpod_Tstalld_ * omega_d;
+      const ScalarT nb_d = w0 * TkD_ * omega_d;
+      const ScalarT ka_d = dXsD_ / (ONE<RealT> + na_d * na_d);
+      const ScalarT kb_d = dXpD_ / (ONE<RealT> + nb_d * nb_d);
+      const ScalarT rz_d = Rsd_CompPFd_ - na_d * ka_d - nb_d * kb_d;
+      const ScalarT xz_d = XsD_ + ka_d + kb_d;
 
-        // The power at a slip is proportional to the square of the voltage
-        constexpr RealT step = static_cast<RealT>(1.0e-3);
-        const RealT     v    = std::sqrt(wr * wr + wi * wi);
-        RealT           upper{ZERO<RealT>};
-        RealT           value = power(upper);
-        if (value >= m.load)
-        {
-          return std::format("loading factor {:.4g} is below its losses; it needs a terminal voltage below {:.4f}, not {:.4f}", m.load, v * std::sqrt(m.load / value), v);
-        }
-        RealT most{value};
-        while (upper < ONE<RealT> && value < m.load)
-        {
-          upper += step;
-          value  = power(upper);
-          most   = std::max(most, value);
-        }
-        if (value < m.load)
-        {
-          return std::format("loading factor {:.4g} is above its pull-out power; it needs a terminal voltage above {:.4f}, not {:.4f}", m.load, v * std::sqrt(m.load / most), v);
-        }
-        m.slip = bisect(upper - step, upper, [&](RealT slip)
-                        { return power(slip) - m.load; });
-        power(m.slip);
-        m.q = wi * m.ir - wr * m.ii;
-        return "";
-      };
+      const ScalarT ii_d   = M3D_ * (vi * rz_d - vr * xz_d) / (rz_d * rz_d + xz_d * xz_d) + kon_d * (gm_d * vi - bm_d * vr);
+      const ScalarT ir_d   = M3D_ * (vr * rz_d + vi * xz_d) / (rz_d * rz_d + xz_d * xz_d) + kon_d * (gm_d * vr + bm_d * vi);
+      const ScalarT epr_d  = -ka_d * (ii_d + na_d * ir_d);
+      const ScalarT epi_d  = ka_d * (ir_d - na_d * ii_d);
+      const ScalarT eppr_d = epr_d - kb_d * (ii_d + nb_d * ir_d);
+      const ScalarT eppi_d = epi_d + kb_d * (ir_d - nb_d * ii_d);
+      const ScalarT load   = -(vr * ir + vi * ii);
+      Pel0_                = static_cast<RealT>(Fel_ * load);
+      const ScalarT fvl    = Math::linseg(ec, Vd2_, Vd1_, ONE<RealT>);
+      const ScalarT vs     = Math::max(ec, Vlo_);
+      const ScalarT gel    = Pel0_ * fvl / (vs * vs);
+      const ScalarT logv   = std::log(vs);
+      const ScalarT gsh    = (P1c_ * std::exp(P1e_ * logv) + P2c_ * std::exp(P2e_ * logv) + P3_) / (vs * vs);
+      Pst_                 = static_cast<RealT>(Fst_ * load / (gsh * vs * vs * (ONE<RealT> + Pfrq_ * df)));
+      const ScalarT gs     = Pst_ * gsh * (ONE<RealT> + Pfrq_ * df);
+      Qst_                 = kst_ * Pst_;
+      const ScalarT bsh    = (Q1c_ * std::exp(Q1e_ * logv) + Q2c_ * std::exp(Q2e_ * logv) + Q3_) / (vs * vs);
+      const ScalarT bs     = Qst_ * bsh * (ONE<RealT> + Qfrq_ * df);
+      WA_                  = static_cast<RealT>(FmA_ * load / LFma_);
+      WB_                  = static_cast<RealT>(FmB_ * load / LFmb_);
+      WC_                  = static_cast<RealT>(FmC_ * load / LFmc_);
+      WD_                  = static_cast<RealT>(FmD_ * load / LFmd_);
+      const ScalarT bl     = kel_ * gel + bs;
+      const ScalarT gl     = gel + gs;
+      const ScalarT ili    = WA_ * ii_a + WB_ * ii_b + WC_ * ii_c + WD_ * ii_d + gl * vi - bl * vr;
+      const ScalarT ilr    = WA_ * ir_a + WB_ * ir_b + WC_ * ir_c + WD_ * ir_d + gl * vr + bl * vi;
+      Bsh_                 = static_cast<RealT>((vi * (ir + ilr) - vr * (ii + ili)) / (ec * ec));
+      const ScalarT te_a   = eppr_a * ir_a + eppi_a * ii_a;
+      const ScalarT wr_a   = ONE<RealT> + omega_a;
+      TloadA_              = static_cast<RealT>(te_a / std::pow(static_cast<RealT>(wr_a), Etrqa_Trsta_));
+      const ScalarT te_b   = eppr_b * ir_b + eppi_b * ii_b;
+      const ScalarT wr_b   = ONE<RealT> + omega_b;
+      TloadB_              = static_cast<RealT>(te_b / std::pow(static_cast<RealT>(wr_b), Etrqb_Trstb_));
+      const ScalarT te_c   = eppr_c * ir_c + eppi_c * ii_c;
+      const ScalarT wr_c   = ONE<RealT> + omega_c;
+      TloadC_              = static_cast<RealT>(te_c / std::pow(static_cast<RealT>(wr_c), Etrqc_Trstc_));
+      const ScalarT te_d   = eppr_d * ir_d + eppi_d * ii_d;
+      const ScalarT wr_d   = ONE<RealT> + omega_d;
+      TloadD_              = static_cast<RealT>(te_d / std::pow(static_cast<RealT>(wr_d), Etrqd_Trstd_));
 
-      // Scale the running curve of a single-phase motor to its load; the masks differ from one by rounding only
-      auto compressor = [&](Motor& m, RealT wr, RealT wi) -> std::string
-      {
-        const RealT v2     = wr * wr + wi * wi;
-        const RealT v      = std::sqrt(v2);
-        const RealT lowest = std::max(Vbk_, m.vc1);
-        if (v <= lowest)
-        {
-          return std::format("it needs a terminal voltage above {:.4f}, not {:.4f}", lowest, v);
-        }
-        const RealT   kf    = ONE<RealT> + CmpKpf_ * ff;
-        const RealT   kq    = ONE<RealT> + CmpKqf_ * ff;
-        const RealT   up    = std::log(Math::ramp(v - Vbk_) + std::numeric_limits<RealT>::epsilon());
-        const RealT   dn    = std::log(Math::ramp(Vbk_ - v) + std::numeric_limits<RealT>::epsilon());
-        const RealT   shape = Kp2_ * std::exp(Np2_ * dn);
-        const RealT   kcon  = Math::linseg(v, m.vc2, m.vc1, ONE<RealT>);
-        RealT         kth{ONE<RealT>};
-        RealT         sst{ZERO<RealT>};
-        RealT         kon{ZERO<RealT>};
-        constexpr int iterations = 50;
-        for (int k = 0; k < iterations; ++k)
-        {
-          const RealT last = kth - sst;
-          const RealT pm   = m.load / (kcon * kth);
-          m.po             = (pm - sst * m.gst * v2) / ((ONE<RealT> - sst) * kf) - shape;
-          m.qo             = pm * std::sqrt(ONE<RealT> - m.pf * m.pf) / m.pf - Kq1_ * std::pow(ONE<RealT> - Vbk_, Nq1_);
-          if (m.gst * Vbk_ * Vbk_ <= m.po)
-          {
-            return std::format("its stall curve gives {:.4g} at the breakdown voltage and must exceed the running power {:.4g}", m.gst * Vbk_ * Vbk_, m.po);
-          }
-          m.vsb          = stallBreak(m.po, Kp2_, Np2_, Vbk_, m.gst);
-          sst            = Math::below(v, m.vsb);
-          const RealT qm = (ONE<RealT> - sst) * (m.qo + Kq1_ * std::exp(Nq1_ * up) + Kq2_ * std::exp(Nq2_ * dn)) * kq + sst * m.bst * v2;
-          m.gm           = pm / v2;
-          m.bm           = qm / v2;
-          m.temp         = m.rst * kcon * kcon * (pm * pm + qm * qm) / v2;
-          kth            = ONE<RealT> - Math::linseg(m.temp, m.th1, m.th2, ONE<RealT>);
-          kon            = kcon * kth;
-          if (kth - sst == last)
-          {
-            break;
-          }
-        }
-        m.ir = kon * (m.gm * wr + m.bm * wi);
-        m.ii = kon * (m.gm * wi - m.bm * wr);
-        m.q  = kon * m.bm * v2;
-        if (m.temp >= m.th1)
-        {
-          return std::format("its temperature {:.4g} at a terminal voltage of {:.4f} must be below its trip temperature {:.4g}", m.temp, v, m.th1);
-        }
-        return "";
-      };
-
-      // Reactive power of all components at a load-bus voltage and active power. A component without load has no conditions
-      std::string failure;
-      RealT       gsh{ONE<RealT>};
-      RealT       bsh{ONE<RealT>};
-      auto        demand = [&](RealT wr, RealT wi, RealT power) -> RealT
-      {
-        const RealT v    = std::sqrt(wr * wr + wi * wi);
-        const RealT vs   = Math::max(v, Vlo_);
-        const RealT logv = std::log(vs);
-        gsh              = (P1c_ * std::exp(P1e_ * logv) + P2c_ * std::exp(P2e_ * logv) + P3_) / (vs * vs) * (ONE<RealT> + Pfrq_ * ff);
-        bsh              = (Q1c_ * std::exp(Q1e_ * logv) + Q2c_ * std::exp(Q2e_ * logv) + Q3_) / (vs * vs) * (ONE<RealT> + Qfrq_ * ff);
-
-        failure.clear();
-        RealT q = power * Fel_ * kel_;
-        if (Fel_ > ZERO<RealT> && v <= Vd1_)
-        {
-          failure = std::format("electronic load: it needs a terminal voltage above Vd1 = {:.4f}, not {:.4f}", Vd1_, v);
-        }
-        if (Fst_ > ZERO<RealT>)
-        {
-          q += power * Fst_ * kst_ * bsh / gsh;
-          if (gsh <= ZERO<RealT>)
-          {
-            failure = std::format("static load: its active-power factor at a terminal voltage of {:.4f} must be positive", v);
-          }
-        }
-        for (Motor& m : motors)
-        {
-          if (m.share <= ZERO<RealT>)
-          {
-            continue;
-          }
-          std::string reason;
-          if (m.three)
-          {
-            reason = induction(m, wr, wi);
-          }
-          else
-          {
-            reason = compressor(m, wr, wi);
-          }
-          if (!reason.empty())
-          {
-            failure = std::format("motor {}: {}", m.name, reason);
-          }
-          q += m.share * power / m.load * m.q;
-        }
-        return q;
-      };
-
-      const RealT load = p;
-      Bsh_             = (demand(vr, vi, load) + vi * ir - vr * ii) / (ec * ec);
-      if (!failure.empty())
-      {
-        Log::error() << "Cmpldwnf: " << failure << "\n";
-        return 1;
-      }
-
-      WA_                 = FmA_ * load / LFma_;
-      const RealT ir_a    = motors[0].ir;
-      const RealT ii_a    = motors[0].ii;
-      TloadA_             = (motors[0].eppr * motors[0].ir + motors[0].eppi * motors[0].ii) / std::pow(ONE<RealT> - motors[0].slip, motors[0].etrq);
-      const RealT omega_a = -motors[0].slip;
-      const RealT epr_a   = motors[0].epr;
-      const RealT epi_a   = motors[0].epi;
-      const RealT eppr_a  = motors[0].eppr;
-      const RealT eppi_a  = motors[0].eppi;
-      PoA_                = motors[0].po;
-      QoA_                = motors[0].qo;
-      VsbA_               = motors[0].vsb;
-      const RealT vf_a    = ec;
-      const RealT temp_a  = motors[0].temp;
-      const RealT gm_a    = motors[0].gm;
-      const RealT bm_a    = motors[0].bm;
-
-      WB_                 = FmB_ * load / LFmb_;
-      const RealT ir_b    = motors[1].ir;
-      const RealT ii_b    = motors[1].ii;
-      TloadB_             = (motors[1].eppr * motors[1].ir + motors[1].eppi * motors[1].ii) / std::pow(ONE<RealT> - motors[1].slip, motors[1].etrq);
-      const RealT omega_b = -motors[1].slip;
-      const RealT epr_b   = motors[1].epr;
-      const RealT epi_b   = motors[1].epi;
-      const RealT eppr_b  = motors[1].eppr;
-      const RealT eppi_b  = motors[1].eppi;
-      PoB_                = motors[1].po;
-      QoB_                = motors[1].qo;
-      VsbB_               = motors[1].vsb;
-      const RealT vf_b    = ec;
-      const RealT temp_b  = motors[1].temp;
-      const RealT gm_b    = motors[1].gm;
-      const RealT bm_b    = motors[1].bm;
-
-      WC_                 = FmC_ * load / LFmc_;
-      const RealT ir_c    = motors[2].ir;
-      const RealT ii_c    = motors[2].ii;
-      TloadC_             = (motors[2].eppr * motors[2].ir + motors[2].eppi * motors[2].ii) / std::pow(ONE<RealT> - motors[2].slip, motors[2].etrq);
-      const RealT omega_c = -motors[2].slip;
-      const RealT epr_c   = motors[2].epr;
-      const RealT epi_c   = motors[2].epi;
-      const RealT eppr_c  = motors[2].eppr;
-      const RealT eppi_c  = motors[2].eppi;
-      PoC_                = motors[2].po;
-      QoC_                = motors[2].qo;
-      VsbC_               = motors[2].vsb;
-      const RealT vf_c    = ec;
-      const RealT temp_c  = motors[2].temp;
-      const RealT gm_c    = motors[2].gm;
-      const RealT bm_c    = motors[2].bm;
-
-      WD_                 = FmD_ * load / LFmd_;
-      const RealT ir_d    = motors[3].ir;
-      const RealT ii_d    = motors[3].ii;
-      TloadD_             = (motors[3].eppr * motors[3].ir + motors[3].eppi * motors[3].ii) / std::pow(ONE<RealT> - motors[3].slip, motors[3].etrq);
-      const RealT omega_d = -motors[3].slip;
-      const RealT epr_d   = motors[3].epr;
-      const RealT epi_d   = motors[3].epi;
-      const RealT eppr_d  = motors[3].eppr;
-      const RealT eppi_d  = motors[3].eppi;
-      PoD_                = motors[3].po;
-      QoD_                = motors[3].qo;
-      VsbD_               = motors[3].vsb;
-      const RealT vf_d    = ec;
-      const RealT temp_d  = motors[3].temp;
-      const RealT gm_d    = motors[3].gm;
-      const RealT bm_d    = motors[3].bm;
-
-      // Electronic and static loads
-      const RealT vs  = Math::max(ec, Vlo_);
-      const RealT gel = Fel_ * load / (ec * ec);
-      const RealT gs  = Fst_ * load / (ec * ec);
-      Pel0_           = ZERO<RealT>;
-      Pst_            = ZERO<RealT>;
-      if (Fel_ > ZERO<RealT>)
-      {
-        Pel0_ = gel * vs * vs / Math::linseg(ec, Vd2_, Vd1_, ONE<RealT>);
-      }
-      if (Fst_ > ZERO<RealT>)
-      {
-        Pst_ = gs / gsh;
-      }
-      Qst_           = kst_ * Pst_;
-      const RealT bs = Qst_ * bsh;
-
-      y[OMEGA_A] = omega_a;
+      y[OMEGA_A] = speed_a_;
       y[EPR_A]   = epr_a;
       y[EPI_A]   = epi_a;
       y[EPPR_A]  = eppr_a;
       y[EPPI_A]  = eppi_a;
-      y[VF_A]    = vf_a;
+      y[VF_A]    = ec;
       y[TEMP_A]  = temp_a;
-      y[OMEGA_B] = omega_b;
+      y[OMEGA_B] = speed_b_;
       y[EPR_B]   = epr_b;
       y[EPI_B]   = epi_b;
       y[EPPR_B]  = eppr_b;
       y[EPPI_B]  = eppi_b;
-      y[VF_B]    = vf_b;
+      y[VF_B]    = ec;
       y[TEMP_B]  = temp_b;
-      y[OMEGA_C] = omega_c;
+      y[OMEGA_C] = speed_c_;
       y[EPR_C]   = epr_c;
       y[EPI_C]   = epi_c;
       y[EPPR_C]  = eppr_c;
       y[EPPI_C]  = eppi_c;
-      y[VF_C]    = vf_c;
+      y[VF_C]    = ec;
       y[TEMP_C]  = temp_c;
-      y[OMEGA_D] = omega_d;
+      y[OMEGA_D] = speed_d_;
       y[EPR_D]   = epr_d;
       y[EPI_D]   = epi_d;
       y[EPPR_D]  = eppr_d;
       y[EPPI_D]  = eppi_d;
-      y[VF_D]    = vf_d;
+      y[VF_D]    = ec;
       y[TEMP_D]  = temp_d;
-      y[FF]      = ff;
+      y[FF]      = df;
       y[GEL]     = gel;
       y[GS]      = gs;
       y[BS]      = bs;
@@ -623,9 +350,16 @@ namespace GridKit
       y[BM_D]    = bm_d;
       y[IR_D]    = ir_d;
       y[II_D]    = ii_d;
-      y[IR]      = ir;
-      y[II]      = ii;
+      y[Y_IR]    = ir_;
+      y[Y_II]    = ii_;
 
+      w[FREQ] = ScalarT{freq_};
+
+      w_.setDataUpdated();
+      auto* h = h_.getData();
+      h[H_IR] = y[Y_IR];
+      h[H_II] = y[Y_II];
+      h_.setDataUpdated();
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -644,140 +378,82 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Cmpldwnf<scalar_type, index_type>::tagDifferentiable()
     {
-      const auto OMEGA_A = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_A);
-      const auto EPR_A   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_A);
-      const auto EPI_A   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_A);
-      const auto EPPR_A  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_A);
-      const auto EPPI_A  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_A);
-      const auto VF_A    = static_cast<size_t>(CmpldwnfInternalVariables::VF_A);
-      const auto TEMP_A  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_A);
-      const auto OMEGA_B = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_B);
-      const auto EPR_B   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_B);
-      const auto EPI_B   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_B);
-      const auto EPPR_B  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_B);
-      const auto EPPI_B  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_B);
-      const auto VF_B    = static_cast<size_t>(CmpldwnfInternalVariables::VF_B);
-      const auto TEMP_B  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_B);
-      const auto OMEGA_C = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_C);
-      const auto EPR_C   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_C);
-      const auto EPI_C   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_C);
-      const auto EPPR_C  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_C);
-      const auto EPPI_C  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_C);
-      const auto VF_C    = static_cast<size_t>(CmpldwnfInternalVariables::VF_C);
-      const auto TEMP_C  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_C);
-      const auto OMEGA_D = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_D);
-      const auto EPR_D   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_D);
-      const auto EPI_D   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_D);
-      const auto EPPR_D  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_D);
-      const auto EPPI_D  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_D);
-      const auto VF_D    = static_cast<size_t>(CmpldwnfInternalVariables::VF_D);
-      const auto TEMP_D  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_D);
-      const auto FF      = static_cast<size_t>(CmpldwnfInternalVariables::FF);
-      const auto GEL     = static_cast<size_t>(CmpldwnfInternalVariables::GEL);
-      const auto GS      = static_cast<size_t>(CmpldwnfInternalVariables::GS);
-      const auto BS      = static_cast<size_t>(CmpldwnfInternalVariables::BS);
-
       std::fill(tag_.begin(), tag_.end(), false);
-      tag_[OMEGA_A] = true;
-      tag_[EPR_A]   = true;
-      tag_[EPI_A]   = true;
-      tag_[EPPR_A]  = true;
-      tag_[EPPI_A]  = true;
-      tag_[VF_A]    = true;
-      tag_[TEMP_A]  = true;
-      tag_[OMEGA_B] = true;
-      tag_[EPR_B]   = true;
-      tag_[EPI_B]   = true;
-      tag_[EPPR_B]  = true;
-      tag_[EPPI_B]  = true;
-      tag_[VF_B]    = true;
-      tag_[TEMP_B]  = true;
-      tag_[OMEGA_C] = true;
-      tag_[EPR_C]   = true;
-      tag_[EPI_C]   = true;
-      tag_[EPPR_C]  = true;
-      tag_[EPPI_C]  = true;
-      tag_[VF_C]    = true;
-      tag_[TEMP_C]  = true;
-      tag_[OMEGA_D] = true;
-      tag_[EPR_D]   = true;
-      tag_[EPI_D]   = true;
-      tag_[EPPR_D]  = true;
-      tag_[EPPI_D]  = true;
-      tag_[VF_D]    = true;
-      tag_[TEMP_D]  = true;
-      tag_[FF]      = true;
-      tag_[GEL]     = true;
-      tag_[GS]      = true;
-      tag_[BS]      = true;
+      tag_[OMEGA_A] = in_service_;
+      tag_[EPR_A]   = in_service_;
+      tag_[EPI_A]   = in_service_;
+      tag_[EPPR_A]  = in_service_;
+      tag_[EPPI_A]  = in_service_;
+      tag_[VF_A]    = in_service_;
+      tag_[TEMP_A]  = in_service_;
+      tag_[OMEGA_B] = in_service_;
+      tag_[EPR_B]   = in_service_;
+      tag_[EPI_B]   = in_service_;
+      tag_[EPPR_B]  = in_service_;
+      tag_[EPPI_B]  = in_service_;
+      tag_[VF_B]    = in_service_;
+      tag_[TEMP_B]  = in_service_;
+      tag_[OMEGA_C] = in_service_;
+      tag_[EPR_C]   = in_service_;
+      tag_[EPI_C]   = in_service_;
+      tag_[EPPR_C]  = in_service_;
+      tag_[EPPI_C]  = in_service_;
+      tag_[VF_C]    = in_service_;
+      tag_[TEMP_C]  = in_service_;
+      tag_[OMEGA_D] = in_service_;
+      tag_[EPR_D]   = in_service_;
+      tag_[EPI_D]   = in_service_;
+      tag_[EPPR_D]  = in_service_;
+      tag_[EPPI_D]  = in_service_;
+      tag_[VF_D]    = in_service_;
+      tag_[TEMP_D]  = in_service_;
+      tag_[FF]      = in_service_;
+      tag_[GEL]     = in_service_;
+      tag_[GS]      = in_service_;
+      tag_[BS]      = in_service_;
       return 0;
     }
 
-    /**
-     * @brief Set every absolute tolerance to the solver relative tolerance
-     */
     template <typename scalar_type, typename index_type>
-    int Cmpldwnf<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int Cmpldwnf<scalar_type, index_type>::setIndices()
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-      return 0;
+      this->setInputIndices(ports_);
+      auto*       w_indices = w_indices_.getData();
+      auto*       h_indices = h_indices_.getData();
+      const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+      h_indices_.setDataUpdated();
+      return w_indices_.setDataUpdated();
     }
 
-    /**
-     * @brief Set the system variable indices of the connected signal inputs
-     */
     template <typename scalar_type, typename index_type>
-    int Cmpldwnf<scalar_type, index_type>::setSignalIndices()
+    void Cmpldwnf<scalar_type, index_type>::gather()
     {
-      const auto FREQ = static_cast<size_t>(CmpldwnfExternalVariables::FREQ);
+      this->gatherInputs(ports_);
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
+    }
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<CmpldwnfSignalInputs::freq>())
+    template <typename scalar_type, typename index_type>
+    void Cmpldwnf<scalar_type, index_type>::scatter()
+    {
+      const auto* h   = h_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      if (bus.canScatter())
       {
-        ws_indices_[FREQ] = port.signalVariableIndex();
+        bus->Ir() += h[H_IR];
+        bus->Ii() += h[H_II];
       }
-
-      return 0;
     }
 
-    /**
-     * @brief Refresh the interface values and evaluate the residuals
-     */
     template <typename scalar_type, typename index_type>
     int Cmpldwnf<scalar_type, index_type>::evaluateResidual()
     {
-      const auto FREQ = static_cast<size_t>(CmpldwnfExternalVariables::FREQ);
-
-      auto* ws = ws_.getData();
-
-      ws[FREQ] = freq_set_;
-
-      if (auto port = ports_.in.template get<CmpldwnfSignalInputs::freq>())
-      {
-        ws[FREQ] = port.readSignal();
-      }
-
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-
-      evaluateInternalResidual(y, yp, wb, ws, f);
-      f_.setDataUpdated();
-
-      auto* h = h_.getData();
-      evaluateBusResidual(y, yp, wb, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>
@@ -786,77 +462,17 @@ namespace GridKit
       return monitor_.get();
     }
 
-    /**
-     * @brief Evaluate the internal residual
-     *
-     * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[in] ws Signal values.
-     * @param[out] f Internal residuals.
-     */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) inline int Cmpldwnf<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT* y,
         const ScalarT* yp,
-        const ScalarT* wb,
-        const ScalarT* ws,
+        const ScalarT* w,
         ScalarT*       f)
     {
-      const auto OMEGA_A = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_A);
-      const auto EPR_A   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_A);
-      const auto EPI_A   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_A);
-      const auto EPPR_A  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_A);
-      const auto EPPI_A  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_A);
-      const auto VF_A    = static_cast<size_t>(CmpldwnfInternalVariables::VF_A);
-      const auto TEMP_A  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_A);
-      const auto OMEGA_B = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_B);
-      const auto EPR_B   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_B);
-      const auto EPI_B   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_B);
-      const auto EPPR_B  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_B);
-      const auto EPPI_B  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_B);
-      const auto VF_B    = static_cast<size_t>(CmpldwnfInternalVariables::VF_B);
-      const auto TEMP_B  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_B);
-      const auto OMEGA_C = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_C);
-      const auto EPR_C   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_C);
-      const auto EPI_C   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_C);
-      const auto EPPR_C  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_C);
-      const auto EPPI_C  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_C);
-      const auto VF_C    = static_cast<size_t>(CmpldwnfInternalVariables::VF_C);
-      const auto TEMP_C  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_C);
-      const auto OMEGA_D = static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_D);
-      const auto EPR_D   = static_cast<size_t>(CmpldwnfInternalVariables::EPR_D);
-      const auto EPI_D   = static_cast<size_t>(CmpldwnfInternalVariables::EPI_D);
-      const auto EPPR_D  = static_cast<size_t>(CmpldwnfInternalVariables::EPPR_D);
-      const auto EPPI_D  = static_cast<size_t>(CmpldwnfInternalVariables::EPPI_D);
-      const auto VF_D    = static_cast<size_t>(CmpldwnfInternalVariables::VF_D);
-      const auto TEMP_D  = static_cast<size_t>(CmpldwnfInternalVariables::TEMP_D);
-      const auto FF      = static_cast<size_t>(CmpldwnfInternalVariables::FF);
-      const auto GEL     = static_cast<size_t>(CmpldwnfInternalVariables::GEL);
-      const auto GS      = static_cast<size_t>(CmpldwnfInternalVariables::GS);
-      const auto BS      = static_cast<size_t>(CmpldwnfInternalVariables::BS);
-      const auto GM_A    = static_cast<size_t>(CmpldwnfInternalVariables::GM_A);
-      const auto BM_A    = static_cast<size_t>(CmpldwnfInternalVariables::BM_A);
-      const auto IR_A    = static_cast<size_t>(CmpldwnfInternalVariables::IR_A);
-      const auto II_A    = static_cast<size_t>(CmpldwnfInternalVariables::II_A);
-      const auto GM_B    = static_cast<size_t>(CmpldwnfInternalVariables::GM_B);
-      const auto BM_B    = static_cast<size_t>(CmpldwnfInternalVariables::BM_B);
-      const auto IR_B    = static_cast<size_t>(CmpldwnfInternalVariables::IR_B);
-      const auto II_B    = static_cast<size_t>(CmpldwnfInternalVariables::II_B);
-      const auto GM_C    = static_cast<size_t>(CmpldwnfInternalVariables::GM_C);
-      const auto BM_C    = static_cast<size_t>(CmpldwnfInternalVariables::BM_C);
-      const auto IR_C    = static_cast<size_t>(CmpldwnfInternalVariables::IR_C);
-      const auto II_C    = static_cast<size_t>(CmpldwnfInternalVariables::II_C);
-      const auto GM_D    = static_cast<size_t>(CmpldwnfInternalVariables::GM_D);
-      const auto BM_D    = static_cast<size_t>(CmpldwnfInternalVariables::BM_D);
-      const auto IR_D    = static_cast<size_t>(CmpldwnfInternalVariables::IR_D);
-      const auto II_D    = static_cast<size_t>(CmpldwnfInternalVariables::II_D);
-      const auto IR      = static_cast<size_t>(CmpldwnfInternalVariables::IR);
-      const auto II      = static_cast<size_t>(CmpldwnfInternalVariables::II);
-
-      const auto FREQ = static_cast<size_t>(CmpldwnfExternalVariables::FREQ);
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
 
       const ScalarT omega_a = y[OMEGA_A];
       const ScalarT epr_a   = y[EPR_A];
@@ -906,8 +522,8 @@ namespace GridKit
       const ScalarT bm_d    = y[BM_D];
       const ScalarT ir_d    = y[IR_D];
       const ScalarT ii_d    = y[II_D];
-      const ScalarT ir      = y[IR];
-      const ScalarT ii      = y[II];
+      const ScalarT ir      = y[Y_IR];
+      const ScalarT ii      = y[Y_II];
 
       const ScalarT omega_a_dot = yp[OMEGA_A];
       const ScalarT epr_a_dot   = yp[EPR_A];
@@ -942,11 +558,11 @@ namespace GridKit
       const ScalarT gs_dot      = yp[GS];
       const ScalarT bs_dot      = yp[BS];
 
-      const ScalarT freq = ws[FREQ];
+      const ScalarT freq = w[FREQ];
 
-      const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-      const ScalarT vr = wb[0];
-      const ScalarT vi = wb[1];
+      const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
 
       const ScalarT w0     = static_cast<ScalarT>(TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_);
       const ScalarT fr_a   = -(epr_a + dXsA_ * ii_a) / Tpoa_Tstalla_;
@@ -975,28 +591,28 @@ namespace GridKit
       const ScalarT dn_a   = Math::ramp(Vbk_ - vf_a);
       const ScalarT pr_a   = (PoA_ + Kp2_ * std::exp(Np2_ * std::log(dn_a + std::numeric_limits<RealT>::epsilon()))) * kf;
       const ScalarT qr_a   = (QoA_ + Kq1_ * std::exp(Nq1_ * std::log(up_a + std::numeric_limits<RealT>::epsilon())) + Kq2_ * std::exp(Nq2_ * std::log(dn_a + std::numeric_limits<RealT>::epsilon()))) * kq;
-      const ScalarT sst_a  = Math::below(vf_a, VsbA_);
+      const ScalarT sst_a  = Math::above(pr_a, GstA_ * vf_a * vf_a);
       const ScalarT kcon_a = Math::linseg(vf_a, Vc2A_, Vc1A_, ONE<RealT>);
       const ScalarT kon_a  = kcon_a * (ONE<RealT> - Math::linseg(temp_a, Th1A_, Th2A_, ONE<RealT>));
       const ScalarT up_b   = Math::ramp(vf_b - Vbk_);
       const ScalarT dn_b   = Math::ramp(Vbk_ - vf_b);
       const ScalarT pr_b   = (PoB_ + Kp2_ * std::exp(Np2_ * std::log(dn_b + std::numeric_limits<RealT>::epsilon()))) * kf;
       const ScalarT qr_b   = (QoB_ + Kq1_ * std::exp(Nq1_ * std::log(up_b + std::numeric_limits<RealT>::epsilon())) + Kq2_ * std::exp(Nq2_ * std::log(dn_b + std::numeric_limits<RealT>::epsilon()))) * kq;
-      const ScalarT sst_b  = Math::below(vf_b, VsbB_);
+      const ScalarT sst_b  = Math::above(pr_b, GstB_ * vf_b * vf_b);
       const ScalarT kcon_b = Math::linseg(vf_b, Vc2B_, Vc1B_, ONE<RealT>);
       const ScalarT kon_b  = kcon_b * (ONE<RealT> - Math::linseg(temp_b, Th1B_, Th2B_, ONE<RealT>));
       const ScalarT up_c   = Math::ramp(vf_c - Vbk_);
       const ScalarT dn_c   = Math::ramp(Vbk_ - vf_c);
       const ScalarT pr_c   = (PoC_ + Kp2_ * std::exp(Np2_ * std::log(dn_c + std::numeric_limits<RealT>::epsilon()))) * kf;
       const ScalarT qr_c   = (QoC_ + Kq1_ * std::exp(Nq1_ * std::log(up_c + std::numeric_limits<RealT>::epsilon())) + Kq2_ * std::exp(Nq2_ * std::log(dn_c + std::numeric_limits<RealT>::epsilon()))) * kq;
-      const ScalarT sst_c  = Math::below(vf_c, VsbC_);
+      const ScalarT sst_c  = Math::above(pr_c, GstC_ * vf_c * vf_c);
       const ScalarT kcon_c = Math::linseg(vf_c, Vc2C_, Vc1C_, ONE<RealT>);
       const ScalarT kon_c  = kcon_c * (ONE<RealT> - Math::linseg(temp_c, Th1C_, Th2C_, ONE<RealT>));
       const ScalarT up_d   = Math::ramp(vf_d - Vbk_);
       const ScalarT dn_d   = Math::ramp(Vbk_ - vf_d);
       const ScalarT pr_d   = (PoD_ + Kp2_ * std::exp(Np2_ * std::log(dn_d + std::numeric_limits<RealT>::epsilon()))) * kf;
       const ScalarT qr_d   = (QoD_ + Kq1_ * std::exp(Nq1_ * std::log(up_d + std::numeric_limits<RealT>::epsilon())) + Kq2_ * std::exp(Nq2_ * std::log(dn_d + std::numeric_limits<RealT>::epsilon()))) * kq;
-      const ScalarT sst_d  = Math::below(vf_d, VsbD_);
+      const ScalarT sst_d  = Math::above(pr_d, GstD_ * vf_d * vf_d);
       const ScalarT kcon_d = Math::linseg(vf_d, Vc2D_, Vc1D_, ONE<RealT>);
       const ScalarT kon_d  = kcon_d * (ONE<RealT> - Math::linseg(temp_d, Th1D_, Th2D_, ONE<RealT>));
       const ScalarT df     = freq - ONE<RealT>;
@@ -1058,33 +674,20 @@ namespace GridKit
       f[BM_D]    = -bm_d + M1D_ * (qr_d / (vf_d * vf_d) + sst_d * (BstD_ - qr_d / (vf_d * vf_d)));
       f[IR_D]    = -ir_d + GzD_ * (vr - eppr_d) + BzD_ * (vi - eppi_d) + kon_d * (gm_d * vr + bm_d * vi);
       f[II_D]    = -ii_d + GzD_ * (vi - eppi_d) - BzD_ * (vr - eppr_d) + kon_d * (gm_d * vi - bm_d * vr);
-      f[IR]      = -ir - ilr + Bsh_ * vi;
-      f[II]      = -ii - ili - Bsh_ * vr;
-
+      f[Y_IR]    = -ir - ilr + Bsh_ * vi;
+      f[Y_II]    = -ii - ili - Bsh_ * vr;
       return 0;
     }
 
-    /**
-     * @brief Evaluate the terminal-current contribution to the bus
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] h Bus-current contributions on system base.
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Cmpldwnf<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+    __attribute__((always_inline)) inline int Cmpldwnf<scalar_type, index_type>::evaluateCouplingResidual(
+        const ScalarT* y,
+        const ScalarT*,
+        const ScalarT*,
+        ScalarT* h)
     {
-      const auto IR = static_cast<size_t>(CmpldwnfInternalVariables::IR);
-      const auto II = static_cast<size_t>(CmpldwnfInternalVariables::II);
-
-      h[0] = y[IR];
-      h[1] = y[II];
-
+      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
       return 0;
     }
 
@@ -1093,65 +696,9 @@ namespace GridKit
     //
 
     /**
-     * @brief Bisect a bracketed nondecreasing residual to machine rounding
+     * @brief Read the parameters and initial values out of the model data
      *
-     * Used only by initialize().
-     *
-     * @param[in] a Lower endpoint.
-     * @param[in] b Upper endpoint.
-     * @param[in] residual Residual callable.
-     * @return The endpoint with the smaller residual magnitude.
-     */
-    template <typename scalar_type, typename index_type>
-    template <typename FuncT>
-    typename Cmpldwnf<scalar_type, index_type>::RealT Cmpldwnf<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-    {
-      while (true)
-      {
-        const RealT mid = std::midpoint(a, b);
-        if (mid <= a || b <= mid)
-        {
-          break;
-        }
-        if (residual(mid) <= ZERO<RealT>)
-        {
-          a = mid;
-        }
-        else
-        {
-          b = mid;
-        }
-      }
-      if (std::abs(residual(a)) <= std::abs(residual(b)))
-      {
-        return a;
-      }
-      return b;
-    }
-
-    /**
-     * @brief Voltage where the running curve below breakdown meets the stall curve
-     *
-     * Used only by initialize().
-     *
-     * @param[in] po Running power at the breakdown voltage.
-     * @param[in] kp2 Power coefficient below breakdown.
-     * @param[in] np2 Power exponent below breakdown.
-     * @param[in] vbrk Breakdown voltage.
-     * @param[in] gstall Stall conductance.
-     * @return Voltage of the intersection.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Cmpldwnf<scalar_type, index_type>::RealT Cmpldwnf<scalar_type, index_type>::stallBreak(RealT po, RealT kp2, RealT np2, RealT vbrk, RealT gstall)
-    {
-      return bisect(ZERO<RealT>, vbrk, [=](RealT v)
-                    { return gstall * v * v - po - kp2 * std::pow(vbrk - v, np2); });
-    }
-
-    /**
-     * @brief Read the parameters out of the model data
-     *
-     * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+     * Omitted parameters keep their defaults. The operating point supplies the required values.
      *
      * @param[in] data Parameters and monitored-variable selections.
      */
@@ -1162,10 +709,17 @@ namespace GridKit
       using InitialValue = typename ModelDataT::InitialValues;
 
       const Model::InitialValueReader initial_values(data, "Cmpldwnf");
-      const Model::ParameterReader    reader(data, "Cmpldwnf");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      const Model::ParameterReader reader(data, "Cmpldwnf");
 
-      ir_            = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_            = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_      = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+      ii_      = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+      speed_a_ = initial_values.requireReal(InitialValue::speed_a);
+      speed_b_ = initial_values.requireReal(InitialValue::speed_b);
+      speed_c_ = initial_values.requireReal(InitialValue::speed_c);
+      speed_d_ = initial_values.requireReal(InitialValue::speed_d);
+      freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+
       FmA_           = reader.readNonNegative(Params::FmA).value_or(FmA_);
       FmB_           = reader.readNonNegative(Params::FmB).value_or(FmB_);
       FmC_           = reader.readNonNegative(Params::FmC).value_or(FmC_);
@@ -1291,32 +845,21 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::IR)]; });
+                    { return y_.getData()[Y_IR]; });
       monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::II)]; });
+                    { return y_.getData()[Y_II]; });
       monitor_->set(Variable::p, [this]
-                    { return Vr() * y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::IR)] + Vi() * y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::II)]; });
+                    { return w_.getData()[VR] * y_.getData()[Y_IR] + w_.getData()[VI] * y_.getData()[Y_II]; });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::IR)] - Vr() * y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::II)]; });
+                    { return w_.getData()[VI] * y_.getData()[Y_IR] - w_.getData()[VR] * y_.getData()[Y_II]; });
       monitor_->set(Variable::omega_a, [this]
-                    { return y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_A)]; });
+                    { return y_.getData()[OMEGA_A]; });
       monitor_->set(Variable::omega_b, [this]
-                    { return y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_B)]; });
+                    { return y_.getData()[OMEGA_B]; });
       monitor_->set(Variable::omega_c, [this]
-                    { return y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_C)]; });
+                    { return y_.getData()[OMEGA_C]; });
       monitor_->set(Variable::omega_d, [this]
-                    { return y_.getData()[static_cast<size_t>(CmpldwnfInternalVariables::OMEGA_D)]; });
-    }
-
-    /**
-     * @brief Log the time constant warning
-     *
-     * @note Printed at most once per model type.
-     */
-    template <typename scalar_type, typename index_type>
-    void Cmpldwnf<scalar_type, index_type>::logTimeConstantWarning()
-    {
-      Log::warning() << "Cmpldwnf: Tva, Tvb, Tvc, and Tvd below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                    { return y_.getData()[OMEGA_D]; });
     }
 
     /**
@@ -1325,19 +868,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Cmpldwnf<scalar_type, index_type>::setDerivedParameters()
     {
-      if (Tva_ < TIME_CONSTANT_MINIMUM || Tvb_ < TIME_CONSTANT_MINIMUM || Tvc_ < TIME_CONSTANT_MINIMUM || Tvd_ < TIME_CONSTANT_MINIMUM)
-      {
-        static std::atomic<bool> time_constant_warning_flag_{false};
-        if (!time_constant_warning_flag_.exchange(true))
-        {
-          logTimeConstantWarning();
-        }
-      }
-
-      Tva_ = std::max(Tva_, TIME_CONSTANT_MINIMUM);
-      Tvb_ = std::max(Tvb_, TIME_CONSTANT_MINIMUM);
-      Tvc_ = std::max(Tvc_, TIME_CONSTANT_MINIMUM);
-      Tvd_ = std::max(Tvd_, TIME_CONSTANT_MINIMUM);
+      floorTimeConstants<CMPLDWNF_MANIFEST>({&Tva_, &Tvb_, &Tvc_, &Tvd_});
 
       M3A_ = static_cast<RealT>(Mtypa_ == 3 && FmA_ > ZERO<RealT>);
       M1A_ = static_cast<RealT>(Mtypa_ == 1 && FmA_ > ZERO<RealT>);
@@ -1356,6 +887,11 @@ namespace GridKit
       GstA_ = M1A_ * Lpa_Rstalla_ / (Lpa_Rstalla_ * Lpa_Rstalla_ + Lppa_Xstalla_ * Lppa_Xstalla_);
       BstA_ = M1A_ * Lppa_Xstalla_ / (Lpa_Rstalla_ * Lpa_Rstalla_ + Lppa_Xstalla_ * Lppa_Xstalla_);
       RstA_ = M1A_ * Lpa_Rstalla_;
+      KqA_  = ZERO<RealT>;
+      if (M1A_ > ZERO<RealT>)
+      {
+        KqA_ = std::sqrt(ONE<RealT> - Rsa_CompPFa_ * Rsa_CompPFa_) / Rsa_CompPFa_;
+      }
       Vc1A_ = M1A_ * Vtr2a_Vc1offa_ + ONE<RealT> - M1A_;
       Vc2A_ = M1A_ * Ttr2a_Vc2offa_;
       Th1A_ = M1A_ * Th1ta_;
@@ -1378,6 +914,11 @@ namespace GridKit
       GstB_ = M1B_ * Lpb_Rstallb_ / (Lpb_Rstallb_ * Lpb_Rstallb_ + Lppb_Xstallb_ * Lppb_Xstallb_);
       BstB_ = M1B_ * Lppb_Xstallb_ / (Lpb_Rstallb_ * Lpb_Rstallb_ + Lppb_Xstallb_ * Lppb_Xstallb_);
       RstB_ = M1B_ * Lpb_Rstallb_;
+      KqB_  = ZERO<RealT>;
+      if (M1B_ > ZERO<RealT>)
+      {
+        KqB_ = std::sqrt(ONE<RealT> - Rsb_CompPFb_ * Rsb_CompPFb_) / Rsb_CompPFb_;
+      }
       Vc1B_ = M1B_ * Vtr2b_Vc1offb_ + ONE<RealT> - M1B_;
       Vc2B_ = M1B_ * Ttr2b_Vc2offb_;
       Th1B_ = M1B_ * Th1tb_;
@@ -1400,6 +941,11 @@ namespace GridKit
       GstC_ = M1C_ * Lpc_Rstallc_ / (Lpc_Rstallc_ * Lpc_Rstallc_ + Lppc_Xstallc_ * Lppc_Xstallc_);
       BstC_ = M1C_ * Lppc_Xstallc_ / (Lpc_Rstallc_ * Lpc_Rstallc_ + Lppc_Xstallc_ * Lppc_Xstallc_);
       RstC_ = M1C_ * Lpc_Rstallc_;
+      KqC_  = ZERO<RealT>;
+      if (M1C_ > ZERO<RealT>)
+      {
+        KqC_ = std::sqrt(ONE<RealT> - Rsc_CompPFc_ * Rsc_CompPFc_) / Rsc_CompPFc_;
+      }
       Vc1C_ = M1C_ * Vtr2c_Vc1offc_ + ONE<RealT> - M1C_;
       Vc2C_ = M1C_ * Ttr2c_Vc2offc_;
       Th1C_ = M1C_ * Th1tc_;
@@ -1414,14 +960,19 @@ namespace GridKit
         XsD_ = Lppd_Xstalld_;
         TkD_ = Tppod_Frstd_;
       }
-      dXsD_   = M3D_ * (Lsd_Vstalld_ - Lpd_Rstalld_);
-      dXpD_   = M3D_ * (Lpd_Rstalld_ - XsD_);
-      GzD_    = M3D_ * Rsd_CompPFd_ / (Rsd_CompPFd_ * Rsd_CompPFd_ + XsD_ * XsD_);
-      BzD_    = M3D_ * XsD_ / (Rsd_CompPFd_ * Rsd_CompPFd_ + XsD_ * XsD_);
-      HmD_    = M3D_ * Hd_Vrstd_ + ONE<RealT> - M3D_;
-      GstD_   = M1D_ * Lpd_Rstalld_ / (Lpd_Rstalld_ * Lpd_Rstalld_ + Lppd_Xstalld_ * Lppd_Xstalld_);
-      BstD_   = M1D_ * Lppd_Xstalld_ / (Lpd_Rstalld_ * Lpd_Rstalld_ + Lppd_Xstalld_ * Lppd_Xstalld_);
-      RstD_   = M1D_ * Lpd_Rstalld_;
+      dXsD_ = M3D_ * (Lsd_Vstalld_ - Lpd_Rstalld_);
+      dXpD_ = M3D_ * (Lpd_Rstalld_ - XsD_);
+      GzD_  = M3D_ * Rsd_CompPFd_ / (Rsd_CompPFd_ * Rsd_CompPFd_ + XsD_ * XsD_);
+      BzD_  = M3D_ * XsD_ / (Rsd_CompPFd_ * Rsd_CompPFd_ + XsD_ * XsD_);
+      HmD_  = M3D_ * Hd_Vrstd_ + ONE<RealT> - M3D_;
+      GstD_ = M1D_ * Lpd_Rstalld_ / (Lpd_Rstalld_ * Lpd_Rstalld_ + Lppd_Xstalld_ * Lppd_Xstalld_);
+      BstD_ = M1D_ * Lppd_Xstalld_ / (Lpd_Rstalld_ * Lpd_Rstalld_ + Lppd_Xstalld_ * Lppd_Xstalld_);
+      RstD_ = M1D_ * Lpd_Rstalld_;
+      KqD_  = ZERO<RealT>;
+      if (M1D_ > ZERO<RealT>)
+      {
+        KqD_ = std::sqrt(ONE<RealT> - Rsd_CompPFd_ * Rsd_CompPFd_) / Rsd_CompPFd_;
+      }
       Vc1D_   = M1D_ * Vtr2d_Vc1offd_ + ONE<RealT> - M1D_;
       Vc2D_   = M1D_ * Ttr2d_Vc2offd_;
       Th1D_   = M1D_ * Th1td_;
@@ -1450,28 +1001,5 @@ namespace GridKit
       Vlo_ = static_cast<RealT>(0.1);
     }
 
-    template <typename scalar_type, typename index_type>
-    scalar_type& Cmpldwnf<scalar_type, index_type>::Vr()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Cmpldwnf<scalar_type, index_type>::Vi()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Cmpldwnf<scalar_type, index_type>::Ir()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Cmpldwnf<scalar_type, index_type>::Ii()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-    }
   } // namespace PhasorDynamics
 } // namespace GridKit

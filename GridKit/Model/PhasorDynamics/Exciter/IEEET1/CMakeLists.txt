@@ -4,37 +4,4 @@
 #    - Adam Birchfield <abirchfield@tamu.edu>
 # ]]
 
-set(_install_headers Ieeet1.hpp Ieeet1Data.hpp)
-
-if(GRIDKIT_ENABLE_ENZYME)
-  gridkit_add_library(
-    phasor_dynamics_exciter_ieeet1
-    SOURCES Ieeet1Enzyme.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES
-      PUBLIC
-      GridKit::phasor_dynamics_core
-      PUBLIC
-      GridKit::signals
-      PRIVATE
-      $<BUILD_INTERFACE:GridKit::enzyme>)
-else()
-  gridkit_add_library(
-    phasor_dynamics_exciter_ieeet1
-    SOURCES Ieeet1.cpp
-    HEADERS ${_install_headers}
-    LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::signals)
-endif()
-
-gridkit_add_library(
-  phasor_dynamics_exciter_ieeet1_dependency_tracking
-  SOURCES Ieeet1DependencyTracking.cpp
-  LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::signals_dependency_tracking)
-
-# Link to interface target for all components
-target_link_libraries(
-  phasor_dynamics_components
-  INTERFACE GridKit::phasor_dynamics_exciter_ieeet1)
-target_link_libraries(
-  phasor_dynamics_components_dependency_tracking
-  INTERFACE GridKit::phasor_dynamics_exciter_ieeet1_dependency_tracking)
+gridkit_add_phasor_model(phasor_dynamics_exciter_ieeet1 Ieeet1 SIGNALS)

@@ -1,4 +1,6 @@
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GenClassicalImpl.hpp"
 
 namespace GridKit
@@ -27,5 +29,6 @@ namespace GridKit
     template class GenClassical<DependencyTracking::Variable, long int>;
     template class GenClassical<DependencyTracking::Variable, size_t>;
 
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<GenClassical, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

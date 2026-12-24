@@ -7,15 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/WTGPTB/Wtgptb.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/WTGPTB/WtgptbData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +36,16 @@ namespace GridKit
       Wtgptb<scalar_type, index_type>::Wtgptb(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<WtgptbInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<WtgptbExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<WtgptbCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<WtgptbInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Wtgptb<scalar_type, index_type>::~Wtgptb()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Wtgptb<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Wtgptb<scalar_type, index_type>::~Wtgptb() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +53,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wtgptb<scalar_type, index_type>::allocate()
       {
-        const auto THETA = static_cast<size_t>(WtgptbInternalVariables::THETA);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<WtgptbExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<WtgptbSignalOutputs::theta>())
         {
-          port.link(&y[THETA], &(this->getVariableIndex(static_cast<IdxT>(THETA))));
+          port.link(&y[THETA], &indices[THETA]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the WTGPTB configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -116,125 +81,53 @@ namespace GridKit
         checks.check(RThetaMin_ < ZERO<RealT> && RThetaMax_ > ZERO<RealT>, "RThetaMin must be negative and RThetaMax positive");
         checks.check(ports_.out.template get<WtgptbSignalOutputs::theta>().connected(), "theta output signal must be assigned");
 
-        auto check_attached_signal = [&]<WtgptbSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<WtgptbSignalInputs::speedt>("speedt");
-        check_attached_signal.template operator()<WtgptbSignalInputs::wref>("wref");
-        check_attached_signal.template operator()<WtgptbSignalInputs::pord>("pord");
-        check_attached_signal.template operator()<WtgptbSignalInputs::pref>("pref");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wtgptb<scalar_type, index_type>::initialize()
       {
-        const auto THETA    = static_cast<size_t>(WtgptbInternalVariables::THETA);
-        const auto XW       = static_cast<size_t>(WtgptbInternalVariables::XW);
-        const auto XC       = static_cast<size_t>(WtgptbInternalVariables::XC);
-        const auto EP       = static_cast<size_t>(WtgptbInternalVariables::EP);
-        const auto EW       = static_cast<size_t>(WtgptbInternalVariables::EW);
-        const auto THETAREF = static_cast<size_t>(WtgptbInternalVariables::THETAREF);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wtgptb: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT theta = static_cast<RealT>(y[THETA]);
+        const ScalarT theta{theta_};
+        const ScalarT omegat{speedt_};
+        const ScalarT wref{wref_};
+        const ScalarT pord{this->toComponentBase(pord_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
 
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::speedt>())
-        {
-          omegat_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ep = pord - pref;
+        const ScalarT ew = omegat - wref + Kcc_ * ep;
+        const ScalarT yc{std::clamp(ZERO<RealT>, ThetaCMin_, ThetaCMax_)};
+        const ScalarT xc{restingIntegral(static_cast<RealT>(yc), ThetaCMin_, ThetaCMax_) - Kpc_ * ep};
+        const ScalarT xw{restingIntegral(static_cast<RealT>(theta - yc), ThetaWMin_, ThetaWMax_) - Kpp_ * ew};
 
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::wref>())
-        {
-          wref_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pord>())
-        {
-          pord_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pref>())
-        {
-          pref_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omegat = static_cast<RealT>(omegat_set_);
-        const RealT wref   = static_cast<RealT>(wref_set_);
-        const RealT pord   = this->toComponentBase(static_cast<RealT>(pord_set_));
-        const RealT pref   = this->toComponentBase(static_cast<RealT>(pref_set_));
-
-        ret = std::isfinite(theta) && std::isfinite(omegat) && std::isfinite(wref) && std::isfinite(pord) && std::isfinite(pref);
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = theta >= ThetaMin_ && theta <= ThetaMax_;
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial pitch is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ep        = pord - pref;
-        const RealT ew        = omegat - wref + Kcc_ * ep;
-        const RealT tolerance = static_cast<RealT>(1.0e-5);
-
-        ret = Kic_ == ZERO<RealT> || std::abs(ep) <= tolerance;
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial power order must equal the power reference\n";
-          return 1;
-        }
-
-        ret = Kip_ == ZERO<RealT> || std::abs(ew) <= tolerance;
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial turbine speed must equal the speed reference\n";
-          return 1;
-        }
-
-        const RealT thetaref = theta + Tp_ * limiterInput(ZERO<RealT>, RThetaMin_, RThetaMax_);
-        const RealT yc       = std::clamp(ZERO<RealT>, ThetaCMin_, ThetaCMax_);
-        const RealT yw       = thetaref - yc;
-
-        ret = yw >= ThetaWMin_ && yw <= ThetaWMax_;
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial pitch cannot be reached by the controller outputs\n";
-          return 1;
-        }
-
-        const RealT xw = limiterInput(yw, ThetaWMin_, ThetaWMax_) - Kpp_ * ew;
-        const RealT xc = limiterInput(yc, ThetaCMin_, ThetaCMax_) - Kpc_ * ep;
-
+        y[THETA]    = theta_;
         y[XW]       = xw;
         y[XC]       = xc;
         y[EP]       = ep;
         y[EW]       = ew;
-        y[THETAREF] = thetaref;
+        y[THETAREF] = Math::clamp(xw + Kpp_ * ew, ThetaWMin_, ThetaWMax_) + Math::clamp(xc + Kpc_ * ep, ThetaCMin_, ThetaCMax_);
 
+        w[OMEGAT] = ScalarT{speedt_};
+        w[WREF]   = ScalarT{wref_};
+        w[PORD]   = ScalarT{pord_};
+        w[PREF]   = ScalarT{pref_};
+
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -253,10 +146,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wtgptb<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto THETA = static_cast<size_t>(WtgptbInternalVariables::THETA);
-        const auto XW    = static_cast<size_t>(WtgptbInternalVariables::XW);
-        const auto XC    = static_cast<size_t>(WtgptbInternalVariables::XC);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[THETA] = true;
         tag_[XW]    = true;
@@ -264,91 +153,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Wtgptb<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Wtgptb<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Wtgptb<scalar_type, index_type>::setSignalIndices()
+      void Wtgptb<scalar_type, index_type>::gather()
       {
-        const auto OMEGAT = static_cast<size_t>(WtgptbExternalVariables::OMEGAT);
-        const auto WREF   = static_cast<size_t>(WtgptbExternalVariables::WREF);
-        const auto PORD   = static_cast<size_t>(WtgptbExternalVariables::PORD);
-        const auto PREF   = static_cast<size_t>(WtgptbExternalVariables::PREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::speedt>())
-        {
-          ws_indices_[OMEGAT] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pord>())
-        {
-          ws_indices_[PORD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Wtgptb<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGAT = static_cast<size_t>(WtgptbExternalVariables::OMEGAT);
-        const auto WREF   = static_cast<size_t>(WtgptbExternalVariables::WREF);
-        const auto PORD   = static_cast<size_t>(WtgptbExternalVariables::PORD);
-        const auto PREF   = static_cast<size_t>(WtgptbExternalVariables::PREF);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGAT] = omegat_set_;
-        ws[WREF]   = wref_set_;
-        ws[PORD]   = pord_set_;
-        ws[PREF]   = pref_set_;
-
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::speedt>())
-        {
-          ws[OMEGAT] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pord>())
-        {
-          ws[PORD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -357,37 +179,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Wtgptb<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto THETA    = static_cast<size_t>(WtgptbInternalVariables::THETA);
-        const auto XW       = static_cast<size_t>(WtgptbInternalVariables::XW);
-        const auto XC       = static_cast<size_t>(WtgptbInternalVariables::XC);
-        const auto EP       = static_cast<size_t>(WtgptbInternalVariables::EP);
-        const auto EW       = static_cast<size_t>(WtgptbInternalVariables::EW);
-        const auto THETAREF = static_cast<size_t>(WtgptbInternalVariables::THETAREF);
-
-        const auto OMEGAT = static_cast<size_t>(WtgptbExternalVariables::OMEGAT);
-        const auto WREF   = static_cast<size_t>(WtgptbExternalVariables::WREF);
-        const auto PORD   = static_cast<size_t>(WtgptbExternalVariables::PORD);
-        const auto PREF   = static_cast<size_t>(WtgptbExternalVariables::PREF);
-
         const ScalarT theta    = y[THETA];
         const ScalarT xw       = y[XW];
         const ScalarT xc       = y[XC];
@@ -399,10 +197,10 @@ namespace GridKit
         const ScalarT xw_dot    = yp[XW];
         const ScalarT xc_dot    = yp[XC];
 
-        const ScalarT omegat = ws[OMEGAT];
-        const ScalarT wref   = ws[WREF];
-        const ScalarT pord   = this->toComponentBase(ws[PORD]);
-        const ScalarT pref   = this->toComponentBase(ws[PREF]);
+        const ScalarT omegat = w[OMEGAT];
+        const ScalarT wref   = w[WREF];
+        const ScalarT pord   = this->toComponentBase(w[PORD]);
+        const ScalarT pref   = this->toComponentBase(w[PREF]);
 
         const ScalarT etheta = thetaref - theta;
         const ScalarT active = ONE<RealT> - Math::above(theta, ThetaMax_) * Math::above(etheta, ZERO<RealT>) - Math::below(theta, ThetaMin_) * Math::below(etheta, ZERO<RealT>);
@@ -422,38 +220,26 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp on its closed range
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize(). A value at a limit is inverted a margin inside it.
-       *
-       * @param[in] value Smooth-clamp output on or between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value within the margin.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wtgptb<scalar_type, index_type>::RealT Wtgptb<scalar_type, index_type>::limiterInput(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu     = Math::MU<RealT>;
-        const RealT margin = static_cast<RealT>(1.0e-12);
-        const RealT above  = std::max(value - lower, margin);
-        const RealT below  = std::max(upper - value, margin);
-        return value + (std::log(-std::expm1(-mu * above)) - std::log(-std::expm1(-mu * below))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Wtgptb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wtgptb");
+        const Model::InitialValueReader initial_values(data, "Wtgptb");
+        const Model::ParameterReader    reader(data, "Wtgptb");
+
+        theta_  = initial_values.requireReal(InitialValue::theta);
+        speedt_ = initial_values.readReal(InitialValue::speedt).value_or(speedt_);
+        wref_   = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        pord_   = initial_values.readReal(InitialValue::pord).value_or(pord_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
 
         Tp_        = reader.readNonNegative(Params::Tp).value_or(Tp_);
         Kpp_       = reader.readNonNegative(Params::Kpp).value_or(Kpp_);
@@ -483,22 +269,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::theta, [this]
-                      { return y_.getData()[static_cast<size_t>(WtgptbInternalVariables::THETA)]; });
+                      { return y_.getData()[THETA]; });
         monitor_->set(Variable::pitchcontrol, [this]
-                      { return y_.getData()[static_cast<size_t>(WtgptbInternalVariables::XW)]; });
+                      { return y_.getData()[XW]; });
         monitor_->set(Variable::pitchcomp, [this]
-                      { return y_.getData()[static_cast<size_t>(WtgptbInternalVariables::XC)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Wtgptb<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Wtgptb: Tp below " << TIME_CONSTANT_MINIMUM << " s is raised to that floor\n";
+                      { return y_.getData()[XC]; });
       }
 
       /**
@@ -507,16 +282,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wtgptb<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tp_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tp_ = std::max(Tp_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<WTGPTB_MANIFEST>({&Tp_});
 
         this->setComponentBase(MVABase_ * static_cast<RealT>(1.0e6));
       }

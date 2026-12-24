@@ -7,15 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/WESGOV/Wesgov.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/WESGOV/WesgovData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
       Wesgov<scalar_type, index_type>::Wesgov(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<WesgovInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<WesgovExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<WesgovCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<WesgovInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Wesgov<scalar_type, index_type>::~Wesgov()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Wesgov<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Wesgov<scalar_type, index_type>::~Wesgov() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wesgov<scalar_type, index_type>::allocate()
       {
-        const auto PMECH = static_cast<size_t>(WesgovInternalVariables::PMECH);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<WesgovExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<WesgovSignalOutputs::pmech>())
         {
-          port.link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
+          port.link(&y[PMECH], &indices[PMECH]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the WESGOV configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -117,90 +81,49 @@ namespace GridKit
         checks.check(ports_.out.template get<WesgovSignalOutputs::pmech>().connected(), "pmech output signal must be assigned");
         checks.check(ports_.in.template get<WesgovSignalInputs::pelec>().connected(), "pelec input signal must be assigned");
 
-        auto check_attached_signal = [&]<WesgovSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<WesgovSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<WesgovSignalInputs::pelec>("pelec");
-        check_attached_signal.template operator()<WesgovSignalInputs::pref>("pref");
-        check_attached_signal.template operator()<WesgovSignalInputs::paux>("paux");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wesgov<scalar_type, index_type>::initialize()
       {
-        const auto PMEAS = static_cast<size_t>(WesgovInternalVariables::PMEAS);
-        const auto XI    = static_cast<size_t>(WesgovInternalVariables::XI);
-        const auto VALVE = static_cast<size_t>(WesgovInternalVariables::VALVE);
-        const auto PT    = static_cast<size_t>(WesgovInternalVariables::PT);
-        const auto PMECH = static_cast<size_t>(WesgovInternalVariables::PMECH);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wesgov: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<WesgovSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT pt = this->toComponentBase(pmech);
+        const ScalarT ku = Kp_ * (pref + paux - Droop_ * pelec) - Math::deadband2(Kp_ * omega, Kp_ * dbL_, Kp_ * dbH_);
 
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<WesgovSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Wesgov: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pt    = this->toComponentBase(pmech);
-        const RealT valve = pt;
-        const RealT xi    = pt;
-        const RealT pmeas = pelec;
-        const RealT udb   = Math::deadband2(Kp_ * omega, Kp_ * dbL_, Kp_ * dbH_);
-
-        y[PMEAS] = pmeas;
-        y[XI]    = xi;
-        y[VALVE] = valve;
+        y[PMEAS] = pelec;
+        y[XI]    = pt;
+        y[VALVE] = ku + pt;
         y[PT]    = pt;
+        y[PMECH] = pmech_;
 
-        pref_set_ = this->toSystemBase(Droop_ * pmeas + udb / Kp_ - paux);
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        w[OMEGA] = ScalarT{speed_};
+        w[PELEC] = ScalarT{pelec_};
+        w[PREF]  = ScalarT{pref_};
+        w[PAUX]  = ScalarT{paux_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -219,11 +142,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wesgov<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto PMEAS = static_cast<size_t>(WesgovInternalVariables::PMEAS);
-        const auto XI    = static_cast<size_t>(WesgovInternalVariables::XI);
-        const auto VALVE = static_cast<size_t>(WesgovInternalVariables::VALVE);
-        const auto PT    = static_cast<size_t>(WesgovInternalVariables::PT);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[PMEAS] = true;
         tag_[XI]    = true;
@@ -232,91 +150,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Wesgov<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Wesgov<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Wesgov<scalar_type, index_type>::setSignalIndices()
+      void Wesgov<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(WesgovExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(WesgovExternalVariables::PELEC);
-        const auto PREF  = static_cast<size_t>(WesgovExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(WesgovExternalVariables::PAUX);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WesgovSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Wesgov<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(WesgovExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(WesgovExternalVariables::PELEC);
-        const auto PREF  = static_cast<size_t>(WesgovExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(WesgovExternalVariables::PAUX);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<WesgovSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -325,36 +176,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Wesgov<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto PMEAS = static_cast<size_t>(WesgovInternalVariables::PMEAS);
-        const auto XI    = static_cast<size_t>(WesgovInternalVariables::XI);
-        const auto VALVE = static_cast<size_t>(WesgovInternalVariables::VALVE);
-        const auto PT    = static_cast<size_t>(WesgovInternalVariables::PT);
-        const auto PMECH = static_cast<size_t>(WesgovInternalVariables::PMECH);
-
-        const auto OMEGA = static_cast<size_t>(WesgovExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(WesgovExternalVariables::PELEC);
-        const auto PREF  = static_cast<size_t>(WesgovExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(WesgovExternalVariables::PAUX);
-
         const ScalarT pmeas = y[PMEAS];
         const ScalarT xi    = y[XI];
         const ScalarT valve = y[VALVE];
@@ -366,10 +194,10 @@ namespace GridKit
         const ScalarT valve_dot = yp[VALVE];
         const ScalarT pt_dot    = yp[PT];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT pelec = this->toComponentBase(ws[PELEC]);
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
-        const ScalarT paux  = this->toComponentBase(ws[PAUX]);
+        const ScalarT omega = w[OMEGA];
+        const ScalarT pelec = this->toComponentBase(w[PELEC]);
+        const ScalarT pref  = this->toComponentBase(w[PREF]);
+        const ScalarT paux  = this->toComponentBase(w[PAUX]);
 
         const ScalarT ku = Kp_ * (pref + paux - Droop_ * pmeas) - Math::deadband2(Kp_ * omega, Kp_ * dbL_, Kp_ * dbH_);
 
@@ -387,18 +215,26 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Wesgov<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wesgov");
+        const Model::InitialValueReader initial_values(data, "Wesgov");
+        const Model::ParameterReader    reader(data, "Wesgov");
+
+        pmech_ = initial_values.requireReal(InitialValue::pmech);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         DeltaTC_ = reader.readReal(Params::DeltaTC).value_or(DeltaTC_);
         DeltaTP_ = reader.readReal(Params::DeltaTP).value_or(DeltaTP_);
@@ -429,22 +265,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(WesgovInternalVariables::PMECH)]; });
+                      { return y_.getData()[PMECH]; });
         monitor_->set(Variable::integral, [this]
-                      { return y_.getData()[static_cast<size_t>(WesgovInternalVariables::XI)]; });
+                      { return y_.getData()[XI]; });
         monitor_->set(Variable::pmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(WesgovInternalVariables::PMEAS)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Wesgov<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Wesgov: Ti, T1, T2, and Tpe below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[PMEAS]; });
       }
 
       /**
@@ -453,19 +278,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wesgov<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Ti_ < TIME_CONSTANT_MINIMUM || T1_ < TIME_CONSTANT_MINIMUM || T2_ < TIME_CONSTANT_MINIMUM || Tpe_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Ti_  = std::max(Ti_, TIME_CONSTANT_MINIMUM);
-        T1_  = std::max(T1_, TIME_CONSTANT_MINIMUM);
-        T2_  = std::max(T2_, TIME_CONSTANT_MINIMUM);
-        Tpe_ = std::max(Tpe_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<WESGOV_MANIFEST>({&Ti_, &T1_, &T2_, &Tpe_});
       }
     } // namespace Governor
   } // namespace PhasorDynamics

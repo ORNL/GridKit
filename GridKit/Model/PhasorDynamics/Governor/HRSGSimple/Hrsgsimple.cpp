@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the HRSGSimple governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "HrsgsimpleImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Hrsgsimple<double, long int>;
       template class Hrsgsimple<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Hrsgsimple, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/CBEST/CbestData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Converter
     {
       /// Internal variables of a `Cbest`.
@@ -44,13 +37,21 @@ namespace GridKit
         QBR,   ///< \f$Q^\mathrm{br}\f$ Reactive power into the bus (system base)
       };
 
-      /// External signal variables of a `Cbest`.
+      /// External variables of a `Cbest`.
       enum class CbestExternalVariables : size_t
       {
         PREF, ///< \f$P^\mathrm{ref}\f$ Active-power reference on system base
         PAUX, ///< \f$P^\mathrm{aux}\f$ Auxiliary power input on system base
         VREF, ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
         VS,   ///< \f$V_S\f$ Auxiliary voltage signal
+        VR,
+        VI,
+      };
+
+      enum class CbestCouplingTerms : size_t
+      {
+        IR,
+        II,
       };
 
       /**
@@ -62,50 +63,68 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Cbest : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = CbestData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename CbestData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Cbest, CbestData>;
 
-      public:
-        explicit Cbest(const ModelDataT& data);
-        ~Cbest();
+        static constexpr auto X1    = static_cast<size_t>(CbestInternalVariables::X1);
+        static constexpr auto X2    = static_cast<size_t>(CbestInternalVariables::X2);
+        static constexpr auto IQ    = static_cast<size_t>(CbestInternalVariables::IQ);
+        static constexpr auto EOUT  = static_cast<size_t>(CbestInternalVariables::EOUT);
+        static constexpr auto EIN   = static_cast<size_t>(CbestInternalVariables::EIN);
+        static constexpr auto PAC   = static_cast<size_t>(CbestInternalVariables::PAC);
+        static constexpr auto IQMAX = static_cast<size_t>(CbestInternalVariables::IQMAX);
+        static constexpr auto Y_IR  = static_cast<size_t>(CbestInternalVariables::IR);
+        static constexpr auto Y_II  = static_cast<size_t>(CbestInternalVariables::II);
+        static constexpr auto PBR   = static_cast<size_t>(CbestInternalVariables::PBR);
+        static constexpr auto QBR   = static_cast<size_t>(CbestInternalVariables::QBR);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto PREF = static_cast<size_t>(CbestExternalVariables::PREF);
+        static constexpr auto PAUX = static_cast<size_t>(CbestExternalVariables::PAUX);
+        static constexpr auto VREF = static_cast<size_t>(CbestExternalVariables::VREF);
+        static constexpr auto VS   = static_cast<size_t>(CbestExternalVariables::VS);
+        static constexpr auto VR   = static_cast<size_t>(CbestExternalVariables::VR);
+        static constexpr auto VI   = static_cast<size_t>(CbestExternalVariables::VI);
+
+        static constexpr auto H_IR = static_cast<size_t>(CbestCouplingTerms::IR);
+        static constexpr auto H_II = static_cast<size_t>(CbestCouplingTerms::II);
+
+        bool in_service_{true};
+
+      public:
+        static constexpr const auto& manifest = CBEST_MANIFEST;
+
+        explicit Cbest(const ModelDataT& data);
+        ~Cbest() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        void scatter() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -122,14 +141,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
+            const ScalarT* w,
             ScalarT*       h);
 
       private:
@@ -137,28 +155,14 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth high-value gate.
-        RealT inverseMax(RealT value, RealT other, RealT on) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Pmax_{ONE<RealT>};
         RealT OutEff_{static_cast<RealT>(1.1)};
@@ -172,12 +176,6 @@ namespace GridKit
         RealT Vmax_{static_cast<RealT>(0.2)};
         RealT Vmin_{static_cast<RealT>(-0.2)};
         RealT Droop_{static_cast<RealT>(0.03)};
-
-        /// Values of unattached signal inputs
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

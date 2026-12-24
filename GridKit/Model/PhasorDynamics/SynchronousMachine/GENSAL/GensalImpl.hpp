@@ -48,6 +48,10 @@ namespace GridKit
 
       const Model::ParameterReader    parameters(data, "Gensal");
       const Model::InitialValueReader initial_values(data, "Gensal");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      pmech_      = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+      efd_        = initial_values.readReal(InitialValue::efd).value_or(efd_);
+      speed_      = initial_values.readReal(InitialValue::speed).value_or(speed_);
 
       ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
       ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
@@ -252,24 +256,29 @@ namespace GridKit
       return checks;
     }
 
-    /**
-     * Initialization of the generator model
-     *
-     */
+    /// Initialize from this device's operating point and bus voltages.
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::initialize()
     {
-      // Network frame terminal values
-      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
-      const auto& vr  = bus->Vr();
-      const auto& vi  = bus->Vi();
-      ScalarT     ir  = this->toComponentBase(static_cast<ScalarT>(ir_));
-      ScalarT     ii  = this->toComponentBase(static_cast<ScalarT>(ii_));
+      if (!this->verifyAndLog())
+      {
+        return 1;
+      }
+      if (!in_service_)
+      {
+        return this->initializeOutOfService();
+      }
 
-      ScalarT Er    = vr + Ra_ * ir - Xq_ * ii;
-      ScalarT Ei    = vi + Ra_ * ii + Xq_ * ir;
-      ScalarT delta = std::atan2(Ei, Er);
-      ScalarT omega(0.0);
+      // Network frame terminal values
+      ScalarT vr = bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
+      ScalarT vi = bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
+      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
+      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
+
+      ScalarT       Er    = vr + Ra_ * ir - Xq_ * ii;
+      ScalarT       Ei    = vi + Ra_ * ii + Xq_ * ir;
+      ScalarT       delta = std::atan2(Ei, Er);
+      const ScalarT omega{speed_};
 
       ScalarT id     = ir * std::sin(delta) - ii * std::cos(delta);
       ScalarT iq     = ir * std::cos(delta) + ii * std::sin(delta);
@@ -283,8 +292,8 @@ namespace GridKit
       ScalarT Te     = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
 
       auto* y  = y_.getData();
-      auto* yp = yp_.getData();
       auto* h  = h_.getData();
+      auto* yp = yp_.getData();
 
       y[DELTA]  = delta;
       y[OMEGA]  = omega;
@@ -298,31 +307,21 @@ namespace GridKit
       y[TE]     = Te;
       y[ID]     = id;
       y[IQ]     = iq;
-
-      h[IR] = this->toSystemBase(ir);
-      h[II] = this->toSystemBase(ii);
-
-      // Convert Te to system base for governor PM signal.
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
-      {
-        pmech_port.writeValue(pmech_set_);
-      }
-
-      efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + Eqp * ksat);
-      if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
-      {
-        efd_port.writeValue(efd_set_);
-      }
+      h[IR]     = ir_;
+      h[II]     = ii_;
 
       for (IdxT i = 0; i < size_; ++i)
       {
         yp[static_cast<size_t>(i)] = 0.0;
       }
 
+      auto* w = w_.getData();
+      w[PM]   = pmech_;
+      w[EFD]  = efd_;
+      w_.setDataUpdated();
       y_.setDataUpdated();
-      yp_.setDataUpdated();
       h_.setDataUpdated();
+      yp_.setDataUpdated();
 
       // For DependencyTracking::Variable, set variable numbers
       if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
@@ -341,7 +340,7 @@ namespace GridKit
     {
       for (IdxT i = 0; i < size_; ++i)
       {
-        tag_[static_cast<size_t>(i)] = i < 5;
+        tag_[static_cast<size_t>(i)] = in_service_ && i < 5;
       }
       return 0;
     }
@@ -376,6 +375,11 @@ namespace GridKit
         const ScalarT* w,
         ScalarT*       f)
     {
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
+
       /* Read variables */
       ScalarT delta  = y[DELTA];
       ScalarT omega  = y[OMEGA];
@@ -438,6 +442,13 @@ namespace GridKit
         const ScalarT*                  w,
         ScalarT*                        h)
     {
+      if (!in_service_)
+      {
+        h[IR] = ScalarT{0};
+        h[II] = ScalarT{0};
+        return 0;
+      }
+
       const ScalarT delta = y[DELTA];
       const ScalarT vr    = w[VR];
       const ScalarT vi    = w[VI];
@@ -497,14 +508,12 @@ namespace GridKit
       w[VI] = bus->Vi();
 
       // Mechanical Power
-      w[PM] = pmech_set_;
       if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
       {
         w[PM] = pmech_port.readSignal();
       }
 
       // Exciter Efield
-      w[EFD] = efd_set_;
       if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
       {
         w[EFD] = efd_port.readSignal();

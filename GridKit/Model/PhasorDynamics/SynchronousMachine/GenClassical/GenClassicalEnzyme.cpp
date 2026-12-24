@@ -5,6 +5,7 @@
  */
 
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
 
 #include "GenClassicalImpl.hpp"
 
@@ -127,5 +128,6 @@ namespace GridKit
     template class GenClassical<double, long int>;
     template class GenClassical<double, size_t>;
 
+    template DeviceEntry<double, size_t> deviceEntry<GenClassical, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

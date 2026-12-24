@@ -8,14 +8,13 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/GEWTG/Gewtg.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/GEWTG/GewtgData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +36,16 @@ namespace GridKit
       Gewtg<scalar_type, index_type>::Gewtg(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<GewtgInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<GewtgExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<GewtgCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<GewtgInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Gewtg<scalar_type, index_type>::~Gewtg()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Gewtg<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Gewtg<scalar_type, index_type>::~Gewtg() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,64 +53,31 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Gewtg<scalar_type, index_type>::allocate()
       {
-        const auto IR  = static_cast<size_t>(GewtgInternalVariables::IR);
-        const auto II  = static_cast<size_t>(GewtgInternalVariables::II);
-        const auto PBR = static_cast<size_t>(GewtgInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(GewtgInternalVariables::QBR);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-        h_.resize(2);
-        h_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<GewtgExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<GewtgSignalOutputs::ir>())
         {
-          port.link(&y[IR], &(this->getVariableIndex(static_cast<IdxT>(IR))));
+          port.link(&y[Y_IR], &indices[Y_IR]);
         }
         if (auto port = ports_.out.template get<GewtgSignalOutputs::ii>())
         {
-          port.link(&y[II], &(this->getVariableIndex(static_cast<IdxT>(II))));
+          port.link(&y[Y_II], &indices[Y_II]);
         }
         if (auto port = ports_.out.template get<GewtgSignalOutputs::pbranch>())
         {
-          port.link(&y[PBR], &(this->getVariableIndex(static_cast<IdxT>(PBR))));
+          port.link(&y[PBR], &indices[PBR]);
         }
         if (auto port = ports_.out.template get<GewtgSignalOutputs::qbranch>())
         {
-          port.link(&y[QBR], &(this->getVariableIndex(static_cast<IdxT>(QBR))));
+          port.link(&y[QBR], &indices[QBR]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the GEWTG configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -129,125 +86,65 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Gewtg");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Lpp_ > ZERO<RealT>, "Lpp must be positive");
         checks.check(rrpwr_ > ZERO<RealT>, "rrpwr must be positive");
         checks.check(zerox_ < brkpt_, "zerox must be less than brkpt");
 
-        auto check_attached_signal = [&]<GewtgSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<GewtgSignalInputs::eqcmd>("eqcmd");
-        check_attached_signal.template operator()<GewtgSignalInputs::iqcmd>("iqcmd");
-        check_attached_signal.template operator()<GewtgSignalInputs::ipcmd>("ipcmd");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Gewtg<scalar_type, index_type>::initialize()
       {
-        const auto EQ  = static_cast<size_t>(GewtgInternalVariables::EQ);
-        const auto IP  = static_cast<size_t>(GewtgInternalVariables::IP);
-        const auto VM  = static_cast<size_t>(GewtgInternalVariables::VM);
-        const auto IQX = static_cast<size_t>(GewtgInternalVariables::IQX);
-        const auto IR  = static_cast<size_t>(GewtgInternalVariables::IR);
-        const auto II  = static_cast<size_t>(GewtgInternalVariables::II);
-        const auto PBR = static_cast<size_t>(GewtgInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(GewtgInternalVariables::QBR);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Gewtg: cannot initialize with invalid configuration\n";
           return 1;
         }
-
-        auto* y = y_.getData();
-
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
+        if (!in_service_)
         {
-          Log::error() << "Gewtg: initial values must be finite\n";
-          return 1;
+          return this->initializeOutOfService();
         }
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Gewtg: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        ret = ec >= LVPnt1_ && ec < VLim_;
-        if (!ret)
-        {
-          Log::error() << "Gewtg: initial terminal voltage must be between 0.8 and 1.2\n";
-          return 1;
-        }
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT pbr{pbranch_};
+        const ScalarT eqcmd{eqcmd_};
+        const ScalarT iqcmd{this->toComponentBase(iqcmd_)};
 
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT vm  = ec;
-        const RealT ip  = this->toComponentBase(pbr / ec) / Math::linseg(ec, LVPnt0_, LVPnt1_, ONE<RealT>);
-        const RealT il  = Math::linseg(vm, zerox_, brkpt_, LVPL1_) + KL_ * Math::ramp(vm - brkpt_);
+        y[EQ]   = (ONE<RealT> - fc_on_) * eqcmd + fc_on_ * iqcmd;
+        y[IP]   = this->toComponentBase(pbr / ec) / Math::linseg(ec, LVPnt0_, LVPnt1_, ONE<RealT>);
+        y[VM]   = ec;
+        y[IQX]  = VLim_ - ec - (VLim_ - ec);
+        y[Y_IR] = ir_;
+        y[Y_II] = ii_;
+        y[PBR]  = pbranch_;
+        y[QBR]  = qbranch_;
 
-        ret = ip < il;
-        if (!ret)
-        {
-          Log::error() << "Gewtg: initial active current exceeds the low-voltage power logic limit\n";
-          return 1;
-        }
+        w[EQCMD] = ScalarT{eqcmd_};
+        w[IQCMD] = ScalarT{iqcmd_};
+        w[IPCMD] = ScalarT{ipcmd_};
 
-        const RealT fp   = inverseMin(ZERO<RealT>, (il - ip) / Tlim_, ONE<RealT>);
-        const RealT iqx  = VLim_ - ec - inverseRamp(VLim_ - ec);
-        const RealT isrc = this->toComponentBase(qbr / ec) + iqx;
-        const RealT eqpp = ec + Lpp_ * isrc;
-        const RealT eq   = (ONE<RealT> - fc_on_) * eqpp + fc_on_ * isrc;
-
-        y[EQ]  = eq;
-        y[IP]  = ip;
-        y[VM]  = vm;
-        y[IQX] = iqx;
-        y[IR]  = ir;
-        y[II]  = ii;
-        y[PBR] = pbr;
-        y[QBR] = qbr;
-
-        eqcmd_set_ = eqpp;
-        if (auto port = ports_.in.template get<GewtgSignalInputs::eqcmd>())
-        {
-          port.writeValue(eqcmd_set_);
-        }
-        iqcmd_set_ = this->toSystemBase(isrc);
-        if (auto port = ports_.in.template get<GewtgSignalInputs::iqcmd>())
-        {
-          port.writeValue(iqcmd_set_);
-        }
-        ipcmd_set_ = this->toSystemBase(ip + Tcmd_ * fp);
-        if (auto port = ports_.in.template get<GewtgSignalInputs::ipcmd>())
-        {
-          port.writeValue(ipcmd_set_);
-        }
-
+        w_.setDataUpdated();
+        auto* h = h_.getData();
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
+        h_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -266,104 +163,53 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Gewtg<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto EQ = static_cast<size_t>(GewtgInternalVariables::EQ);
-        const auto IP = static_cast<size_t>(GewtgInternalVariables::IP);
-        const auto VM = static_cast<size_t>(GewtgInternalVariables::VM);
-
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[EQ] = true;
-        tag_[IP] = true;
-        tag_[VM] = true;
+        tag_[EQ] = in_service_;
+        tag_[IP] = in_service_;
+        tag_[VM] = in_service_;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Gewtg<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Gewtg<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        auto*       h_indices = h_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+        h_indices_.setDataUpdated();
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Gewtg<scalar_type, index_type>::setSignalIndices()
+      void Gewtg<scalar_type, index_type>::gather()
       {
-        const auto EQCMD = static_cast<size_t>(GewtgExternalVariables::EQCMD);
-        const auto IQCMD = static_cast<size_t>(GewtgExternalVariables::IQCMD);
-        const auto IPCMD = static_cast<size_t>(GewtgExternalVariables::IPCMD);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<GewtgSignalInputs::eqcmd>())
-        {
-          ws_indices_[EQCMD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<GewtgSignalInputs::iqcmd>())
-        {
-          ws_indices_[IQCMD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<GewtgSignalInputs::ipcmd>())
-        {
-          ws_indices_[IPCMD] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
+      template <typename scalar_type, typename index_type>
+      void Gewtg<scalar_type, index_type>::scatter()
+      {
+        const auto* h   = h_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        if (bus.canScatter())
+        {
+          bus->Ir() += h[H_IR];
+          bus->Ii() += h[H_II];
+        }
+      }
+
       template <typename scalar_type, typename index_type>
       int Gewtg<scalar_type, index_type>::evaluateResidual()
       {
-        const auto EQCMD = static_cast<size_t>(GewtgExternalVariables::EQCMD);
-        const auto IQCMD = static_cast<size_t>(GewtgExternalVariables::IQCMD);
-        const auto IPCMD = static_cast<size_t>(GewtgExternalVariables::IPCMD);
-
-        auto* ws = ws_.getData();
-
-        ws[EQCMD] = eqcmd_set_;
-        ws[IQCMD] = iqcmd_set_;
-        ws[IPCMD] = ipcmd_set_;
-
-        if (auto port = ports_.in.template get<GewtgSignalInputs::eqcmd>())
-        {
-          ws[EQCMD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<GewtgSignalInputs::iqcmd>())
-        {
-          ws[IQCMD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<GewtgSignalInputs::ipcmd>())
-        {
-          ws[IPCMD] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        auto* h = h_.getData();
-        evaluateBusResidual(y, yp, wb, h);
-        Ir() += h[0];
-        Ii() += h[1];
-        if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-        {
-          bus->getResidual().setDataUpdated();
-        }
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -372,44 +218,24 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Gewtg<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto EQ  = static_cast<size_t>(GewtgInternalVariables::EQ);
-        const auto IP  = static_cast<size_t>(GewtgInternalVariables::IP);
-        const auto VM  = static_cast<size_t>(GewtgInternalVariables::VM);
-        const auto IQX = static_cast<size_t>(GewtgInternalVariables::IQX);
-        const auto IR  = static_cast<size_t>(GewtgInternalVariables::IR);
-        const auto II  = static_cast<size_t>(GewtgInternalVariables::II);
-        const auto PBR = static_cast<size_t>(GewtgInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(GewtgInternalVariables::QBR);
-
-        const auto EQCMD = static_cast<size_t>(GewtgExternalVariables::EQCMD);
-        const auto IQCMD = static_cast<size_t>(GewtgExternalVariables::IQCMD);
-        const auto IPCMD = static_cast<size_t>(GewtgExternalVariables::IPCMD);
+        if (!in_service_)
+        {
+          return this->evaluateOutOfService(y, f);
+        }
 
         const ScalarT eq  = y[EQ];
         const ScalarT ip  = y[IP];
         const ScalarT vm  = y[VM];
         const ScalarT iqx = y[IQX];
-        const ScalarT ir  = y[IR];
-        const ScalarT ii  = y[II];
+        const ScalarT ir  = y[Y_IR];
+        const ScalarT ii  = y[Y_II];
         const ScalarT pbr = y[PBR];
         const ScalarT qbr = y[QBR];
 
@@ -417,52 +243,39 @@ namespace GridKit
         const ScalarT ip_dot = yp[IP];
         const ScalarT vm_dot = yp[VM];
 
-        const ScalarT eqcmd = ws[EQCMD];
-        const ScalarT iqcmd = this->toComponentBase(ws[IQCMD]);
-        const ScalarT ipcmd = this->toComponentBase(ws[IPCMD]);
+        const ScalarT eqcmd = w[EQCMD];
+        const ScalarT iqcmd = this->toComponentBase(w[IQCMD]);
+        const ScalarT ipcmd = this->toComponentBase(w[IPCMD]);
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
 
         const ScalarT il      = Math::linseg(vm, zerox_, brkpt_, LVPL1_) + KL_ * Math::ramp(vm - brkpt_);
-        const ScalarT ip_rate = rrpwr(ip, (ipcmd - ip) / Tcmd_, rrpwr_);
+        const ScalarT ip_rate = rrpwr<ScalarT>(ip, (ipcmd - ip) / Tcmd_, rrpwr_);
         const ScalarT ipnet   = ip * Math::linseg(ec, LVPnt0_, LVPnt1_, ONE<RealT>);
         const ScalarT iqnet   = (ONE<RealT> - fc_on_) * (eq - ec) / Lpp_ + fc_on_ * eq - iqx;
 
-        f[EQ]  = -eq_dot + ((ONE<RealT> - fc_on_) * eqcmd + fc_on_ * iqcmd - eq) / Tcmd_;
-        f[IP]  = -ip_dot + Math::min(ip_rate, (il - ip) / Tlim_);
-        f[VM]  = -vm_dot + (ec - vm) / Tcmd_;
-        f[IQX] = -Math::min(iqx, VLim_ - ec);
-        f[IR]  = -this->toComponentBase(ec * ir) + vr * ipnet + vi * iqnet;
-        f[II]  = -this->toComponentBase(ec * ii) + vi * ipnet - vr * iqnet;
-        f[PBR] = -pbr + vr * ir + vi * ii;
-        f[QBR] = -qbr + vi * ir - vr * ii;
-
+        f[EQ]   = -eq_dot + ((ONE<RealT> - fc_on_) * eqcmd + fc_on_ * iqcmd - eq) / Tcmd_;
+        f[IP]   = -ip_dot + Math::min(ip_rate, (il - ip) / Tlim_);
+        f[VM]   = -vm_dot + (ec - vm) / Tcmd_;
+        f[IQX]  = -Math::min(iqx, VLim_ - ec);
+        f[Y_IR] = -this->toComponentBase(ec * ir) + vr * ipnet + vi * iqnet;
+        f[Y_II] = -this->toComponentBase(ec * ii) + vi * ipnet - vr * iqnet;
+        f[PBR]  = -pbr + vr * ir + vi * ii;
+        f[QBR]  = -qbr + vi * ir - vr * ii;
         return 0;
       }
 
-      /**
-       * @brief Evaluate the terminal-current contribution to the bus
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[out] h Bus-current contributions on system base.
-       */
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Gewtg<scalar_type, index_type>::evaluateBusResidual(
-          const ScalarT*                  y,
-          [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* wb,
-          ScalarT*                        h)
+      __attribute__((always_inline)) inline int Gewtg<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT*,
+          ScalarT* h)
       {
-        const auto IR = static_cast<size_t>(GewtgInternalVariables::IR);
-        const auto II = static_cast<size_t>(GewtgInternalVariables::II);
-
-        h[0] = y[IR];
-        h[1] = y[II];
-
+        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
         return 0;
       }
 
@@ -471,62 +284,9 @@ namespace GridKit
       //
 
       /**
-       * @brief Smooth rate limit in the direction that increases the magnitude
+       * @brief Read the parameters and initial values out of the model data
        *
-       * @param[in] x State whose sign selects the limited direction.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] rate Positive rate limit.
-       * @return Rate-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Gewtg<scalar_type, index_type>::rrpwr(ScalarT x, ScalarT f, RealT rate)
-      {
-        const ScalarT t     = std::tanh(HALF<RealT> * Math::MU<RealT> * x);
-        const ScalarT abs_t = std::abs(t);
-        const ScalarT w_pos = HALF<RealT> * t * (t + abs_t);
-        const ScalarT w_neg = HALF<RealT> * t * (t - abs_t);
-        return f + (ONE<RealT> - w_pos) * Math::ramp(-f - rate) - (ONE<RealT> - w_neg) * Math::ramp(f - rate);
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gewtg<scalar_type, index_type>::RealT Gewtg<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gewtg<scalar_type, index_type>::RealT Gewtg<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
@@ -537,10 +297,17 @@ namespace GridKit
         using InitialValue = typename ModelDataT::InitialValues;
 
         const Model::InitialValueReader initial_values(data, "Gewtg");
-        const Model::ParameterReader    reader(data, "Gewtg");
+        in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+        const Model::ParameterReader reader(data, "Gewtg");
 
-        ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+        ii_      = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+        pbranch_ = initial_values.requireReal(InitialValue::pbranch);
+        qbranch_ = initial_values.requireReal(InitialValue::qbranch);
+        eqcmd_   = initial_values.readReal(InitialValue::eqcmd).value_or(eqcmd_);
+        iqcmd_   = initial_values.readReal(InitialValue::iqcmd).value_or(iqcmd_);
+        ipcmd_   = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+
         mva_   = reader.readReal(Params::mva).value_or(mva_);
         Lpp_   = reader.readReal(Params::Lpp).value_or(Lpp_);
         fcflg_ = reader.readBool(Params::fcflg).value_or(fcflg_);
@@ -560,13 +327,13 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::ir, [this]
-                      { return y_.getData()[static_cast<size_t>(GewtgInternalVariables::IR)]; });
+                      { return y_.getData()[Y_IR]; });
         monitor_->set(Variable::ii, [this]
-                      { return y_.getData()[static_cast<size_t>(GewtgInternalVariables::II)]; });
+                      { return y_.getData()[Y_II]; });
         monitor_->set(Variable::p, [this]
-                      { return y_.getData()[static_cast<size_t>(GewtgInternalVariables::PBR)]; });
+                      { return y_.getData()[PBR]; });
         monitor_->set(Variable::q, [this]
-                      { return y_.getData()[static_cast<size_t>(GewtgInternalVariables::QBR)]; });
+                      { return y_.getData()[QBR]; });
       }
 
       /**
@@ -590,29 +357,6 @@ namespace GridKit
         Tlim_   = static_cast<RealT>(1.0e-3);
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Gewtg<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Gewtg<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Gewtg<scalar_type, index_type>::Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Gewtg<scalar_type, index_type>::Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
     } // namespace Converter
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -62,11 +62,11 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Governor reference
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Governor reference
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -81,9 +81,7 @@ $P_\mathrm{v}$    | [p.u.] | Valve position         | State 2 in Fig. 1; compone
 
 #### Algebraic
 
-Symbol         | Units  | Description      | Note
----------------|--------|------------------|---------------------------------------
-$P_\mathrm{m}$ | [p.u.] | Mechanical power | System base; published through `pmech`
+None.
 
 ### External Variables
 
@@ -121,26 +119,23 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`deadband2`](.
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -k_\mathrm{base} P_\mathrm{m} + \text{leadlag}(P_\mathrm{v}, x_\mathrm{turb}; T_2, T_3) - D_\mathrm{t}\omega_\mathrm{db}
-\end{aligned}
-```
+None.
 
 ### External Equations
 
-None.
+```math
+P_\mathrm{m} = \dfrac{\text{leadlag}(P_\mathrm{v}, x_\mathrm{turb}; T_2, T_3) - D_\mathrm{t}\omega_\mathrm{db}}{k_\mathrm{base}}
+```
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0}
-\end{aligned}
-```
+Symbol           | Units  | JSON    | Description             | Default
+-----------------|--------|---------|-------------------------|--------
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power output |
+$\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
+$P^\mathrm{ref}$ | [p.u.] | `pref`  | Governor reference      | 0.0
 
 ### Internal Initialization
 
@@ -149,24 +144,10 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
-  P_\mathrm{v} &\leftarrow k_\mathrm{base}P_\mathrm{m} + D_\mathrm{t}\omega_\mathrm{db} \\
+  P_\mathrm{v} &\leftarrow \min\!\left(\max\!\left(k_\mathrm{base}P_\mathrm{m} + D_\mathrm{t}\omega_\mathrm{db},\,P_\mathrm{v}^{\min}\right),\,P_\mathrm{v}^{\max}\right) \\
   x_\mathrm{turb} &\leftarrow P_\mathrm{v}
 \end{aligned}
 ```
-
-Initialization rejects $P_\mathrm{v}$ outside $[P_\mathrm{v}^{\min},
-P_\mathrm{v}^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(\omega_\mathrm{db} + R P_\mathrm{v})
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

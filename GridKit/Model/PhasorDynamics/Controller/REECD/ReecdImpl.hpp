@@ -7,16 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECD/Reecd.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECD/ReecdData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +37,16 @@ namespace GridKit
       Reecd<scalar_type, index_type>::Reecd(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<ReecdInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<ReecdExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<ReecdCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<ReecdInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Reecd<scalar_type, index_type>::~Reecd()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Reecd<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Reecd<scalar_type, index_type>::~Reecd() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,52 +54,23 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Reecd<scalar_type, index_type>::allocate()
       {
-        const auto IQCMD = static_cast<size_t>(ReecdInternalVariables::IQCMD);
-        const auto IPCMD = static_cast<size_t>(ReecdInternalVariables::IPCMD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<ReecdExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<ReecdSignalOutputs::iqcmd>())
         {
-          port.link(&y[IQCMD], &(this->getVariableIndex(static_cast<IdxT>(IQCMD))));
+          port.link(&y[IQCMD], &indices[IQCMD]);
         }
         if (auto port = ports_.out.template get<ReecdSignalOutputs::ipcmd>())
         {
-          port.link(&y[IPCMD], &(this->getVariableIndex(static_cast<IdxT>(IPCMD))));
+          port.link(&y[IPCMD], &indices[IPCMD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the REECD configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -118,7 +79,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Reecd");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "MVABase must be positive");
         checks.check(Vdip_ < Vup_, "Vdip must be less than Vup");
@@ -142,184 +103,74 @@ namespace GridKit
         checks.check(ports_.in.template get<ReecdSignalInputs::pe>().connected(), "pe input signal must be assigned");
         checks.check(ports_.in.template get<ReecdSignalInputs::qgen>().connected(), "qgen input signal must be assigned");
 
-        auto check_attached_signal = [&]<ReecdSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<ReecdSignalInputs::speed>("speed");
-        check_attached_signal.template operator()<ReecdSignalInputs::pe>("pe");
-        check_attached_signal.template operator()<ReecdSignalInputs::qgen>("qgen");
-        check_attached_signal.template operator()<ReecdSignalInputs::ir>("ir");
-        check_attached_signal.template operator()<ReecdSignalInputs::ii>("ii");
-        check_attached_signal.template operator()<ReecdSignalInputs::paux>("paux");
-        check_attached_signal.template operator()<ReecdSignalInputs::qext>("qext");
-        check_attached_signal.template operator()<ReecdSignalInputs::pfaref>("pfaref");
-        check_attached_signal.template operator()<ReecdSignalInputs::pref>("pref");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Reecd<scalar_type, index_type>::initialize()
       {
-        const auto VM     = static_cast<size_t>(ReecdInternalVariables::VM);
-        const auto PM     = static_cast<size_t>(ReecdInternalVariables::PM);
-        const auto XPIQ   = static_cast<size_t>(ReecdInternalVariables::XPIQ);
-        const auto XPIV   = static_cast<size_t>(ReecdInternalVariables::XPIV);
-        const auto QV     = static_cast<size_t>(ReecdInternalVariables::QV);
-        const auto PORD   = static_cast<size_t>(ReecdInternalVariables::PORD);
-        const auto VCOMP  = static_cast<size_t>(ReecdInternalVariables::VCOMP);
-        const auto IQINJ  = static_cast<size_t>(ReecdInternalVariables::IQINJ);
-        const auto QSEL   = static_cast<size_t>(ReecdInternalVariables::QSEL);
-        const auto VPIQ   = static_cast<size_t>(ReecdInternalVariables::VPIQ);
-        const auto IQTAB  = static_cast<size_t>(ReecdInternalVariables::IQTAB);
-        const auto IPTAB  = static_cast<size_t>(ReecdInternalVariables::IPTAB);
-        const auto ICIRC  = static_cast<size_t>(ReecdInternalVariables::ICIRC);
-        const auto IQMAX  = static_cast<size_t>(ReecdInternalVariables::IQMAX);
-        const auto IPMAX  = static_cast<size_t>(ReecdInternalVariables::IPMAX);
-        const auto IQBASE = static_cast<size_t>(ReecdInternalVariables::IQBASE);
-        const auto IQRAW  = static_cast<size_t>(ReecdInternalVariables::IQRAW);
-        const auto IQCMD  = static_cast<size_t>(ReecdInternalVariables::IQCMD);
-        const auto IPCMD  = static_cast<size_t>(ReecdInternalVariables::IPCMD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Reecd: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT iqcmd = static_cast<RealT>(y[IQCMD]);
-        const RealT ipcmd = static_cast<RealT>(y[IPCMD]);
-        const RealT vtr   = static_cast<RealT>(Vr());
-        const RealT vti   = static_cast<RealT>(Vi());
-        const RealT ec    = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT iqcmd{iqcmd_};
+        const ScalarT ipcmd{ipcmd_};
+        const ScalarT pe{this->toComponentBase(pe_)};
+        const ScalarT qgen{this->toComponentBase(qgen_)};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
+        const ScalarT qext{qext_};
+        const ScalarT pfaref{pfaref_};
 
-        if (auto port = ports_.in.template get<ReecdSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vci   = vti - Rc_ * ii - Xc_ * ir;
+        const ScalarT vcr   = vtr - Rc_ * ir + Xc_ * ii;
+        const ScalarT vldc  = std::sqrt(vcr * vcr + vci * vci);
+        const ScalarT vcomp = vcmp_on_ * vldc + (ONE<RealT> - vcmp_on_) * (ec + Kc_ * qgen);
 
-        if (auto port = ports_.in.template get<ReecdSignalInputs::pe>())
-        {
-          pe_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<ReecdSignalInputs::qgen>())
-        {
-          qgen_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<ReecdSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<ReecdSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<ReecdSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pe    = this->toComponentBase(static_cast<RealT>(pe_set_));
-        const RealT qgen  = this->toComponentBase(static_cast<RealT>(qgen_set_));
-        const RealT ir    = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii    = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(iqcmd) && std::isfinite(ipcmd) && std::isfinite(ec) && std::isfinite(omega) && std::isfinite(pe) && std::isfinite(qgen) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Reecd: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Reecd: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vm    = ec;
-        const RealT pm    = pe;
-        const RealT vcr   = vtr - Rc_ * ir + Xc_ * ii;
-        const RealT vci   = vti - Rc_ * ii - Xc_ * ir;
-        const RealT vldc  = std::sqrt(vcr * vcr + vci * vci);
-        const RealT vcomp = vcmp_on_ * vldc + (ONE<RealT> - vcmp_on_) * (ec + Kc_ * qgen);
-        Vref_             = Vref0_;
+        Vref_ = Vref0_;
         if (Vref0_ == ZERO<RealT>)
         {
-          Vref_ = ec;
-        }
-        const RealT iqinj = Math::clamp(kqv_ * Math::deadband2(Vref_ - vm, dbd1_, dbd2_), Iql1_, Iqh1_);
-        const RealT awake = Math::inside(vm, Vlow_, Vblkh_);
-        const RealT iq    = this->toComponentBase(iqcmd);
-        const RealT ip    = this->toComponentBase(ipcmd);
-        const RealT ih    = pq_on_ * ip + (ONE<RealT> - pq_on_) * iq;
-        const RealT icirc = static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - ih) * (Imax_ + ih))));
-        const RealT iqtab = Iq1_ + Math::linseg(vm, Vq1_, Vq2_, Iq2_ - Iq1_) + Math::linseg(vm, Vq2_, Vq3_, Iq3_ - Iq2_) + Math::linseg(vm, Vq3_, Vq4_, Iq4_ - Iq3_) + Math::linseg(vm, Vq4_, Vq5_, Iq5_ - Iq4_) + Math::linseg(vm, Vq5_, Vq6_, Iq6_ - Iq5_) + Math::linseg(vm, Vq6_, Vq7_, Iq7_ - Iq6_) + Math::linseg(vm, Vq7_, Vq8_, Iq8_ - Iq7_) + Math::linseg(vm, Vq8_, Vq9_, Iq9_ - Iq8_) + Math::linseg(vm, Vq9_, Vq10_, Iq10_ - Iq9_);
-        const RealT iptab = Ip1_ + Math::linseg(vm, Vp1_, Vp2_, Ip2_ - Ip1_) + Math::linseg(vm, Vp2_, Vp3_, Ip3_ - Ip2_) + Math::linseg(vm, Vp3_, Vp4_, Ip4_ - Ip3_) + Math::linseg(vm, Vp4_, Vp5_, Ip5_ - Ip4_) + Math::linseg(vm, Vp5_, Vp6_, Ip6_ - Ip5_) + Math::linseg(vm, Vp6_, Vp7_, Ip7_ - Ip6_) + Math::linseg(vm, Vp7_, Vp8_, Ip8_ - Ip7_) + Math::linseg(vm, Vp8_, Vp9_, Ip9_ - Ip8_) + Math::linseg(vm, Vp9_, Vp10_, Ip10_ - Ip9_);
-        const RealT iqmax = awake * Math::min(pq_on_ * icirc + (ONE<RealT> - pq_on_) * Imax_, iqtab);
-        const RealT ipmax = awake * Math::min(pq_on_ * Imax_ + (ONE<RealT> - pq_on_) * icirc, iptab);
-        const RealT iqmin = -std::sqrt(iqmax * iqmax + Ieps_ * Ieps_);
-
-        ret = iq > iqmin && iq < iqmax && ip > -Ke_ * ipmax && ip < ipmax;
-        if (!ret)
-        {
-          Log::error() << "Reecd: initial current commands exceed the current limits\n";
-          return 1;
+          Vref_ = static_cast<RealT>(ec);
         }
 
-        const RealT iqraw = inverseClamp(iq, iqmin, iqmax);
-        const RealT vsafe = Math::max(vm, Vdiv_);
-        const RealT pord  = vsafe * inverseClamp(ip, -Ke_ * ipmax, ipmax) - paux;
+        const ScalarT iqinj = Math::clamp(kqv_ * Math::deadband2(Vref_ - ec, dbd1_, dbd2_), Iql1_, Iqh1_);
+        const ScalarT ih    = this->toComponentBase(pq_on_ * ipcmd + (ONE<RealT> - pq_on_) * iqcmd);
+        const ScalarT icirc = sqrtramp((Imax_ - ih) * (Imax_ + ih));
+        const ScalarT iqtab = Iq1_ + Math::linseg(ec, Vq1_, Vq2_, Iq2_ - Iq1_) + Math::linseg(ec, Vq2_, Vq3_, Iq3_ - Iq2_) + Math::linseg(ec, Vq3_, Vq4_, Iq4_ - Iq3_) + Math::linseg(ec, Vq4_, Vq5_, Iq5_ - Iq4_) + Math::linseg(ec, Vq5_, Vq6_, Iq6_ - Iq5_) + Math::linseg(ec, Vq6_, Vq7_, Iq7_ - Iq6_) + Math::linseg(ec, Vq7_, Vq8_, Iq8_ - Iq7_) + Math::linseg(ec, Vq8_, Vq9_, Iq9_ - Iq8_) + Math::linseg(ec, Vq9_, Vq10_, Iq10_ - Iq9_);
+        const ScalarT iptab = Ip1_ + Math::linseg(ec, Vp1_, Vp2_, Ip2_ - Ip1_) + Math::linseg(ec, Vp2_, Vp3_, Ip3_ - Ip2_) + Math::linseg(ec, Vp3_, Vp4_, Ip4_ - Ip3_) + Math::linseg(ec, Vp4_, Vp5_, Ip5_ - Ip4_) + Math::linseg(ec, Vp5_, Vp6_, Ip6_ - Ip5_) + Math::linseg(ec, Vp6_, Vp7_, Ip7_ - Ip6_) + Math::linseg(ec, Vp7_, Vp8_, Ip8_ - Ip7_) + Math::linseg(ec, Vp8_, Vp9_, Ip9_ - Ip8_) + Math::linseg(ec, Vp9_, Vp10_, Ip10_ - Ip9_);
+        const ScalarT awake = Math::inside(ec, Vlow_, Vblkh_);
+        const ScalarT iqmax = awake * Math::min(pq_on_ * icirc + (ONE<RealT> - pq_on_) * Imax_, iqtab);
+        const ScalarT qsel  = Math::clamp(pf_on_ * pe * std::tan(pfaref) + (ONE<RealT> - pf_on_) * (direct_on_ * qext + (ONE<RealT> - direct_on_) * this->toComponentBase(qext)), QVmin_, QVmax_);
+        const ScalarT iq    = this->toComponentBase(iqcmd);
+        const ScalarT ip    = this->toComponentBase(ipcmd);
+        const ScalarT vsafe = Math::max(ec, Vdiv_);
+        const ScalarT iqctl = iq - iqinj;
 
-        ret = pord >= Pmin_ && pord <= Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Reecd: initial active-power order is outside Pmin and Pmax\n";
-          return 1;
-        }
-
-        const RealT iqctl = iqraw - iqinj;
-
-        ret = q_on_ == ZERO<RealT> || (iqctl > iqmin && iqctl < iqmax);
-        if (!ret)
-        {
-          Log::error() << "Reecd: initial reactive control output exceeds the reactive-current limit\n";
-          return 1;
-        }
-
-        ret = q_on_ == ZERO<RealT> || (vcomp > Vmin_ && vcomp < Vmax_);
-        if (!ret)
-        {
-          Log::error() << "Reecd: initial compensated voltage is outside Vmin and Vmax\n";
-          return 1;
-        }
-
-        RealT selected  = vsafe * iqctl;
-        RealT integralq = Math::clamp(vcomp, Vmin_, Vmax_);
-        RealT integralv = ZERO<RealT>;
+        ScalarT selected  = vsafe * iqctl;
+        ScalarT integralq = Math::clamp(vcomp, Vmin_, Vmax_);
+        ScalarT integralv{ZERO<RealT>};
         if (direct_on_ > ZERO<RealT>)
         {
-          selected = inverseClamp(vcomp, Vmin_, Vmax_) - Vref1_;
+          selected = vcomp - Vref1_;
         }
         if (pi_on_ > ZERO<RealT>)
         {
@@ -327,63 +178,26 @@ namespace GridKit
         }
         if (q_on_ * pi_on_ > ZERO<RealT>)
         {
-          integralq = inverseClamp(vcomp, Vmin_, Vmax_);
+          integralq = vcomp;
         }
         if (q_on_ > ZERO<RealT>)
         {
-          integralv = inverseClamp(iqctl, iqmin, iqmax);
-        }
-        const RealT qsel = selected;
-
-        ret = qsel > QVmin_ && qsel < QVmax_;
-        if (!ret)
-        {
-          Log::error() << "Reecd: initial reactive-power or voltage reference is outside QVmin and QVmax\n";
-          return 1;
+          integralv = iqctl;
         }
 
-        const RealT qraw   = inverseClamp(qsel, QVmin_, QVmax_);
-        const RealT qv     = (ONE<RealT> - q_on_) * iqctl;
-        const RealT xpiq   = integralq;
-        const RealT xpiv   = integralv;
-        const RealT vpiq   = Math::clamp(xpiq, Vmin_, Vmax_);
-        const RealT iqbase = Math::clamp(xpiv, iqmin, iqmax);
+        const ScalarT eq    = pi_on_ * (qsel - qgen);
+        const ScalarT uq    = Kqp_ * eq + integralq;
+        const ScalarT vpiq  = Math::clamp(uq, Vmin_, Vmax_);
+        const ScalarT iqmin = -std::sqrt(iqmax * iqmax + Ieps_ * Ieps_);
+        const ScalarT ev    = pi_on_ * vpiq + direct_on_ * Math::clamp(qsel + Vref1_, Vmin_, Vmax_) - q_on_ * vcomp;
+        const ScalarT uv    = Kvp_ * ev + integralv;
 
-        ret = pf_on_ == ZERO<RealT> || pm != ZERO<RealT> || qraw == ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Reecd: power-factor control needs nonzero initial active power\n";
-          return 1;
-        }
-
-        const RealT gain = ONE<RealT> + speed_on_ * omega;
-
-        ret = gain > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Reecd: initial generator speed must be positive\n";
-          return 1;
-        }
-
-        const RealT pset  = pord + Tpord_ * inverseClamp(ZERO<RealT>, dPmin_, dPmax_);
-        RealT       ratio = ZERO<RealT>;
-        if (pm != ZERO<RealT>)
-        {
-          ratio = qraw / pm;
-        }
-        RealT reference = this->toSystemBase(qraw);
-        if (direct_on_ > ZERO<RealT>)
-        {
-          reference = qraw;
-        }
-        const RealT angle = std::atan(ratio);
-
-        y[VM]     = vm;
-        y[PM]     = pm;
-        y[XPIQ]   = xpiq;
-        y[XPIV]   = xpiv;
-        y[QV]     = qv;
-        y[PORD]   = pord;
+        y[VM]     = ec;
+        y[PM]     = pe;
+        y[XPIQ]   = integralq;
+        y[XPIV]   = integralv;
+        y[QV]     = (ONE<RealT> - q_on_) * iqctl;
+        y[PORD]   = vsafe * ip - paux;
         y[VCOMP]  = vcomp;
         y[IQINJ]  = iqinj;
         y[QSEL]   = qsel;
@@ -392,26 +206,23 @@ namespace GridKit
         y[IPTAB]  = iptab;
         y[ICIRC]  = icirc;
         y[IQMAX]  = iqmax;
-        y[IPMAX]  = ipmax;
-        y[IQBASE] = iqbase;
-        y[IQRAW]  = iqraw;
+        y[IPMAX]  = awake * Math::min(pq_on_ * Imax_ + (ONE<RealT> - pq_on_) * icirc, iptab);
+        y[IQBASE] = Math::clamp(uv, iqmin, iqmax);
+        y[IQRAW]  = iq;
+        y[IQCMD]  = iqcmd_;
+        y[IPCMD]  = ipcmd_;
 
-        qext_set_ = reference;
-        if (auto port = ports_.in.template get<ReecdSignalInputs::qext>())
-        {
-          port.writeValue(qext_set_);
-        }
-        pfaref_set_ = angle;
-        if (auto port = ports_.in.template get<ReecdSignalInputs::pfaref>())
-        {
-          port.writeValue(pfaref_set_);
-        }
-        pref_set_ = this->toSystemBase(pset / gain);
-        if (auto port = ports_.in.template get<ReecdSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        w[OMEGA]  = ScalarT{speed_};
+        w[PE]     = ScalarT{pe_};
+        w[QGEN]   = ScalarT{qgen_};
+        w[IR]     = ScalarT{ir_};
+        w[II]     = ScalarT{ii_};
+        w[PAUX]   = ScalarT{paux_};
+        w[QEXT]   = ScalarT{qext_};
+        w[PFAREF] = ScalarT{pfaref_};
+        w[PREF]   = ScalarT{pref_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -430,14 +241,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Reecd<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VM    = static_cast<size_t>(ReecdInternalVariables::VM);
-        const auto PM    = static_cast<size_t>(ReecdInternalVariables::PM);
-        const auto XPIQ  = static_cast<size_t>(ReecdInternalVariables::XPIQ);
-        const auto XPIV  = static_cast<size_t>(ReecdInternalVariables::XPIV);
-        const auto QV    = static_cast<size_t>(ReecdInternalVariables::QV);
-        const auto PORD  = static_cast<size_t>(ReecdInternalVariables::PORD);
-        const auto VCOMP = static_cast<size_t>(ReecdInternalVariables::VCOMP);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VM]    = true;
         tag_[PM]    = true;
@@ -449,150 +252,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Reecd<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Reecd<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Reecd<scalar_type, index_type>::setSignalIndices()
+      void Reecd<scalar_type, index_type>::gather()
       {
-        const auto OMEGA  = static_cast<size_t>(ReecdExternalVariables::OMEGA);
-        const auto PE     = static_cast<size_t>(ReecdExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecdExternalVariables::QGEN);
-        const auto IR     = static_cast<size_t>(ReecdExternalVariables::IR);
-        const auto II     = static_cast<size_t>(ReecdExternalVariables::II);
-        const auto PAUX   = static_cast<size_t>(ReecdExternalVariables::PAUX);
-        const auto QEXT   = static_cast<size_t>(ReecdExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecdExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecdExternalVariables::PREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<ReecdSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::pe>())
-        {
-          ws_indices_[PE] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::qgen>())
-        {
-          ws_indices_[QGEN] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::qext>())
-        {
-          ws_indices_[QEXT] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Reecd<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA  = static_cast<size_t>(ReecdExternalVariables::OMEGA);
-        const auto PE     = static_cast<size_t>(ReecdExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecdExternalVariables::QGEN);
-        const auto IR     = static_cast<size_t>(ReecdExternalVariables::IR);
-        const auto II     = static_cast<size_t>(ReecdExternalVariables::II);
-        const auto PAUX   = static_cast<size_t>(ReecdExternalVariables::PAUX);
-        const auto QEXT   = static_cast<size_t>(ReecdExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecdExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecdExternalVariables::PREF);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA]  = omega_set_;
-        ws[PE]     = pe_set_;
-        ws[QGEN]   = qgen_set_;
-        ws[IR]     = ir_set_;
-        ws[II]     = ii_set_;
-        ws[PAUX]   = paux_set_;
-        ws[QEXT]   = qext_set_;
-        ws[PFAREF] = pfaref_set_;
-        ws[PREF]   = pref_set_;
-
-        if (auto port = ports_.in.template get<ReecdSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::pe>())
-        {
-          ws[PE] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::qgen>())
-        {
-          ws[QGEN] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::qext>())
-        {
-          ws[QEXT] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::pfaref>())
-        {
-          ws[PFAREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecdSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -601,55 +285,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Reecd<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VM     = static_cast<size_t>(ReecdInternalVariables::VM);
-        const auto PM     = static_cast<size_t>(ReecdInternalVariables::PM);
-        const auto XPIQ   = static_cast<size_t>(ReecdInternalVariables::XPIQ);
-        const auto XPIV   = static_cast<size_t>(ReecdInternalVariables::XPIV);
-        const auto QV     = static_cast<size_t>(ReecdInternalVariables::QV);
-        const auto PORD   = static_cast<size_t>(ReecdInternalVariables::PORD);
-        const auto VCOMP  = static_cast<size_t>(ReecdInternalVariables::VCOMP);
-        const auto IQINJ  = static_cast<size_t>(ReecdInternalVariables::IQINJ);
-        const auto QSEL   = static_cast<size_t>(ReecdInternalVariables::QSEL);
-        const auto VPIQ   = static_cast<size_t>(ReecdInternalVariables::VPIQ);
-        const auto IQTAB  = static_cast<size_t>(ReecdInternalVariables::IQTAB);
-        const auto IPTAB  = static_cast<size_t>(ReecdInternalVariables::IPTAB);
-        const auto ICIRC  = static_cast<size_t>(ReecdInternalVariables::ICIRC);
-        const auto IQMAX  = static_cast<size_t>(ReecdInternalVariables::IQMAX);
-        const auto IPMAX  = static_cast<size_t>(ReecdInternalVariables::IPMAX);
-        const auto IQBASE = static_cast<size_t>(ReecdInternalVariables::IQBASE);
-        const auto IQRAW  = static_cast<size_t>(ReecdInternalVariables::IQRAW);
-        const auto IQCMD  = static_cast<size_t>(ReecdInternalVariables::IQCMD);
-        const auto IPCMD  = static_cast<size_t>(ReecdInternalVariables::IPCMD);
-
-        const auto OMEGA  = static_cast<size_t>(ReecdExternalVariables::OMEGA);
-        const auto PE     = static_cast<size_t>(ReecdExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecdExternalVariables::QGEN);
-        const auto IR     = static_cast<size_t>(ReecdExternalVariables::IR);
-        const auto II     = static_cast<size_t>(ReecdExternalVariables::II);
-        const auto PAUX   = static_cast<size_t>(ReecdExternalVariables::PAUX);
-        const auto QEXT   = static_cast<size_t>(ReecdExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecdExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecdExternalVariables::PREF);
-
         const ScalarT vm     = y[VM];
         const ScalarT pm     = y[PM];
         const ScalarT xpiq   = y[XPIQ];
@@ -678,19 +320,19 @@ namespace GridKit
         const ScalarT pord_dot  = yp[PORD];
         const ScalarT vcomp_dot = yp[VCOMP];
 
-        const ScalarT omega  = ws[OMEGA];
-        const ScalarT pe     = this->toComponentBase(ws[PE]);
-        const ScalarT qgen   = this->toComponentBase(ws[QGEN]);
-        const ScalarT ir     = this->toComponentBase(ws[IR]);
-        const ScalarT ii     = this->toComponentBase(ws[II]);
-        const ScalarT paux   = this->toComponentBase(ws[PAUX]);
-        const ScalarT qext   = ws[QEXT];
-        const ScalarT pfaref = ws[PFAREF];
-        const ScalarT pref   = this->toComponentBase(ws[PREF]);
+        const ScalarT omega  = w[OMEGA];
+        const ScalarT pe     = this->toComponentBase(w[PE]);
+        const ScalarT qgen   = this->toComponentBase(w[QGEN]);
+        const ScalarT ir     = this->toComponentBase(w[IR]);
+        const ScalarT ii     = this->toComponentBase(w[II]);
+        const ScalarT paux   = this->toComponentBase(w[PAUX]);
+        const ScalarT qext   = w[QEXT];
+        const ScalarT pfaref = w[PFAREF];
+        const ScalarT pref   = this->toComponentBase(w[PREF]);
 
-        const ScalarT ec  = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vtr = wb[0];
-        const ScalarT vti = wb[1];
+        const ScalarT ec  = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
 
         const ScalarT sdip   = Math::outside(vm, Vdip_, Vup_);
         const ScalarT active = ONE<RealT> - sdip;
@@ -710,7 +352,7 @@ namespace GridKit
         f[VM]     = -vm_dot + (ec - vm) / Trv_;
         f[PM]     = -pm_dot + (pe - pm) / Tp_;
         f[XPIQ]   = -xpiq_dot + Kqi_ * active * Math::antiwindup(uq, eq, Vmin_, Vmax_);
-        f[XPIV]   = -xpiv_dot + active * awmoving(uv, Kvi_ * ev, iqmin, iqmax);
+        f[XPIV]   = -xpiv_dot + active * awmoving<ScalarT>(uv, Kvi_ * ev, iqmin, iqmax);
         f[QV]     = -qv_dot + (ONE<RealT> - q_on_) * active * (qsel / vsafe - qv) / Tiq_;
         f[PORD]   = -pord_dot + active * Math::antiwindup(pord, Math::clamp((porder - pord) / Tpord_, dPmin_, dPmax_), Pmin_, Pmax_);
         f[VCOMP]  = -vcomp_dot + (vcmp_on_ * vldc + (ONE<RealT> - vcmp_on_) * (ec + Kc_ * qgen) - vcomp) / Tr1_;
@@ -722,10 +364,10 @@ namespace GridKit
         f[ICIRC]  = -icirc + sqrtramp((Imax_ - ih) * (Imax_ + ih));
         f[IQMAX]  = -iqmax + awake * Math::min(pq_on_ * icirc + (ONE<RealT> - pq_on_) * Imax_, iqtab);
         f[IPMAX]  = -ipmax + awake * Math::min(pq_on_ * Imax_ + (ONE<RealT> - pq_on_) * icirc, iptab);
-        f[IQBASE] = -iqbase + clampMoving(uv, iqmin, iqmax);
+        f[IQBASE] = -iqbase + Math::clamp(uv, iqmin, iqmax);
         f[IQRAW]  = -iqraw + q_on_ * iqbase + (ONE<RealT> - q_on_) * qv + iqinj;
-        f[IQCMD]  = -this->toComponentBase(iqcmd) + clampMoving(iqraw, iqmin, iqmax);
-        f[IPCMD]  = -this->toComponentBase(ipcmd) + clampMoving((pord + paux) / vsafe, -Ke_ * ipmax, ipmax);
+        f[IQCMD]  = -this->toComponentBase(iqcmd) + Math::clamp(iqraw, iqmin, iqmax);
+        f[IPCMD]  = -this->toComponentBase(ipcmd) + Math::clamp((pord + paux) / vsafe, -Ke_ * ipmax, ipmax);
 
         return 0;
       }
@@ -735,85 +377,32 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Reecd<scalar_type, index_type>::RealT Reecd<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Smooth anti-windup derivative between moving limits
-       *
-       * @param[in] x Limited state.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Anti-windup-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Reecd<scalar_type, index_type>::awmoving(ScalarT x, ScalarT f, ScalarT lower, ScalarT upper)
-      {
-        const ScalarT above = Math::above(x - lower, ZERO<RealT>);
-        const ScalarT below = Math::below(x - upper, ZERO<RealT>);
-        return (above * below + (ONE<RealT> - below) * Math::sigmoid(-f) + (ONE<RealT> - above) * Math::sigmoid(f)) * f;
-      }
-
-      /**
-       * @brief Smooth clamp between moving limits
-       *
-       * Math::clamp asserts the order of the limits, which solver iterates can violate at zero current.
-       *
-       * @param[in] x Argument.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Limited argument.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Reecd<scalar_type, index_type>::clampMoving(ScalarT x, ScalarT lower, ScalarT upper)
-      {
-        return lower + Math::ramp(x - lower) - Math::ramp(x - upper);
-      }
-
-      /**
-       * @brief Smooth nonnegative square root
-       *
-       * Differentiable where the current circle closes.
-       *
-       * @param[in] x Argument.
-       * @return Square root of the positive part of @p x.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Reecd<scalar_type, index_type>::sqrtramp(ScalarT x)
-      {
-        const RealT   width  = ONE<RealT> / Math::MU<RealT>;
-        const RealT   knee   = static_cast<RealT>(1.0e-6);
-        const ScalarT hinged = HALF<RealT> * (x + std::sqrt(x * x + knee * knee));
-        return hinged / std::sqrt(hinged + width * width);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Reecd<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Reecd");
+        const Model::InitialValueReader initial_values(data, "Reecd");
+        const Model::ParameterReader    reader(data, "Reecd");
+
+        iqcmd_  = initial_values.requireReal(InitialValue::iqcmd);
+        ipcmd_  = initial_values.requireReal(InitialValue::ipcmd);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pe_     = initial_values.readReal(InitialValue::pe).value_or(pe_);
+        qgen_   = initial_values.readReal(InitialValue::qgen).value_or(qgen_);
+        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        paux_   = initial_values.readReal(InitialValue::paux).value_or(paux_);
+        qext_   = initial_values.readReal(InitialValue::qext).value_or(qext_);
+        pfaref_ = initial_values.readReal(InitialValue::pfaref).value_or(pfaref_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
 
         Vcmpflag_  = reader.readBool(Params::Vcmpflag).value_or(Vcmpflag_);
         PfFlag_    = reader.readBool(Params::PfFlag).value_or(PfFlag_);
@@ -912,42 +501,31 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::iqcmd, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::IQCMD)]; });
+                      { return y_.getData()[IQCMD]; });
         monitor_->set(Variable::ipcmd, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::IPCMD)]; });
+                      { return y_.getData()[IPCMD]; });
         monitor_->set(Variable::vmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::VM)]; });
+                      { return y_.getData()[VM]; });
         monitor_->set(Variable::pmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::PM)]; });
+                      { return y_.getData()[PM]; });
         monitor_->set(Variable::vcomp, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::VCOMP)]; });
+                      { return y_.getData()[VCOMP]; });
         monitor_->set(Variable::pord, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::PORD)]; });
+                      { return y_.getData()[PORD]; });
         monitor_->set(Variable::qref, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::QSEL)]; });
+                      { return y_.getData()[QSEL]; });
         monitor_->set(Variable::sdip, [this]
-                      { return Math::outside(y_.getData()[static_cast<size_t>(ReecdInternalVariables::VM)], Vdip_, Vup_); });
+                      { return Math::outside(y_.getData()[VM], Vdip_, Vup_); });
         monitor_->set(Variable::iqmax, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::IQMAX)]; });
+                      { return y_.getData()[IQMAX]; });
         monitor_->set(Variable::ipmax, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::IPMAX)]; });
+                      { return y_.getData()[IPMAX]; });
         monitor_->set(Variable::iqv, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::IQINJ)]; });
+                      { return y_.getData()[IQINJ]; });
         monitor_->set(Variable::vqctrl, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::VPIQ)]; });
+                      { return y_.getData()[VPIQ]; });
         monitor_->set(Variable::iqbase, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecdInternalVariables::IQBASE)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Reecd<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Reecd: Trv, Tp, Tiq, Tpord, and Tr1 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[IQBASE]; });
       }
 
       /**
@@ -956,20 +534,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Reecd<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Trv_ < TIME_CONSTANT_MINIMUM || Tp_ < TIME_CONSTANT_MINIMUM || Tiq_ < TIME_CONSTANT_MINIMUM || Tpord_ < TIME_CONSTANT_MINIMUM || Tr1_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Trv_   = std::max(Trv_, TIME_CONSTANT_MINIMUM);
-        Tp_    = std::max(Tp_, TIME_CONSTANT_MINIMUM);
-        Tiq_   = std::max(Tiq_, TIME_CONSTANT_MINIMUM);
-        Tpord_ = std::max(Tpord_, TIME_CONSTANT_MINIMUM);
-        Tr1_   = std::max(Tr1_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<REECD_MANIFEST>({&Trv_, &Tp_, &Tiq_, &Tpord_, &Tr1_});
 
         this->setComponentBase(MVABase_ * static_cast<RealT>(1.0e6));
 
@@ -1043,17 +608,6 @@ namespace GridKit
         }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Reecd<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Reecd<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Controller
   } // namespace PhasorDynamics
 } // namespace GridKit

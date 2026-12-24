@@ -7,15 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/MAXEX2/Maxex2.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/MAXEX2/Maxex2Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
       Maxex2<scalar_type, index_type>::Maxex2(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Maxex2InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Maxex2ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Maxex2CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Maxex2InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Maxex2<scalar_type, index_type>::~Maxex2()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Maxex2<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Maxex2<scalar_type, index_type>::~Maxex2() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Maxex2<scalar_type, index_type>::allocate()
       {
-        const auto VOEL = static_cast<size_t>(Maxex2InternalVariables::VOEL);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Maxex2ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Maxex2SignalOutputs::voel>())
         {
-          port.link(&y[VOEL], &(this->getVariableIndex(static_cast<IdxT>(VOEL))));
+          port.link(&y[VOEL], &indices[VOEL]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the MAXEX2 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -117,77 +81,42 @@ namespace GridKit
         checks.check(!EorIField_ || ports_.in.template get<Maxex2SignalInputs::ifd>().connected(), "ifd signal is required when EorIField is true");
         checks.check(ports_.out.template get<Maxex2SignalOutputs::voel>().connected(), "voel output signal must be assigned");
 
-        auto check_attached_signal = [&]<Maxex2SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Maxex2SignalInputs::efd>("efd");
-        check_attached_signal.template operator()<Maxex2SignalInputs::ifd>("ifd");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Maxex2<scalar_type, index_type>::initialize()
       {
-        const auto VOEL = static_cast<size_t>(Maxex2InternalVariables::VOEL);
-        const auto XT   = static_cast<size_t>(Maxex2InternalVariables::XT);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Maxex2: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::efd>())
-        {
-          efd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT efd{efd_};
+        const ScalarT ifd{ifd_};
 
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT uf     = ((ONE<RealT> - ifd_on_) * efd + ifd_on_ * ifd) / FieldRated_;
+        const ScalarT over   = Math::above(uf, Field1_);
+        const ScalarT tallow = Time1_ + Math::linseg(uf, Field1_, Field2_, Time2_ - Time1_) + Math::linseg(uf, Field2_, Field3_, Time3_ - Time2_);
 
-        const RealT efd = static_cast<RealT>(efd_set_);
-        const RealT ifd = static_cast<RealT>(ifd_set_);
+        y[VOEL] = voel_;
+        y[XT]   = over * Time1_ / (tallow * (ONE<RealT> - over));
 
-        ret = std::isfinite(efd) && std::isfinite(ifd);
-        if (!ret)
-        {
-          Log::error() << "Maxex2: initial values must be finite\n";
-          return 1;
-        }
+        w[EFD] = ScalarT{efd_};
+        w[IFD] = ScalarT{ifd_};
 
-        const RealT uf     = ((ONE<RealT> - ifd_on_) * efd + ifd_on_ * ifd) / FieldRated_;
-        const RealT tallow = Time1_ + Math::linseg(uf, Field1_, Field2_, Time2_ - Time1_) + Math::linseg(uf, Field2_, Field3_, Time3_ - Time2_);
-        const RealT over   = Math::above(uf, Field1_);
-        const RealT xt     = over * Time1_ / (tallow * (ONE<RealT> - over));
-
-        ret = xt < HALF<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Maxex2: initial field exceeds the first point of the characteristic\n";
-          return 1;
-        }
-
-        const RealT voel = ZERO<RealT>;
-
-        y[VOEL] = voel;
-        y[XT]   = xt;
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -206,78 +135,30 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Maxex2<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VOEL = static_cast<size_t>(Maxex2InternalVariables::VOEL);
-        const auto XT   = static_cast<size_t>(Maxex2InternalVariables::XT);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VOEL] = true;
         tag_[XT]   = true;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Maxex2<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Maxex2<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Maxex2<scalar_type, index_type>::setSignalIndices()
+      void Maxex2<scalar_type, index_type>::gather()
       {
-        const auto EFD = static_cast<size_t>(Maxex2ExternalVariables::EFD);
-        const auto IFD = static_cast<size_t>(Maxex2ExternalVariables::IFD);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::efd>())
-        {
-          ws_indices_[EFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Maxex2<scalar_type, index_type>::evaluateResidual()
       {
-        const auto EFD = static_cast<size_t>(Maxex2ExternalVariables::EFD);
-        const auto IFD = static_cast<size_t>(Maxex2ExternalVariables::IFD);
-
-        auto* ws = ws_.getData();
-
-        ws[EFD] = efd_set_;
-        ws[IFD] = ifd_set_;
-
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::efd>())
-        {
-          ws[EFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -286,39 +167,21 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Maxex2<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto VOEL = static_cast<size_t>(Maxex2InternalVariables::VOEL);
-        const auto XT   = static_cast<size_t>(Maxex2InternalVariables::XT);
-
-        const auto EFD = static_cast<size_t>(Maxex2ExternalVariables::EFD);
-        const auto IFD = static_cast<size_t>(Maxex2ExternalVariables::IFD);
-
         const ScalarT voel = y[VOEL];
         const ScalarT xt   = y[XT];
 
         const ScalarT voel_dot = yp[VOEL];
         const ScalarT xt_dot   = yp[XT];
 
-        const ScalarT efd = ws[EFD];
-        const ScalarT ifd = ws[IFD];
+        const ScalarT efd = w[EFD];
+        const ScalarT ifd = w[IFD];
 
         const ScalarT uf      = ((ONE<RealT> - ifd_on_) * efd + ifd_on_ * ifd) / FieldRated_;
         const ScalarT eu      = FieldDes_ - uf;
@@ -339,18 +202,24 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Maxex2<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Maxex2");
+        const Model::InitialValueReader initial_values(data, "Maxex2");
+        const Model::ParameterReader    reader(data, "Maxex2");
+
+        voel_ = initial_values.requireReal(InitialValue::voel);
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
 
         EorIField_  = reader.readBool(Params::EorIField).value_or(EorIField_);
         FieldRated_ = reader.readReal(Params::FieldRated).value_or(FieldRated_);
@@ -376,20 +245,9 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::voel, [this]
-                      { return y_.getData()[static_cast<size_t>(Maxex2InternalVariables::VOEL)]; });
+                      { return y_.getData()[VOEL]; });
         monitor_->set(Variable::timer, [this]
-                      { return y_.getData()[static_cast<size_t>(Maxex2InternalVariables::XT)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Maxex2<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Maxex2: Time1, Time2, and Time3 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[XT]; });
       }
 
       /**
@@ -398,18 +256,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Maxex2<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Time1_ < TIME_CONSTANT_MINIMUM || Time2_ < TIME_CONSTANT_MINIMUM || Time3_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Time1_ = std::max(Time1_, TIME_CONSTANT_MINIMUM);
-        Time2_ = std::max(Time2_, TIME_CONSTANT_MINIMUM);
-        Time3_ = std::max(Time3_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<MAXEX2_MANIFEST>({&Time1_, &Time2_, &Time3_});
 
         if (EorIField_)
         {

@@ -72,6 +72,8 @@ namespace GridKit
       ii,         ///< Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status
       freq,       ///< Bus frequency, absolute per unit
+      speed,      ///< Speed deviation
+      bsh,        ///< Shunt susceptance on component base
     };
 
     /**
@@ -147,6 +149,8 @@ namespace GridKit
             {Cim5ptrInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {Cim5ptrInitialValues::in_service, "boolean", "Initial service status"},
             {Cim5ptrInitialValues::freq, "p.u.", "Bus frequency, absolute per unit"},
+            {Cim5ptrInitialValues::speed, "p.u.", "Speed deviation"},
+            {Cim5ptrInitialValues::bsh, "p.u.", "Shunt susceptance on component base"},
         }},
     };
 

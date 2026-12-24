@@ -7,16 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LDEV1/Ldev1.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LDEV1/Ldev1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -36,66 +34,19 @@ namespace GridKit
     Ldev1<scalar_type, index_type>::Ldev1(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<Ldev1InternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<Ldev1ExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<Ldev1CouplingTerms>());
+
       initializeParameters(data);
       initializeMonitor();
-      size_ = static_cast<IdxT>(Utilities::enum_size<Ldev1InternalVariables>());
     }
 
     template <typename scalar_type, typename index_type>
-    Ldev1<scalar_type, index_type>::~Ldev1()
-    {
-    }
-
-    /**
-     * @brief Set the component ID
-     */
-    template <typename scalar_type, typename index_type>
-    int Ldev1<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-    {
-      gridkit_component_id_ = component_id;
-      return 0;
-    }
-
-    /**
-     * @brief Allocate the model vectors
-     */
-    template <typename scalar_type, typename index_type>
-    int Ldev1<scalar_type, index_type>::allocate()
-    {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<size_t>(size_);
-
-      tag_.assign(size, false);
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      wb_.resize(2);
-      wb_.setToZero();
-      h_.resize(2);
-      h_.setToZero();
-
-      const auto signal_size = Utilities::enum_size<Ldev1ExternalVariables>();
-      ws_.resize(static_cast<IdxT>(signal_size));
-      ws_.setToZero();
-      ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      allocated_ = true;
-      return 0;
-    }
+    Ldev1<scalar_type, index_type>::~Ldev1() = default;
 
     /**
      * @brief Validate the LDEV1 configuration
-     *
-     * Operating-point feasibility is checked by initialize().
      *
      * @return The configuration checks; passed() when valid.
      */
@@ -104,150 +55,104 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Ldev1");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
       checks.check(FrA_ + FrB_ + FrC_ <= ONE<RealT>, "FrA, FrB, and FrC must not sum above 1");
       checks.check(FcA_ == ZERO<RealT> && FcB_ == ZERO<RealT> && FcC_ == ZERO<RealT>, "FcA, FcB, and FcC must be 0; cease and reconnect logic is not modeled");
       checks.check(Ipmin_ < Ipmax_ && Iqmin_ < Iqmax_, "Ipmin and Iqmin must be less than Ipmax and Iqmax");
 
-      auto check_attached_signal = [&]<Ldev1SignalInputs variable>(const char* name)
-      {
-        if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-        {
-          checks.fail(std::format("{} signal attached with no linked source", name));
-        }
-      };
-
-      check_attached_signal.template operator()<Ldev1SignalInputs::freq>("freq");
+      this->verifySignalInputs(ports_, checks);
 
       return checks;
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Ldev1<scalar_type, index_type>::initialize()
     {
-      const auto PCTRL = static_cast<size_t>(Ldev1InternalVariables::PCTRL);
-      const auto QCTRL = static_cast<size_t>(Ldev1InternalVariables::QCTRL);
-      const auto DP    = static_cast<size_t>(Ldev1InternalVariables::DP);
-      const auto DQ    = static_cast<size_t>(Ldev1InternalVariables::DQ);
-      const auto WF    = static_cast<size_t>(Ldev1InternalVariables::WF);
-      const auto VF    = static_cast<size_t>(Ldev1InternalVariables::VF);
-      const auto IPA   = static_cast<size_t>(Ldev1InternalVariables::IPA);
-      const auto IQA   = static_cast<size_t>(Ldev1InternalVariables::IQA);
-      const auto IPB   = static_cast<size_t>(Ldev1InternalVariables::IPB);
-      const auto IQB   = static_cast<size_t>(Ldev1InternalVariables::IQB);
-      const auto IPC   = static_cast<size_t>(Ldev1InternalVariables::IPC);
-      const auto IQC   = static_cast<size_t>(Ldev1InternalVariables::IQC);
-      const auto IPD   = static_cast<size_t>(Ldev1InternalVariables::IPD);
-      const auto IQD   = static_cast<size_t>(Ldev1InternalVariables::IQD);
-      const auto IR    = static_cast<size_t>(Ldev1InternalVariables::IR);
-      const auto II    = static_cast<size_t>(Ldev1InternalVariables::II);
-
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Ldev1: cannot initialize with invalid configuration\n";
         return 1;
       }
-
-      auto* y = y_.getData();
-
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
-
-      if (auto port = ports_.in.template get<Ldev1SignalInputs::freq>())
+      if (!in_service_)
       {
-        freq_set_ = static_cast<RealT>(port.readSignal());
+        return this->initializeOutOfService();
       }
 
-      const RealT freq = static_cast<RealT>(freq_set_);
+      auto*       y   = y_.getData();
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-      if (!ret)
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT freq{freq_};
+
+      const ScalarT p = -(vr * ir + vi * ii);
+
+      if (p <= ZERO<RealT>)
       {
-        Log::error() << "Ldev1: initial values must be finite\n";
+        Log::error() << "Ldev1: the load base needs active power drawn from the bus\n";
         return 1;
       }
+      this->setComponentBase(static_cast<RealT>(p * va_system_base_ / Lf_));
+      Vinit_ = static_cast<RealT>(ec);
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldev1: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT p = -(vr * ir + vi * ii);
-      const RealT q = -(vi * ir - vr * ii);
-
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldev1: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      this->setComponentBase(p * va_system_base_ / Lf_);
-      Vinit_            = ec;
-      const RealT ipset = Lf_ / ec;
-      const RealT iqset = this->toComponentBase(q) / ec;
-
-      ret = Ipmin_ < ipset && ipset < Ipmax_;
-      if (!ret)
-      {
-        Log::error() << "Ldev1: initial active current is outside the limits\n";
-        return 1;
-      }
-
-      ret = Iqmin_ < iqset && iqset < Iqmax_;
-      if (!ret)
-      {
-        Log::error() << "Ldev1: initial reactive current is outside the limits\n";
-        return 1;
-      }
-
-      const RealT wf    = freq - ONE<RealT>;
-      const RealT vf    = ec;
-      const RealT dp    = ec;
-      const RealT dq    = ec;
-      const RealT vd    = Math::max(vf, Vmin_);
-      const RealT pctrl = vd * inverseClamp(ipset, Ipmin_, Ipmax_);
-      const RealT qctrl = vd * inverseClamp(iqset, Iqmin_, Iqmax_);
-      Pinit_            = pctrl - Kdroop_ * Math::deadband2(freq_system_base_ * wf, freq_system_base_ * -Dbd_, freq_system_base_ * Dbd_) / freq_system_base_;
-      Qinit_            = qctrl;
-      const RealT ipa   = ipset;
-      const RealT ipb   = ipset;
-      const RealT ipc   = ipset;
-      const RealT ipd   = ipset;
-      const RealT iqa   = iqset;
-      const RealT iqb   = iqset;
-      const RealT iqc   = iqset;
-      const RealT iqd   = iqset;
+      const ScalarT wf    = freq - ONE<RealT>;
+      const ScalarT vd    = Math::max(ec, Vmin_);
+      const ScalarT pctrl = vd * Lf_ / ec;
+      const ScalarT q     = -(vi * ir - vr * ii);
+      const ScalarT qctrl = vd * this->toComponentBase(q) / ec;
+      const ScalarT logv  = std::log(vd / Vinit_);
+      Pinit_              = static_cast<RealT>(pctrl - Kdroop_ * Math::deadband2(freq_system_base_ * wf, freq_system_base_ * -Dbd_, freq_system_base_ * Dbd_) / freq_system_base_);
+      const ScalarT wdb   = Math::deadband2(freq_system_base_ * wf, freq_system_base_ * -Dbd_, freq_system_base_ * Dbd_) / freq_system_base_;
+      const ScalarT pin   = Pinit_ + Kdroop_ * wdb;
+      const ScalarT pctl  = Math::leadlag(pin, pctrl, Tap1_, Tb_);
+      const ScalarT ipva  = Math::clamp(pctl * std::exp(nPA_ * logv) / vd, Ipmin_, Ipmax_);
+      const ScalarT ipvb  = Math::clamp(pctl * std::exp(nPB_ * logv) / vd, Ipmin_, Ipmax_);
+      const ScalarT ipvc  = Math::clamp(pctl * std::exp(nPC_ * logv) / vd, Ipmin_, Ipmax_);
+      const ScalarT ipvd  = Math::clamp(pctl * std::exp(nPD_ * logv) / vd, Ipmin_, Ipmax_);
+      Qinit_              = static_cast<RealT>(qctrl);
+      const ScalarT qin{Qinit_};
+      const ScalarT qctl = Math::leadlag(qin, qctrl, Tap1_, Tb_);
+      const ScalarT iqva = Math::clamp(qctl * std::exp(nQA_ * logv) / vd, Iqmin_, Iqmax_);
+      const ScalarT iqvb = Math::clamp(qctl * std::exp(nQB_ * logv) / vd, Iqmin_, Iqmax_);
+      const ScalarT iqvc = Math::clamp(qctl * std::exp(nQC_ * logv) / vd, Iqmin_, Iqmax_);
+      const ScalarT iqvd = Math::clamp(qctl * std::exp(nQD_ * logv) / vd, Iqmin_, Iqmax_);
 
       y[PCTRL] = pctrl;
       y[QCTRL] = qctrl;
-      y[DP]    = dp;
-      y[DQ]    = dq;
+      y[DP]    = ec;
+      y[DQ]    = ec;
       y[WF]    = wf;
-      y[VF]    = vf;
-      y[IPA]   = ipa;
-      y[IQA]   = iqa;
-      y[IPB]   = ipb;
-      y[IQB]   = iqb;
-      y[IPC]   = ipc;
-      y[IQC]   = iqc;
-      y[IPD]   = ipd;
-      y[IQD]   = iqd;
-      y[IR]    = ir;
-      y[II]    = ii;
+      y[VF]    = ec;
+      y[IPA]   = ipva;
+      y[IQA]   = iqva;
+      y[IPB]   = ipvb;
+      y[IQB]   = iqvb;
+      y[IPC]   = ipvc;
+      y[IQC]   = iqvc;
+      y[IPD]   = ipvd;
+      y[IQD]   = iqvd;
+      y[Y_IR]  = ir_;
+      y[Y_II]  = ii_;
 
+      w[FREQ] = ScalarT{freq_};
+
+      w_.setDataUpdated();
+      auto* h = h_.getData();
+      h[H_IR] = y[Y_IR];
+      h[H_II] = y[Y_II];
+      h_.setDataUpdated();
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -266,104 +171,64 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Ldev1<scalar_type, index_type>::tagDifferentiable()
     {
-      const auto PCTRL = static_cast<size_t>(Ldev1InternalVariables::PCTRL);
-      const auto QCTRL = static_cast<size_t>(Ldev1InternalVariables::QCTRL);
-      const auto DP    = static_cast<size_t>(Ldev1InternalVariables::DP);
-      const auto DQ    = static_cast<size_t>(Ldev1InternalVariables::DQ);
-      const auto WF    = static_cast<size_t>(Ldev1InternalVariables::WF);
-      const auto VF    = static_cast<size_t>(Ldev1InternalVariables::VF);
-      const auto IPA   = static_cast<size_t>(Ldev1InternalVariables::IPA);
-      const auto IQA   = static_cast<size_t>(Ldev1InternalVariables::IQA);
-      const auto IPB   = static_cast<size_t>(Ldev1InternalVariables::IPB);
-      const auto IQB   = static_cast<size_t>(Ldev1InternalVariables::IQB);
-      const auto IPC   = static_cast<size_t>(Ldev1InternalVariables::IPC);
-      const auto IQC   = static_cast<size_t>(Ldev1InternalVariables::IQC);
-      const auto IPD   = static_cast<size_t>(Ldev1InternalVariables::IPD);
-      const auto IQD   = static_cast<size_t>(Ldev1InternalVariables::IQD);
-
       std::fill(tag_.begin(), tag_.end(), false);
-      tag_[PCTRL] = true;
-      tag_[QCTRL] = true;
-      tag_[DP]    = true;
-      tag_[DQ]    = true;
-      tag_[WF]    = true;
-      tag_[VF]    = true;
-      tag_[IPA]   = true;
-      tag_[IQA]   = true;
-      tag_[IPB]   = true;
-      tag_[IQB]   = true;
-      tag_[IPC]   = true;
-      tag_[IQC]   = true;
-      tag_[IPD]   = true;
-      tag_[IQD]   = true;
+      tag_[PCTRL] = in_service_;
+      tag_[QCTRL] = in_service_;
+      tag_[DP]    = in_service_;
+      tag_[DQ]    = in_service_;
+      tag_[WF]    = in_service_;
+      tag_[VF]    = in_service_;
+      tag_[IPA]   = in_service_;
+      tag_[IQA]   = in_service_;
+      tag_[IPB]   = in_service_;
+      tag_[IQB]   = in_service_;
+      tag_[IPC]   = in_service_;
+      tag_[IQC]   = in_service_;
+      tag_[IPD]   = in_service_;
+      tag_[IQD]   = in_service_;
       return 0;
     }
 
-    /**
-     * @brief Set every absolute tolerance to the solver relative tolerance
-     */
     template <typename scalar_type, typename index_type>
-    int Ldev1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int Ldev1<scalar_type, index_type>::setIndices()
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-      return 0;
+      this->setInputIndices(ports_);
+      auto*       w_indices = w_indices_.getData();
+      auto*       h_indices = h_indices_.getData();
+      const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+      h_indices_.setDataUpdated();
+      return w_indices_.setDataUpdated();
     }
 
-    /**
-     * @brief Set the system variable indices of the connected signal inputs
-     */
     template <typename scalar_type, typename index_type>
-    int Ldev1<scalar_type, index_type>::setSignalIndices()
+    void Ldev1<scalar_type, index_type>::gather()
     {
-      const auto FREQ = static_cast<size_t>(Ldev1ExternalVariables::FREQ);
+      this->gatherInputs(ports_);
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
+    }
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<Ldev1SignalInputs::freq>())
+    template <typename scalar_type, typename index_type>
+    void Ldev1<scalar_type, index_type>::scatter()
+    {
+      const auto* h   = h_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      if (bus.canScatter())
       {
-        ws_indices_[FREQ] = port.signalVariableIndex();
+        bus->Ir() += h[H_IR];
+        bus->Ii() += h[H_II];
       }
-
-      return 0;
     }
 
-    /**
-     * @brief Refresh the interface values and evaluate the residuals
-     */
     template <typename scalar_type, typename index_type>
     int Ldev1<scalar_type, index_type>::evaluateResidual()
     {
-      const auto FREQ = static_cast<size_t>(Ldev1ExternalVariables::FREQ);
-
-      auto* ws = ws_.getData();
-
-      ws[FREQ] = freq_set_;
-
-      if (auto port = ports_.in.template get<Ldev1SignalInputs::freq>())
-      {
-        ws[FREQ] = port.readSignal();
-      }
-
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-
-      evaluateInternalResidual(y, yp, wb, ws, f);
-      f_.setDataUpdated();
-
-      auto* h = h_.getData();
-      evaluateBusResidual(y, yp, wb, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>
@@ -372,43 +237,17 @@ namespace GridKit
       return monitor_.get();
     }
 
-    /**
-     * @brief Evaluate the internal residual
-     *
-     * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[in] ws Signal values.
-     * @param[out] f Internal residuals.
-     */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) inline int Ldev1<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT* y,
         const ScalarT* yp,
-        const ScalarT* wb,
-        const ScalarT* ws,
+        const ScalarT* w,
         ScalarT*       f)
     {
-      const auto PCTRL = static_cast<size_t>(Ldev1InternalVariables::PCTRL);
-      const auto QCTRL = static_cast<size_t>(Ldev1InternalVariables::QCTRL);
-      const auto DP    = static_cast<size_t>(Ldev1InternalVariables::DP);
-      const auto DQ    = static_cast<size_t>(Ldev1InternalVariables::DQ);
-      const auto WF    = static_cast<size_t>(Ldev1InternalVariables::WF);
-      const auto VF    = static_cast<size_t>(Ldev1InternalVariables::VF);
-      const auto IPA   = static_cast<size_t>(Ldev1InternalVariables::IPA);
-      const auto IQA   = static_cast<size_t>(Ldev1InternalVariables::IQA);
-      const auto IPB   = static_cast<size_t>(Ldev1InternalVariables::IPB);
-      const auto IQB   = static_cast<size_t>(Ldev1InternalVariables::IQB);
-      const auto IPC   = static_cast<size_t>(Ldev1InternalVariables::IPC);
-      const auto IQC   = static_cast<size_t>(Ldev1InternalVariables::IQC);
-      const auto IPD   = static_cast<size_t>(Ldev1InternalVariables::IPD);
-      const auto IQD   = static_cast<size_t>(Ldev1InternalVariables::IQD);
-      const auto IR    = static_cast<size_t>(Ldev1InternalVariables::IR);
-      const auto II    = static_cast<size_t>(Ldev1InternalVariables::II);
-
-      const auto FREQ = static_cast<size_t>(Ldev1ExternalVariables::FREQ);
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
 
       const ScalarT pctrl = y[PCTRL];
       const ScalarT qctrl = y[QCTRL];
@@ -424,8 +263,8 @@ namespace GridKit
       const ScalarT iqc   = y[IQC];
       const ScalarT ipd   = y[IPD];
       const ScalarT iqd   = y[IQD];
-      const ScalarT ir    = y[IR];
-      const ScalarT ii    = y[II];
+      const ScalarT ir    = y[Y_IR];
+      const ScalarT ii    = y[Y_II];
 
       const ScalarT pctrl_dot = yp[PCTRL];
       const ScalarT qctrl_dot = yp[QCTRL];
@@ -442,11 +281,11 @@ namespace GridKit
       const ScalarT ipd_dot   = yp[IPD];
       const ScalarT iqd_dot   = yp[IQD];
 
-      const ScalarT freq = ws[FREQ];
+      const ScalarT freq = w[FREQ];
 
-      const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-      const ScalarT vr = wb[0];
-      const ScalarT vi = wb[1];
+      const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
 
       const ScalarT wdb  = Math::deadband2(freq_system_base_ * wf, freq_system_base_ * -Dbd_, freq_system_base_ * Dbd_) / freq_system_base_;
       const ScalarT pin  = Pinit_ + Kdroop_ * wdb + Gvp_ * (ec - dp);
@@ -480,33 +319,20 @@ namespace GridKit
       f[IQC]   = -iqc_dot + (iqvc - iqc) / Tnum_;
       f[IPD]   = -ipd_dot + (ipvd - ipd) / Tnum_;
       f[IQD]   = -iqd_dot + (iqvd - iqd) / Tnum_;
-      f[IR]    = -this->toComponentBase(ir) - (vr * ipt + vi * iqt) / ec;
-      f[II]    = -this->toComponentBase(ii) - (vi * ipt - vr * iqt) / ec;
-
+      f[Y_IR]  = -this->toComponentBase(ir) - (vr * ipt + vi * iqt) / ec;
+      f[Y_II]  = -this->toComponentBase(ii) - (vi * ipt - vr * iqt) / ec;
       return 0;
     }
 
-    /**
-     * @brief Evaluate the terminal-current contribution to the bus
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] h Bus-current contributions on system base.
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Ldev1<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+    __attribute__((always_inline)) inline int Ldev1<scalar_type, index_type>::evaluateCouplingResidual(
+        const ScalarT* y,
+        const ScalarT*,
+        const ScalarT*,
+        ScalarT* h)
     {
-      const auto IR = static_cast<size_t>(Ldev1InternalVariables::IR);
-      const auto II = static_cast<size_t>(Ldev1InternalVariables::II);
-
-      h[0] = y[IR];
-      h[1] = y[II];
-
+      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
       return 0;
     }
 
@@ -515,26 +341,9 @@ namespace GridKit
     //
 
     /**
-     * @brief Invert the smooth clamp strictly inside its limits
+     * @brief Read the parameters and initial values out of the model data
      *
-     * Used only by initialize().
-     *
-     * @param[in] value Smooth-clamp output strictly between the limits.
-     * @param[in] lower Lower limit.
-     * @param[in] upper Upper limit.
-     * @return Input whose smooth-clamp output equals @p value.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Ldev1<scalar_type, index_type>::RealT Ldev1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-    {
-      const RealT mu = Math::MU<RealT>;
-      return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-    }
-
-    /**
-     * @brief Read the parameters out of the model data
-     *
-     * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+     * Omitted parameters keep their defaults. The operating point supplies the required values.
      *
      * @param[in] data Parameters and monitored-variable selections.
      */
@@ -545,10 +354,13 @@ namespace GridKit
       using InitialValue = typename ModelDataT::InitialValues;
 
       const Model::InitialValueReader initial_values(data, "Ldev1");
-      const Model::ParameterReader    reader(data, "Ldev1");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      const Model::ParameterReader reader(data, "Ldev1");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_   = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+      ii_   = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+      freq_ = initial_values.readReal(InitialValue::freq).value_or(freq_);
+
       Lfm_    = reader.readNonNegative(Params::Lfm).value_or(Lfm_);
       Tfltr_  = reader.readNonNegative(Params::Tfltr).value_or(Tfltr_);
       Dbd_    = reader.readNonNegative(Params::Dbd).value_or(Dbd_);
@@ -591,26 +403,15 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[static_cast<size_t>(Ldev1InternalVariables::IR)]; });
+                    { return y_.getData()[Y_IR]; });
       monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[static_cast<size_t>(Ldev1InternalVariables::II)]; });
+                    { return y_.getData()[Y_II]; });
       monitor_->set(Variable::p, [this]
-                    { return Vr() * y_.getData()[static_cast<size_t>(Ldev1InternalVariables::IR)] + Vi() * y_.getData()[static_cast<size_t>(Ldev1InternalVariables::II)]; });
+                    { return w_.getData()[VR] * y_.getData()[Y_IR] + w_.getData()[VI] * y_.getData()[Y_II]; });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[static_cast<size_t>(Ldev1InternalVariables::IR)] - Vr() * y_.getData()[static_cast<size_t>(Ldev1InternalVariables::II)]; });
+                    { return w_.getData()[VI] * y_.getData()[Y_IR] - w_.getData()[VR] * y_.getData()[Y_II]; });
       monitor_->set(Variable::vfilt, [this]
-                    { return y_.getData()[static_cast<size_t>(Ldev1InternalVariables::VF)]; });
-    }
-
-    /**
-     * @brief Log the time constant warning
-     *
-     * @note Printed at most once per model type.
-     */
-    template <typename scalar_type, typename index_type>
-    void Ldev1<scalar_type, index_type>::logTimeConstantWarning()
-    {
-      Log::warning() << "Ldev1: Tfltr, Tvp, Tvq, Tb, and Tnum below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                    { return y_.getData()[VF]; });
     }
 
     /**
@@ -619,35 +420,22 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Ldev1<scalar_type, index_type>::setDerivedParameters()
     {
-      if (Tfltr_ < TIME_CONSTANT_MINIMUM || Tvp_ < TIME_CONSTANT_MINIMUM || Tvq_ < TIME_CONSTANT_MINIMUM || Tb_ < TIME_CONSTANT_MINIMUM || Tnum_ < TIME_CONSTANT_MINIMUM)
-      {
-        static std::atomic<bool> time_constant_warning_flag_{false};
-        if (!time_constant_warning_flag_.exchange(true))
-        {
-          logTimeConstantWarning();
-        }
-      }
-
-      Tfltr_ = std::max(Tfltr_, TIME_CONSTANT_MINIMUM);
-      Tvp_   = std::max(Tvp_, TIME_CONSTANT_MINIMUM);
-      Tvq_   = std::max(Tvq_, TIME_CONSTANT_MINIMUM);
-      Tb_    = std::max(Tb_, TIME_CONSTANT_MINIMUM);
-      Tnum_  = std::max(Tnum_, TIME_CONSTANT_MINIMUM);
+      floorTimeConstants<LDEV1_MANIFEST>({&Tfltr_, &Tvp_, &Tvq_, &Tb_, &Tnum_});
 
       Lf_ = Lfm_;
       if (Lfm_ < static_cast<RealT>(1.0e-3))
       {
         Lf_ = ONE<RealT>;
       }
-      if (Tvp_ > TIME_CONSTANT_MINIMUM)
+      if (Tvp_ > TIME_CONSTANT_MINIMUM<RealT>)
       {
         Gvp_ = Kvp_ / Tvp_;
       }
-      if (Tvq_ > TIME_CONSTANT_MINIMUM)
+      if (Tvq_ > TIME_CONSTANT_MINIMUM<RealT>)
       {
         Gvq_ = Kvq_ / Tvq_;
       }
-      if (Tb_ > TIME_CONSTANT_MINIMUM)
+      if (Tb_ > TIME_CONSTANT_MINIMUM<RealT>)
       {
         Tap1_ = Ta_;
       }
@@ -655,28 +443,5 @@ namespace GridKit
       Vmin_ = static_cast<RealT>(1.0e-3);
     }
 
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldev1<scalar_type, index_type>::Vr()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldev1<scalar_type, index_type>::Vi()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldev1<scalar_type, index_type>::Ir()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldev1<scalar_type, index_type>::Ii()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-    }
   } // namespace PhasorDynamics
 } // namespace GridKit

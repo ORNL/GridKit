@@ -82,6 +82,7 @@ namespace GridKit
         vuel,  ///< Under-excitation limiter input
         vref,  ///< Voltage-control reference
         iref,  ///< Field-current reference
+        ve,    ///< Alternator voltage behind commutation
       };
 
       /**
@@ -166,6 +167,7 @@ namespace GridKit
               {EsurryInitialValues::vuel, "p.u.", "Under-excitation limiter input"},
               {EsurryInitialValues::vref, "p.u.", "Voltage-control reference"},
               {EsurryInitialValues::iref, "p.u.", "Field-current reference"},
+              {EsurryInitialValues::ve, "p.u.", "Alternator voltage behind commutation"},
           }},
       };
 

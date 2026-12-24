@@ -71,12 +71,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|------------------------------------------
-`pmech`  | Input  | Unknown | Mechanical power
-`pelec`  | Input  | Known   | Electrical power; required
-`speedt` | Output | Known   | Turbine speed output, absolute per unit
-`speedg` | Output | Known   | Generator speed output, absolute per unit
+Name     | Port   | Init  | Description
+---------|--------|-------|------------------------------------------
+`pmech`  | Input  | Known | Mechanical power
+`pelec`  | Input  | Known | Electrical power; required
+`speedt` | Output | Known | Turbine speed output, absolute per unit
+`speedg` | Output | Known | Generator speed output, absolute per unit
 
 ## Model Variables
 
@@ -146,13 +146,14 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{e} &\leftarrow \text{electrical power}
-\end{aligned}
-```
+Symbol         | Units  | JSON     | Description                               | Default
+---------------|--------|----------|-------------------------------------------|--------
+$\omega_t$     | [p.u.] | `speedt` | Turbine speed output, absolute per unit   |
+$\omega_g$     | [p.u.] | `speedg` | Generator speed output, absolute per unit |
+$P_\mathrm{e}$ | [p.u.] | `pelec`  | Electrical power                          | 0.0
+$P_\mathrm{m}$ | [p.u.] | `pmech`  | Mechanical power                          | 0.0
 
 ### Internal Initialization
 
@@ -160,24 +161,11 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  \omega_t &\leftarrow \omega_0 \\
-  \omega_g &\leftarrow \omega_0 \\
+  P_\mathrm{f} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   \theta_\mathrm{shaft} &\leftarrow \omega_\mathrm{base}c_\mathrm{shaft}\dfrac{k_\mathrm{base}P_\mathrm{e}}{\omega_g} \\
-  \delta_g &\leftarrow 0 \\
-  P_\mathrm{f} &\leftarrow k_\mathrm{base}P_\mathrm{e}
+  \delta_g &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow P_\mathrm{e}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

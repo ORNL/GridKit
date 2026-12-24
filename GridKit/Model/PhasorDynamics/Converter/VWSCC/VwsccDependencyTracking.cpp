@@ -4,6 +4,8 @@
  * @brief Dependency-tracking instantiations for the VWSCC converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "VwsccImpl.hpp"
 
 namespace GridKit
@@ -12,21 +14,16 @@ namespace GridKit
   {
     namespace Converter
     {
-      /**
-       * @brief Assemble the Jacobian from the dependency maps
-       *
-       * @note Currently only used for testing.
-       */
       template <typename scalar_type, typename index_type>
       int Vwscc<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
       template class Vwscc<DependencyTracking::Variable, long int>;
       template class Vwscc<DependencyTracking::Variable, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Converter::Vwscc, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

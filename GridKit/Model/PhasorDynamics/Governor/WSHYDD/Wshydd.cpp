@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WSHYDD governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "WshyddImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wshydd<double, long int>;
       template class Wshydd<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Wshydd, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

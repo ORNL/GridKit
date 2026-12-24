@@ -8,11 +8,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PSS5C/Pss5c.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PSS5C/Pss5cData.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
@@ -36,25 +34,16 @@ namespace GridKit
       Pss5c<scalar_type, index_type>::Pss5c(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Pss5cInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Pss5cExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Pss5cCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Pss5cInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Pss5c<scalar_type, index_type>::~Pss5c()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Pss5c<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Pss5c<scalar_type, index_type>::~Pss5c() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -62,44 +51,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Pss5c<scalar_type, index_type>::allocate()
       {
-        const auto VSS = static_cast<size_t>(Pss5cInternalVariables::VSS);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Pss5cExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Pss5cSignalOutputs::output>())
         {
-          port.link(&y[VSS], &(this->getVariableIndex(static_cast<IdxT>(VSS))));
+          port.link(&y[VSS], &indices[VSS]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the PSS5C configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -117,105 +81,50 @@ namespace GridKit
         checks.check(Vstmin_ <= ZERO<RealT> && Vstmax_ >= ZERO<RealT>, "Vstmin must be nonpositive and Vstmax nonnegative");
         checks.check(ports_.in.template get<Pss5cSignalInputs::speed>().connected(), "speed input signal must be assigned");
 
-        auto check_attached_signal = [&]<Pss5cSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Pss5cSignalInputs::speed>("speed");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pss5c<scalar_type, index_type>::initialize()
       {
-        const auto X1  = static_cast<size_t>(Pss5cInternalVariables::X1);
-        const auto X2  = static_cast<size_t>(Pss5cInternalVariables::X2);
-        const auto X3  = static_cast<size_t>(Pss5cInternalVariables::X3);
-        const auto X4  = static_cast<size_t>(Pss5cInternalVariables::X4);
-        const auto X5  = static_cast<size_t>(Pss5cInternalVariables::X5);
-        const auto X6  = static_cast<size_t>(Pss5cInternalVariables::X6);
-        const auto X7  = static_cast<size_t>(Pss5cInternalVariables::X7);
-        const auto X8  = static_cast<size_t>(Pss5cInternalVariables::X8);
-        const auto X9  = static_cast<size_t>(Pss5cInternalVariables::X9);
-        const auto X10 = static_cast<size_t>(Pss5cInternalVariables::X10);
-        const auto X11 = static_cast<size_t>(Pss5cInternalVariables::X11);
-        const auto X12 = static_cast<size_t>(Pss5cInternalVariables::X12);
-        const auto X13 = static_cast<size_t>(Pss5cInternalVariables::X13);
-        const auto WLI = static_cast<size_t>(Pss5cInternalVariables::WLI);
-        const auto WH  = static_cast<size_t>(Pss5cInternalVariables::WH);
-        const auto VSS = static_cast<size_t>(Pss5cInternalVariables::VSS);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pss5c: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        if (auto port = ports_.in.template get<Pss5cSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT omega{speed_};
 
-        const RealT omega = static_cast<RealT>(omega_set_);
+        y[X1]  = omega;
+        y[X2]  = ZERO<RealT>;
+        y[X3]  = omega;
+        y[X4]  = ZERO<RealT>;
+        y[X5]  = omega;
+        y[X6]  = KF_ * omega;
+        y[X7]  = KF_ * omega;
+        y[X8]  = KF_ * omega;
+        y[X9]  = KF_ * omega;
+        y[X10] = KF_ * omega;
+        y[X11] = KF_ * omega;
+        y[X12] = ZERO<RealT>;
+        y[X13] = ZERO<RealT>;
+        y[WLI] = omega;
+        y[WH]  = ZERO<RealT>;
+        y[VSS] = output_;
 
-        ret = std::isfinite(omega);
-        if (!ret)
-        {
-          Log::error() << "Pss5c: initial values must be finite\n";
-          return 1;
-        }
+        w[OMEGA] = ScalarT{speed_};
 
-        const RealT x1  = omega;
-        const RealT x3  = omega;
-        const RealT x5  = omega;
-        const RealT wli = omega;
-        const RealT x2  = ZERO<RealT>;
-        const RealT x4  = ZERO<RealT>;
-        const RealT wh  = ZERO<RealT>;
-        const RealT x12 = ZERO<RealT>;
-        const RealT x13 = ZERO<RealT>;
-        const RealT x6  = KF_ * wli;
-        const RealT x7  = x6;
-        const RealT x8  = x6;
-        const RealT x9  = x6;
-        const RealT x10 = x6;
-        const RealT x11 = x6;
-        const RealT vvl = Math::clamp(ZERO<RealT>, VVVLmin_, VVVLmax_);
-        const RealT vl  = Math::clamp(ZERO<RealT>, VLmin_, VLmax_);
-        const RealT vi  = Math::clamp(ZERO<RealT>, VImin_, VImax_);
-        const RealT vh  = Math::clamp(ZERO<RealT>, VHmin_, VHmax_);
-        const RealT vss = Math::clamp(vvl + vl + vi + vh, Vstmin_, Vstmax_);
-
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
-        y[X7]  = x7;
-        y[X8]  = x8;
-        y[X9]  = x9;
-        y[X10] = x10;
-        y[X11] = x11;
-        y[X12] = x12;
-        y[X13] = x13;
-        y[WLI] = wli;
-        y[WH]  = wh;
-        y[VSS] = vss;
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -234,20 +143,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Pss5c<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto X1  = static_cast<size_t>(Pss5cInternalVariables::X1);
-        const auto X2  = static_cast<size_t>(Pss5cInternalVariables::X2);
-        const auto X3  = static_cast<size_t>(Pss5cInternalVariables::X3);
-        const auto X4  = static_cast<size_t>(Pss5cInternalVariables::X4);
-        const auto X5  = static_cast<size_t>(Pss5cInternalVariables::X5);
-        const auto X6  = static_cast<size_t>(Pss5cInternalVariables::X6);
-        const auto X7  = static_cast<size_t>(Pss5cInternalVariables::X7);
-        const auto X8  = static_cast<size_t>(Pss5cInternalVariables::X8);
-        const auto X9  = static_cast<size_t>(Pss5cInternalVariables::X9);
-        const auto X10 = static_cast<size_t>(Pss5cInternalVariables::X10);
-        const auto X11 = static_cast<size_t>(Pss5cInternalVariables::X11);
-        const auto X12 = static_cast<size_t>(Pss5cInternalVariables::X12);
-        const auto X13 = static_cast<size_t>(Pss5cInternalVariables::X13);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[X1]  = true;
         tag_[X2]  = true;
@@ -265,58 +160,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Pss5c<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Pss5c<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Pss5c<scalar_type, index_type>::setSignalIndices()
+      void Pss5c<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(Pss5cExternalVariables::OMEGA);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pss5cSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Pss5c<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(Pss5cExternalVariables::OMEGA);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-
-        if (auto port = ports_.in.template get<Pss5cSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -325,44 +186,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Pss5c<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto X1  = static_cast<size_t>(Pss5cInternalVariables::X1);
-        const auto X2  = static_cast<size_t>(Pss5cInternalVariables::X2);
-        const auto X3  = static_cast<size_t>(Pss5cInternalVariables::X3);
-        const auto X4  = static_cast<size_t>(Pss5cInternalVariables::X4);
-        const auto X5  = static_cast<size_t>(Pss5cInternalVariables::X5);
-        const auto X6  = static_cast<size_t>(Pss5cInternalVariables::X6);
-        const auto X7  = static_cast<size_t>(Pss5cInternalVariables::X7);
-        const auto X8  = static_cast<size_t>(Pss5cInternalVariables::X8);
-        const auto X9  = static_cast<size_t>(Pss5cInternalVariables::X9);
-        const auto X10 = static_cast<size_t>(Pss5cInternalVariables::X10);
-        const auto X11 = static_cast<size_t>(Pss5cInternalVariables::X11);
-        const auto X12 = static_cast<size_t>(Pss5cInternalVariables::X12);
-        const auto X13 = static_cast<size_t>(Pss5cInternalVariables::X13);
-        const auto WLI = static_cast<size_t>(Pss5cInternalVariables::WLI);
-        const auto WH  = static_cast<size_t>(Pss5cInternalVariables::WH);
-        const auto VSS = static_cast<size_t>(Pss5cInternalVariables::VSS);
-
-        const auto OMEGA = static_cast<size_t>(Pss5cExternalVariables::OMEGA);
-
         const ScalarT x1  = y[X1];
         const ScalarT x2  = y[X2];
         const ScalarT x3  = y[X3];
@@ -394,7 +224,7 @@ namespace GridKit
         const ScalarT x12_dot = yp[X12];
         const ScalarT x13_dot = yp[X13];
 
-        const ScalarT omega = ws[OMEGA];
+        const ScalarT omega = w[OMEGA];
 
         const ScalarT d2  = GH_ * (x1 - x3) - BH_ * x2;
         const ScalarT v6  = Math::leadlag(KF_ * wli, x6, TVL3_, TVL2_);
@@ -435,18 +265,23 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Pss5c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pss5c");
+        const Model::InitialValueReader initial_values(data, "Pss5c");
+        const Model::ParameterReader    reader(data, "Pss5c");
+
+        output_ = initial_values.requireReal(InitialValue::output);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
 
         KVL_     = reader.readReal(Params::KVL).value_or(KVL_);
         FVL_     = reader.readReal(Params::FVL).value_or(FVL_);
@@ -482,11 +317,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::vss, [this]
-                      { return y_.getData()[static_cast<size_t>(Pss5cInternalVariables::VSS)]; });
+                      { return y_.getData()[VSS]; });
         monitor_->set(Variable::wli, [this]
-                      { return y_.getData()[static_cast<size_t>(Pss5cInternalVariables::WLI)]; });
+                      { return y_.getData()[WLI]; });
         monitor_->set(Variable::wh, [this]
-                      { return y_.getData()[static_cast<size_t>(Pss5cInternalVariables::WH)]; });
+                      { return y_.getData()[WH]; });
       }
 
       /**

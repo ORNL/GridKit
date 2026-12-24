@@ -7,6 +7,8 @@
  *
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Ieeet1Impl.hpp"
 
 namespace GridKit
@@ -38,5 +40,7 @@ namespace GridKit
       template class Ieeet1<DependencyTracking::Variable, size_t>;
 
     } // namespace Exciter
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Exciter::Ieeet1, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

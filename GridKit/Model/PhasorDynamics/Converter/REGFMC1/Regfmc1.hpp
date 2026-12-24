@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGFMC1/Regfmc1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Converter
     {
       /// Internal variables of a `Regfmc1`.
@@ -53,13 +46,21 @@ namespace GridKit
         VTERM, ///< \f$V_\mathrm{term}\f$ Terminal voltage magnitude
       };
 
-      /// External signal variables of a `Regfmc1`.
+      /// External variables of a `Regfmc1`.
       enum class Regfmc1ExternalVariables : size_t
       {
         VREF,    ///< \f$V_\mathrm{ref}\f$ Voltage reference of the grid-forming branch
         WREF,    ///< \f$\omega_\mathrm{ref}\f$ Frequency reference of the grid-forming branch, absolute per unit
         PCMDGFL, ///< \f$P_\mathrm{GFL}^\mathrm{cmd}\f$ Active-power command of the grid-following branch on system base
         QCMDGFL, ///< \f$Q_\mathrm{GFL}^\mathrm{cmd}\f$ Reactive-power command of the grid-following branch on system base
+        VR,
+        VI,
+      };
+
+      enum class Regfmc1CouplingTerms : size_t
+      {
+        IR,
+        II,
       };
 
       /**
@@ -71,51 +72,78 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Regfmc1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::freq_system_base_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::freq_system_base_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Regfmc1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Regfmc1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Regfmc1, Regfmc1Data>;
 
-      public:
-        explicit Regfmc1(const ModelDataT& data);
-        ~Regfmc1();
+        static constexpr auto DELTA = static_cast<size_t>(Regfmc1InternalVariables::DELTA);
+        static constexpr auto E     = static_cast<size_t>(Regfmc1InternalVariables::E);
+        static constexpr auto XD    = static_cast<size_t>(Regfmc1InternalVariables::XD);
+        static constexpr auto DWM   = static_cast<size_t>(Regfmc1InternalVariables::DWM);
+        static constexpr auto XE    = static_cast<size_t>(Regfmc1InternalVariables::XE);
+        static constexpr auto WMEAS = static_cast<size_t>(Regfmc1InternalVariables::WMEAS);
+        static constexpr auto PINV  = static_cast<size_t>(Regfmc1InternalVariables::PINV);
+        static constexpr auto WREFM = static_cast<size_t>(Regfmc1InternalVariables::WREFM);
+        static constexpr auto VREFM = static_cast<size_t>(Regfmc1InternalVariables::VREFM);
+        static constexpr auto VINV  = static_cast<size_t>(Regfmc1InternalVariables::VINV);
+        static constexpr auto IQINV = static_cast<size_t>(Regfmc1InternalVariables::IQINV);
+        static constexpr auto IPCMD = static_cast<size_t>(Regfmc1InternalVariables::IPCMD);
+        static constexpr auto IQCMD = static_cast<size_t>(Regfmc1InternalVariables::IQCMD);
+        static constexpr auto IPGFL = static_cast<size_t>(Regfmc1InternalVariables::IPGFL);
+        static constexpr auto IQGFL = static_cast<size_t>(Regfmc1InternalVariables::IQGFL);
+        static constexpr auto Y_IR  = static_cast<size_t>(Regfmc1InternalVariables::IR);
+        static constexpr auto Y_II  = static_cast<size_t>(Regfmc1InternalVariables::II);
+        static constexpr auto PBR   = static_cast<size_t>(Regfmc1InternalVariables::PBR);
+        static constexpr auto QBR   = static_cast<size_t>(Regfmc1InternalVariables::QBR);
+        static constexpr auto VTERM = static_cast<size_t>(Regfmc1InternalVariables::VTERM);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto VREF    = static_cast<size_t>(Regfmc1ExternalVariables::VREF);
+        static constexpr auto WREF    = static_cast<size_t>(Regfmc1ExternalVariables::WREF);
+        static constexpr auto PCMDGFL = static_cast<size_t>(Regfmc1ExternalVariables::PCMDGFL);
+        static constexpr auto QCMDGFL = static_cast<size_t>(Regfmc1ExternalVariables::QCMDGFL);
+        static constexpr auto VR      = static_cast<size_t>(Regfmc1ExternalVariables::VR);
+        static constexpr auto VI      = static_cast<size_t>(Regfmc1ExternalVariables::VI);
+
+        static constexpr auto H_IR = static_cast<size_t>(Regfmc1CouplingTerms::IR);
+        static constexpr auto H_II = static_cast<size_t>(Regfmc1CouplingTerms::II);
+
+        bool in_service_{true};
+
+      public:
+        static constexpr const auto& manifest = REGFMC1_MANIFEST;
+
+        explicit Regfmc1(const ModelDataT& data);
+        ~Regfmc1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        void scatter() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -132,14 +160,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
+            const ScalarT* w,
             ScalarT*       h);
 
       private:
@@ -147,29 +174,16 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Smooth clamp between moving limits.
-        static __attribute__((always_inline)) inline ScalarT clampMoving(ScalarT x, ScalarT lower, ScalarT upper);
-
-        /// Smooth nonnegative square root.
-        static __attribute__((always_inline)) inline ScalarT sqrtramp(ScalarT x);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT vterm_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT wref_{ZERO<RealT>};
+        RealT pcmdgfl_{ZERO<RealT>};
+        RealT qcmdgfl_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         bool  FFlag_{true};
         bool  Vflag_{true};
@@ -219,12 +233,6 @@ namespace GridKit
         RealT Kw_{ZERO<RealT>};
         RealT Kv_{ZERO<RealT>};
         RealT pprio_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT wref_set_{ZERO<RealT>};
-        ScalarT pcmdgfl_set_{ZERO<RealT>};
-        ScalarT qcmdgfl_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

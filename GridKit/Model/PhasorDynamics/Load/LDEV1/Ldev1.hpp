@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LDEV1/Ldev1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     /// Internal variables of a `Ldev1`.
     enum class Ldev1InternalVariables : size_t
     {
@@ -47,10 +40,18 @@ namespace GridKit
       II,    ///< \f$I_i\f$ Terminal current, imaginary component (system base)
     };
 
-    /// External signal variables of a `Ldev1`.
+    /// External variables of a `Ldev1`.
     enum class Ldev1ExternalVariables : size_t
     {
       FREQ, ///< \f$f\f$ Bus frequency, absolute per unit
+      VR,
+      VI,
+    };
+
+    enum class Ldev1CouplingTerms : size_t
+    {
+      IR,
+      II,
     };
 
     /**
@@ -62,51 +63,69 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Ldev1 : public Component<scalar_type, index_type>
     {
-      using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::allocated_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::freq_system_base_;
-      using Component<scalar_type, index_type>::va_system_base_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::ws_;
-      using Component<scalar_type, index_type>::ws_indices_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
+      using Component<scalar_type, index_type>::freq_system_base_;
+      using Component<scalar_type, index_type>::va_system_base_;
 
     private:
       using ScalarT      = scalar_type;
       using IdxT         = index_type;
       using RealT        = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT   = Ldev1Data<RealT, IdxT>;
-      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+      using ModelDataT   = typename Ldev1Data<RealT, IdxT>::View;
+      using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
       using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
       using MonitorT     = Model::VariableMonitor<Ldev1, Ldev1Data>;
 
-    public:
-      explicit Ldev1(const ModelDataT& data);
-      ~Ldev1();
+      static constexpr auto PCTRL = static_cast<size_t>(Ldev1InternalVariables::PCTRL);
+      static constexpr auto QCTRL = static_cast<size_t>(Ldev1InternalVariables::QCTRL);
+      static constexpr auto DP    = static_cast<size_t>(Ldev1InternalVariables::DP);
+      static constexpr auto DQ    = static_cast<size_t>(Ldev1InternalVariables::DQ);
+      static constexpr auto WF    = static_cast<size_t>(Ldev1InternalVariables::WF);
+      static constexpr auto VF    = static_cast<size_t>(Ldev1InternalVariables::VF);
+      static constexpr auto IPA   = static_cast<size_t>(Ldev1InternalVariables::IPA);
+      static constexpr auto IQA   = static_cast<size_t>(Ldev1InternalVariables::IQA);
+      static constexpr auto IPB   = static_cast<size_t>(Ldev1InternalVariables::IPB);
+      static constexpr auto IQB   = static_cast<size_t>(Ldev1InternalVariables::IQB);
+      static constexpr auto IPC   = static_cast<size_t>(Ldev1InternalVariables::IPC);
+      static constexpr auto IQC   = static_cast<size_t>(Ldev1InternalVariables::IQC);
+      static constexpr auto IPD   = static_cast<size_t>(Ldev1InternalVariables::IPD);
+      static constexpr auto IQD   = static_cast<size_t>(Ldev1InternalVariables::IQD);
+      static constexpr auto Y_IR  = static_cast<size_t>(Ldev1InternalVariables::IR);
+      static constexpr auto Y_II  = static_cast<size_t>(Ldev1InternalVariables::II);
 
-      int setGridKitComponentID(IdxT component_id) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      static constexpr auto FREQ = static_cast<size_t>(Ldev1ExternalVariables::FREQ);
+      static constexpr auto VR   = static_cast<size_t>(Ldev1ExternalVariables::VR);
+      static constexpr auto VI   = static_cast<size_t>(Ldev1ExternalVariables::VI);
+
+      static constexpr auto H_IR = static_cast<size_t>(Ldev1CouplingTerms::IR);
+      static constexpr auto H_II = static_cast<size_t>(Ldev1CouplingTerms::II);
+
+      bool in_service_{true};
+
+    public:
+      static constexpr const auto& manifest = LDEV1_MANIFEST;
+
+      explicit Ldev1(const ModelDataT& data);
+      ~Ldev1() override;
+
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setIndices() override final;
+      void gather() override final;
+      void scatter() override final;
+      int  evaluateResidual() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
-      int                        setSignalIndices() override final;
 
       BusPortsT& getBusPorts()
       {
@@ -123,14 +142,13 @@ namespace GridKit
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f);
 
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
+          const ScalarT* w,
           ScalarT*       h);
 
     private:
@@ -138,19 +156,9 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      /// Invert the smooth clamp strictly inside its limits.
-      RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-      ScalarT& Vr();
-      ScalarT& Vi();
-      ScalarT& Ir();
-      ScalarT& Ii();
-
-      static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-      static void            logTimeConstantWarning();
-
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT freq_{ONE<RealT>};
       RealT Lfm_{static_cast<RealT>(0.8)};
       RealT Tfltr_{static_cast<RealT>(0.02)};
       RealT Dbd_{ZERO<RealT>};
@@ -191,9 +199,6 @@ namespace GridKit
       RealT Vinit_{ZERO<RealT>};
       RealT Pinit_{ZERO<RealT>};
       RealT Qinit_{ZERO<RealT>};
-
-      /// Values of unattached signal inputs
-      ScalarT freq_set_{ONE<RealT>};
 
       BusPortsT                 bus_ports_;
       SignalPortsT              ports_;

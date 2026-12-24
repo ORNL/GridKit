@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the ST10C exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "St10cImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class St10c<double, long int>;
       template class St10c<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::St10c, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

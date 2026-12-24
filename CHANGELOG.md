@@ -2,6 +2,8 @@
 
 ## v0.3
 
+- Added 332 PhasorDynamics models across seven [device families](GridKit/Model/PhasorDynamics/INPUT_FORMAT.md#device-classes).
+- PhasorDynamics devices initialize from their own operating points and bus voltages. The system warns about nonzero initial residuals.
 - Separated PhasorDynamics coupling terms from internal residuals. Direct device
   evaluations call `gather()` before `evaluateResidual()` and `scatter()` to add
   terminal currents to buses. System models perform these steps automatically.
@@ -20,7 +22,9 @@
 - `verify()` returns `Model::ConfigurationChecks` listing every configuration problem instead of an error count.
 - Added `Model::ParameterReader`
 - Added the `OptimalPowerFlow` model family, the `SteadyState::IpoptInterface`, and the `EconomicDispatch` example.
-- Added `ComponentManifest` with manifests (`IEEET1_MANIFEST` and `GENROU_MANIFEST`) for IEEET1 and GENROU, and the `ComponentLibrary` model list.
+- Added PhasorDynamics component manifests and compiled device factories.
+- Replaced per-model vectors in `SystemModelData` with `devices`. Use
+  `data.add(GENROU_MANIFEST, "G1")` to add a device in C++.
 - Removed legacy PhasorDynamics component constructors in favor of constructors taking model data.
 - Added hierarchical PhasorDynamics system models.
 - Migrated PhasorDynamics models with real and Boolean parameters to `Model::ParameterReader`.
@@ -47,18 +51,11 @@
 - Added partitioned microgrid examples and updated GridKit's minimum CMake requirement to version 3.19
 - Added consistent restarts after events and KLU partition solvers to the SUNDIALS partitioned DAE integrator.
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
-- Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
+- Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization.
 - Added the SCRX exciter model.
 - Consolidated the PhasorDynamics device lists used by the case reader, state reader, and partition placement.
 - Added `monitors` to the PhasorDynamics solver file to select variables by class, device ID, or bus number.
 - Removed the `monitors` section and the `mon` lists from the PhasorDynamics case format in favor of the solver `output_file`, now relative to the solver file, and the solver `monitors`.
-- Added the AC10C, AC11C, AC1C, AC2C, AC3C, AC4C, AC5C, AC6C, AC7C, AC8B, AC8C, AC9C, BBSEX1, BPAEA, BPAEB, BPAEC, BPAED, BPAEF, BPAEG, BPAEJ, BPAEK, BPAFA, BPAFB, BPAFC, BPAFD, BPAFE, BPAFF, BPAFG, BPAFH, BPAFJ, BPAFK, BPAFL, CELIN, DC1C, DC2C, DC4C, EMAC1T, ESAC1A, ESAC2A, ESAC3A, ESAC4A, ESAC5A, ESAC6A, ESAC7B, ESAC8B, ESAC8BGE, ESDC2A, ESDC3A, ESDC4B, ESST1A, ESST2A, ESST3A, ESST4B, ESST5B, ESST6B, ESST7B, ESURRY, EX2000, EXAC1, EXAC1A, EXAC1M, EXAC2, EXAC3, EXAC3A, EXAC4, EXAC6A, EXAC8B, EXBAS, EXBBC, EXDC1, EXDC2A, EXDC2GE, EXDC2PTI, EXDC4, EXELI, EXIVO, EXPIC1, EXST1GE, EXST1PTI, EXST2, EXST2A, EXST3, EXST3A, EXST4B, IEEET2, IEEET3, IEEET4, IEEET5, IEEEX1, IEEEX2, IEEEX3, IEEEX4, IEET1A, IEET1B, IEET5A, IEEX2A, IVOEX, MEXS, REXS, REXSY1, REXSYS, SEXSGE, ST10C, ST1C, ST2C, ST3C, ST4C, ST5C, ST6C, ST6CPTI, ST7C, ST8C, ST9C, TEXS, and URST5T PhasorDynamics exciters.
-- Added the BBGOV1, BPAGG, BPAGH, BPAGSTA, BPAGSTB, BPAGSTC, BPAGWTW, CCBT1, CRCMGV, DEGOV, DEGOV1, G2WSCC, GAST2A, GAST2AAIR, GASTD, GASTGE, GASTWD, GASTWDAIR, GGOV1, GGOV2, GGOV3, GPWSCC, H6B, H6E, HRSGSimple, HYG3, HYGOV2, HYGOV4, HYGOVD, HYGOVR, IEEEG1, IEEEG1PID, IEEEG2, IEEEG3, IEEEG3GE, IEESGO, IEESGOD, ISOGOV1, PIDGOV, TGOV1D, TGOV2, TGOV3, TGOV5, TURCZT, UCBGT, UCCPSS, UHRSG, URGS3T, W2301, WEHGOV, WESGOV, WNDTGE, WNDTRB, WPIDHY, WSHYDD, WSHYGP, WSIEG1, WT12T1, WT1T, WT3T, WT3T1, WT4T, WTDTA1, WTGTA, and WTGTB PhasorDynamics governors.
-- Added the BPASF, IEE2ST, IVOST, PFQRG, PSS1A, PSS2A, PSS2B, PSS2C, PSS3B, PSS3C, PSS4B, PSS4C, PSS5C, PSS6C, PSS7C, PSSSB, PSSSH, PTIST1, PTIST3, ST2CUT, STAB1, STAB2A, STAB3, STAB4, STBSVC, and WSCCST PhasorDynamics stabilizers.
-- Added the BASOEL2, EWTGFC, EXWTG1, EXWTGE, LCFB1, LCFB1PTI, MAXEX1, MAXEX2, MNLEX1, MNLEX2, MNLEX3, OEL1, OEL1B, OEL2C, OEL3C, OEL4C, OEL5C, PAUXSS1A, PF1, PF2, PV1E, REECA, REECC, REECD, REECE, REPCB, REPCC, REPCD, REPCGFMC1, SCL1C, SCL2C, UEL1, UEL2, UEL2C, VAR1, VAR2, WT12A1, WT2E, WT2E1, WT2P, WT3E1, WT3P1, WT4E, WT4E1, WTGARA, WTGPTA, WTGPTB, WTGTRQA, and WTGWGOA PhasorDynamics controllers.
-- Added the CBEST, CHSVCT, CIMTR1, CIMTR3, CSTATT, CSVGN1, CSVGN3, CSVGN5, CSVGN6, DERA, DGPV, GENIND, GENWRI, GEWTG, PV1G, PVD1, REGCB, REGCC, REGFMA1, REGFMB1, REGFMC1, STCON, SVCWSC, SVSMO1, SVSMO3, VHVDC1, VHVDC2, VSCDCT, VWSCC, WT1G, WT1G1, WT2G, WT2G1, WT3G, WT3G1, WT3G2, WT4G, and WT4G1 PhasorDynamics converters.
-- Added the BPAINDUCTIONMOTORI, BPATYPELA, BPATYPELB, CIM5, CIM5PTR, CIM6, CIMTR2, CIMW, CMLD, CMPLDW, CMPLDWNF, DLIGHT, EXTL, IEEL, INDMOT1P, INDMOT1PPTR, INDMOT3PA, LD1PAC, LDELEC, LDEV1, LDFR, LDVFDA, MOTOR1, MOTORC, MOTORCMP, MOTORW, MOTORX, PERC1, PERC2, and WSCC PhasorDynamics loads.
-- Added the GENPWFluxDecay, GENPWTwoAxis, GENQEC, GENQEJ, GENROE, GENSAE, GENTPF, GENTPJ, and GENTRA PhasorDynamics machines.
 
 ## v0.2
 

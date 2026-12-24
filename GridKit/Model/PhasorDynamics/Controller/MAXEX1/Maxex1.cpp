@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the MAXEX1 limiter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Maxex1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Maxex1<double, long int>;
       template class Maxex1<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Maxex1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

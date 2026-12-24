@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the MEXS exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "MexsImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Mexs<double, long int>;
       template class Mexs<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Mexs, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -33,61 +33,19 @@ namespace GridKit
     Ldelec<scalar_type, index_type>::Ldelec(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<LdelecInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<LdelecExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<LdelecCouplingTerms>());
+
       initializeParameters(data);
       initializeMonitor();
-      size_ = static_cast<IdxT>(Utilities::enum_size<LdelecInternalVariables>());
     }
 
     template <typename scalar_type, typename index_type>
-    Ldelec<scalar_type, index_type>::~Ldelec()
-    {
-    }
-
-    /**
-     * @brief Set the component ID
-     */
-    template <typename scalar_type, typename index_type>
-    int Ldelec<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-    {
-      gridkit_component_id_ = component_id;
-      return 0;
-    }
-
-    /**
-     * @brief Allocate the model vectors
-     */
-    template <typename scalar_type, typename index_type>
-    int Ldelec<scalar_type, index_type>::allocate()
-    {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<size_t>(size_);
-
-      tag_.assign(size, false);
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      wb_.resize(2);
-      wb_.setToZero();
-      h_.resize(2);
-      h_.setToZero();
-
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      allocated_ = true;
-      return 0;
-    }
+    Ldelec<scalar_type, index_type>::~Ldelec() = default;
 
     /**
      * @brief Validate the LDELEC configuration
-     *
-     * Operating-point feasibility is checked by initialize().
      *
      * @return The configuration checks; passed() when valid.
      */
@@ -96,7 +54,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Ldelec");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
       checks.check(ZERO<RealT> < Vd2_ && Vd2_ < Vd1_, "Vd2 must be positive and less than Vd1");
       checks.check(Frcel_ == ONE<RealT>, "Frcel must be 1; partial recovery is not modeled");
@@ -106,76 +64,57 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Ldelec<scalar_type, index_type>::initialize()
     {
-      const auto G  = static_cast<size_t>(LdelecInternalVariables::G);
-      const auto IR = static_cast<size_t>(LdelecInternalVariables::IR);
-      const auto II = static_cast<size_t>(LdelecInternalVariables::II);
-
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Ldelec: cannot initialize with invalid configuration\n";
         return 1;
       }
-
-      auto* y = y_.getData();
-
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
-
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
+      if (!in_service_)
       {
-        Log::error() << "Ldelec: initial values must be finite\n";
-        return 1;
+        return this->initializeOutOfService();
       }
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldelec: initial bus voltage must be nonzero\n";
-        return 1;
-      }
+      auto*       y   = y_.getData();
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
 
-      const RealT p = -(vr * ir + vi * ii);
-      const RealT q = -(vi * ir - vr * ii);
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldelec: initial active power must be drawn from the bus\n";
-        return 1;
-      }
+      const ScalarT p = -(vr * ir + vi * ii);
+      const ScalarT q = -(vi * ir - vr * ii);
 
-      ret = ec > Vd1_;
-      if (!ret)
-      {
-        Log::error() << "Ldelec: initial voltage must be above Vd1\n";
-        return 1;
-      }
-
-      kq_ = q / p;
+      kq_ = static_cast<RealT>(q / p);
       if (pfel_ != ZERO<RealT>)
       {
         kq_ = std::copysign(std::sqrt(ONE<RealT> - pfel_ * pfel_), pfel_) / std::abs(pfel_);
       }
-      Bsh_          = (q - kq_ * p) / (ec * ec);
-      Pel0_         = p / Math::linseg(ec, Vd2_, Vd1_, ONE<RealT>);
-      const RealT g = p / (ec * ec);
+      Bsh_  = static_cast<RealT>((q - kq_ * p) / (ec * ec));
+      Pel0_ = static_cast<RealT>(p / Math::linseg(ec, Vd2_, Vd1_, ONE<RealT>));
 
-      y[G]  = g;
-      y[IR] = ir;
-      y[II] = ii;
+      const ScalarT fvl = Math::linseg(ec, Vd2_, Vd1_, ONE<RealT>);
 
+      y[G]    = fvl * Pel0_ / (ec * ec);
+      y[Y_IR] = ir_;
+      y[Y_II] = ii_;
+
+      auto* h = h_.getData();
+      h[H_IR] = y[Y_IR];
+      h[H_II] = y[Y_II];
+      h_.setDataUpdated();
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -194,50 +133,49 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Ldelec<scalar_type, index_type>::tagDifferentiable()
     {
-      const auto G = static_cast<size_t>(LdelecInternalVariables::G);
-
       std::fill(tag_.begin(), tag_.end(), false);
-      tag_[G] = true;
+      tag_[G] = in_service_;
       return 0;
     }
 
-    /**
-     * @brief Set every absolute tolerance to the solver relative tolerance
-     */
     template <typename scalar_type, typename index_type>
-    int Ldelec<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int Ldelec<scalar_type, index_type>::setIndices()
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-      return 0;
+      auto*       w_indices = w_indices_.getData();
+      auto*       h_indices = h_indices_.getData();
+      const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+      h_indices_.setDataUpdated();
+      return w_indices_.setDataUpdated();
     }
 
-    /**
-     * @brief Refresh the interface values and evaluate the residuals
-     */
+    template <typename scalar_type, typename index_type>
+    void Ldelec<scalar_type, index_type>::gather()
+    {
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Ldelec<scalar_type, index_type>::scatter()
+    {
+      const auto* h   = h_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      if (bus.canScatter())
+      {
+        bus->Ir() += h[H_IR];
+        bus->Ii() += h[H_II];
+      }
+    }
+
     template <typename scalar_type, typename index_type>
     int Ldelec<scalar_type, index_type>::evaluateResidual()
     {
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-
-      evaluateInternalResidual(y, yp, wb, f);
-      f_.setDataUpdated();
-
-      auto* h = h_.getData();
-      evaluateBusResidual(y, yp, wb, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>
@@ -246,68 +184,46 @@ namespace GridKit
       return monitor_.get();
     }
 
-    /**
-     * @brief Evaluate the internal residual
-     *
-     * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] f Internal residuals.
-     */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) inline int Ldelec<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT* y,
         const ScalarT* yp,
-        const ScalarT* wb,
+        const ScalarT* w,
         ScalarT*       f)
     {
-      const auto G  = static_cast<size_t>(LdelecInternalVariables::G);
-      const auto IR = static_cast<size_t>(LdelecInternalVariables::IR);
-      const auto II = static_cast<size_t>(LdelecInternalVariables::II);
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
 
       const ScalarT g  = y[G];
-      const ScalarT ir = y[IR];
-      const ScalarT ii = y[II];
+      const ScalarT ir = y[Y_IR];
+      const ScalarT ii = y[Y_II];
 
       const ScalarT g_dot = yp[G];
 
-      const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-      const ScalarT vr = wb[0];
-      const ScalarT vi = wb[1];
+      const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
 
       const ScalarT fvl = Math::linseg(ec, Vd2_, Vd1_, ONE<RealT>);
       const ScalarT b   = kq_ * g + Bsh_;
 
-      f[G]  = -g_dot + (fvl * Pel0_ / (ec * ec) - g) / Tg_;
-      f[IR] = -ir - g * vr - b * vi;
-      f[II] = -ii - g * vi + b * vr;
-
+      f[G]    = -g_dot + (fvl * Pel0_ / (ec * ec) - g) / Tg_;
+      f[Y_IR] = -ir - g * vr - b * vi;
+      f[Y_II] = -ii - g * vi + b * vr;
       return 0;
     }
 
-    /**
-     * @brief Evaluate the terminal-current contribution to the bus
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] h Bus-current contributions on system base.
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Ldelec<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+    __attribute__((always_inline)) inline int Ldelec<scalar_type, index_type>::evaluateCouplingResidual(
+        const ScalarT* y,
+        const ScalarT*,
+        const ScalarT*,
+        ScalarT* h)
     {
-      const auto IR = static_cast<size_t>(LdelecInternalVariables::IR);
-      const auto II = static_cast<size_t>(LdelecInternalVariables::II);
-
-      h[0] = y[IR];
-      h[1] = y[II];
-
+      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
       return 0;
     }
 
@@ -316,9 +232,9 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
-     * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+     * Omitted parameters keep their defaults. The operating point supplies the required values.
      *
      * @param[in] data Parameters and monitored-variable selections.
      */
@@ -329,10 +245,12 @@ namespace GridKit
       using InitialValue = typename ModelDataT::InitialValues;
 
       const Model::InitialValueReader initial_values(data, "Ldelec");
-      const Model::ParameterReader    reader(data, "Ldelec");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      const Model::ParameterReader reader(data, "Ldelec");
 
-      ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_ = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+      ii_ = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+
       Vd1_   = reader.readReal(Params::Vd1).value_or(Vd1_);
       Vd2_   = reader.readReal(Params::Vd2).value_or(Vd2_);
       Frcel_ = reader.readReal(Params::Frcel).value_or(Frcel_);
@@ -350,13 +268,13 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[static_cast<size_t>(LdelecInternalVariables::IR)]; });
+                    { return y_.getData()[Y_IR]; });
       monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[static_cast<size_t>(LdelecInternalVariables::II)]; });
+                    { return y_.getData()[Y_II]; });
       monitor_->set(Variable::p, [this]
-                    { return Vr() * y_.getData()[static_cast<size_t>(LdelecInternalVariables::IR)] + Vi() * y_.getData()[static_cast<size_t>(LdelecInternalVariables::II)]; });
+                    { return w_.getData()[VR] * y_.getData()[Y_IR] + w_.getData()[VI] * y_.getData()[Y_II]; });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[static_cast<size_t>(LdelecInternalVariables::IR)] - Vr() * y_.getData()[static_cast<size_t>(LdelecInternalVariables::II)]; });
+                    { return w_.getData()[VI] * y_.getData()[Y_IR] - w_.getData()[VR] * y_.getData()[Y_II]; });
     }
 
     /**
@@ -368,28 +286,5 @@ namespace GridKit
       Tg_ = static_cast<RealT>(1.0e-3);
     }
 
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldelec<scalar_type, index_type>::Vr()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldelec<scalar_type, index_type>::Vi()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldelec<scalar_type, index_type>::Ir()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldelec<scalar_type, index_type>::Ii()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-    }
   } // namespace PhasorDynamics
 } // namespace GridKit

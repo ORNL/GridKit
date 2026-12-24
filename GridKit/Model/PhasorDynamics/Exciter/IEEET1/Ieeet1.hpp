@@ -82,7 +82,7 @@ namespace GridKit
         using ScalarT             = scalar_type;
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT          = Ieeet1Data<RealT, IdxT>;
+        using ModelDataT          = typename Ieeet1Data<RealT, IdxT>::View;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
@@ -107,6 +107,8 @@ namespace GridKit
         static constexpr auto EFD = static_cast<size_t>(Ieeet1CouplingTerms::EFD);
 
       public:
+        static constexpr const auto& manifest = IEEET1_MANIFEST;
+
         explicit Ieeet1(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -180,12 +182,6 @@ namespace GridKit
         RealT uel_on_{0};
         RealT oel_on_{0};
 
-        ScalarT omega_set_{0};
-        ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
-        ScalarT voel_set_{0};
-
         /// Component ports
         SignalPortsT ports_;
 
@@ -198,6 +194,14 @@ namespace GridKit
 
         /// Associate variable getter functions with enum values
         void initializeMonitor();
+
+        /// Device operating point on system base.
+        RealT efd_{0};
+        RealT speed_{0};
+        RealT vs_{0};
+        RealT vuel_{0};
+        RealT voel_{0};
+        RealT vref_{0};
       };
 
     } // namespace Exciter

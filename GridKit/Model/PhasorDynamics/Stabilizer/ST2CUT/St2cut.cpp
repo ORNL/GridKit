@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the ST2CUT stabilizer model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "St2cutImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class St2cut<double, long int>;
       template class St2cut<double, size_t>;
     } // namespace Stabilizer
+
+    template DeviceEntry<double, size_t> deviceEntry<Stabilizer::St2cut, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

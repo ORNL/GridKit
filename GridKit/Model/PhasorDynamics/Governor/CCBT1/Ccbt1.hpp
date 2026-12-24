@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/CCBT1/Ccbt1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `Ccbt1`.
@@ -53,7 +49,7 @@ namespace GridKit
         PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power (system base)
       };
 
-      /// External signal variables of a `Ccbt1`.
+      /// External variables of a `Ccbt1`.
       enum class Ccbt1ExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
@@ -61,6 +57,10 @@ namespace GridKit
         PREF,  ///< \f$P^\mathrm{ref}\f$ Load reference on system base
         WREF,  ///< \f$\omega_\mathrm{ref}\f$ Governor speed reference, deviation from synchronous speed
         PAUX,  ///< \f$P^\mathrm{aux}\f$ Auxiliary load reference on system base
+      };
+
+      enum class Ccbt1CouplingTerms : size_t
+      {
       };
 
       /**
@@ -72,47 +72,71 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Ccbt1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Ccbt1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Ccbt1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Ccbt1, Ccbt1Data>;
 
-      public:
-        explicit Ccbt1(const ModelDataT& data);
-        ~Ccbt1();
+        static constexpr auto PRH   = static_cast<size_t>(Ccbt1InternalVariables::PRH);
+        static constexpr auto VALVE = static_cast<size_t>(Ccbt1InternalVariables::VALVE);
+        static constexpr auto X1    = static_cast<size_t>(Ccbt1InternalVariables::X1);
+        static constexpr auto X2    = static_cast<size_t>(Ccbt1InternalVariables::X2);
+        static constexpr auto X3    = static_cast<size_t>(Ccbt1InternalVariables::X3);
+        static constexpr auto X4    = static_cast<size_t>(Ccbt1InternalVariables::X4);
+        static constexpr auto X5    = static_cast<size_t>(Ccbt1InternalVariables::X5);
+        static constexpr auto X6    = static_cast<size_t>(Ccbt1InternalVariables::X6);
+        static constexpr auto Y1    = static_cast<size_t>(Ccbt1InternalVariables::Y1);
+        static constexpr auto Y2    = static_cast<size_t>(Ccbt1InternalVariables::Y2);
+        static constexpr auto Y3    = static_cast<size_t>(Ccbt1InternalVariables::Y3);
+        static constexpr auto Y4    = static_cast<size_t>(Ccbt1InternalVariables::Y4);
+        static constexpr auto Y5    = static_cast<size_t>(Ccbt1InternalVariables::Y5);
+        static constexpr auto Y6    = static_cast<size_t>(Ccbt1InternalVariables::Y6);
+        static constexpr auto X7    = static_cast<size_t>(Ccbt1InternalVariables::X7);
+        static constexpr auto XF    = static_cast<size_t>(Ccbt1InternalVariables::XF);
+        static constexpr auto XW    = static_cast<size_t>(Ccbt1InternalVariables::XW);
+        static constexpr auto PDRUM = static_cast<size_t>(Ccbt1InternalVariables::PDRUM);
+        static constexpr auto XPLM  = static_cast<size_t>(Ccbt1InternalVariables::XPLM);
+        static constexpr auto PMEAS = static_cast<size_t>(Ccbt1InternalVariables::PMEAS);
+        static constexpr auto XG    = static_cast<size_t>(Ccbt1InternalVariables::XG);
+        static constexpr auto ROOT  = static_cast<size_t>(Ccbt1InternalVariables::ROOT);
+        static constexpr auto FLOW  = static_cast<size_t>(Ccbt1InternalVariables::FLOW);
+        static constexpr auto PMECH = static_cast<size_t>(Ccbt1InternalVariables::PMECH);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(Ccbt1ExternalVariables::OMEGA);
+        static constexpr auto PELEC = static_cast<size_t>(Ccbt1ExternalVariables::PELEC);
+        static constexpr auto PREF  = static_cast<size_t>(Ccbt1ExternalVariables::PREF);
+        static constexpr auto WREF  = static_cast<size_t>(Ccbt1ExternalVariables::WREF);
+        static constexpr auto PAUX  = static_cast<size_t>(Ccbt1ExternalVariables::PAUX);
+
+      public:
+        static constexpr const auto& manifest = CCBT1_MANIFEST;
+
+        explicit Ccbt1(const ModelDataT& data);
+        ~Ccbt1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -124,8 +148,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -133,22 +156,16 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Smooth nonnegative square root.
-        static __attribute__((always_inline)) inline ScalarT sqrtramp(ScalarT x);
-
         /// Evaluate the valve characteristic.
         __attribute__((always_inline)) inline ScalarT flowArea(ScalarT valve) const;
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pmech_{ZERO<RealT>};
+        RealT valve_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT wref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         RealT Trate_{static_cast<RealT>(100.0)};
         IdxT  data_{0};
         RealT rvalve_{static_cast<RealT>(0.05)};
@@ -236,13 +253,6 @@ namespace GridKit
         RealT pressref_{ZERO<RealT>};
         RealT bias_{ZERO<RealT>};
         RealT vbias_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT wref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

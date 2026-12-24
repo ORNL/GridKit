@@ -47,7 +47,7 @@ namespace GridKit
       enum class Esdc1aExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Known machine speed deviation [p.u.]
-        VREF,  ///< \f$V_{\mathrm{ref}}\f$ Unknown voltage-control reference [p.u.]
+        VREF,  ///< \f$V_{\mathrm{ref}}\f$ Known voltage-control reference [p.u.]
         VS,    ///< \f$V_S\f$ Known stabilizer input signal [p.u.]
         VUEL,  ///< \f$V_{\mathrm{UEL}}\f$ Known under-excitation limiter input [p.u.]
         VREAL, ///< Real bus voltage
@@ -94,7 +94,7 @@ namespace GridKit
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
         using SignalT             = Signals::SignalConnector<ScalarT, IdxT>;
-        using ModelDataT          = Esdc1aData<RealT, IdxT>;
+        using ModelDataT          = typename Esdc1aData<RealT, IdxT>::View;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Esdc1a, Esdc1aData>;
@@ -120,6 +120,8 @@ namespace GridKit
         static constexpr auto EFD = static_cast<size_t>(Esdc1aCouplingTerms::EFD);
 
       public:
+        static constexpr const auto& manifest = ESDC1A_MANIFEST;
+
         explicit Esdc1a(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -175,10 +177,6 @@ namespace GridKit
             ScalarT f,
             RealT   xmin);
 
-        /// Recover the input that the smooth CommonMath ramp maps to a
-        /// requested strictly positive output.
-        RealT inverseRamp(RealT ramp_output) const;
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
@@ -209,13 +207,15 @@ namespace GridKit
         RealT SB_{0};
         RealT Ke_eff_{Ke_};
 
-        ScalarT omega_set_{0};
-        ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
-
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        /// Device operating point on system base.
+        RealT efd_{0};
+        RealT speed_{0};
+        RealT vs_{0};
+        RealT vuel_{0};
+        RealT vref_{0};
       };
     } // namespace Exciter
   } // namespace PhasorDynamics

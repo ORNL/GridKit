@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the INDMOT3PA load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Indmot3paImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Indmot3pa<double, long int>;
     template class Indmot3pa<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Indmot3pa, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

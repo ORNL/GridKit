@@ -18,8 +18,9 @@ machine that absorbs active power.
 - `Tppo` = 0 or `Lpp` = `Lp` selects a single cage.
 - The saturation points 1.0 and 1.2 p.u. of air-gap flux are assumed, as in
   WT1G.
-- The shunt susceptance $B_\mathrm{sh}$ supplies the difference between the
-  initial and motor reactive power.
+- The state file gives the shunt susceptance `bsh` and the initial `speed`.
+  $B_\mathrm{sh}$ supplies the difference between the initial and motor
+  reactive power.
 - Tripping and reconnection by voltage and frequency (`VT`, `TV`, `FT`, `Tf`,
   `Vr`, `Tvr`) are not modeled. `Acc`, `ndelt`, and `wdelt` tune the iteration
   and time step of the source program and are not parameters here.
@@ -181,12 +182,21 @@ Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
 
 ## Initialization
 
+### Initial Values
+
+Symbol          | Units  | JSON         | Description                                                    | Default
+----------------|--------|--------------|----------------------------------------------------------------|--------
+$I_r$           | [p.u.] | `ir`         | Initial real terminal current into the bus on system base      |
+$I_i$           | [p.u.] | `ii`         | Initial imaginary terminal current into the bus on system base |
+                | -      | `in_service` | Initial service status                                         | `true`
+$\omega$        | [p.u.] | `speed`      | Speed deviation                                                |
+$B_\mathrm{sh}$ | [p.u.] | `bsh`        | Shunt susceptance on component base                            |
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -196,22 +206,15 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{init} &\leftarrow -k_\mathrm{base}(V_r I_r + V_i I_i) \\
-  s &\leftarrow \text{smallest root of } V_r I_{\mathrm{m},r} + V_i I_{\mathrm{m},i} = P_\mathrm{init} \text{ with zero flux derivatives} \\
-  \omega &\leftarrow -s \\
-  E_{\mathrm{m}r}, E_{\mathrm{m}i}, I_{\mathrm{m},r}, I_{\mathrm{m},i} &\leftarrow \text{steady-state solution at } s \\
-  E_{kr} + \mathrm{j}E_{ki} &\leftarrow \dfrac{a_k}{a_k + \mathrm{j}\omega_0 s}(E_{\mathrm{m}r} + \mathrm{j}E_{\mathrm{m}i}) \quad k \in \{1, 2\} \\
-  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[V_i I_{\mathrm{m},r} - V_r I_{\mathrm{m},i} + k_\mathrm{base}(V_i I_r - V_r I_i)\right] \\
-  T_\mathrm{load} &\leftarrow \dfrac{T_\mathrm{e}}{(1 + \omega)^D}
+  E_{\mathrm{m}i} &\leftarrow V_i - R_aI_{\mathrm{m},i} - L_\ell I_{\mathrm{m},r} \\
+  E_{\mathrm{m}r} &\leftarrow V_r - R_aI_{\mathrm{m},r} + L_\ell I_{\mathrm{m},i} \\
+  \omega_0 &\leftarrow 2\pi f_\mathrm{base} \\
+  w &\leftarrow \omega_0\omega \\
+  E_{kr} + \mathrm{j}E_{ki} &\leftarrow \dfrac{a_k}{a_k - \mathrm{j}w}(E_{\mathrm{m}r} + \mathrm{j}E_{\mathrm{m}i}) \quad k \in \{1, 2\} \\
+  T_\mathrm{e} &\leftarrow E_{\mathrm{m}r}I_{\mathrm{m},r} + E_{\mathrm{m}i}I_{\mathrm{m},i} \\
+  T_\mathrm{load} &\leftarrow \dfrac{T_\mathrm{e}}{(1 + \omega)^{D}}
 \end{aligned}
 ```
-
-Initialization rejects an active power at or below the no-load loss or above
-the pull-out power.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

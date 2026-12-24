@@ -261,7 +261,7 @@ target_link_libraries(
 
 add_executable(test_phasor_component_manifest runComponentManifestTests.cpp)
 target_link_libraries(
-  test_phasor_component_manifest GridKit::phasor_dynamics_components GridKit::testing)
+  test_phasor_component_manifest GridKit::phasor_dynamics_systemmodel GridKit::testing)
 
 add_test(NAME PhasorDynamicsModelConfigurationTest COMMAND test_phasor_model_configuration)
 add_test(NAME PhasorDynamicsBusTest COMMAND test_phasor_bus)

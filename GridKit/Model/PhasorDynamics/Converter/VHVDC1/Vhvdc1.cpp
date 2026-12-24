@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the VHVDC1 VSC DC line model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Vhvdc1Impl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Vhvdc1<double, long int>;
       template class Vhvdc1<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Vhvdc1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

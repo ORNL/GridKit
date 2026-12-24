@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the EWTGFC electrical control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "EwtgfcImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Ewtgfc<double, long int>;
       template class Ewtgfc<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Ewtgfc, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

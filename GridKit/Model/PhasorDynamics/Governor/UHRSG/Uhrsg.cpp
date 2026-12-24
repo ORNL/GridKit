@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the UHRSG governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "UhrsgImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Uhrsg<double, long int>;
       template class Uhrsg<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Uhrsg, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

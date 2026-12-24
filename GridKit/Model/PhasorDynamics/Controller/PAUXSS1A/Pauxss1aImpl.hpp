@@ -7,15 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/PAUXSS1A/Pauxss1a.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/PAUXSS1A/Pauxss1aData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
       Pauxss1a<scalar_type, index_type>::Pauxss1a(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Pauxss1aInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Pauxss1aExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Pauxss1aCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Pauxss1aInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Pauxss1a<scalar_type, index_type>::~Pauxss1a()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Pauxss1a<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Pauxss1a<scalar_type, index_type>::~Pauxss1a() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Pauxss1a<scalar_type, index_type>::allocate()
       {
-        const auto PAUX = static_cast<size_t>(Pauxss1aInternalVariables::PAUX);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Pauxss1aExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Pauxss1aSignalOutputs::paux>())
         {
-          port.link(&y[PAUX], &(this->getVariableIndex(static_cast<IdxT>(PAUX))));
+          port.link(&y[PAUX], &indices[PAUX]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the PAUXSS1A configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -117,88 +81,47 @@ namespace GridKit
         checks.check(Ics_ != static_cast<IdxT>(3) || ports_.in.template get<Pauxss1aSignalInputs::pbranch>().connected(), "pbranch signal is required when Ics is 3");
         checks.check(ports_.out.template get<Pauxss1aSignalOutputs::paux>().connected(), "paux output signal must be assigned");
 
-        auto check_attached_signal = [&]<Pauxss1aSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Pauxss1aSignalInputs::freq>("freq");
-        check_attached_signal.template operator()<Pauxss1aSignalInputs::pelec>("pelec");
-        check_attached_signal.template operator()<Pauxss1aSignalInputs::pbranch>("pbranch");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pauxss1a<scalar_type, index_type>::initialize()
       {
-        const auto X6   = static_cast<size_t>(Pauxss1aInternalVariables::X6);
-        const auto X5   = static_cast<size_t>(Pauxss1aInternalVariables::X5);
-        const auto N1   = static_cast<size_t>(Pauxss1aInternalVariables::N1);
-        const auto N2   = static_cast<size_t>(Pauxss1aInternalVariables::N2);
-        const auto X2   = static_cast<size_t>(Pauxss1aInternalVariables::X2);
-        const auto X4   = static_cast<size_t>(Pauxss1aInternalVariables::X4);
-        const auto PAUX = static_cast<size_t>(Pauxss1aInternalVariables::PAUX);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pauxss1a: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT freq{freq_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pbranch{this->toComponentBase(pbranch_)};
 
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT u = freq_in_ * freq + pelec_in_ * pelec + branch_in_ * pbranch;
 
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pbranch>())
-        {
-          pbranch_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[X6]   = u;
+        y[X5]   = u;
+        y[N1]   = ZERO<RealT>;
+        y[N2]   = ZERO<RealT>;
+        y[X2]   = ZERO<RealT>;
+        y[X4]   = ZERO<RealT>;
+        y[PAUX] = paux_;
 
-        const RealT freq    = static_cast<RealT>(freq_set_);
-        const RealT pelec   = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT pbranch = this->toComponentBase(static_cast<RealT>(pbranch_set_));
+        w[FREQ]    = ScalarT{freq_};
+        w[PELEC]   = ScalarT{pelec_};
+        w[PBRANCH] = ScalarT{pbranch_};
 
-        ret = std::isfinite(freq) && std::isfinite(pelec) && std::isfinite(pbranch);
-        if (!ret)
-        {
-          Log::error() << "Pauxss1a: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT x6   = freq_in_ * freq + pelec_in_ * pelec + branch_in_ * pbranch;
-        const RealT x5   = x6;
-        const RealT n1   = ZERO<RealT>;
-        const RealT n2   = ZERO<RealT>;
-        const RealT x2   = ZERO<RealT>;
-        const RealT x4   = ZERO<RealT>;
-        const RealT paux = this->toSystemBase(Math::clamp(ZERO<RealT>, Lsmin_, Lsmax_));
-
-        y[X6]   = x6;
-        y[X5]   = x5;
-        y[N1]   = n1;
-        y[N2]   = n2;
-        y[X2]   = x2;
-        y[X4]   = x4;
-        y[PAUX] = paux;
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -217,13 +140,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Pauxss1a<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto X6 = static_cast<size_t>(Pauxss1aInternalVariables::X6);
-        const auto X5 = static_cast<size_t>(Pauxss1aInternalVariables::X5);
-        const auto N1 = static_cast<size_t>(Pauxss1aInternalVariables::N1);
-        const auto N2 = static_cast<size_t>(Pauxss1aInternalVariables::N2);
-        const auto X2 = static_cast<size_t>(Pauxss1aInternalVariables::X2);
-        const auto X4 = static_cast<size_t>(Pauxss1aInternalVariables::X4);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[X6] = true;
         tag_[X5] = true;
@@ -234,80 +150,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Pauxss1a<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Pauxss1a<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Pauxss1a<scalar_type, index_type>::setSignalIndices()
+      void Pauxss1a<scalar_type, index_type>::gather()
       {
-        const auto FREQ    = static_cast<size_t>(Pauxss1aExternalVariables::FREQ);
-        const auto PELEC   = static_cast<size_t>(Pauxss1aExternalVariables::PELEC);
-        const auto PBRANCH = static_cast<size_t>(Pauxss1aExternalVariables::PBRANCH);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pbranch>())
-        {
-          ws_indices_[PBRANCH] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Pauxss1a<scalar_type, index_type>::evaluateResidual()
       {
-        const auto FREQ    = static_cast<size_t>(Pauxss1aExternalVariables::FREQ);
-        const auto PELEC   = static_cast<size_t>(Pauxss1aExternalVariables::PELEC);
-        const auto PBRANCH = static_cast<size_t>(Pauxss1aExternalVariables::PBRANCH);
-
-        auto* ws = ws_.getData();
-
-        ws[FREQ]    = freq_set_;
-        ws[PELEC]   = pelec_set_;
-        ws[PBRANCH] = pbranch_set_;
-
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pbranch>())
-        {
-          ws[PBRANCH] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -316,37 +176,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Pauxss1a<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto X6   = static_cast<size_t>(Pauxss1aInternalVariables::X6);
-        const auto X5   = static_cast<size_t>(Pauxss1aInternalVariables::X5);
-        const auto N1   = static_cast<size_t>(Pauxss1aInternalVariables::N1);
-        const auto N2   = static_cast<size_t>(Pauxss1aInternalVariables::N2);
-        const auto X2   = static_cast<size_t>(Pauxss1aInternalVariables::X2);
-        const auto X4   = static_cast<size_t>(Pauxss1aInternalVariables::X4);
-        const auto PAUX = static_cast<size_t>(Pauxss1aInternalVariables::PAUX);
-
-        const auto FREQ    = static_cast<size_t>(Pauxss1aExternalVariables::FREQ);
-        const auto PELEC   = static_cast<size_t>(Pauxss1aExternalVariables::PELEC);
-        const auto PBRANCH = static_cast<size_t>(Pauxss1aExternalVariables::PBRANCH);
-
         const ScalarT x6   = y[X6];
         const ScalarT x5   = y[X5];
         const ScalarT n1   = y[N1];
@@ -362,9 +198,9 @@ namespace GridKit
         const ScalarT x2_dot = yp[X2];
         const ScalarT x4_dot = yp[X4];
 
-        const ScalarT freq    = ws[FREQ];
-        const ScalarT pelec   = this->toComponentBase(ws[PELEC]);
-        const ScalarT pbranch = this->toComponentBase(ws[PBRANCH]);
+        const ScalarT freq    = w[FREQ];
+        const ScalarT pelec   = this->toComponentBase(w[PELEC]);
+        const ScalarT pbranch = this->toComponentBase(w[PBRANCH]);
 
         const ScalarT u  = freq_in_ * freq + pelec_in_ * pelec + branch_in_ * pbranch;
         const ScalarT vw = Ks_ * (x6 - x5);
@@ -387,18 +223,25 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Pauxss1a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pauxss1a");
+        const Model::InitialValueReader initial_values(data, "Pauxss1a");
+        const Model::ParameterReader    reader(data, "Pauxss1a");
+
+        paux_    = initial_values.requireReal(InitialValue::paux);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        pelec_   = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
 
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         FlowDir_ = reader.readInteger(Params::FlowDir).value_or(FlowDir_);
@@ -427,18 +270,7 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::paux, [this]
-                      { return y_.getData()[static_cast<size_t>(Pauxss1aInternalVariables::PAUX)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Pauxss1a<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Pauxss1a: T2, T4, T5, and T6 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[PAUX]; });
       }
 
       /**
@@ -447,19 +279,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pauxss1a<scalar_type, index_type>::setDerivedParameters()
       {
-        if (T2_ < TIME_CONSTANT_MINIMUM || T4_ < TIME_CONSTANT_MINIMUM || T5_ < TIME_CONSTANT_MINIMUM || T6_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        T2_ = std::max(T2_, TIME_CONSTANT_MINIMUM);
-        T4_ = std::max(T4_, TIME_CONSTANT_MINIMUM);
-        T5_ = std::max(T5_, TIME_CONSTANT_MINIMUM);
-        T6_ = std::max(T6_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<PAUXSS1A_MANIFEST>({&T2_, &T4_, &T5_, &T6_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -485,7 +305,7 @@ namespace GridKit
         }
         if (A2_ == ZERO<RealT>)
         {
-          G1_ = ONE<RealT> / std::max(A1_, TIME_CONSTANT_MINIMUM);
+          G1_ = ONE<RealT> / std::max(A1_, TIME_CONSTANT_MINIMUM<RealT>);
         }
         if (A2_ > ZERO<RealT>)
         {

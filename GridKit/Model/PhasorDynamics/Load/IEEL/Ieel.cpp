@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the IEEL load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "IeelImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Ieel<double, long int>;
     template class Ieel<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Ieel, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

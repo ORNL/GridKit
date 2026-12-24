@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the SCRX exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "ScrxImpl.hpp"
 
 namespace GridKit
@@ -27,5 +29,7 @@ namespace GridKit
       template class Scrx<double, long int>;
       template class Scrx<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Scrx, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

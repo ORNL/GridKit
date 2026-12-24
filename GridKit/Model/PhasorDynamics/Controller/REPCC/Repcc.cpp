@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the REPCC plant control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "RepccImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Repcc<double, long int>;
       template class Repcc<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Repcc, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -82,15 +82,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`eqcmd`   | Input  | Unknown | Internal voltage command
-`ipcmd`   | Input  | Unknown | Active-current command
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`eqcmd`   | Input  | Known | Internal voltage command
+`ipcmd`   | Input  | Known | Active-current command
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -188,12 +188,23 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 ## Initialization
 
+### Initial Values
+
+Symbol             | Units  | JSON         | Description                                                    | Default
+-------------------|--------|--------------|----------------------------------------------------------------|--------
+$I_r$              | [p.u.] | `ir`         | Initial real terminal current into the bus on system base      |
+$I_i$              | [p.u.] | `ii`         | Initial imaginary terminal current into the bus on system base |
+                   | -      | `in_service` | Initial service status                                         | `true`
+$P^\mathrm{br}$    | [p.u.] | `pbranch`    | Active power into the bus                                      |
+$Q^\mathrm{br}$    | [p.u.] | `qbranch`    | Reactive power into the bus                                    |
+$E_q^\mathrm{cmd}$ | [p.u.] | `eqcmd`      | Internal voltage command                                       | 0.0
+$I_p^\mathrm{cmd}$ | [p.u.] | `ipcmd`      | Active-current command                                         | 0.0
+
 ### Input Initialization
 
 ```math
 \begin{aligned}
-  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  V_r, V_i &\leftarrow \text{terminal bus voltage}
 \end{aligned}
 ```
 
@@ -203,32 +214,14 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
   V_M &\leftarrow E_C \\
+  I_q^\mathrm{extra} &\leftarrow \begin{cases} I_\mathrm{HVRCR} & E_C > V_\mathrm{HVRCR} \\ 0 & \text{otherwise} \end{cases} \\
+  E_q &\leftarrow E_q^\mathrm{cmd} \\
   \delta &\leftarrow \text{atan2}(V_i, V_r) \\
   x_\mathrm{PLL} &\leftarrow 0 \\
-  I_p &\leftarrow \dfrac{k_\mathrm{base} P^\mathrm{br}}{E_C\,\text{linseg}(E_C;\, V_{A0}, V_{A1}, 1)} \\
-  f_p &\leftarrow \text{root of } \dot I_p = 0 \\
-  I_q^\mathrm{extra} &\leftarrow \text{root of the } I_q^\mathrm{extra} \text{ equation} \\
-  E_q &\leftarrow E_C + X_\mathrm{eq}\left(\dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} + I_q^\mathrm{extra}\right)
+  I_p &\leftarrow \dfrac{k_\mathrm{base} P^\mathrm{br}}{E_C\,\text{linseg}(E_C;\, V_{A0}, V_{A1}, 1)}
 \end{aligned}
 ```
-
-Initialization rejects $E_C$ outside $[V_{A1}, V_\mathrm{HVRCR})$ and, with
-LVPL enabled, $I_p$ above $I_L$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  E_q^\mathrm{cmd} &\leftarrow E_q \\
-  I_p^\mathrm{cmd} &\leftarrow \dfrac{1}{k_\mathrm{base}}(I_p + T_\mathrm{ipcmd} f_p)
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

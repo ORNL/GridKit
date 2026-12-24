@@ -81,6 +81,7 @@ namespace GridKit
         vuel,  ///< Under-excitation limiter input
         voel,  ///< Over-excitation limiter input
         vref,  ///< Voltage-control reference
+        ve,    ///< Alternator voltage behind commutation
       };
 
       /**
@@ -164,6 +165,7 @@ namespace GridKit
               {Esac1aInitialValues::vuel, "p.u.", "Under-excitation limiter input"},
               {Esac1aInitialValues::voel, "p.u.", "Over-excitation limiter input"},
               {Esac1aInitialValues::vref, "p.u.", "Voltage-control reference"},
+              {Esac1aInitialValues::ve, "p.u.", "Alternator voltage behind commutation"},
           }},
       };
 

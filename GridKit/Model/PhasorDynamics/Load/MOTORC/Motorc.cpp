@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the MOTORC load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "MotorcImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Motorc<double, long int>;
     template class Motorc<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Motorc, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

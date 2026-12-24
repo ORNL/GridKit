@@ -2,13 +2,16 @@
 
 #include <cstddef>
 #include <set>
+#include <stdexcept>
 #include <string_view>
-#include <type_traits>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #include <GridKit/Model/PhasorDynamics/ComponentData.hpp>
-#include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceLibrary.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
@@ -113,7 +116,7 @@ namespace GridKit
     };
     static_assert(!INCOMPLETE_MANIFEST.complete());
 
-    /// Checks `ComponentManifest` entries and the `ComponentLibrary` model list.
+    /// Checks `ComponentManifest` entries and the `DeviceLibrary` model list.
     class ComponentManifestTests
     {
     public:
@@ -133,29 +136,65 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome deviceData()
+      {
+        TestStatus success = true;
+
+        PhasorDynamics::SystemModelData<> system;
+        auto                              first = system.add(EXAMPLE_MANIFEST, "A");
+        system.add(EXAMPLE_MANIFEST, "B");
+
+        // A later addition can reallocate the device list.
+        first.set(ExampleParameters::gain, 0.0);
+        first.set(ExampleBuses::bus, 0);
+        first.set(ExampleSignalOutputs::status, 1);
+        first.set(ExampleInitialValues::state, false);
+        first.monitor(ExampleMonitorableVariables::state);
+        first.monitor(ExampleMonitorableVariables::state);
+
+        const auto device  = EXAMPLE_MANIFEST.view(system.devices.at(0));
+        success           *= device.disambiguation_string == "A";
+        success           *= std::get<double>(device.parameters.at(ExampleParameters::gain)) == 0.0;
+        success           *= !device.parameters.contains(ExampleParameters::time_constant);
+        success           *= device.buses.at(ExampleBuses::bus) == 0;
+        success           *= device.signal_outputs.at(ExampleSignalOutputs::status) == 1;
+        success           *= !std::get<bool>(device.initial_values.at(ExampleInitialValues::state));
+        success           *= device.selectedMonitors() == std::vector{ExampleMonitorableVariables::state};
+
+        auto& second         = system.devices.at(1);
+        success             *= !EXAMPLE_MANIFEST.view(second).parameters.contains(ExampleParameters::gain);
+        second.device_class  = "Other";
+        success             *= throws<std::invalid_argument>([&]()
+                                                 { EXAMPLE_MANIFEST.view(second); });
+        second.device_class  = "Example";
+        second.parameters.pop_back();
+        success *= throws<std::invalid_argument>([&]()
+                                                 { EXAMPLE_MANIFEST.view(second); });
+
+        return success.report(__func__);
+      }
+
       TestOutcome library()
       {
         TestStatus success = true;
 
-        std::size_t                visited = 0;
         std::set<std::string_view> class_names;
-        PhasorDynamics::ComponentLibrary<>::forEach(
-            [&]<typename model_type, typename data_type>(std::type_identity<model_type>,
-                                                         std::type_identity<data_type>,
-                                                         const auto& model_manifest)
-            {
-              class_names.insert(model_manifest.class_name);
-              ++visited;
-
-              using InitialValues = typename data_type::InitialValues;
-              for (const auto& input : model_manifest.inputs)
-                success *= Utilities::enum_cast<InitialValues>(input.name()).has_value();
-              for (const auto& output : model_manifest.outputs)
-                success *= Utilities::enum_cast<InitialValues>(output.name()).has_value();
-            });
-
-        // Every model has its own class, so the parser can dispatch on it
-        success *= (class_names.size() == visited);
+        const auto                 library = PhasorDynamics::deviceLibrary<double, size_t>();
+        for (const auto& entry : library)
+        {
+          const auto& manifest  = entry.manifest;
+          success              *= entry.create != nullptr;
+          success              *= &PhasorDynamics::findManifest(manifest.class_name) == &manifest;
+          success              *= class_names.insert(manifest.class_name).second;
+          for (const auto input : manifest.inputs)
+          {
+            success *= PhasorDynamics::fieldIndex(manifest.initial_values, input).has_value();
+          }
+          for (const auto output : manifest.outputs)
+          {
+            success *= PhasorDynamics::fieldIndex(manifest.initial_values, output).has_value();
+          }
+        }
 
         return success.report(__func__);
       }

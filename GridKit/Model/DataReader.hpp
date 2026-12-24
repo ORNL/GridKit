@@ -22,7 +22,7 @@ namespace GridKit
 {
   namespace Model
   {
-    /// Model data container with a map from each parameter to its value
+    /// Model data container with values indexed by parameter
     template <typename T>
     concept ParameterData =
         requires(const T& data) {
@@ -33,7 +33,7 @@ namespace GridKit
         }
         && Utilities::SizedEnum<typename T::Parameters>;
 
-    /// Model data container with a map from each initial value to its value
+    /// Model data container with values indexed by initial value
     template <typename T>
     concept InitialValueData =
         requires(const T& data) {
@@ -45,7 +45,7 @@ namespace GridKit
         && Utilities::SizedEnum<typename T::InitialValues>;
 
     /**
-     * @brief Reads typed values out of one map of a model data container.
+     * @brief Reads typed values out of one set of model fields.
      *
      * A read method returns the provided value or std::nullopt when the
      * entry is omitted. The model chooses a default or requires a value.
@@ -53,24 +53,23 @@ namespace GridKit
      * model and entry. Real entries accept integer values and must
      * be finite.
      *
-     * @tparam KeyT Enumeration over the entries of the map.
+     * @tparam KeyT Enumeration over the fields.
      * @tparam RealT Real value type.
      * @tparam IdxT Integer value type.
      */
-    template <Utilities::SizedEnum KeyT, typename RealT, typename IdxT>
+    template <Utilities::SizedEnum KeyT, typename RealT, typename IdxT, typename ValuesT = std::map<KeyT, std::variant<std::string, bool, RealT, IdxT>>>
     class DataReader
     {
     private:
       using ValueT = std::variant<std::string, bool, RealT, IdxT>;
-      using MapT   = std::map<KeyT, ValueT>;
 
     public:
       /**
-       * @param[in] values Map to read from.
+       * @param[in] values Fields to read from.
        * @param[in] model Model name used in rejection messages.
        * @param[in] kind Kind of entry used in rejection messages.
        */
-      DataReader(const MapT& values, const char* model, const char* kind)
+      DataReader(const ValuesT& values, const char* model, const char* kind)
         : values_(values),
           model_(model),
           kind_(kind)
@@ -108,6 +107,17 @@ namespace GridKit
         return real;
       }
 
+      /// Read a value that must be supplied by the case or operating point.
+      [[nodiscard]] RealT requireReal(KeyT key) const
+      {
+        const auto value = readReal(key);
+        if (!value)
+        {
+          reject(key, "is required");
+        }
+        return *value;
+      }
+
       /// Read an optional non-negative real value.
       [[nodiscard]] std::optional<RealT> readNonNegative(KeyT key) const
       {
@@ -135,12 +145,15 @@ namespace GridKit
       /// The provided value, or nullptr when the entry is omitted.
       const ValueT* find(KeyT key) const
       {
-        const auto entry = values_.find(key);
-        if (entry == values_.end())
+        if constexpr (requires { values_.get(key); })
         {
-          return nullptr;
+          return values_.get(key);
         }
-        return &entry->second;
+        else
+        {
+          const auto entry = values_.find(key);
+          return entry == values_.end() ? nullptr : &entry->second;
+        }
       }
 
       /// Read an optional entry that must hold exactly a T.
@@ -169,9 +182,9 @@ namespace GridKit
             std::format("{}: {} '{}' {}", model_, kind_, Utilities::enum_name(key), reason));
       }
 
-      const MapT& values_;
-      const char* model_;
-      const char* kind_;
+      const ValuesT& values_;
+      const char*    model_;
+      const char*    kind_;
     };
 
     /**
@@ -181,7 +194,7 @@ namespace GridKit
      */
     template <ParameterData ModelDataT>
     class ParameterReader
-      : public DataReader<typename ModelDataT::Parameters, typename ModelDataT::RealT, typename ModelDataT::IdxT>
+      : public DataReader<typename ModelDataT::Parameters, typename ModelDataT::RealT, typename ModelDataT::IdxT, decltype(ModelDataT::parameters)>
     {
     public:
       /**
@@ -201,7 +214,7 @@ namespace GridKit
      */
     template <InitialValueData ModelDataT>
     class InitialValueReader
-      : public DataReader<typename ModelDataT::InitialValues, typename ModelDataT::RealT, typename ModelDataT::IdxT>
+      : public DataReader<typename ModelDataT::InitialValues, typename ModelDataT::RealT, typename ModelDataT::IdxT, decltype(ModelDataT::initial_values)>
     {
     public:
       /**

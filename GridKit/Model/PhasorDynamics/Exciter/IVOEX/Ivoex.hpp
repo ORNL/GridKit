@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IVOEX/IvoexData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Exciter
     {
       /// Internal variables of a `Ivoex`.
@@ -40,13 +33,19 @@ namespace GridKit
         EFD, ///< \f$E_\mathrm{fd}\f$ Field voltage
       };
 
-      /// External signal variables of a `Ivoex`.
+      /// External variables of a `Ivoex`.
       enum class IvoexExternalVariables : size_t
       {
         VREF, ///< \f$V_\mathrm{ref}\f$ Voltage-control reference
         VS,   ///< \f$V_S\f$ Stabilizer input signal
         VUEL, ///< \f$V_\mathrm{uel}\f$ Under-excitation limiter input
         VOEL, ///< \f$V_\mathrm{oel}\f$ Over-excitation limiter input
+        VR,
+        VI,
+      };
+
+      enum class IvoexCouplingTerms : size_t
+      {
       };
 
       /**
@@ -58,48 +57,55 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Ivoex : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = IvoexData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename IvoexData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Ivoex, IvoexData>;
 
-      public:
-        explicit Ivoex(const ModelDataT& data);
-        ~Ivoex();
+        static constexpr auto X1  = static_cast<size_t>(IvoexInternalVariables::X1);
+        static constexpr auto X3  = static_cast<size_t>(IvoexInternalVariables::X3);
+        static constexpr auto X5  = static_cast<size_t>(IvoexInternalVariables::X5);
+        static constexpr auto EV  = static_cast<size_t>(IvoexInternalVariables::EV);
+        static constexpr auto V1  = static_cast<size_t>(IvoexInternalVariables::V1);
+        static constexpr auto V3  = static_cast<size_t>(IvoexInternalVariables::V3);
+        static constexpr auto EFD = static_cast<size_t>(IvoexInternalVariables::EFD);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto VREF = static_cast<size_t>(IvoexExternalVariables::VREF);
+        static constexpr auto VS   = static_cast<size_t>(IvoexExternalVariables::VS);
+        static constexpr auto VUEL = static_cast<size_t>(IvoexExternalVariables::VUEL);
+        static constexpr auto VOEL = static_cast<size_t>(IvoexExternalVariables::VOEL);
+        static constexpr auto VR   = static_cast<size_t>(IvoexExternalVariables::VR);
+        static constexpr auto VI   = static_cast<size_t>(IvoexExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = IVOEX_MANIFEST;
+
+        explicit Ivoex(const ModelDataT& data);
+        ~Ivoex() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -116,8 +122,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -125,15 +130,11 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT efd_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
         RealT K1_{static_cast<RealT>(20.0)};
         RealT A1_{ONE<RealT>};
         RealT A2_{ONE<RealT>};
@@ -159,12 +160,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT vuel_on_{ZERO<RealT>};
         RealT voel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
-        ScalarT voel_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

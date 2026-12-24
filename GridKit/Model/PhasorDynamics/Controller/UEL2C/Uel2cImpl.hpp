@@ -7,16 +7,15 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/UEL2C/Uel2c.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/UEL2C/Uel2cData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -38,25 +37,16 @@ namespace GridKit
       Uel2c<scalar_type, index_type>::Uel2c(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Uel2cInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Uel2cExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Uel2cCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Uel2cInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Uel2c<scalar_type, index_type>::~Uel2c()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Uel2c<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Uel2c<scalar_type, index_type>::~Uel2c() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -64,47 +54,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Uel2c<scalar_type, index_type>::allocate()
       {
-        const auto VUEL = static_cast<size_t>(Uel2cInternalVariables::VUEL);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Uel2cExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Uel2cSignalOutputs::vuel>())
         {
-          port.link(&y[VUEL], &(this->getVariableIndex(static_cast<IdxT>(VUEL))));
+          port.link(&y[VUEL], &indices[VUEL]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the UEL2C configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -113,7 +75,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Uel2c");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(K1_ >= static_cast<IdxT>(0) && K1_ <= static_cast<IdxT>(2), "K1 must be 0, 1, or 2");
@@ -133,155 +95,94 @@ namespace GridKit
         checks.check(ports_.in.template get<Uel2cSignalInputs::ir>().connected(), "ir input signal must be assigned");
         checks.check(ports_.in.template get<Uel2cSignalInputs::ii>().connected(), "ii input signal must be assigned");
 
-        auto check_attached_signal = [&]<Uel2cSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Uel2cSignalInputs::ir>("ir");
-        check_attached_signal.template operator()<Uel2cSignalInputs::ii>("ii");
-        check_attached_signal.template operator()<Uel2cSignalInputs::vf>("vf");
-        check_attached_signal.template operator()<Uel2cSignalInputs::vfb>("vfb");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Uel2c<scalar_type, index_type>::initialize()
       {
-        const auto VTF  = static_cast<size_t>(Uel2cInternalVariables::VTF);
-        const auto PN   = static_cast<size_t>(Uel2cInternalVariables::PN);
-        const auto QTF  = static_cast<size_t>(Uel2cInternalVariables::QTF);
-        const auto QREF = static_cast<size_t>(Uel2cInternalVariables::QREF);
-        const auto XADJ = static_cast<size_t>(Uel2cInternalVariables::XADJ);
-        const auto XFB  = static_cast<size_t>(Uel2cInternalVariables::XFB);
-        const auto XUI  = static_cast<size_t>(Uel2cInternalVariables::XUI);
-        const auto X1   = static_cast<size_t>(Uel2cInternalVariables::X1);
-        const auto X2   = static_cast<size_t>(Uel2cInternalVariables::X2);
-        const auto PABS = static_cast<size_t>(Uel2cInternalVariables::PABS);
-        const auto QN   = static_cast<size_t>(Uel2cInternalVariables::QN);
-        const auto EU   = static_cast<size_t>(Uel2cInternalVariables::EU);
-        const auto VUI  = static_cast<size_t>(Uel2cInternalVariables::VUI);
-        const auto VL1  = static_cast<size_t>(Uel2cInternalVariables::VL1);
-        const auto VUEL = static_cast<size_t>(Uel2cInternalVariables::VUEL);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Uel2c: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT vf{vf_};
+        const ScalarT vfb{vfb_};
 
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::vf>())
-        {
-          vf_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::vfb>())
-        {
-          vfb_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir  = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii  = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT vf  = static_cast<RealT>(vf_set_);
-        const RealT vfb = static_cast<RealT>(vfb_set_);
-
-        ret = std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vf) && std::isfinite(vfb);
-        if (!ret)
-        {
-          Log::error() << "Uel2c: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Uel2c: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vtf   = ec;
-        const RealT qtf   = vti * ir - vtr * ii;
-        const RealT pt    = vtr * ir + vti * ii;
-        const RealT ub    = Math::max(vtf, ONE<RealT>) + Math::min(vtf / Vbias_, ONE<RealT>) - ONE<RealT>;
-        const RealT u     = Math::max(ub, umin_);
-        const RealT du1   = u - ONE<RealT>;
-        const RealT du2   = u * u - ONE<RealT>;
-        const RealT pn    = pt / (ONE<RealT> + k11_ * du1 + k12_ * du2);
-        const RealT xfb   = vfb;
-        const RealT pabs  = Math::ramp(pn) + Math::ramp(-pn);
-        const RealT qn    = static_cast<RealT>(limitCurve(static_cast<ScalarT>(pabs)));
-        const RealT qref  = (ONE<RealT> + k21_ * du1 + k22_ * du2) * qn;
-        const RealT kmin  = static_cast<RealT>(0.1);
-        const RealT qx    = ec * ec / Xq_ + qtf;
-        const RealT kadj  = qx / std::sqrt(qx * qx + pt * pt + umin_ * umin_);
-        const RealT xadj  = restingState(kadj, Tadj_, kmin, ONE<RealT>);
-        const RealT kgain = Kfix_ + adj_on_ * (static_cast<RealT>(sharpClamp(static_cast<ScalarT>(xadj), kmin, ONE<RealT>)) - Kfix_);
-        const RealT eu    = kgain * (qref - qtf - Kuf_ * vf);
-
-        ret = Kui_ == ZERO<RealT> || eu < ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Uel2c: operating point is outside the permitted region of the limiter\n";
-          return 1;
-        }
+        const ScalarT qt   = vti * ir - vtr * ii;
+        const ScalarT ub   = Math::max(ec, ONE<RealT>) + Math::min(ec / Vbias_, ONE<RealT>) - ONE<RealT>;
+        const ScalarT u    = Math::max(ub, umin_);
+        const ScalarT du1  = u - ONE<RealT>;
+        const ScalarT du2  = u * u - ONE<RealT>;
+        const ScalarT d1   = ONE<RealT> + k11_ * du1 + k12_ * du2;
+        const ScalarT pt   = vtr * ir + vti * ii;
+        const ScalarT pn   = pt / d1;
+        const ScalarT pabs = Math::ramp(pn) + Math::ramp(-pn);
+        const ScalarT qn   = limitCurve(pabs);
+        const ScalarT f2   = ONE<RealT> + k21_ * du1 + k22_ * du2;
+        const ScalarT qref = f2 * qn;
+        const ScalarT qx   = ec * ec / Xq_ + qt;
+        const ScalarT kadj = qx / std::sqrt(qx * qx + pt * pt + umin_ * umin_);
+        const ScalarT xadj{std::clamp(static_cast<RealT>(kadj), static_cast<RealT>(static_cast<RealT>(0.1)), ONE<RealT>)};
+        const ScalarT kgain{Kfix_ + adj_on_ * (sharpClamp(xadj, static_cast<RealT>(0.1), ONE<RealT>) - Kfix_)};
+        const ScalarT eu = kgain * (qref - qt - Kuf_ * vf);
 
         // Distance beyond a limit at which the sharp limiter is closed to rounding
-        const RealT closed   = static_cast<RealT>(0.01);
-        RealT       integral = ZERO<RealT>;
+        const ScalarT closed{static_cast<RealT>(0.01)};
+        ScalarT       integral{ZERO<RealT>};
         if (Kui_ > ZERO<RealT>)
         {
           integral = Vuimin_ - closed - Kul_ * eu;
         }
-        const RealT xui  = integral;
-        const RealT vui  = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(Kul_ * eu + xui), Vuimin_, Vuimax_));
-        const RealT x1   = restingState(vui + Kfb_ * xfb, Tu2_, VUELmin2_, VUELmax2_);
-        const RealT ul1  = Math::leadlag(vui + Kfb_ * xfb, x1, Tu1_, Tu2_);
-        const RealT vl1  = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(ul1), VUELmin2_, VUELmax2_));
-        const RealT x2   = restingState(vl1, Tu4_, VUELmin1_, VUELmax1_);
-        const RealT vuel = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(Math::leadlag(vl1, x2, Tu3_, Tu4_)), VUELmin1_, VUELmax1_));
 
-        y[VTF]  = vtf;
+        const ScalarT upi = Kul_ * eu + integral;
+        const ScalarT vui = sharpClamp(upi, Vuimin_, Vuimax_);
+        const ScalarT x1{restingState(static_cast<RealT>(vui + Kfb_ * vfb), Tu2_, VUELmin2_, VUELmax2_)};
+        const ScalarT vsum = vui + Kfb_ * vfb;
+        const ScalarT ul1  = Math::leadlag(vsum, x1, Tu1_, Tu2_);
+        const ScalarT vl1  = sharpClamp(ul1, VUELmin2_, VUELmax2_);
+
+        y[VTF]  = ec;
         y[PN]   = pn;
-        y[QTF]  = qtf;
+        y[QTF]  = qt;
         y[QREF] = qref;
         y[XADJ] = xadj;
-        y[XFB]  = xfb;
-        y[XUI]  = xui;
+        y[XFB]  = vfb;
+        y[XUI]  = integral;
         y[X1]   = x1;
-        y[X2]   = x2;
+        y[X2]   = restingState(static_cast<RealT>(vl1), Tu4_, VUELmin1_, VUELmax1_);
         y[PABS] = pabs;
         y[QN]   = qn;
         y[EU]   = eu;
         y[VUI]  = vui;
         y[VL1]  = vl1;
-        y[VUEL] = vuel;
+        y[VUEL] = vuel_;
 
+        w[IR]  = ScalarT{ir_};
+        w[II]  = ScalarT{ii_};
+        w[VF]  = ScalarT{vf_};
+        w[VFB] = ScalarT{vfb_};
+
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -300,16 +201,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Uel2c<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VTF  = static_cast<size_t>(Uel2cInternalVariables::VTF);
-        const auto PN   = static_cast<size_t>(Uel2cInternalVariables::PN);
-        const auto QTF  = static_cast<size_t>(Uel2cInternalVariables::QTF);
-        const auto QREF = static_cast<size_t>(Uel2cInternalVariables::QREF);
-        const auto XADJ = static_cast<size_t>(Uel2cInternalVariables::XADJ);
-        const auto XFB  = static_cast<size_t>(Uel2cInternalVariables::XFB);
-        const auto XUI  = static_cast<size_t>(Uel2cInternalVariables::XUI);
-        const auto X1   = static_cast<size_t>(Uel2cInternalVariables::X1);
-        const auto X2   = static_cast<size_t>(Uel2cInternalVariables::X2);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VTF]  = true;
         tag_[PN]   = true;
@@ -323,95 +214,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Uel2c<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Uel2c<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Uel2c<scalar_type, index_type>::setSignalIndices()
+      void Uel2c<scalar_type, index_type>::gather()
       {
-        const auto IR  = static_cast<size_t>(Uel2cExternalVariables::IR);
-        const auto II  = static_cast<size_t>(Uel2cExternalVariables::II);
-        const auto VF  = static_cast<size_t>(Uel2cExternalVariables::VF);
-        const auto VFB = static_cast<size_t>(Uel2cExternalVariables::VFB);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::vf>())
-        {
-          ws_indices_[VF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::vfb>())
-        {
-          ws_indices_[VFB] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Uel2c<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IR  = static_cast<size_t>(Uel2cExternalVariables::IR);
-        const auto II  = static_cast<size_t>(Uel2cExternalVariables::II);
-        const auto VF  = static_cast<size_t>(Uel2cExternalVariables::VF);
-        const auto VFB = static_cast<size_t>(Uel2cExternalVariables::VFB);
-
-        auto* ws = ws_.getData();
-
-        ws[IR]  = ir_set_;
-        ws[II]  = ii_set_;
-        ws[VF]  = vf_set_;
-        ws[VFB] = vfb_set_;
-
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::vf>())
-        {
-          ws[VF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Uel2cSignalInputs::vfb>())
-        {
-          ws[VFB] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -420,46 +247,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Uel2c<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VTF  = static_cast<size_t>(Uel2cInternalVariables::VTF);
-        const auto PN   = static_cast<size_t>(Uel2cInternalVariables::PN);
-        const auto QTF  = static_cast<size_t>(Uel2cInternalVariables::QTF);
-        const auto QREF = static_cast<size_t>(Uel2cInternalVariables::QREF);
-        const auto XADJ = static_cast<size_t>(Uel2cInternalVariables::XADJ);
-        const auto XFB  = static_cast<size_t>(Uel2cInternalVariables::XFB);
-        const auto XUI  = static_cast<size_t>(Uel2cInternalVariables::XUI);
-        const auto X1   = static_cast<size_t>(Uel2cInternalVariables::X1);
-        const auto X2   = static_cast<size_t>(Uel2cInternalVariables::X2);
-        const auto PABS = static_cast<size_t>(Uel2cInternalVariables::PABS);
-        const auto QN   = static_cast<size_t>(Uel2cInternalVariables::QN);
-        const auto EU   = static_cast<size_t>(Uel2cInternalVariables::EU);
-        const auto VUI  = static_cast<size_t>(Uel2cInternalVariables::VUI);
-        const auto VL1  = static_cast<size_t>(Uel2cInternalVariables::VL1);
-        const auto VUEL = static_cast<size_t>(Uel2cInternalVariables::VUEL);
-
-        const auto IR  = static_cast<size_t>(Uel2cExternalVariables::IR);
-        const auto II  = static_cast<size_t>(Uel2cExternalVariables::II);
-        const auto VF  = static_cast<size_t>(Uel2cExternalVariables::VF);
-        const auto VFB = static_cast<size_t>(Uel2cExternalVariables::VFB);
-
         const ScalarT vtf  = y[VTF];
         const ScalarT pn   = y[PN];
         const ScalarT qtf  = y[QTF];
@@ -486,14 +280,14 @@ namespace GridKit
         const ScalarT x1_dot   = yp[X1];
         const ScalarT x2_dot   = yp[X2];
 
-        const ScalarT ir  = this->toComponentBase(ws[IR]);
-        const ScalarT ii  = this->toComponentBase(ws[II]);
-        const ScalarT vf  = ws[VF];
-        const ScalarT vfb = ws[VFB];
+        const ScalarT ir  = this->toComponentBase(w[IR]);
+        const ScalarT ii  = this->toComponentBase(w[II]);
+        const ScalarT vf  = w[VF];
+        const ScalarT vfb = w[VFB];
 
-        const ScalarT ec  = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vtr = wb[0];
-        const ScalarT vti = wb[1];
+        const ScalarT ec  = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vtr = w[VR];
+        const ScalarT vti = w[VI];
 
         const ScalarT pt    = vtr * ir + vti * ii;
         const ScalarT qt    = vti * ir - vtr * ii;
@@ -515,11 +309,11 @@ namespace GridKit
         f[PN]   = -pn_dot + (pt / d1 - pn) / Tup_;
         f[QTF]  = -qtf_dot + (qt - qtf) / Tuq_;
         f[QREF] = -qref_dot + (f2 * qn - qref) / TQref_;
-        f[XADJ] = -xadj_dot + sharpAntiwindup(xadj, (kadj - xadj) / Tadj_, static_cast<RealT>(0.1), ONE<RealT>);
+        f[XADJ] = -xadj_dot + sharpAntiwindup<ScalarT>(xadj, (kadj - xadj) / Tadj_, static_cast<RealT>(0.1), ONE<RealT>);
         f[XFB]  = -xfb_dot + (vfb - xfb) / TuL_;
-        f[XUI]  = -xui_dot + Kui_ * sharpAntiwindup(upi, eu, Vuimin_, Vuimax_);
-        f[X1]   = -x1_dot + sharpAntiwindup(ul1, (vsum - x1) / Tu2_, VUELmin2_, VUELmax2_);
-        f[X2]   = -x2_dot + sharpAntiwindup(ul2, (vl1 - x2) / Tu4_, VUELmin1_, VUELmax1_);
+        f[XUI]  = -xui_dot + Kui_ * sharpAntiwindup<ScalarT>(upi, eu, Vuimin_, Vuimax_);
+        f[X1]   = -x1_dot + sharpAntiwindup<ScalarT>(ul1, (vsum - x1) / Tu2_, VUELmin2_, VUELmax2_);
+        f[X2]   = -x2_dot + sharpAntiwindup<ScalarT>(ul2, (vl1 - x2) / Tu4_, VUELmin1_, VUELmax1_);
         f[PABS] = -pabs + Math::ramp(pn) + Math::ramp(-pn);
         f[QN]   = -qn + limitCurve(pabs);
         f[EU]   = -eu + kgain * (qref - qtf - Kuf_ * vf);
@@ -556,44 +350,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Smooth anti-windup derivative with a narrow transition
-       *
-       * Same rule as Math::antiwindup() on arguments scaled by 15.
-       *
-       * @param[in] x Limited state or output.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Anti-windup-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Uel2c<scalar_type, index_type>::sharpAntiwindup(ScalarT x, ScalarT f, RealT lower, RealT upper)
-      {
-        const RealT   sharp = static_cast<RealT>(15.0);
-        const ScalarT xs    = sharp * x;
-        const ScalarT fs    = sharp * f;
-        return Math::antiwindup(xs, fs, sharp * lower, sharp * upper) / sharp;
-      }
-
-      /**
-       * @brief Smooth clamp with a narrow transition
-       *
-       * Same rule as Math::clamp() on arguments scaled by 15.
-       *
-       * @param[in] x Argument.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Limited argument.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Uel2c<scalar_type, index_type>::sharpClamp(ScalarT x, RealT lower, RealT upper)
-      {
-        const RealT   sharp = static_cast<RealT>(15.0);
-        const ScalarT xs    = sharp * x;
-        return Math::clamp(xs, sharp * lower, sharp * upper) / sharp;
-      }
-
-      /**
        * @brief Resting state of a limited lag
        *
        * Used only by initialize(). A state whose input exceeds a limit rests just beyond that limit.
@@ -621,18 +377,26 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Uel2c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Uel2c");
+        const Model::InitialValueReader initial_values(data, "Uel2c");
+        const Model::ParameterReader    reader(data, "Uel2c");
+
+        vuel_ = initial_values.requireReal(InitialValue::vuel);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        vf_   = initial_values.readReal(InitialValue::vf).value_or(vf_);
+        vfb_  = initial_values.readReal(InitialValue::vfb).value_or(vfb_);
 
         mva_      = reader.readReal(Params::mva).value_or(mva_);
         Tup_      = reader.readNonNegative(Params::Tup).value_or(Tup_);
@@ -694,22 +458,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::vuel, [this]
-                      { return y_.getData()[static_cast<size_t>(Uel2cInternalVariables::VUEL)]; });
+                      { return y_.getData()[VUEL]; });
         monitor_->set(Variable::eu, [this]
-                      { return y_.getData()[static_cast<size_t>(Uel2cInternalVariables::EU)]; });
+                      { return y_.getData()[EU]; });
         monitor_->set(Variable::vui, [this]
-                      { return y_.getData()[static_cast<size_t>(Uel2cInternalVariables::VUI)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Uel2c<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Uel2c: Tup, Tuq, Tuv, TQref, Tadj, Tu2, Tu4, and TuL below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[VUI]; });
       }
 
       /**
@@ -718,23 +471,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Uel2c<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tup_ < TIME_CONSTANT_MINIMUM || Tuq_ < TIME_CONSTANT_MINIMUM || Tuv_ < TIME_CONSTANT_MINIMUM || TQref_ < TIME_CONSTANT_MINIMUM || Tadj_ < TIME_CONSTANT_MINIMUM || Tu2_ < TIME_CONSTANT_MINIMUM || Tu4_ < TIME_CONSTANT_MINIMUM || TuL_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tup_   = std::max(Tup_, TIME_CONSTANT_MINIMUM);
-        Tuq_   = std::max(Tuq_, TIME_CONSTANT_MINIMUM);
-        Tuv_   = std::max(Tuv_, TIME_CONSTANT_MINIMUM);
-        TQref_ = std::max(TQref_, TIME_CONSTANT_MINIMUM);
-        Tadj_  = std::max(Tadj_, TIME_CONSTANT_MINIMUM);
-        Tu2_   = std::max(Tu2_, TIME_CONSTANT_MINIMUM);
-        Tu4_   = std::max(Tu4_, TIME_CONSTANT_MINIMUM);
-        TuL_   = std::max(TuL_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<UEL2C_MANIFEST>({&Tup_, &Tuq_, &Tuv_, &TQref_, &Tadj_, &Tu2_, &Tu4_, &TuL_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -775,17 +512,6 @@ namespace GridKit
         }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Uel2c<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Uel2c<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Controller
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  *
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "BranchImpl.hpp"
 
 namespace GridKit
@@ -27,5 +29,6 @@ namespace GridKit
     template class Branch<double, long int>;
     template class Branch<double, size_t>;
 
+    template DeviceEntry<double, size_t> deviceEntry<Branch, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,26 +4,23 @@
  * @brief Dependency-tracking instantiations for the MOTORCMP load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "MotorcmpImpl.hpp"
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    /**
-     * @brief Assemble the Jacobian from the dependency maps
-     *
-     * @note Currently only used for testing.
-     */
     template <typename scalar_type, typename index_type>
     int Motorcmp<scalar_type, index_type>::evaluateJacobian()
     {
-      this->constructCsr();
-
-      return 0;
+      return this->constructCsr();
     }
 
     template class Motorcmp<DependencyTracking::Variable, long int>;
     template class Motorcmp<DependencyTracking::Variable, size_t>;
+
+    template DeviceEntry<DependencyTracking::Variable, size_t> deviceEntry<Motorcmp, DependencyTracking::Variable, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -7,9 +7,7 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <numbers>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
@@ -17,7 +15,8 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/DERA/Dera.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/DERA/DeraData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -39,25 +38,16 @@ namespace GridKit
       Dera<scalar_type, index_type>::Dera(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<DeraInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<DeraExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<DeraCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<DeraInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Dera<scalar_type, index_type>::~Dera()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Dera<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Dera<scalar_type, index_type>::~Dera() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -65,64 +55,31 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Dera<scalar_type, index_type>::allocate()
       {
-        const auto IR  = static_cast<size_t>(DeraInternalVariables::IR);
-        const auto II  = static_cast<size_t>(DeraInternalVariables::II);
-        const auto PBR = static_cast<size_t>(DeraInternalVariables::PBR);
-        const auto QBR = static_cast<size_t>(DeraInternalVariables::QBR);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-        h_.resize(2);
-        h_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<DeraExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<DeraSignalOutputs::ir>())
         {
-          port.link(&y[IR], &(this->getVariableIndex(static_cast<IdxT>(IR))));
+          port.link(&y[Y_IR], &indices[Y_IR]);
         }
         if (auto port = ports_.out.template get<DeraSignalOutputs::ii>())
         {
-          port.link(&y[II], &(this->getVariableIndex(static_cast<IdxT>(II))));
+          port.link(&y[Y_II], &indices[Y_II]);
         }
         if (auto port = ports_.out.template get<DeraSignalOutputs::pbranch>())
         {
-          port.link(&y[PBR], &(this->getVariableIndex(static_cast<IdxT>(PBR))));
+          port.link(&y[PBR], &indices[PBR]);
         }
         if (auto port = ports_.out.template get<DeraSignalOutputs::qbranch>())
         {
-          port.link(&y[QBR], &(this->getVariableIndex(static_cast<IdxT>(QBR))));
+          port.link(&y[QBR], &indices[QBR]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the DERA configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -131,7 +88,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Dera");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(!FtripFlag_, "FtripFlag must be 0; the timed frequency trip is not modeled");
@@ -146,225 +103,84 @@ namespace GridKit
         checks.check(rrpwr_ > ZERO<RealT>, "rrpwr must be positive");
         checks.check(Iql1_ < ZERO<RealT> && Iqh1_ > ZERO<RealT>, "Iql1 must be negative and Iqh1 positive");
 
-        auto check_attached_signal = [&]<DeraSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<DeraSignalInputs::freq>("freq");
-        check_attached_signal.template operator()<DeraSignalInputs::freqref>("freqref");
-        check_attached_signal.template operator()<DeraSignalInputs::pref>("pref");
-        check_attached_signal.template operator()<DeraSignalInputs::qref>("qref");
-        check_attached_signal.template operator()<DeraSignalInputs::pfaref>("pfaref");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Dera<scalar_type, index_type>::initialize()
       {
-        const auto VMEAS = static_cast<size_t>(DeraInternalVariables::VMEAS);
-        const auto PMEAS = static_cast<size_t>(DeraInternalVariables::PMEAS);
-        const auto QV    = static_cast<size_t>(DeraInternalVariables::QV);
-        const auto IQ    = static_cast<size_t>(DeraInternalVariables::IQ);
-        const auto MULT  = static_cast<size_t>(DeraInternalVariables::MULT);
-        const auto FMEAS = static_cast<size_t>(DeraInternalVariables::FMEAS);
-        const auto XPI   = static_cast<size_t>(DeraInternalVariables::XPI);
-        const auto DPORD = static_cast<size_t>(DeraInternalVariables::DPORD);
-        const auto PORD  = static_cast<size_t>(DeraInternalVariables::PORD);
-        const auto IP    = static_cast<size_t>(DeraInternalVariables::IP);
-        const auto PPI   = static_cast<size_t>(DeraInternalVariables::PPI);
-        const auto IPCMD = static_cast<size_t>(DeraInternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(DeraInternalVariables::IQCMD);
-        const auto IR    = static_cast<size_t>(DeraInternalVariables::IR);
-        const auto II    = static_cast<size_t>(DeraInternalVariables::II);
-        const auto PBR   = static_cast<size_t>(DeraInternalVariables::PBR);
-        const auto QBR   = static_cast<size_t>(DeraInternalVariables::QBR);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Dera: cannot initialize with invalid configuration\n";
           return 1;
         }
-
-        auto* y = y_.getData();
-
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
-
-        if (auto port = ports_.in.template get<DeraSignalInputs::freq>())
+        if (!in_service_)
         {
-          freq_set_ = static_cast<RealT>(port.readSignal());
+          return this->initializeOutOfService();
         }
 
-        if (auto port = ports_.in.template get<DeraSignalInputs::freqref>())
-        {
-          freqref_set_ = static_cast<RealT>(port.readSignal());
-        }
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT freq    = static_cast<RealT>(freq_set_);
-        const RealT freqref = static_cast<RealT>(freqref_set_);
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT pbr{pbranch_};
+        const ScalarT qbr{qbranch_};
+        const ScalarT freq{freq_};
+        const ScalarT freqref{freqref_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT qref{this->toComponentBase(qref_)};
+        const ScalarT pfaref{pfaref_};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq) && std::isfinite(freqref);
-        if (!ret)
-        {
-          Log::error() << "Dera: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT ftrip = Math::linseg(ec, Vl0_, Vl1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(ec, Vh1_, Vh0_, ONE<RealT>));
+        const ScalarT mult  = ONE<RealT> + trip_on_ * (ftrip - ONE<RealT>);
+        W0_                 = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
+        const ScalarT ipt   = this->toComponentBase(pbr / ec);
+        const ScalarT iqt   = this->toComponentBase(qbr / ec);
+        const ScalarT ipcmd = ipt / mult;
+        const ScalarT vdiv  = Math::max(ec, Vdmin_);
+        const ScalarT pord  = vdiv * ipcmd;
+        const ScalarT pdrp  = droop(Math::deadband2(W0_ * (freqref - freq), W0_ * fdbd1_, W0_ * fdbd2_), Ddn_, Dup_) / W0_;
+        const ScalarT epl   = Math::clamp(pref - pord + pdrp, femin_, femax_);
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        W0_               = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-        const RealT pbr   = vr * ir + vi * ii;
-        const RealT qbr   = vi * ir - vr * ii;
-        const RealT vmeas = ec;
-        const RealT fmeas = freq;
-        const RealT vdiv  = Math::max(vmeas, Vdmin_);
-        const RealT iqv   = Math::clamp(Kqv_ * Math::deadband2(Vref0_ - vmeas, dbd1_, dbd2_), Iql1_, Iqh1_);
-        const RealT ftrip = Math::linseg(vmeas, Vl0_, Vl1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(vmeas, Vh1_, Vh0_, ONE<RealT>));
-        const RealT mult  = ONE<RealT> + trip_on_ * (ftrip - ONE<RealT>);
-
-        ret = mult > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dera: all generation is cut out at the initial voltage\n";
-          return 1;
-        }
-
-        const RealT ipt = this->toComponentBase(pbr / ec);
-        const RealT iqt = this->toComponentBase(qbr / ec);
-
-        ret = ipt * ipt + iqt * iqt < Imax_ * Imax_;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial terminal current exceeds Imax\n";
-          return 1;
-        }
-
-        const RealT iptm = pprio_ * Imax_ + (ONE<RealT> - pprio_) * static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - iqt) * (Imax_ + iqt))));
-        const RealT iqtm = (ONE<RealT> - pprio_) * Imax_ + pprio_ * static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - ipt) * (Imax_ + ipt))));
-
-        ret = std::abs(ipt) < iptm && std::abs(iqt) < iqtm;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial terminal current exceeds Imax\n";
-          return 1;
-        }
-
-        const RealT ip     = inverseClamp(ipt, -iptm, iptm);
-        const RealT iq     = inverseClamp(iqt, -iqtm, iqtm);
-        const RealT ipcmd  = ip / mult;
-        const RealT iqcmd  = iq / mult;
-        const RealT ih     = pprio_ * ipcmd + (ONE<RealT> - pprio_) * iqcmd;
-        const RealT circle = static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - ih) * (Imax_ + ih))));
-        const RealT ipmax  = pprio_ * Imax_ + (ONE<RealT> - pprio_) * circle;
-        const RealT iqmax  = (ONE<RealT> - pprio_) * Imax_ + pprio_ * circle;
-
-        ret = ipcmd > -store_on_ * ipmax && ipcmd < ipmax && std::abs(iqcmd) < iqmax;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial current command is outside its limits\n";
-          return 1;
-        }
-
-        const RealT pord = vdiv * inverseClamp(ipcmd, -store_on_ * ipmax, ipmax);
-        const RealT qv   = inverseClamp(iqcmd, -iqmax, iqmax) - iqv;
-
-        ret = pord >= Pmin_ && pord <= Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial active-power order is outside Pmin and Pmax\n";
-          return 1;
-        }
-
-        const RealT pmeas   = pord;
-        const RealT dpord   = pord;
-        const RealT command = dpord + Trl_ * inverseClamp(ZERO<RealT>, dPmin_, dPmax_);
-
-        ret = !FreqFlag_ || (command > Pmin_ && command < Pmax_);
-        if (!ret)
-        {
-          Log::error() << "Dera: initial active-power order is at Pmin or Pmax with FreqFlag\n";
-          return 1;
-        }
-
-        RealT xpi = command;
-        if (FreqFlag_)
-        {
-          xpi = inverseClamp(command, Pmin_, Pmax_);
-        }
-        const RealT ppi = Math::clamp(xpi, Pmin_, Pmax_);
-
-        ret = !PfFlag_ || pmeas != ZERO<RealT> || qv == ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dera: power-factor control needs nonzero initial active power\n";
-          return 1;
-        }
-
-        const RealT pdrp      = static_cast<RealT>(droop(static_cast<ScalarT>(Math::deadband2(W0_ * (freqref - fmeas), W0_ * fdbd1_, W0_ * fdbd2_)), Ddn_, Dup_) / W0_);
-        RealT       reference = command;
-        if (FreqFlag_)
-        {
-          reference = pmeas - pdrp + inverseClamp(ZERO<RealT>, femin_, femax_);
-        }
-        RealT angle = ZERO<RealT>;
-        if (pmeas != ZERO<RealT>)
-        {
-          angle = std::atan(vdiv * qv / pmeas);
-        }
-
-        y[VMEAS] = vmeas;
-        y[PMEAS] = pmeas;
-        y[QV]    = qv;
-        y[IQ]    = iq;
+        y[VMEAS] = ec;
+        y[PMEAS] = pord;
+        y[QV]    = (pf_on_ * pord * std::tan(pfaref) + (ONE<RealT> - pf_on_) * qref) / vdiv;
+        y[IQ]    = iqt;
         y[MULT]  = mult;
-        y[FMEAS] = fmeas;
-        y[XPI]   = xpi;
-        y[DPORD] = dpord;
+        y[FMEAS] = freq;
+        y[XPI]   = pord;
+        y[DPORD] = pord;
         y[PORD]  = pord;
-        y[IP]    = ip;
-        y[PPI]   = ppi;
+        y[IP]    = ipt;
+        y[PPI]   = Math::clamp(Kpg_ * epl + pord, Pmin_, Pmax_);
         y[IPCMD] = ipcmd;
-        y[IQCMD] = iqcmd;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
+        y[IQCMD] = iqt / mult;
+        y[Y_IR]  = ir_;
+        y[Y_II]  = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
 
-        pref_set_ = this->toSystemBase(reference);
-        if (auto port = ports_.in.template get<DeraSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        qref_set_ = this->toSystemBase(vdiv * qv);
-        if (auto port = ports_.in.template get<DeraSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        pfaref_set_ = angle;
-        if (auto port = ports_.in.template get<DeraSignalInputs::pfaref>())
-        {
-          port.writeValue(pfaref_set_);
-        }
+        w[FREQ]    = ScalarT{freq_};
+        w[FREQREF] = ScalarT{freqref_};
+        w[PREF]    = ScalarT{pref_};
+        w[QREF]    = ScalarT{qref_};
+        w[PFAREF]  = ScalarT{pfaref_};
 
+        w_.setDataUpdated();
+        auto* h = h_.getData();
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
+        h_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -383,140 +199,60 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Dera<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VMEAS = static_cast<size_t>(DeraInternalVariables::VMEAS);
-        const auto PMEAS = static_cast<size_t>(DeraInternalVariables::PMEAS);
-        const auto QV    = static_cast<size_t>(DeraInternalVariables::QV);
-        const auto IQ    = static_cast<size_t>(DeraInternalVariables::IQ);
-        const auto MULT  = static_cast<size_t>(DeraInternalVariables::MULT);
-        const auto FMEAS = static_cast<size_t>(DeraInternalVariables::FMEAS);
-        const auto XPI   = static_cast<size_t>(DeraInternalVariables::XPI);
-        const auto DPORD = static_cast<size_t>(DeraInternalVariables::DPORD);
-        const auto PORD  = static_cast<size_t>(DeraInternalVariables::PORD);
-        const auto IP    = static_cast<size_t>(DeraInternalVariables::IP);
-
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[VMEAS] = true;
-        tag_[PMEAS] = true;
-        tag_[QV]    = true;
-        tag_[IQ]    = true;
-        tag_[MULT]  = true;
-        tag_[FMEAS] = true;
-        tag_[XPI]   = true;
-        tag_[DPORD] = true;
-        tag_[PORD]  = true;
-        tag_[IP]    = true;
+        tag_[VMEAS] = in_service_;
+        tag_[PMEAS] = in_service_;
+        tag_[QV]    = in_service_;
+        tag_[IQ]    = in_service_;
+        tag_[MULT]  = in_service_;
+        tag_[FMEAS] = in_service_;
+        tag_[XPI]   = in_service_;
+        tag_[DPORD] = in_service_;
+        tag_[PORD]  = in_service_;
+        tag_[IP]    = in_service_;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Dera<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Dera<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        auto*       h_indices = h_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+        h_indices_.setDataUpdated();
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Dera<scalar_type, index_type>::setSignalIndices()
+      void Dera<scalar_type, index_type>::gather()
       {
-        const auto FREQ    = static_cast<size_t>(DeraExternalVariables::FREQ);
-        const auto FREQREF = static_cast<size_t>(DeraExternalVariables::FREQREF);
-        const auto PREF    = static_cast<size_t>(DeraExternalVariables::PREF);
-        const auto QREF    = static_cast<size_t>(DeraExternalVariables::QREF);
-        const auto PFAREF  = static_cast<size_t>(DeraExternalVariables::PFAREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<DeraSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
+      template <typename scalar_type, typename index_type>
+      void Dera<scalar_type, index_type>::scatter()
+      {
+        const auto* h   = h_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        if (bus.canScatter())
+        {
+          bus->Ir() += h[H_IR];
+          bus->Ii() += h[H_II];
+        }
+      }
+
       template <typename scalar_type, typename index_type>
       int Dera<scalar_type, index_type>::evaluateResidual()
       {
-        const auto FREQ    = static_cast<size_t>(DeraExternalVariables::FREQ);
-        const auto FREQREF = static_cast<size_t>(DeraExternalVariables::FREQREF);
-        const auto PREF    = static_cast<size_t>(DeraExternalVariables::PREF);
-        const auto QREF    = static_cast<size_t>(DeraExternalVariables::QREF);
-        const auto PFAREF  = static_cast<size_t>(DeraExternalVariables::PFAREF);
-
-        auto* ws = ws_.getData();
-
-        ws[FREQ]    = freq_set_;
-        ws[FREQREF] = freqref_set_;
-        ws[PREF]    = pref_set_;
-        ws[QREF]    = qref_set_;
-        ws[PFAREF]  = pfaref_set_;
-
-        if (auto port = ports_.in.template get<DeraSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::freqref>())
-        {
-          ws[FREQREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::pfaref>())
-        {
-          ws[PFAREF] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        auto* h = h_.getData();
-        evaluateBusResidual(y, yp, wb, h);
-        Ir() += h[0];
-        Ii() += h[1];
-        if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-        {
-          bus->getResidual().setDataUpdated();
-        }
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -525,48 +261,17 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Dera<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VMEAS = static_cast<size_t>(DeraInternalVariables::VMEAS);
-        const auto PMEAS = static_cast<size_t>(DeraInternalVariables::PMEAS);
-        const auto QV    = static_cast<size_t>(DeraInternalVariables::QV);
-        const auto IQ    = static_cast<size_t>(DeraInternalVariables::IQ);
-        const auto MULT  = static_cast<size_t>(DeraInternalVariables::MULT);
-        const auto FMEAS = static_cast<size_t>(DeraInternalVariables::FMEAS);
-        const auto XPI   = static_cast<size_t>(DeraInternalVariables::XPI);
-        const auto DPORD = static_cast<size_t>(DeraInternalVariables::DPORD);
-        const auto PORD  = static_cast<size_t>(DeraInternalVariables::PORD);
-        const auto IP    = static_cast<size_t>(DeraInternalVariables::IP);
-        const auto PPI   = static_cast<size_t>(DeraInternalVariables::PPI);
-        const auto IPCMD = static_cast<size_t>(DeraInternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(DeraInternalVariables::IQCMD);
-        const auto IR    = static_cast<size_t>(DeraInternalVariables::IR);
-        const auto II    = static_cast<size_t>(DeraInternalVariables::II);
-        const auto PBR   = static_cast<size_t>(DeraInternalVariables::PBR);
-        const auto QBR   = static_cast<size_t>(DeraInternalVariables::QBR);
-
-        const auto FREQ    = static_cast<size_t>(DeraExternalVariables::FREQ);
-        const auto FREQREF = static_cast<size_t>(DeraExternalVariables::FREQREF);
-        const auto PREF    = static_cast<size_t>(DeraExternalVariables::PREF);
-        const auto QREF    = static_cast<size_t>(DeraExternalVariables::QREF);
-        const auto PFAREF  = static_cast<size_t>(DeraExternalVariables::PFAREF);
+        if (!in_service_)
+        {
+          return this->evaluateOutOfService(y, f);
+        }
 
         const ScalarT vmeas = y[VMEAS];
         const ScalarT pmeas = y[PMEAS];
@@ -581,8 +286,8 @@ namespace GridKit
         const ScalarT ppi   = y[PPI];
         const ScalarT ipcmd = y[IPCMD];
         const ScalarT iqcmd = y[IQCMD];
-        const ScalarT ir    = y[IR];
-        const ScalarT ii    = y[II];
+        const ScalarT ir    = y[Y_IR];
+        const ScalarT ii    = y[Y_II];
         const ScalarT pbr   = y[PBR];
         const ScalarT qbr   = y[QBR];
 
@@ -597,15 +302,15 @@ namespace GridKit
         const ScalarT pord_dot  = yp[PORD];
         const ScalarT ip_dot    = yp[IP];
 
-        const ScalarT freq    = ws[FREQ];
-        const ScalarT freqref = ws[FREQREF];
-        const ScalarT pref    = this->toComponentBase(ws[PREF]);
-        const ScalarT qref    = this->toComponentBase(ws[QREF]);
-        const ScalarT pfaref  = ws[PFAREF];
+        const ScalarT freq    = w[FREQ];
+        const ScalarT freqref = w[FREQREF];
+        const ScalarT pref    = this->toComponentBase(w[PREF]);
+        const ScalarT qref    = this->toComponentBase(w[QREF]);
+        const ScalarT pfaref  = w[PFAREF];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
 
         const ScalarT vdiv   = Math::max(vmeas, Vdmin_);
         const ScalarT iqv    = Math::clamp(Kqv_ * Math::deadband2(Vref0_ - vmeas, dbd1_, dbd2_), Iql1_, Iqh1_);
@@ -620,8 +325,8 @@ namespace GridKit
         const ScalarT iqc    = Math::clamp(iq, -Imax_, Imax_);
         const ScalarT iptm   = pprio_ * Imax_ + (ONE<RealT> - pprio_) * sqrtramp((Imax_ - iqc) * (Imax_ + iqc));
         const ScalarT iqtm   = (ONE<RealT> - pprio_) * Imax_ + pprio_ * sqrtramp((Imax_ - ipc) * (Imax_ + ipc));
-        const ScalarT ipt    = clampMoving(ip, -iptm, iptm);
-        const ScalarT iqt    = clampMoving(iq, -iqtm, iqtm);
+        const ScalarT ipt    = Math::clamp(ip, -iptm, iptm);
+        const ScalarT iqt    = Math::clamp(iq, -iqtm, iqtm);
 
         f[VMEAS] = -vmeas_dot + (ec - vmeas) / Trv_;
         f[PMEAS] = -pmeas_dot + (pord - pmeas) / Tp_;
@@ -632,39 +337,26 @@ namespace GridKit
         f[XPI]   = -xpi_dot + freq_on_ * (ratep_ * (ppi - Math::clamp(xpi, Pmin_, Pmax_)) + intp_ * Math::antiwindup(xpi, epl, Pmin_, Pmax_));
         f[DPORD] = -dpord_dot + Math::clamp((freq_on_ * ppi + (ONE<RealT> - freq_on_) * pref - dpord) / Trl_, dPmin_, dPmax_);
         f[PORD]  = -pord_dot + Math::antiwindup(pord, (dpord - pord) / Tpord_, Pmin_, Pmax_);
-        f[IP]    = -ip_dot + rrpwr(ip, (mult * ipcmd - ip) / Tg_, rrpwr_);
+        f[IP]    = -ip_dot + rrpwr<ScalarT>(ip, (mult * ipcmd - ip) / Tg_, rrpwr_);
         f[PPI]   = -ppi + Math::clamp(Kpg_ * epl + xpi, Pmin_, Pmax_);
-        f[IPCMD] = -ipcmd + clampMoving(pord / vdiv, -store_on_ * ipmax, ipmax);
-        f[IQCMD] = -iqcmd + clampMoving(qv + iqv, -iqmax, iqmax);
-        f[IR]    = -this->toComponentBase(ec * ir) + vr * ipt + vi * iqt;
-        f[II]    = -this->toComponentBase(ec * ii) + vi * ipt - vr * iqt;
+        f[IPCMD] = -ipcmd + Math::clamp(pord / vdiv, -store_on_ * ipmax, ipmax);
+        f[IQCMD] = -iqcmd + Math::clamp(qv + iqv, -iqmax, iqmax);
+        f[Y_IR]  = -this->toComponentBase(ec * ir) + vr * ipt + vi * iqt;
+        f[Y_II]  = -this->toComponentBase(ec * ii) + vi * ipt - vr * iqt;
         f[PBR]   = -pbr + vr * ir + vi * ii;
         f[QBR]   = -qbr + vi * ir - vr * ii;
-
         return 0;
       }
 
-      /**
-       * @brief Evaluate the terminal-current contribution to the bus
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[out] h Bus-current contributions on system base.
-       */
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Dera<scalar_type, index_type>::evaluateBusResidual(
-          const ScalarT*                  y,
-          [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* wb,
-          ScalarT*                        h)
+      __attribute__((always_inline)) inline int Dera<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT*,
+          ScalarT* h)
       {
-        const auto IR = static_cast<size_t>(DeraInternalVariables::IR);
-        const auto II = static_cast<size_t>(DeraInternalVariables::II);
-
-        h[0] = y[IR];
-        h[1] = y[II];
-
+        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
         return 0;
       }
 
@@ -673,91 +365,9 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Dera<scalar_type, index_type>::RealT Dera<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Smooth clamp between moving limits
-       *
-       * Math::clamp asserts the order of the limits, which solver iterates can violate at zero current.
-       *
-       * @param[in] x Argument.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Limited argument.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Dera<scalar_type, index_type>::clampMoving(ScalarT x, ScalarT lower, ScalarT upper)
-      {
-        return lower + Math::ramp(x - lower) - Math::ramp(x - upper);
-      }
-
-      /**
-       * @brief Smooth nonnegative square root
-       *
-       * Differentiable where the current circle closes.
-       *
-       * @param[in] x Argument.
-       * @return Square root of the positive part of @p x.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Dera<scalar_type, index_type>::sqrtramp(ScalarT x)
-      {
-        const RealT   width  = ONE<RealT> / Math::MU<RealT>;
-        const RealT   knee   = static_cast<RealT>(1.0e-6);
-        const ScalarT hinged = HALF<RealT> * (x + std::sqrt(x * x + knee * knee));
-        return hinged / std::sqrt(hinged + width * width);
-      }
-
-      /**
-       * @brief Smooth rate limit in the direction that increases the magnitude
-       *
-       * @param[in] x State whose sign selects the limited direction.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] rate Positive rate limit.
-       * @return Rate-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Dera<scalar_type, index_type>::rrpwr(ScalarT x, ScalarT f, RealT rate)
-      {
-        const ScalarT t     = std::tanh(HALF<RealT> * Math::MU<RealT> * x);
-        const ScalarT abs_t = std::abs(t);
-        const ScalarT w_pos = HALF<RealT> * t * (t + abs_t);
-        const ScalarT w_neg = HALF<RealT> * t * (t - abs_t);
-        return f + (ONE<RealT> - w_pos) * Math::ramp(-f - rate) - (ONE<RealT> - w_neg) * Math::ramp(f - rate);
-      }
-
-      /**
-       * @brief Smooth asymmetric frequency-droop response
-       *
-       * @param[in] error Frequency error after the deadband.
-       * @param[in] down Gain of a negative error.
-       * @param[in] up Gain of a positive error.
-       * @return Active-power correction.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Dera<scalar_type, index_type>::droop(ScalarT error, RealT down, RealT up)
-      {
-        return error * (down + (up - down) * Math::sigmoid(error));
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
@@ -768,10 +378,19 @@ namespace GridKit
         using InitialValue = typename ModelDataT::InitialValues;
 
         const Model::InitialValueReader initial_values(data, "Dera");
-        const Model::ParameterReader    reader(data, "Dera");
+        in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+        const Model::ParameterReader reader(data, "Dera");
 
-        ir_        = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_        = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+        ii_      = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+        pbranch_ = initial_values.requireReal(InitialValue::pbranch);
+        qbranch_ = initial_values.requireReal(InitialValue::qbranch);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        freqref_ = initial_values.readReal(InitialValue::freqref).value_or(freqref_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        pfaref_  = initial_values.readReal(InitialValue::pfaref).value_or(pfaref_);
+
         mva_       = reader.readReal(Params::mva).value_or(mva_);
         PfFlag_    = reader.readBool(Params::PfFlag).value_or(PfFlag_);
         FreqFlag_  = reader.readBool(Params::FreqFlag).value_or(FreqFlag_);
@@ -824,32 +443,21 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::ir, [this]
-                      { return y_.getData()[static_cast<size_t>(DeraInternalVariables::IR)]; });
+                      { return y_.getData()[Y_IR]; });
         monitor_->set(Variable::ii, [this]
-                      { return y_.getData()[static_cast<size_t>(DeraInternalVariables::II)]; });
+                      { return y_.getData()[Y_II]; });
         monitor_->set(Variable::p, [this]
-                      { return y_.getData()[static_cast<size_t>(DeraInternalVariables::PBR)]; });
+                      { return y_.getData()[PBR]; });
         monitor_->set(Variable::q, [this]
-                      { return y_.getData()[static_cast<size_t>(DeraInternalVariables::QBR)]; });
+                      { return y_.getData()[QBR]; });
         monitor_->set(Variable::ip, [this]
-                      { return y_.getData()[static_cast<size_t>(DeraInternalVariables::IP)]; });
+                      { return y_.getData()[IP]; });
         monitor_->set(Variable::iq, [this]
-                      { return y_.getData()[static_cast<size_t>(DeraInternalVariables::IQ)]; });
+                      { return y_.getData()[IQ]; });
         monitor_->set(Variable::mult, [this]
-                      { return y_.getData()[static_cast<size_t>(DeraInternalVariables::MULT)]; });
+                      { return y_.getData()[MULT]; });
         monitor_->set(Variable::pord, [this]
-                      { return y_.getData()[static_cast<size_t>(DeraInternalVariables::PORD)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Dera<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Dera: Trv, Trf, Tp, Tiq, Tpord, Tv, and Tg below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[PORD]; });
       }
 
       /**
@@ -858,22 +466,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Dera<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Trv_ < TIME_CONSTANT_MINIMUM || Trf_ < TIME_CONSTANT_MINIMUM || Tp_ < TIME_CONSTANT_MINIMUM || Tiq_ < TIME_CONSTANT_MINIMUM || Tpord_ < TIME_CONSTANT_MINIMUM || Tv_ < TIME_CONSTANT_MINIMUM || Tg_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Trv_   = std::max(Trv_, TIME_CONSTANT_MINIMUM);
-        Trf_   = std::max(Trf_, TIME_CONSTANT_MINIMUM);
-        Tp_    = std::max(Tp_, TIME_CONSTANT_MINIMUM);
-        Tiq_   = std::max(Tiq_, TIME_CONSTANT_MINIMUM);
-        Tpord_ = std::max(Tpord_, TIME_CONSTANT_MINIMUM);
-        Tv_    = std::max(Tv_, TIME_CONSTANT_MINIMUM);
-        Tg_    = std::max(Tg_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<DERA_MANIFEST>({&Trv_, &Trf_, &Tp_, &Tiq_, &Tpord_, &Tv_, &Tg_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
@@ -909,29 +502,6 @@ namespace GridKit
         Trl_   = static_cast<RealT>(0.01);
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dera<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dera<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dera<scalar_type, index_type>::Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Dera<scalar_type, index_type>::Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
     } // namespace Converter
   } // namespace PhasorDynamics
 } // namespace GridKit

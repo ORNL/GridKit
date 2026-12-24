@@ -11,21 +11,14 @@
 
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/BPASF/BpasfData.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Stabilizer
     {
       /// Internal variables of a `Bpasf`.
@@ -40,11 +33,17 @@ namespace GridKit
         VSS, ///< \f$V_\mathrm{ss}\f$ Limited stabilizer signal
       };
 
-      /// External signal variables of a `Bpasf`.
+      /// External variables of a `Bpasf`.
       enum class BpasfExternalVariables : size_t
       {
         INPUT, ///< \f$u\f$ Shaft slip, frequency deviation, or accelerating power
         ETS,   ///< \f$e_\mathrm{ts}\f$ Input signal without a transducer
+        VR,
+        VI,
+      };
+
+      enum class BpasfCouplingTerms : size_t
+      {
       };
 
       /**
@@ -56,48 +55,53 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Bpasf : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = BpasfData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename BpasfData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Bpasf, BpasfData>;
 
-      public:
-        explicit Bpasf(const ModelDataT& data);
-        ~Bpasf();
+        static constexpr auto X1  = static_cast<size_t>(BpasfInternalVariables::X1);
+        static constexpr auto X2  = static_cast<size_t>(BpasfInternalVariables::X2);
+        static constexpr auto X3  = static_cast<size_t>(BpasfInternalVariables::X3);
+        static constexpr auto X4  = static_cast<size_t>(BpasfInternalVariables::X4);
+        static constexpr auto X5  = static_cast<size_t>(BpasfInternalVariables::X5);
+        static constexpr auto X6  = static_cast<size_t>(BpasfInternalVariables::X6);
+        static constexpr auto VSS = static_cast<size_t>(BpasfInternalVariables::VSS);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto INPUT = static_cast<size_t>(BpasfExternalVariables::INPUT);
+        static constexpr auto ETS   = static_cast<size_t>(BpasfExternalVariables::ETS);
+        static constexpr auto VR    = static_cast<size_t>(BpasfExternalVariables::VR);
+        static constexpr auto VI    = static_cast<size_t>(BpasfExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = BPASF_MANIFEST;
+
+        explicit Bpasf(const ModelDataT& data);
+        ~Bpasf() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -114,8 +118,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -123,12 +126,9 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT output_{ZERO<RealT>};
+        RealT input_{ZERO<RealT>};
+        RealT ets_{ZERO<RealT>};
         RealT Kqv_{ZERO<RealT>};
         RealT Tqv_{static_cast<RealT>(0.02)};
         RealT Kqs_{static_cast<RealT>(20.0)};
@@ -148,10 +148,6 @@ namespace GridKit
         RealT tq_on_{ZERO<RealT>};
         RealT cut_on_{ZERO<RealT>};
         RealT Vto_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT input_set_{ZERO<RealT>};
-        ScalarT ets_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

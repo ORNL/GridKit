@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the OEL2C limiter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Oel2cImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Oel2c<double, long int>;
       template class Oel2c<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Oel2c, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

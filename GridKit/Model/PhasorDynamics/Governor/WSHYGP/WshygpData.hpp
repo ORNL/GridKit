@@ -85,6 +85,7 @@ namespace GridKit
         pelec, ///< Machine electrical power
         paux,  ///< Auxiliary power input
         pref,  ///< Active-power reference
+        gate,  ///< Gate position
       };
 
       /**
@@ -171,6 +172,7 @@ namespace GridKit
               {WshygpInitialValues::pelec, "p.u.", "Machine electrical power"},
               {WshygpInitialValues::paux, "p.u.", "Auxiliary power input"},
               {WshygpInitialValues::pref, "p.u.", "Active-power reference"},
+              {WshygpInitialValues::gate, "p.u.", "Gate position"},
           }},
       };
 

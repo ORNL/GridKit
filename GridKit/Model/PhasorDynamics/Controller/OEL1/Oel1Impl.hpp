@@ -8,13 +8,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/OEL1/Oel1.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/OEL1/Oel1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -36,25 +35,16 @@ namespace GridKit
       Oel1<scalar_type, index_type>::Oel1(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Oel1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Oel1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Oel1CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Oel1InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Oel1<scalar_type, index_type>::~Oel1()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Oel1<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Oel1<scalar_type, index_type>::~Oel1() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -62,49 +52,23 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Oel1<scalar_type, index_type>::allocate()
       {
-        const auto VOEL  = static_cast<size_t>(Oel1InternalVariables::VOEL);
-        const auto VHARD = static_cast<size_t>(Oel1InternalVariables::VHARD);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Oel1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Oel1SignalOutputs::voel>())
         {
-          port.link(&y[VOEL], &(this->getVariableIndex(static_cast<IdxT>(VOEL))));
+          port.link(&y[VOEL], &indices[VOEL]);
         }
         if (auto port = ports_.out.template get<Oel1SignalOutputs::vhard>())
         {
-          port.link(&y[VHARD], &(this->getVariableIndex(static_cast<IdxT>(VHARD))));
+          port.link(&y[VHARD], &indices[VHARD]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the OEL1 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -120,78 +84,36 @@ namespace GridKit
         checks.check(ports_.out.template get<Oel1SignalOutputs::voel>().connected(), "voel output signal must be assigned");
         checks.check(ports_.in.template get<Oel1SignalInputs::ifd>().connected(), "ifd input signal must be assigned");
 
-        auto check_attached_signal = [&]<Oel1SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Oel1SignalInputs::ifd>("ifd");
-        check_attached_signal.template operator()<Oel1SignalInputs::efd>("efd");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Oel1<scalar_type, index_type>::initialize()
       {
-        const auto XT    = static_cast<size_t>(Oel1InternalVariables::XT);
-        const auto VOEL  = static_cast<size_t>(Oel1InternalVariables::VOEL);
-        const auto VHARD = static_cast<size_t>(Oel1InternalVariables::VHARD);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Oel1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        if (auto port = ports_.in.template get<Oel1SignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XT]    = ZERO<RealT>;
+        y[VOEL]  = voel_;
+        y[VHARD] = vhard_;
 
-        if (auto port = ports_.in.template get<Oel1SignalInputs::efd>())
-        {
-          efd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        w[IFD] = ScalarT{ifd_};
+        w[EFD] = ScalarT{efd_};
 
-        const RealT ifd = static_cast<RealT>(ifd_set_);
-        const RealT efd = static_cast<RealT>(efd_set_);
-
-        ret = std::isfinite(ifd) && std::isfinite(efd);
-        if (!ret)
-        {
-          Log::error() << "Oel1: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT uf = (ONE<RealT> - efd_in_) * ifd + efd_in_ * efd;
-
-        ret = uf < Ifdset_;
-        if (!ret)
-        {
-          Log::error() << "Oel1: initial field signal is at or above the pickup level\n";
-          return 1;
-        }
-
-        const RealT xt    = ZERO<RealT>;
-        const RealT voel  = ZERO<RealT>;
-        const RealT vhard = Vopen_ + act_on_ * Math::above(ifd, Ifdmax_) * (Ihard_ - Vopen_);
-
-        y[XT]    = xt;
-        y[VOEL]  = voel;
-        y[VHARD] = vhard;
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -210,10 +132,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Oel1<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XT    = static_cast<size_t>(Oel1InternalVariables::XT);
-        const auto VOEL  = static_cast<size_t>(Oel1InternalVariables::VOEL);
-        const auto VHARD = static_cast<size_t>(Oel1InternalVariables::VHARD);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XT]    = true;
         tag_[VOEL]  = true;
@@ -221,69 +139,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Oel1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Oel1<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Oel1<scalar_type, index_type>::setSignalIndices()
+      void Oel1<scalar_type, index_type>::gather()
       {
-        const auto IFD = static_cast<size_t>(Oel1ExternalVariables::IFD);
-        const auto EFD = static_cast<size_t>(Oel1ExternalVariables::EFD);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Oel1SignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel1SignalInputs::efd>())
-        {
-          ws_indices_[EFD] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Oel1<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IFD = static_cast<size_t>(Oel1ExternalVariables::IFD);
-        const auto EFD = static_cast<size_t>(Oel1ExternalVariables::EFD);
-
-        auto* ws = ws_.getData();
-
-        ws[IFD] = ifd_set_;
-        ws[EFD] = efd_set_;
-
-        if (auto port = ports_.in.template get<Oel1SignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel1SignalInputs::efd>())
-        {
-          ws[EFD] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -292,32 +165,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Oel1<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto XT    = static_cast<size_t>(Oel1InternalVariables::XT);
-        const auto VOEL  = static_cast<size_t>(Oel1InternalVariables::VOEL);
-        const auto VHARD = static_cast<size_t>(Oel1InternalVariables::VHARD);
-
-        const auto IFD = static_cast<size_t>(Oel1ExternalVariables::IFD);
-        const auto EFD = static_cast<size_t>(Oel1ExternalVariables::EFD);
-
         const ScalarT xt    = y[XT];
         const ScalarT voel  = y[VOEL];
         const ScalarT vhard = y[VHARD];
@@ -326,8 +180,8 @@ namespace GridKit
         const ScalarT voel_dot  = yp[VOEL];
         const ScalarT vhard_dot = yp[VHARD];
 
-        const ScalarT ifd = ws[IFD];
-        const ScalarT efd = ws[EFD];
+        const ScalarT ifd = w[IFD];
+        const ScalarT efd = w[EFD];
 
         const ScalarT uf      = (ONE<RealT> - efd_in_) * ifd + efd_in_ * efd;
         const ScalarT up      = GI_ * Math::ramp(uf - Ifdset_) + GD_ * Math::above(uf, Ifdset_);
@@ -338,7 +192,7 @@ namespace GridKit
         const ScalarT sh      = act_on_ * Math::above(ifd, Ifdmax_);
         const ScalarT sc      = cont_on_ * expired;
 
-        f[XT]    = -xt_dot + sharpAntiwindup(xt, up - (ONE<RealT> - over) * xt / Treset_, -ONE<RealT>, static_cast<RealT>(1.05));
+        f[XT]    = -xt_dot + sharpAntiwindup<ScalarT>(xt, up - (ONE<RealT> - over) * xt / Treset_, -ONE<RealT>, static_cast<RealT>(1.05));
         f[VOEL]  = -voel_dot + expired * (GF_ * (RunBack_ - voel) - GR_ * over);
         f[VHARD] = -vhard_dot + (Vopen_ + sc * (Ifcont_ - Vopen_) + (ONE<RealT> - sc) * sh * (Ihard_ - Vopen_) - vhard) / Thard_;
 
@@ -350,38 +204,25 @@ namespace GridKit
       //
 
       /**
-       * @brief Smooth anti-windup derivative with a narrow transition
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Same rule as Math::antiwindup() on arguments scaled by 15.
-       *
-       * @param[in] x Limited state or output.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Anti-windup-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Oel1<scalar_type, index_type>::sharpAntiwindup(ScalarT x, ScalarT f, RealT lower, RealT upper)
-      {
-        const RealT   sharp = static_cast<RealT>(15.0);
-        const ScalarT xs    = sharp * x;
-        const ScalarT fs    = sharp * f;
-        return Math::antiwindup(xs, fs, sharp * lower, sharp * upper) / sharp;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Oel1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Oel1");
+        const Model::InitialValueReader initial_values(data, "Oel1");
+        const Model::ParameterReader    reader(data, "Oel1");
+
+        voel_  = initial_values.requireReal(InitialValue::voel);
+        vhard_ = initial_values.requireReal(InitialValue::vhard);
+        ifd_   = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
 
         Vfdflag_ = reader.readInteger(Params::Vfdflag).value_or(Vfdflag_);
         Ifdset_  = reader.readReal(Params::Ifdset).value_or(Ifdset_);
@@ -403,11 +244,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::voel, [this]
-                      { return y_.getData()[static_cast<size_t>(Oel1InternalVariables::VOEL)]; });
+                      { return y_.getData()[VOEL]; });
         monitor_->set(Variable::vhard, [this]
-                      { return y_.getData()[static_cast<size_t>(Oel1InternalVariables::VHARD)]; });
+                      { return y_.getData()[VHARD]; });
         monitor_->set(Variable::timer, [this]
-                      { return y_.getData()[static_cast<size_t>(Oel1InternalVariables::XT)]; });
+                      { return y_.getData()[XT]; });
       }
 
       /**

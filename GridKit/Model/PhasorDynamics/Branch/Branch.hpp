@@ -71,7 +71,7 @@ namespace GridKit
       using ScalarT      = scalar_type;
       using IdxT         = index_type;
       using RealT        = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT   = BranchData<RealT, IdxT>;
+      using ModelDataT   = typename BranchData<RealT, IdxT>::View;
       using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
       using MonitorT     = Model::VariableMonitor<Branch, BranchData>;
 
@@ -86,6 +86,8 @@ namespace GridKit
       static constexpr auto II2 = static_cast<size_t>(BranchCouplingTerms::II2);
 
     public:
+      static constexpr const auto& manifest = BRANCH_MANIFEST;
+
       explicit Branch(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()

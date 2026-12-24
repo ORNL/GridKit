@@ -7,18 +7,16 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCGFMC1/Repcgfmc1.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCGFMC1/Repcgfmc1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -40,25 +38,16 @@ namespace GridKit
       Repcgfmc1<scalar_type, index_type>::Repcgfmc1(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Repcgfmc1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Repcgfmc1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Repcgfmc1CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Repcgfmc1InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Repcgfmc1<scalar_type, index_type>::~Repcgfmc1()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Repcgfmc1<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Repcgfmc1<scalar_type, index_type>::~Repcgfmc1() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -66,62 +55,31 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Repcgfmc1<scalar_type, index_type>::allocate()
       {
-        const auto VGFM = static_cast<size_t>(Repcgfmc1InternalVariables::VGFM);
-        const auto WGFM = static_cast<size_t>(Repcgfmc1InternalVariables::WGFM);
-        const auto PGFL = static_cast<size_t>(Repcgfmc1InternalVariables::PGFL);
-        const auto QGFL = static_cast<size_t>(Repcgfmc1InternalVariables::QGFL);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<Repcgfmc1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Repcgfmc1SignalOutputs::vrefgfm>())
         {
-          port.link(&y[VGFM], &(this->getVariableIndex(static_cast<IdxT>(VGFM))));
+          port.link(&y[VGFM], &indices[VGFM]);
         }
         if (auto port = ports_.out.template get<Repcgfmc1SignalOutputs::wrefgfm>())
         {
-          port.link(&y[WGFM], &(this->getVariableIndex(static_cast<IdxT>(WGFM))));
+          port.link(&y[WGFM], &indices[WGFM]);
         }
         if (auto port = ports_.out.template get<Repcgfmc1SignalOutputs::pcmdgfl>())
         {
-          port.link(&y[PGFL], &(this->getVariableIndex(static_cast<IdxT>(PGFL))));
+          port.link(&y[PGFL], &indices[PGFL]);
         }
         if (auto port = ports_.out.template get<Repcgfmc1SignalOutputs::qcmdgfl>())
         {
-          port.link(&y[QGFL], &(this->getVariableIndex(static_cast<IdxT>(QGFL))));
+          port.link(&y[QGFL], &indices[QGFL]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the REPCGFMC1 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -130,7 +88,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Repcgfmc1");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(va_component_base_ > ZERO<RealT>, "MVABase must be positive");
         checks.check(!FFRFlag_, "FFRFlag must be 0; the timed fast frequency response is not modeled");
@@ -156,172 +114,73 @@ namespace GridKit
         checks.check(ports_.in.template get<Repcgfmc1SignalInputs::p>().connected(), "p input signal must be assigned");
         checks.check(ports_.in.template get<Repcgfmc1SignalInputs::q>().connected(), "q input signal must be assigned");
 
-        auto check_attached_signal = [&]<Repcgfmc1SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::p>("p");
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::q>("q");
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::freq>("freq");
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::vinv>("vinv");
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::paux>("paux");
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::qaux>("qaux");
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::vref>("vref");
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::qref>("qref");
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::pref>("pref");
-        check_attached_signal.template operator()<Repcgfmc1SignalInputs::freqref>("freqref");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Repcgfmc1<scalar_type, index_type>::initialize()
       {
-        const auto VGFM    = static_cast<size_t>(Repcgfmc1InternalVariables::VGFM);
-        const auto WGFM    = static_cast<size_t>(Repcgfmc1InternalVariables::WGFM);
-        const auto PGFL    = static_cast<size_t>(Repcgfmc1InternalVariables::PGFL);
-        const auto QGFL    = static_cast<size_t>(Repcgfmc1InternalVariables::QGFL);
-        const auto XIP     = static_cast<size_t>(Repcgfmc1InternalVariables::XIP);
-        const auto XIQ     = static_cast<size_t>(Repcgfmc1InternalVariables::XIQ);
-        const auto XIV     = static_cast<size_t>(Repcgfmc1InternalVariables::XIV);
-        const auto XPV     = static_cast<size_t>(Repcgfmc1InternalVariables::XPV);
-        const auto VLOC    = static_cast<size_t>(Repcgfmc1InternalVariables::VLOC);
-        const auto VIM     = static_cast<size_t>(Repcgfmc1InternalVariables::VIM);
-        const auto VSITE   = static_cast<size_t>(Repcgfmc1InternalVariables::VSITE);
-        const auto FMEAS   = static_cast<size_t>(Repcgfmc1InternalVariables::FMEAS);
-        const auto PMEAS   = static_cast<size_t>(Repcgfmc1InternalVariables::PMEAS);
-        const auto QMEAS   = static_cast<size_t>(Repcgfmc1InternalVariables::QMEAS);
-        const auto PTARGET = static_cast<size_t>(Repcgfmc1InternalVariables::PTARGET);
-        const auto QTARGET = static_cast<size_t>(Repcgfmc1InternalVariables::QTARGET);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Repcgfmc1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y   = y_.getData();
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
 
-        const RealT vgfm = static_cast<RealT>(y[VGFM]);
-        const RealT wgfm = static_cast<RealT>(y[WGFM]);
-        const RealT pgfl = static_cast<RealT>(y[PGFL]);
-        const RealT qgfl = static_cast<RealT>(y[QGFL]);
-        const RealT ec   = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+        const ScalarT vgfm{vrefgfm_};
+        const ScalarT pgfl{pcmdgfl_};
+        const ScalarT qgfl{qcmdgfl_};
+        const ScalarT pmw{this->toComponentBase(p_)};
+        const ScalarT qmv{this->toComponentBase(q_)};
+        const ScalarT freq{freq_};
+        const ScalarT vinv{vinv_};
+        const ScalarT paux{this->toComponentBase(paux_)};
+        const ScalarT qaux{this->toComponentBase(qaux_)};
+        const ScalarT vref{vref_};
+        const ScalarT qref{this->toComponentBase(qref_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT freqref{freqref_};
 
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::p>())
+        const ScalarT ev = v_on_ * Math::clamp(vref - ec, Verrmin_, Verrmax_);
+        const ScalarT xpv{std::clamp(static_cast<RealT>(Kpvc_ * Math::deadband2(ev, dbVSL1_, dbVSH1_)), Qvcmin_, Qvcmax_)};
+
+        ScalarT xiv{ZERO<RealT>};
+        if (VFlag_ && Kivc_ > ZERO<RealT>)
         {
-          pmw_set_ = static_cast<RealT>(port.readSignal());
+          xiv = qmv - qaux - xpv;
         }
 
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::q>())
-        {
-          qmv_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT qtarget = Math::clamp(v_on_ * Math::clamp(xpv + xiv, Qvcmin_, Qvcmax_) + (ONE<RealT> - v_on_) * qref + qaux, Qrefmin_, Qrefmax_);
+        W0_                   = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
+        const ScalarT sf      = Math::above(ec, Vfth_);
+        const ScalarT dw      = sf * W0_ * (freqref - freq);
+        const ScalarT pdroop  = Math::clamp(droop(Math::deadband2(dw, W0_ * dbfL1_, W0_ * dbfH1_), Ddn_, Dup_) / W0_, Pfreqmin_, Pfreqmax_);
+        const ScalarT ptarget = Math::clamp(pdroop + pref + paux, Prefmin_, Prefmax_);
 
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::vinv>())
-        {
-          vinv_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::qaux>())
-        {
-          qaux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT pmw  = this->toComponentBase(static_cast<RealT>(pmw_set_));
-        const RealT qmv  = this->toComponentBase(static_cast<RealT>(qmv_set_));
-        const RealT freq = static_cast<RealT>(freq_set_);
-        const RealT vinv = static_cast<RealT>(vinv_set_);
-        const RealT paux = this->toComponentBase(static_cast<RealT>(paux_set_));
-        const RealT qaux = this->toComponentBase(static_cast<RealT>(qaux_set_));
-
-        ret = std::isfinite(vgfm) && std::isfinite(wgfm) && std::isfinite(pgfl) && std::isfinite(qgfl) && std::isfinite(ec) && std::isfinite(pmw) && std::isfinite(qmv) && std::isfinite(freq) && std::isfinite(vinv) && std::isfinite(paux) && std::isfinite(qaux);
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        W0_               = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-        const RealT vsite = ec;
-
-        ret = vsite > Vfth_;
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial site voltage is below Vfth\n";
-          return 1;
-        }
-
-        const RealT vim   = vinv;
-        const RealT vloc  = vim;
-        const RealT pmeas = pmw;
-        const RealT qmeas = qmv;
-        const RealT fmeas = freq - Tfrq_ / W0_ * inverseClamp(ZERO<RealT>, W0_ * FRmin_, W0_ * FRmax_);
-        const RealT fsite = fmeas + std::midpoint(dbfL1_, dbfH1_);
-        const RealT dw    = Math::above(vsite, Vfth_) * W0_ * (fsite - fmeas);
-
-        ret = std::abs(Math::clamp(W0_ * fsite - dw, W0_ * Frefmin_, W0_ * Frefmax_) / W0_ - wgfm) <= static_cast<RealT>(1.0e-9);
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial frequency reference of the grid-forming branch must equal the measured frequency\n";
-          return 1;
-        }
-
-        const RealT ptarget = pmeas + inverseClamp(ZERO<RealT>, PerrRmin_, PerrRmax_);
-        const RealT qtarget = qmeas + inverseClamp(ZERO<RealT>, QerrRmin_, QerrRmax_);
-
-        ret = ptarget > Prefmin_ && ptarget < Prefmax_;
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial site active power is outside Prefmin and Prefmax\n";
-          return 1;
-        }
-
-        ret = qtarget > Qrefmin_ && qtarget < Qrefmax_;
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial site reactive power is outside Qrefmin and Qrefmax\n";
-          return 1;
-        }
-
-        const RealT ploss = this->toComponentBase(pgfl) - ptarget;
-        const RealT qloss = this->toComponentBase(qgfl) - qtarget;
-        const RealT ssq   = ptarget * ptarget + qtarget * qtarget;
-        Rl_               = Rloss_;
-        Xl_               = Xloss_;
+        const ScalarT ploss = this->toComponentBase(pgfl) - ptarget;
+        const ScalarT qloss = this->toComponentBase(qgfl) - qtarget;
+        const ScalarT ssq   = ptarget * ptarget + qtarget * qtarget;
+        Rl_                 = Rloss_;
+        Xl_                 = Xloss_;
         if (Rloss_ <= ZERO<RealT>)
         {
           Rl_ = ZERO<RealT>;
           if (ssq > static_cast<RealT>(1.0e-6))
           {
-            Rl_ = ploss / ssq;
+            Rl_ = static_cast<RealT>(ploss / ssq);
           }
         }
         if (Xloss_ <= ZERO<RealT>)
@@ -329,97 +188,44 @@ namespace GridKit
           Xl_ = ZERO<RealT>;
           if (ssq > static_cast<RealT>(1.0e-6))
           {
-            Xl_ = qloss / ssq;
+            Xl_ = static_cast<RealT>(qloss / ssq);
           }
         }
-        const RealT xip = ploss - Rl_ * ssq;
-        const RealT xiq = qloss - Xl_ * ssq;
 
-        ret = xip >= Perrmin_ && xip <= Perrmax_ && xiq >= Qerrmin_ && xiq <= Qerrmax_;
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial power correction is outside Perrmin and Perrmax or Qerrmin and Qerrmax\n";
-          return 1;
-        }
+        const ScalarT vimag = Xl_ * ptarget - Rl_ * qtarget;
+        const ScalarT vre   = ec + Rl_ * ptarget + Xl_ * qtarget;
+        const ScalarT vsel  = vinv + vref_on_ * (std::sqrt(vre * vre + vimag * vimag) - vinv);
+        DVerr_              = static_cast<RealT>(vgfm - vsel);
 
-        const RealT vre   = vsite + Rl_ * ptarget + Xl_ * qtarget;
-        const RealT vimag = Xl_ * ptarget - Rl_ * qtarget;
-        const RealT vsel  = vloc + vref_on_ * (std::sqrt(vre * vre + vimag * vimag) - vloc);
-
-        ret = vgfm > Vrefmin_ && vgfm < Vrefmax_;
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial voltage reference of the grid-forming branch is outside Vrefmin and Vrefmax\n";
-          return 1;
-        }
-
-        DVerr_           = inverseClamp(vgfm, Vrefmin_, Vrefmax_) - vsel;
-        const RealT qsum = inverseClamp(qtarget, Qrefmin_, Qrefmax_) - qaux;
-
-        ret = !VFlag_ || (qsum > Qvcmin_ && qsum < Qvcmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial site reactive power is outside Qvcmin and Qvcmax\n";
-          return 1;
-        }
-
-        RealT error = ZERO<RealT>;
-        RealT xiv   = ZERO<RealT>;
-        if (VFlag_)
-        {
-          const RealT control = inverseClamp(qsum, Qvcmin_, Qvcmax_);
-          if (Kivc_ > ZERO<RealT>)
-          {
-            xiv = control - Kpvc_ * Math::deadband2(ZERO<RealT>, dbVSL1_, dbVSH1_);
-          }
-          else
-          {
-            error = inverseDeadband(control / Kpvc_, dbVSL1_, dbVSH1_);
-          }
-        }
-        ret = error > Verrmin_ && error < Verrmax_ && xiv >= Qvcmin_ && xiv <= Qvcmax_;
-        if (!ret)
-        {
-          Log::error() << "Repcgfmc1: initial site voltage control is outside its limits\n";
-          return 1;
-        }
-        const RealT xpv    = v_on_ * Kpvc_ * Math::deadband2(error, dbVSL1_, dbVSH1_);
-        const RealT pdroop = Math::clamp(ZERO<RealT>, Pfreqmin_, Pfreqmax_);
-
-        y[XIP]     = xip;
-        y[XIQ]     = xiq;
+        y[VGFM]    = vrefgfm_;
+        y[WGFM]    = wrefgfm_;
+        y[PGFL]    = pcmdgfl_;
+        y[QGFL]    = qcmdgfl_;
+        y[XIP]     = ploss - Rl_ * ssq;
+        y[XIQ]     = qloss - Xl_ * ssq;
         y[XIV]     = xiv;
         y[XPV]     = xpv;
-        y[VLOC]    = vloc;
-        y[VIM]     = vim;
-        y[VSITE]   = vsite;
-        y[FMEAS]   = fmeas;
-        y[PMEAS]   = pmeas;
-        y[QMEAS]   = qmeas;
+        y[VLOC]    = vinv;
+        y[VIM]     = vinv;
+        y[VSITE]   = ec;
+        y[FMEAS]   = freq;
+        y[PMEAS]   = pmw;
+        y[QMEAS]   = qmv;
         y[PTARGET] = ptarget;
         y[QTARGET] = qtarget;
 
-        vref_set_ = vsite + inverseClamp(error, Verrmin_, Verrmax_);
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        qref_set_ = this->toSystemBase(qsum);
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        pref_set_ = this->toSystemBase(inverseClamp(ptarget, Prefmin_, Prefmax_) - pdroop - paux);
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        freqref_set_ = fsite;
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::freqref>())
-        {
-          port.writeValue(freqref_set_);
-        }
+        w[PMW]     = ScalarT{p_};
+        w[QMV]     = ScalarT{q_};
+        w[FREQ]    = ScalarT{freq_};
+        w[VINV]    = ScalarT{vinv_};
+        w[PAUX]    = ScalarT{paux_};
+        w[QAUX]    = ScalarT{qaux_};
+        w[VREF]    = ScalarT{vref_};
+        w[QREF]    = ScalarT{qref_};
+        w[PREF]    = ScalarT{pref_};
+        w[FREQREF] = ScalarT{freqref_};
 
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -438,21 +244,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Repcgfmc1<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VGFM  = static_cast<size_t>(Repcgfmc1InternalVariables::VGFM);
-        const auto WGFM  = static_cast<size_t>(Repcgfmc1InternalVariables::WGFM);
-        const auto PGFL  = static_cast<size_t>(Repcgfmc1InternalVariables::PGFL);
-        const auto QGFL  = static_cast<size_t>(Repcgfmc1InternalVariables::QGFL);
-        const auto XIP   = static_cast<size_t>(Repcgfmc1InternalVariables::XIP);
-        const auto XIQ   = static_cast<size_t>(Repcgfmc1InternalVariables::XIQ);
-        const auto XIV   = static_cast<size_t>(Repcgfmc1InternalVariables::XIV);
-        const auto XPV   = static_cast<size_t>(Repcgfmc1InternalVariables::XPV);
-        const auto VLOC  = static_cast<size_t>(Repcgfmc1InternalVariables::VLOC);
-        const auto VIM   = static_cast<size_t>(Repcgfmc1InternalVariables::VIM);
-        const auto VSITE = static_cast<size_t>(Repcgfmc1InternalVariables::VSITE);
-        const auto FMEAS = static_cast<size_t>(Repcgfmc1InternalVariables::FMEAS);
-        const auto PMEAS = static_cast<size_t>(Repcgfmc1InternalVariables::PMEAS);
-        const auto QMEAS = static_cast<size_t>(Repcgfmc1InternalVariables::QMEAS);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VGFM]  = true;
         tag_[WGFM]  = true;
@@ -471,161 +262,31 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Repcgfmc1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Repcgfmc1<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        auto*       w_indices = w_indices_.getData();
+        const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Repcgfmc1<scalar_type, index_type>::setSignalIndices()
+      void Repcgfmc1<scalar_type, index_type>::gather()
       {
-        const auto PMW     = static_cast<size_t>(Repcgfmc1ExternalVariables::PMW);
-        const auto QMV     = static_cast<size_t>(Repcgfmc1ExternalVariables::QMV);
-        const auto FREQ    = static_cast<size_t>(Repcgfmc1ExternalVariables::FREQ);
-        const auto VINV    = static_cast<size_t>(Repcgfmc1ExternalVariables::VINV);
-        const auto PAUX    = static_cast<size_t>(Repcgfmc1ExternalVariables::PAUX);
-        const auto QAUX    = static_cast<size_t>(Repcgfmc1ExternalVariables::QAUX);
-        const auto VREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::VREF);
-        const auto QREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::QREF);
-        const auto PREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::PREF);
-        const auto FREQREF = static_cast<size_t>(Repcgfmc1ExternalVariables::FREQREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::p>())
-        {
-          ws_indices_[PMW] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::q>())
-        {
-          ws_indices_[QMV] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::vinv>())
-        {
-          ws_indices_[VINV] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::qaux>())
-        {
-          ws_indices_[QAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        auto*       w   = w_.getData();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        w[VR]           = bus->Vr();
+        w[VI]           = bus->Vi();
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Repcgfmc1<scalar_type, index_type>::evaluateResidual()
       {
-        const auto PMW     = static_cast<size_t>(Repcgfmc1ExternalVariables::PMW);
-        const auto QMV     = static_cast<size_t>(Repcgfmc1ExternalVariables::QMV);
-        const auto FREQ    = static_cast<size_t>(Repcgfmc1ExternalVariables::FREQ);
-        const auto VINV    = static_cast<size_t>(Repcgfmc1ExternalVariables::VINV);
-        const auto PAUX    = static_cast<size_t>(Repcgfmc1ExternalVariables::PAUX);
-        const auto QAUX    = static_cast<size_t>(Repcgfmc1ExternalVariables::QAUX);
-        const auto VREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::VREF);
-        const auto QREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::QREF);
-        const auto PREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::PREF);
-        const auto FREQREF = static_cast<size_t>(Repcgfmc1ExternalVariables::FREQREF);
-
-        auto* ws = ws_.getData();
-
-        ws[PMW]     = pmw_set_;
-        ws[QMV]     = qmv_set_;
-        ws[FREQ]    = freq_set_;
-        ws[VINV]    = vinv_set_;
-        ws[PAUX]    = paux_set_;
-        ws[QAUX]    = qaux_set_;
-        ws[VREF]    = vref_set_;
-        ws[QREF]    = qref_set_;
-        ws[PREF]    = pref_set_;
-        ws[FREQREF] = freqref_set_;
-
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::p>())
-        {
-          ws[PMW] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::q>())
-        {
-          ws[QMV] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::vinv>())
-        {
-          ws[VINV] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::qaux>())
-        {
-          ws[QAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Repcgfmc1SignalInputs::freqref>())
-        {
-          ws[FREQREF] = port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -634,53 +295,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Repcgfmc1<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VGFM    = static_cast<size_t>(Repcgfmc1InternalVariables::VGFM);
-        const auto WGFM    = static_cast<size_t>(Repcgfmc1InternalVariables::WGFM);
-        const auto PGFL    = static_cast<size_t>(Repcgfmc1InternalVariables::PGFL);
-        const auto QGFL    = static_cast<size_t>(Repcgfmc1InternalVariables::QGFL);
-        const auto XIP     = static_cast<size_t>(Repcgfmc1InternalVariables::XIP);
-        const auto XIQ     = static_cast<size_t>(Repcgfmc1InternalVariables::XIQ);
-        const auto XIV     = static_cast<size_t>(Repcgfmc1InternalVariables::XIV);
-        const auto XPV     = static_cast<size_t>(Repcgfmc1InternalVariables::XPV);
-        const auto VLOC    = static_cast<size_t>(Repcgfmc1InternalVariables::VLOC);
-        const auto VIM     = static_cast<size_t>(Repcgfmc1InternalVariables::VIM);
-        const auto VSITE   = static_cast<size_t>(Repcgfmc1InternalVariables::VSITE);
-        const auto FMEAS   = static_cast<size_t>(Repcgfmc1InternalVariables::FMEAS);
-        const auto PMEAS   = static_cast<size_t>(Repcgfmc1InternalVariables::PMEAS);
-        const auto QMEAS   = static_cast<size_t>(Repcgfmc1InternalVariables::QMEAS);
-        const auto PTARGET = static_cast<size_t>(Repcgfmc1InternalVariables::PTARGET);
-        const auto QTARGET = static_cast<size_t>(Repcgfmc1InternalVariables::QTARGET);
-
-        const auto PMW     = static_cast<size_t>(Repcgfmc1ExternalVariables::PMW);
-        const auto QMV     = static_cast<size_t>(Repcgfmc1ExternalVariables::QMV);
-        const auto FREQ    = static_cast<size_t>(Repcgfmc1ExternalVariables::FREQ);
-        const auto VINV    = static_cast<size_t>(Repcgfmc1ExternalVariables::VINV);
-        const auto PAUX    = static_cast<size_t>(Repcgfmc1ExternalVariables::PAUX);
-        const auto QAUX    = static_cast<size_t>(Repcgfmc1ExternalVariables::QAUX);
-        const auto VREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::VREF);
-        const auto QREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::QREF);
-        const auto PREF    = static_cast<size_t>(Repcgfmc1ExternalVariables::PREF);
-        const auto FREQREF = static_cast<size_t>(Repcgfmc1ExternalVariables::FREQREF);
-
         const ScalarT vgfm    = y[VGFM];
         const ScalarT wgfm    = y[WGFM];
         const ScalarT pgfl    = y[PGFL];
@@ -713,18 +334,18 @@ namespace GridKit
         const ScalarT pmeas_dot = yp[PMEAS];
         const ScalarT qmeas_dot = yp[QMEAS];
 
-        const ScalarT pmw     = this->toComponentBase(ws[PMW]);
-        const ScalarT qmv     = this->toComponentBase(ws[QMV]);
-        const ScalarT freq    = ws[FREQ];
-        const ScalarT vinv    = ws[VINV];
-        const ScalarT paux    = this->toComponentBase(ws[PAUX]);
-        const ScalarT qaux    = this->toComponentBase(ws[QAUX]);
-        const ScalarT vref    = ws[VREF];
-        const ScalarT qref    = this->toComponentBase(ws[QREF]);
-        const ScalarT pref    = this->toComponentBase(ws[PREF]);
-        const ScalarT freqref = ws[FREQREF];
+        const ScalarT pmw     = this->toComponentBase(w[PMW]);
+        const ScalarT qmv     = this->toComponentBase(w[QMV]);
+        const ScalarT freq    = w[FREQ];
+        const ScalarT vinv    = w[VINV];
+        const ScalarT paux    = this->toComponentBase(w[PAUX]);
+        const ScalarT qaux    = this->toComponentBase(w[QAUX]);
+        const ScalarT vref    = w[VREF];
+        const ScalarT qref    = this->toComponentBase(w[QREF]);
+        const ScalarT pref    = this->toComponentBase(w[PREF]);
+        const ScalarT freqref = w[FREQREF];
 
-        const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
 
         const ScalarT sf     = Math::above(vsite, Vfth_);
         const ScalarT dw     = sf * W0_ * (freqref - fmeas);
@@ -760,107 +381,35 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Repcgfmc1<scalar_type, index_type>::RealT Repcgfmc1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Smooth asymmetric frequency-droop response
-       *
-       * @param[in] error Frequency error after the deadband.
-       * @param[in] down Gain of a negative error.
-       * @param[in] up Gain of a positive error.
-       * @return Active-power correction.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type Repcgfmc1<scalar_type, index_type>::droop(ScalarT error, RealT down, RealT up)
-      {
-        return error * (down + (up - down) * Math::sigmoid(error));
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Repcgfmc1<scalar_type, index_type>::RealT Repcgfmc1<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth offset deadband
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Deadband output.
-       * @param[in] lower Lower deadband threshold.
-       * @param[in] upper Upper deadband threshold.
-       * @return Input whose deadband output equals @p value; the center of the deadband for a zero output.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Repcgfmc1<scalar_type, index_type>::RealT Repcgfmc1<scalar_type, index_type>::inverseDeadband(RealT value, RealT lower, RealT upper)
-      {
-        if (std::abs(value) <= static_cast<RealT>(1.0e-12))
-        {
-          return std::midpoint(lower, upper);
-        }
-        return bisect(lower - std::abs(value) - ONE<RealT>, upper + std::abs(value) + ONE<RealT>, [=](RealT x)
-                      { return Math::deadband2(x, lower, upper) - value; });
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
-       *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Repcgfmc1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Repcgfmc1");
+        const Model::InitialValueReader initial_values(data, "Repcgfmc1");
+        const Model::ParameterReader    reader(data, "Repcgfmc1");
+
+        vrefgfm_ = initial_values.requireReal(InitialValue::vrefgfm);
+        wrefgfm_ = initial_values.requireReal(InitialValue::wrefgfm);
+        pcmdgfl_ = initial_values.requireReal(InitialValue::pcmdgfl);
+        qcmdgfl_ = initial_values.requireReal(InitialValue::qcmdgfl);
+        p_       = initial_values.readReal(InitialValue::p).value_or(p_);
+        q_       = initial_values.readReal(InitialValue::q).value_or(q_);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        vinv_    = initial_values.readReal(InitialValue::vinv).value_or(vinv_);
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
+        qaux_    = initial_values.readReal(InitialValue::qaux).value_or(qaux_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        freqref_ = initial_values.readReal(InitialValue::freqref).value_or(freqref_);
 
         VFlag_    = reader.readBool(Params::VFlag).value_or(VFlag_);
         VrefFlag_ = reader.readBool(Params::VrefFlag).value_or(VrefFlag_);
@@ -926,32 +475,21 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::vrefgfm, [this]
-                      { return y_.getData()[static_cast<size_t>(Repcgfmc1InternalVariables::VGFM)]; });
+                      { return y_.getData()[VGFM]; });
         monitor_->set(Variable::wrefgfm, [this]
-                      { return y_.getData()[static_cast<size_t>(Repcgfmc1InternalVariables::WGFM)]; });
+                      { return y_.getData()[WGFM]; });
         monitor_->set(Variable::pcmdgfl, [this]
-                      { return y_.getData()[static_cast<size_t>(Repcgfmc1InternalVariables::PGFL)]; });
+                      { return y_.getData()[PGFL]; });
         monitor_->set(Variable::qcmdgfl, [this]
-                      { return y_.getData()[static_cast<size_t>(Repcgfmc1InternalVariables::QGFL)]; });
+                      { return y_.getData()[QGFL]; });
         monitor_->set(Variable::ptarget, [this]
-                      { return y_.getData()[static_cast<size_t>(Repcgfmc1InternalVariables::PTARGET)]; });
+                      { return y_.getData()[PTARGET]; });
         monitor_->set(Variable::qtarget, [this]
-                      { return y_.getData()[static_cast<size_t>(Repcgfmc1InternalVariables::QTARGET)]; });
+                      { return y_.getData()[QTARGET]; });
         monitor_->set(Variable::vsite, [this]
-                      { return y_.getData()[static_cast<size_t>(Repcgfmc1InternalVariables::VSITE)]; });
+                      { return y_.getData()[VSITE]; });
         monitor_->set(Variable::fmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(Repcgfmc1InternalVariables::FMEAS)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Repcgfmc1<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Repcgfmc1: Tfrq, Tfref, TVmeas, TVlag, TVref, TPmeas, TPlag, TQmeas, TQlag, and Tvc below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[FMEAS]; });
       }
 
       /**
@@ -960,25 +498,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Repcgfmc1<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tfrq_ < TIME_CONSTANT_MINIMUM || Tfref_ < TIME_CONSTANT_MINIMUM || TVmeas_ < TIME_CONSTANT_MINIMUM || TVlag_ < TIME_CONSTANT_MINIMUM || TVref_ < TIME_CONSTANT_MINIMUM || TPmeas_ < TIME_CONSTANT_MINIMUM || TPlag_ < TIME_CONSTANT_MINIMUM || TQmeas_ < TIME_CONSTANT_MINIMUM || TQlag_ < TIME_CONSTANT_MINIMUM || Tvc_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tfrq_   = std::max(Tfrq_, TIME_CONSTANT_MINIMUM);
-        Tfref_  = std::max(Tfref_, TIME_CONSTANT_MINIMUM);
-        TVmeas_ = std::max(TVmeas_, TIME_CONSTANT_MINIMUM);
-        TVlag_  = std::max(TVlag_, TIME_CONSTANT_MINIMUM);
-        TVref_  = std::max(TVref_, TIME_CONSTANT_MINIMUM);
-        TPmeas_ = std::max(TPmeas_, TIME_CONSTANT_MINIMUM);
-        TPlag_  = std::max(TPlag_, TIME_CONSTANT_MINIMUM);
-        TQmeas_ = std::max(TQmeas_, TIME_CONSTANT_MINIMUM);
-        TQlag_  = std::max(TQlag_, TIME_CONSTANT_MINIMUM);
-        Tvc_    = std::max(Tvc_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<REPCGFMC1_MANIFEST>({&Tfrq_, &Tfref_, &TVmeas_, &TVlag_, &TVref_, &TPmeas_, &TPlag_, &TQmeas_, &TQlag_, &Tvc_});
 
         this->setComponentBase(MVABase_ * static_cast<RealT>(1.0e6));
 
@@ -992,17 +512,6 @@ namespace GridKit
         }
       }
 
-      template <typename scalar_type, typename index_type>
-      scalar_type& Repcgfmc1<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      template <typename scalar_type, typename index_type>
-      scalar_type& Repcgfmc1<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Controller
   } // namespace PhasorDynamics
 } // namespace GridKit

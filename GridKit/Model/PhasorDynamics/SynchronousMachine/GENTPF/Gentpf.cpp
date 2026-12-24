@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the GENTPF machine model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "GentpfImpl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Gentpf<double, long int>;
     template class Gentpf<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Gentpf, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

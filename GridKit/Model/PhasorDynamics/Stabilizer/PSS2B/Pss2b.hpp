@@ -10,18 +10,14 @@
 #include <memory>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/PSS2B/Pss2bData.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Stabilizer
     {
       /// Internal variables of a `Pss2b`.
@@ -51,11 +47,15 @@ namespace GridKit
         VSS, ///< \f$V_\mathrm{ss}\f$ Limited stabilizer signal
       };
 
-      /// External signal variables of a `Pss2b`.
+      /// External variables of a `Pss2b`.
       enum class Pss2bExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
         PELEC, ///< \f$P_\mathrm{e}\f$ Machine electrical power on system base
+      };
+
+      enum class Pss2bCouplingTerms : size_t
+      {
       };
 
       /**
@@ -67,47 +67,66 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Pss2b : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Pss2bData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Pss2bData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Pss2b, Pss2bData>;
 
-      public:
-        explicit Pss2b(const ModelDataT& data);
-        ~Pss2b();
+        static constexpr auto X1  = static_cast<size_t>(Pss2bInternalVariables::X1);
+        static constexpr auto X2  = static_cast<size_t>(Pss2bInternalVariables::X2);
+        static constexpr auto X3  = static_cast<size_t>(Pss2bInternalVariables::X3);
+        static constexpr auto X4  = static_cast<size_t>(Pss2bInternalVariables::X4);
+        static constexpr auto X5  = static_cast<size_t>(Pss2bInternalVariables::X5);
+        static constexpr auto X6  = static_cast<size_t>(Pss2bInternalVariables::X6);
+        static constexpr auto X7  = static_cast<size_t>(Pss2bInternalVariables::X7);
+        static constexpr auto X8  = static_cast<size_t>(Pss2bInternalVariables::X8);
+        static constexpr auto X9  = static_cast<size_t>(Pss2bInternalVariables::X9);
+        static constexpr auto X10 = static_cast<size_t>(Pss2bInternalVariables::X10);
+        static constexpr auto X11 = static_cast<size_t>(Pss2bInternalVariables::X11);
+        static constexpr auto X12 = static_cast<size_t>(Pss2bInternalVariables::X12);
+        static constexpr auto X13 = static_cast<size_t>(Pss2bInternalVariables::X13);
+        static constexpr auto X14 = static_cast<size_t>(Pss2bInternalVariables::X14);
+        static constexpr auto X15 = static_cast<size_t>(Pss2bInternalVariables::X15);
+        static constexpr auto X16 = static_cast<size_t>(Pss2bInternalVariables::X16);
+        static constexpr auto X17 = static_cast<size_t>(Pss2bInternalVariables::X17);
+        static constexpr auto X18 = static_cast<size_t>(Pss2bInternalVariables::X18);
+        static constexpr auto X19 = static_cast<size_t>(Pss2bInternalVariables::X19);
+        static constexpr auto X20 = static_cast<size_t>(Pss2bInternalVariables::X20);
+        static constexpr auto VRT = static_cast<size_t>(Pss2bInternalVariables::VRT);
+        static constexpr auto VSS = static_cast<size_t>(Pss2bInternalVariables::VSS);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(Pss2bExternalVariables::OMEGA);
+        static constexpr auto PELEC = static_cast<size_t>(Pss2bExternalVariables::PELEC);
+
+      public:
+        static constexpr const auto& manifest = PSS2B_MANIFEST;
+
+        explicit Pss2b(const ModelDataT& data);
+        ~Pss2b() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -119,8 +138,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -131,9 +149,9 @@ namespace GridKit
         /// Lead-to-lag ratio of a ramp-tracking filter stage.
         RealT rampRatio(IdxT stage) const;
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT output_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         IdxT  M_{5};
         IdxT  N_{1};
@@ -180,10 +198,6 @@ namespace GridKit
         RealT R8_{ZERO<RealT>};
         RealT R9_{ZERO<RealT>};
         RealT R10_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

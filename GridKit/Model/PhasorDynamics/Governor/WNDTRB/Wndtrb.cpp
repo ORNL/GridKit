@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WNDTRB governor model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "WndtrbImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wndtrb<double, long int>;
       template class Wndtrb<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Wndtrb, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

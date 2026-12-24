@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the WTGPTB pitch-control model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "WtgptbImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Wtgptb<double, long int>;
       template class Wtgptb<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Wtgptb, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

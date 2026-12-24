@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/H6B/H6bData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Governor
     {
       /// Internal variables of a `H6b`.
@@ -45,13 +41,17 @@ namespace GridKit
         PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power (system base)
       };
 
-      /// External signal variables of a `H6b`.
+      /// External variables of a `H6b`.
       enum class H6bExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
         FREQ,  ///< \f$f\f$ Bus frequency
         PELEC, ///< \f$P_\mathrm{e}\f$ Machine electrical power on system base
         PREF,  ///< \f$P^\mathrm{ref}\f$ Active-power reference on system base
+      };
+
+      enum class H6bCouplingTerms : size_t
+      {
       };
 
       /**
@@ -63,47 +63,62 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class H6b : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = H6bData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename H6bData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<H6b, H6bData>;
 
-      public:
-        explicit H6b(const ModelDataT& data);
-        ~H6b();
+        static constexpr auto XE    = static_cast<size_t>(H6bInternalVariables::XE);
+        static constexpr auto XW    = static_cast<size_t>(H6bInternalVariables::XW);
+        static constexpr auto XI    = static_cast<size_t>(H6bInternalVariables::XI);
+        static constexpr auto XD    = static_cast<size_t>(H6bInternalVariables::XD);
+        static constexpr auto V     = static_cast<size_t>(H6bInternalVariables::V);
+        static constexpr auto G     = static_cast<size_t>(H6bInternalVariables::G);
+        static constexpr auto XC    = static_cast<size_t>(H6bInternalVariables::XC);
+        static constexpr auto AB    = static_cast<size_t>(H6bInternalVariables::AB);
+        static constexpr auto Q     = static_cast<size_t>(H6bInternalVariables::Q);
+        static constexpr auto XF    = static_cast<size_t>(H6bInternalVariables::XF);
+        static constexpr auto UPI   = static_cast<size_t>(H6bInternalVariables::UPI);
+        static constexpr auto GC    = static_cast<size_t>(H6bInternalVariables::GC);
+        static constexpr auto BC    = static_cast<size_t>(H6bInternalVariables::BC);
+        static constexpr auto AF    = static_cast<size_t>(H6bInternalVariables::AF);
+        static constexpr auto HEAD  = static_cast<size_t>(H6bInternalVariables::HEAD);
+        static constexpr auto PMECH = static_cast<size_t>(H6bInternalVariables::PMECH);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto OMEGA = static_cast<size_t>(H6bExternalVariables::OMEGA);
+        static constexpr auto FREQ  = static_cast<size_t>(H6bExternalVariables::FREQ);
+        static constexpr auto PELEC = static_cast<size_t>(H6bExternalVariables::PELEC);
+        static constexpr auto PREF  = static_cast<size_t>(H6bExternalVariables::PREF);
+
+      public:
+        static constexpr const auto& manifest = H6B_MANIFEST;
+
+        explicit H6b(const ModelDataT& data);
+        ~H6b() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -115,21 +130,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
         void setDerivedParameters();
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
 
         /// Apply the blade servo deadband in percent of stroke.
         static __attribute__((always_inline)) inline ScalarT strokeDeadband(ScalarT error, RealT width);
@@ -140,9 +147,12 @@ namespace GridKit
         /// Evaluate the blade cam curve.
         __attribute__((always_inline)) inline ScalarT bladeFactor(ScalarT gate) const;
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT pmech_{ZERO<RealT>};
+        RealT gate_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
         IdxT  Fd_{0};
         RealT Tsp_{static_cast<RealT>(0.05)};
         RealT Tpe_{static_cast<RealT>(0.05)};
@@ -206,13 +216,7 @@ namespace GridKit
         RealT freq_on_{ZERO<RealT>};
         RealT error_on_{ZERO<RealT>};
         RealT curves_{ZERO<RealT>};
-        RealT pref_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
+        RealT pinit_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

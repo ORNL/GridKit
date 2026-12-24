@@ -11,17 +11,13 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/MAXEX1/Maxex1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Maxex1`.
@@ -31,10 +27,14 @@ namespace GridKit
         XT,   ///< \f$x_T\f$ Timer
       };
 
-      /// External signal variables of a `Maxex1`.
+      /// External variables of a `Maxex1`.
       enum class Maxex1ExternalVariables : size_t
       {
         EFD, ///< \f$E_\mathrm{fd}\f$ Machine field voltage
+      };
+
+      enum class Maxex1CouplingTerms : size_t
+      {
       };
 
       /**
@@ -46,46 +46,44 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Maxex1 : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Maxex1Data<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Maxex1Data<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Maxex1, Maxex1Data>;
 
-      public:
-        explicit Maxex1(const ModelDataT& data);
-        ~Maxex1();
+        static constexpr auto VOEL = static_cast<size_t>(Maxex1InternalVariables::VOEL);
+        static constexpr auto XT   = static_cast<size_t>(Maxex1InternalVariables::XT);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto EFD = static_cast<size_t>(Maxex1ExternalVariables::EFD);
+
+      public:
+        static constexpr const auto& manifest = MAXEX1_MANIFEST;
+
+        explicit Maxex1(const ModelDataT& data);
+        ~Maxex1() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -97,8 +95,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -106,9 +103,8 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT voel_{ZERO<RealT>};
+        RealT efd_{ZERO<RealT>};
         RealT EfdRated_{static_cast<RealT>(3.0)};
         RealT Efd1_{static_cast<RealT>(1.1)};
         RealT Time1_{static_cast<RealT>(60.0)};
@@ -123,9 +119,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT xarm_{ZERO<RealT>};
         RealT xmax_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT efd_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

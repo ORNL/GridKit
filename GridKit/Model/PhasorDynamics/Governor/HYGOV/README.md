@@ -253,83 +253,54 @@ $P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
 ```math
 \begin{aligned}
   \omega
-    &\leftarrow \text{machine speed deviation} \\
+    &\leftarrow \text{state speed deviation} \\
   P_\mathrm{m}
-    &\leftarrow \text{machine mechanical power on system base} \\
+    &\leftarrow \text{state mechanical power on system base} \\
   P^\mathrm{aux}
-    &\leftarrow \text{auxiliary power input on system base}
+    &\leftarrow \text{state auxiliary power on system base} \\
+  P^\mathrm{ref}
+    &\leftarrow \text{state load reference on system base}
 \end{aligned}
 ```
-
-Initialization never replaces the system-base value held in $P_\mathrm{m}$.
 
 ### Internal Initialization
 
-All internal derivatives start at zero.
-
-Initialization solves the gate at the configured dam head over
-$[G^{\min},G^{\max}]$, using the same smooth $N_{\mathrm{GV}}$ curve as the
-residual. The gate limits and dam head are not changed. PowerWorld's default
-`Modify Limits and Run` would widen them instead.
+All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  H
-    &\leftarrow H_{\mathrm{dam}} \\
-  g
-    &\leftarrow \text{gate in } [G^{\min},G^{\max}] \text{ satisfying} \\
-  &\qquad k_{\mathrm{base}}P_\mathrm{m}
-    = A_\mathrm{t} H\left(\sqrt{H}\,N_{\mathrm{GV}}(g) - q_{\mathrm{NL}}\right) \\
-  P_{\mathrm{GV}}
-    &\leftarrow N_{\mathrm{GV}}(g) \\
-  q
-    &\leftarrow \sqrt{H}\,P_{\mathrm{GV}} \\
-  c
-    &\leftarrow g \\
   \omega_{\mathrm{db}}
     &\leftarrow \text{deadband1}\!(\omega;\, -D_{\omega}, D_{\omega}) \\
+  c
+    &\leftarrow
+      \min\!\left(\max\!\left(
+        \dfrac{k_{\mathrm{base}}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega_{\mathrm{db}}}{R_{\mathrm{perm}}},\,
+        G^{\min}\right),\, G^{\max}\right) \\
+  g
+    &\leftarrow c \\
+  P_{\mathrm{GV}}
+    &\leftarrow N_{\mathrm{GV}}(g) \\
+  H
+    &\leftarrow H_{\mathrm{dam}} \\
+  q
+    &\leftarrow \sqrt{H}\,P_{\mathrm{GV}} \\
   x_\mathrm{n}
     &\leftarrow \omega_{\mathrm{db}} \\
-  x_\mathrm{f}
-    &\leftarrow 0 \\
   e_f
-    &\leftarrow 0 \\
-  f_c
-    &\leftarrow 0 \\
-  r_c
-    &\leftarrow 0
-\end{aligned}
-```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref}
     &\leftarrow
-      \dfrac{1}{k_{\mathrm{base}}}
-      \left[
-        e_f
-        - k_{\mathrm{base}}P^\mathrm{aux}
-        + \omega_{\mathrm{db}}
-        + R_{\mathrm{perm}}c
-      \right]
+      k_{\mathrm{base}}(P^\mathrm{ref} + P^\mathrm{aux})
+      - \omega_{\mathrm{db}}
+      - R_{\mathrm{perm}}c \\
+  x_\mathrm{f}
+    &\leftarrow e_f \\
+  f_c
+    &\leftarrow \dfrac{e_f}{R_{\mathrm{temp}}T_\mathrm{r}} \\
+  r_c
+    &\leftarrow \text{clamp}(f_c;\, -V_{\mathrm{elm}}, V_{\mathrm{elm}})
 \end{aligned}
 ```
 
-### Initialization Validation
-
-Initialization requires exactly zero speed deviation ($\omega=0$).
-
-A mechanical power up to
-$\epsilon_{\mathrm{init}} = 100\,\epsilon_{\mathrm{mach}}$ outside the range
-reached on $[G^{\min},G^{\max}]$ initializes at the nearer gate limit with a
-mechanical-power residual up to $\epsilon_{\mathrm{init}}$. A value farther
-outside is rejected. All other accepted values initialize with every residual
-at machine rounding.
-
-Every check resolves before state or signals are written, so a rejected
-initialization leaves them unchanged.
+A gate outside its limits starts at the nearest limit.
 
 ## Monitors
 

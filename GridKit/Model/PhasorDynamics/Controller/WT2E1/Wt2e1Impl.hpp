@@ -7,15 +7,14 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/WT2E1/Wt2e1.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/WT2E1/Wt2e1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelMath.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +36,16 @@ namespace GridKit
       Wt2e1<scalar_type, index_type>::Wt2e1(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Wt2e1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Wt2e1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Wt2e1CouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Wt2e1InternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Wt2e1<scalar_type, index_type>::~Wt2e1()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Wt2e1<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Wt2e1<scalar_type, index_type>::~Wt2e1() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +53,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wt2e1<scalar_type, index_type>::allocate()
       {
-        const auto REXT = static_cast<size_t>(Wt2e1InternalVariables::REXT);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Wt2e1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Wt2e1SignalOutputs::rext>())
         {
-          port.link(&y[REXT], &(this->getVariableIndex(static_cast<IdxT>(REXT))));
+          port.link(&y[REXT], &indices[REXT]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the WT2E1 configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -118,90 +83,45 @@ namespace GridKit
         checks.check(ports_.in.template get<Wt2e1SignalInputs::speed>().connected(), "speed input signal must be assigned");
         checks.check(ports_.in.template get<Wt2e1SignalInputs::pelec>().connected(), "pelec input signal must be assigned");
 
-        auto check_attached_signal = [&]<Wt2e1SignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Wt2e1SignalInputs::speed>("speed");
-        check_attached_signal.template operator()<Wt2e1SignalInputs::pelec>("pelec");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt2e1<scalar_type, index_type>::initialize()
       {
-        const auto XR   = static_cast<size_t>(Wt2e1InternalVariables::XR);
-        const auto SF   = static_cast<size_t>(Wt2e1InternalVariables::SF);
-        const auto PF   = static_cast<size_t>(Wt2e1InternalVariables::PF);
-        const auto ERR  = static_cast<size_t>(Wt2e1InternalVariables::ERR);
-        const auto REXT = static_cast<size_t>(Wt2e1InternalVariables::REXT);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt2e1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT rext = static_cast<RealT>(y[REXT]);
+        const ScalarT rext{rext_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Wt2e1SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT pcurve = powerSlip(omega);
+        const ScalarT err    = pelec - pcurve;
 
-        if (auto port = ports_.in.template get<Wt2e1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XR]   = restingIntegral(static_cast<RealT>((rext - Rmin_) / dR_), ZERO<RealT>, ONE<RealT>) - Kp_ * err / dR_;
+        y[SF]   = omega;
+        y[PF]   = pelec;
+        y[ERR]  = err;
+        y[REXT] = rext_;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
+        w[OMEGA] = ScalarT{speed_};
+        w[PELEC] = ScalarT{pelec_};
 
-        ret = std::isfinite(rext) && std::isfinite(omega) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Wt2e1: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT sf  = omega;
-        const RealT pf  = pelec;
-        const RealT err = pf - static_cast<RealT>(powerSlip(static_cast<ScalarT>(sf)));
-
-        ret = std::abs(err) <= static_cast<RealT>(1.0e-5);
-        if (!ret)
-        {
-          Log::error() << "Wt2e1: initial power and speed must lie on the power-slip curve\n";
-          return 1;
-        }
-
-        ret = rext >= Rmin_ && rext <= Rmax_;
-        if (!ret)
-        {
-          Log::error() << "Wt2e1: initial external rotor resistance is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xr = limiterInput((rext - Rmin_) / dR_, ZERO<RealT>, ONE<RealT>) - Kp_ * err / dR_;
-
-        y[XR]  = xr;
-        y[SF]  = sf;
-        y[PF]  = pf;
-        y[ERR] = err;
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -220,10 +140,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Wt2e1<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XR = static_cast<size_t>(Wt2e1InternalVariables::XR);
-        const auto SF = static_cast<size_t>(Wt2e1InternalVariables::SF);
-        const auto PF = static_cast<size_t>(Wt2e1InternalVariables::PF);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XR] = true;
         tag_[SF] = true;
@@ -231,69 +147,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Wt2e1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Wt2e1<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Wt2e1<scalar_type, index_type>::setSignalIndices()
+      void Wt2e1<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(Wt2e1ExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(Wt2e1ExternalVariables::PELEC);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt2e1SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt2e1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Wt2e1<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(Wt2e1ExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(Wt2e1ExternalVariables::PELEC);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Wt2e1SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt2e1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -302,34 +173,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Wt2e1<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto XR   = static_cast<size_t>(Wt2e1InternalVariables::XR);
-        const auto SF   = static_cast<size_t>(Wt2e1InternalVariables::SF);
-        const auto PF   = static_cast<size_t>(Wt2e1InternalVariables::PF);
-        const auto ERR  = static_cast<size_t>(Wt2e1InternalVariables::ERR);
-        const auto REXT = static_cast<size_t>(Wt2e1InternalVariables::REXT);
-
-        const auto OMEGA = static_cast<size_t>(Wt2e1ExternalVariables::OMEGA);
-        const auto PELEC = static_cast<size_t>(Wt2e1ExternalVariables::PELEC);
-
         const ScalarT xr   = y[XR];
         const ScalarT sf   = y[SF];
         const ScalarT pf   = y[PF];
@@ -340,8 +190,8 @@ namespace GridKit
         const ScalarT sf_dot = yp[SF];
         const ScalarT pf_dot = yp[PF];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT pelec = this->toComponentBase(ws[PELEC]);
+        const ScalarT omega = w[OMEGA];
+        const ScalarT pelec = this->toComponentBase(w[PELEC]);
 
         const ScalarT pcurve = powerSlip(sf);
 
@@ -357,26 +207,6 @@ namespace GridKit
       //
       //  Private methods
       //
-
-      /**
-       * @brief Invert the smooth clamp on its closed range
-       *
-       * Used only by initialize(). A value at a limit is inverted a margin inside it.
-       *
-       * @param[in] value Smooth-clamp output on or between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value within the margin.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt2e1<scalar_type, index_type>::RealT Wt2e1<scalar_type, index_type>::limiterInput(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu     = Math::MU<RealT>;
-        const RealT margin = static_cast<RealT>(1.0e-12);
-        const RealT above  = std::max(value - lower, margin);
-        const RealT below  = std::max(upper - value, margin);
-        return value + (std::log(-std::expm1(-mu * above)) - std::log(-std::expm1(-mu * below))) / mu;
-      }
 
       /**
        * @brief Power reference of the power-slip curve
@@ -395,18 +225,24 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Wt2e1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wt2e1");
+        const Model::InitialValueReader initial_values(data, "Wt2e1");
+        const Model::ParameterReader    reader(data, "Wt2e1");
+
+        rext_  = initial_values.requireReal(InitialValue::rext);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_         = reader.readReal(Params::mva).value_or(mva_);
         Tsp_         = reader.readNonNegative(Params::Tsp).value_or(Tsp_);
@@ -438,20 +274,9 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::rext, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt2e1InternalVariables::REXT)]; });
+                      { return y_.getData()[REXT]; });
         monitor_->set(Variable::error, [this]
-                      { return y_.getData()[static_cast<size_t>(Wt2e1InternalVariables::ERR)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Wt2e1<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Wt2e1: Tsp and Tpe below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[ERR]; });
       }
 
       /**
@@ -460,17 +285,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wt2e1<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tsp_ < TIME_CONSTANT_MINIMUM || Tpe_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tsp_ = std::max(Tsp_, TIME_CONSTANT_MINIMUM);
-        Tpe_ = std::max(Tpe_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<WT2E1_MANIFEST>({&Tsp_, &Tpe_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 

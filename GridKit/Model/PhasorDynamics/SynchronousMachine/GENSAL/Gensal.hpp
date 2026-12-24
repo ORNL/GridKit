@@ -81,7 +81,7 @@ namespace GridKit
       using ScalarT             = scalar_type;
       using IdxT                = index_type;
       using RealT               = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT          = GensalData<RealT, IdxT>;
+      using ModelDataT          = typename GensalData<RealT, IdxT>::View;
       using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
       using SignalConnectorT    = SignalConnectorSetT::SignalConnectorT;
       using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
@@ -109,6 +109,8 @@ namespace GridKit
       static constexpr auto II = static_cast<size_t>(GensalCouplingTerms::II);
 
     public:
+      static constexpr const auto& manifest = GENSAL_MANIFEST;
+
       explicit Gensal(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -185,22 +187,26 @@ namespace GridKit
       RealT mva_base_{100.0};
 
       /* Derived parameters */
-      RealT   SA_;
-      RealT   SB_;
-      RealT   Xd1_;
-      RealT   Xd2_;
-      RealT   Xd3_;
-      RealT   Xd4_;
-      RealT   Xd5_;
-      RealT   Xq2_;
-      RealT   G_;
-      RealT   B_;
+      RealT SA_;
+      RealT SB_;
+      RealT Xd1_;
+      RealT Xd2_;
+      RealT Xd3_;
+      RealT Xd4_;
+      RealT Xd5_;
+      RealT Xq2_;
+      RealT G_;
+      RealT B_;
       /* Setpoints for control variables (determined at initialization) */
-      ScalarT pmech_set_{0.0}; // TODO remove default initialization and ensure this gets set
-      ScalarT efd_set_{0.0};   // TODO remove default initialization and ensure this gets set
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
+
+      /// Device operating point on system base.
+      RealT pmech_{0.0};
+      RealT efd_{0.0};
+      RealT speed_{ZERO<RealT>};
+      bool  in_service_{true};
     };
 
   } // namespace PhasorDynamics

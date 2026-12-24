@@ -4,6 +4,8 @@
  * @brief Definition of the SEXS-PTI exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "SexsPtiImpl.hpp"
 
 namespace GridKit
@@ -23,5 +25,7 @@ namespace GridKit
       template class SexsPti<double, size_t>;
 
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::SexsPti, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

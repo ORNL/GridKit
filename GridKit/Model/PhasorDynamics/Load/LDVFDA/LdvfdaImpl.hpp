@@ -7,7 +7,6 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
@@ -15,6 +14,7 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LDVFDA/Ldvfda.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LDVFDA/LdvfdaData.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -34,61 +34,19 @@ namespace GridKit
     Ldvfda<scalar_type, index_type>::Ldvfda(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<LdvfdaInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<LdvfdaExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<LdvfdaCouplingTerms>());
+
       initializeParameters(data);
       initializeMonitor();
-      size_ = static_cast<IdxT>(Utilities::enum_size<LdvfdaInternalVariables>());
     }
 
     template <typename scalar_type, typename index_type>
-    Ldvfda<scalar_type, index_type>::~Ldvfda()
-    {
-    }
-
-    /**
-     * @brief Set the component ID
-     */
-    template <typename scalar_type, typename index_type>
-    int Ldvfda<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-    {
-      gridkit_component_id_ = component_id;
-      return 0;
-    }
-
-    /**
-     * @brief Allocate the model vectors
-     */
-    template <typename scalar_type, typename index_type>
-    int Ldvfda<scalar_type, index_type>::allocate()
-    {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<size_t>(size_);
-
-      tag_.assign(size, false);
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      wb_.resize(2);
-      wb_.setToZero();
-      h_.resize(2);
-      h_.setToZero();
-
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      allocated_ = true;
-      return 0;
-    }
+    Ldvfda<scalar_type, index_type>::~Ldvfda() = default;
 
     /**
      * @brief Validate the LDVFDA configuration
-     *
-     * Operating-point feasibility is checked by initialize().
      *
      * @return The configuration checks; passed() when valid.
      */
@@ -97,7 +55,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Ldvfda");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
       checks.check(Pmax_ > ONE<RealT> && Qmax_ > ONE<RealT>, "Pmax and Qmax must exceed 1");
       checks.check(ZERO<RealT> < V0_ && V0_ < V1_, "V0 must be positive and less than V1");
@@ -108,115 +66,75 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Ldvfda<scalar_type, index_type>::initialize()
     {
-      const auto XP   = static_cast<size_t>(LdvfdaInternalVariables::XP);
-      const auto XQ   = static_cast<size_t>(LdvfdaInternalVariables::XQ);
-      const auto MULT = static_cast<size_t>(LdvfdaInternalVariables::MULT);
-      const auto G    = static_cast<size_t>(LdvfdaInternalVariables::G);
-      const auto B    = static_cast<size_t>(LdvfdaInternalVariables::B);
-      const auto IR   = static_cast<size_t>(LdvfdaInternalVariables::IR);
-      const auto II   = static_cast<size_t>(LdvfdaInternalVariables::II);
-
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Ldvfda: cannot initialize with invalid configuration\n";
         return 1;
       }
-
-      auto* y = y_.getData();
-
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
-
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
+      if (!in_service_)
       {
-        Log::error() << "Ldvfda: initial values must be finite\n";
-        return 1;
+        return this->initializeOutOfService();
       }
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldvfda: initial bus voltage must be nonzero\n";
-        return 1;
-      }
+      auto*       y   = y_.getData();
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
 
-      const RealT p = -(vr * ir + vi * ii);
-      const RealT q = -(vi * ir - vr * ii);
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldvfda: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      ret = ec > V1_;
-      if (!ret)
-      {
-        Log::error() << "Ldvfda: initial voltage must be above V1\n";
-        return 1;
-      }
-
-      RealT qinit = q;
+      // The load base is the initial apparent power
+      const ScalarT pinit = -(vr * ir + vi * ii);
+      const ScalarT qtot  = -(vi * ir - vr * ii);
+      ScalarT       qinit = qtot;
       if (Pfinit_ > ZERO<RealT>)
       {
-        qinit = p * std::sqrt(ONE<RealT> - Pfinit_ * Pfinit_) / Pfinit_;
+        qinit = pinit * std::sqrt(ONE<RealT> - Pfinit_ * Pfinit_) / Pfinit_;
       }
-
-      ret = qinit >= ZERO<RealT>;
-      if (!ret)
+      if (pinit <= ZERO<RealT>)
       {
-        Log::error() << "Ldvfda: initial reactive power must not be supplied to the bus unless Pfinit is set\n";
+        Log::error() << "Ldvfda: the load base needs active power drawn from the bus\n";
         return 1;
       }
+      this->setComponentBase(static_cast<RealT>(std::hypot(static_cast<RealT>(pinit), static_cast<RealT>(qinit)) * va_system_base_));
+      const ScalarT pload = this->toComponentBase(pinit);
+      const ScalarT qload = this->toComponentBase(qinit);
 
-      this->setComponentBase(std::hypot(p, qinit) * va_system_base_);
-      const RealT p0   = this->toComponentBase(p);
-      const RealT q0   = this->toComponentBase(qinit);
-      Phi_             = Pmax_ * p0;
-      Qhi_             = Qmax_ * q0;
-      Bsh_             = this->toComponentBase(q - qinit) / (ec * ec);
-      const RealT xp   = ec;
-      const RealT xq   = ec;
-      const RealT mult = Math::linseg(ec, V0_, V1_, ONE<RealT>);
+      const ScalarT mult = Math::linseg(ec, V0_, V1_, ONE<RealT>);
+      Phi_               = static_cast<RealT>(Pmax_ * pload);
+      Pref_              = static_cast<RealT>(pload / mult);
+      const ScalarT p    = mult * Math::clamp(Pref_, ZERO<RealT>, Phi_);
+      const ScalarT vg   = Math::max(ec, V0_);
+      Qhi_               = static_cast<RealT>(Qmax_ * qload);
+      Qref_              = static_cast<RealT>(qload / mult);
+      const ScalarT q    = mult * Math::clamp(Qref_, ZERO<RealT>, Qhi_);
+      Bsh_               = static_cast<RealT>(this->toComponentBase(qtot - qinit) / (ec * ec));
 
-      ret = p0 / mult < Phi_;
-      if (!ret)
-      {
-        Log::error() << "Ldvfda: initial voltage is too close to V1\n";
-        return 1;
-      }
-
-      const RealT vg = Math::max(ec, V0_);
-      Pref_          = inverseClamp(p0 / mult, ZERO<RealT>, Phi_);
-      Qref_          = ZERO<RealT>;
-      if (q0 > ZERO<RealT>)
-      {
-        Qref_ = inverseClamp(q0 / mult, ZERO<RealT>, Qhi_);
-      }
-      const RealT g = p0 / (vg * vg);
-      const RealT b = q0 / (vg * vg);
-
-      y[XP]   = xp;
-      y[XQ]   = xq;
+      y[XP]   = ec;
+      y[XQ]   = ec;
       y[MULT] = mult;
-      y[G]    = g;
-      y[B]    = b;
-      y[IR]   = ir;
-      y[II]   = ii;
+      y[G]    = p / (vg * vg);
+      y[B]    = q / (vg * vg);
+      y[Y_IR] = ir_;
+      y[Y_II] = ii_;
 
+      auto* h = h_.getData();
+      h[H_IR] = y[Y_IR];
+      h[H_II] = y[Y_II];
+      h_.setDataUpdated();
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -235,58 +153,53 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Ldvfda<scalar_type, index_type>::tagDifferentiable()
     {
-      const auto XP   = static_cast<size_t>(LdvfdaInternalVariables::XP);
-      const auto XQ   = static_cast<size_t>(LdvfdaInternalVariables::XQ);
-      const auto MULT = static_cast<size_t>(LdvfdaInternalVariables::MULT);
-      const auto G    = static_cast<size_t>(LdvfdaInternalVariables::G);
-      const auto B    = static_cast<size_t>(LdvfdaInternalVariables::B);
-
       std::fill(tag_.begin(), tag_.end(), false);
-      tag_[XP]   = true;
-      tag_[XQ]   = true;
-      tag_[MULT] = true;
-      tag_[G]    = true;
-      tag_[B]    = true;
+      tag_[XP]   = in_service_;
+      tag_[XQ]   = in_service_;
+      tag_[MULT] = in_service_;
+      tag_[G]    = in_service_;
+      tag_[B]    = in_service_;
       return 0;
     }
 
-    /**
-     * @brief Set every absolute tolerance to the solver relative tolerance
-     */
     template <typename scalar_type, typename index_type>
-    int Ldvfda<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int Ldvfda<scalar_type, index_type>::setIndices()
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-      return 0;
+      auto*       w_indices = w_indices_.getData();
+      auto*       h_indices = h_indices_.getData();
+      const auto& bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+      h_indices_.setDataUpdated();
+      return w_indices_.setDataUpdated();
     }
 
-    /**
-     * @brief Refresh the interface values and evaluate the residuals
-     */
+    template <typename scalar_type, typename index_type>
+    void Ldvfda<scalar_type, index_type>::gather()
+    {
+      auto*       w   = w_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      w[VR]           = bus->Vr();
+      w[VI]           = bus->Vi();
+      w_.setDataUpdated();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Ldvfda<scalar_type, index_type>::scatter()
+    {
+      const auto* h   = h_.getData();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      if (bus.canScatter())
+      {
+        bus->Ir() += h[H_IR];
+        bus->Ii() += h[H_II];
+      }
+    }
+
     template <typename scalar_type, typename index_type>
     int Ldvfda<scalar_type, index_type>::evaluateResidual()
     {
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-
-      evaluateInternalResidual(y, yp, wb, f);
-      f_.setDataUpdated();
-
-      auto* h = h_.getData();
-      evaluateBusResidual(y, yp, wb, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>
@@ -295,38 +208,25 @@ namespace GridKit
       return monitor_.get();
     }
 
-    /**
-     * @brief Evaluate the internal residual
-     *
-     * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] f Internal residuals.
-     */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) inline int Ldvfda<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT* y,
         const ScalarT* yp,
-        const ScalarT* wb,
+        const ScalarT* w,
         ScalarT*       f)
     {
-      const auto XP   = static_cast<size_t>(LdvfdaInternalVariables::XP);
-      const auto XQ   = static_cast<size_t>(LdvfdaInternalVariables::XQ);
-      const auto MULT = static_cast<size_t>(LdvfdaInternalVariables::MULT);
-      const auto G    = static_cast<size_t>(LdvfdaInternalVariables::G);
-      const auto B    = static_cast<size_t>(LdvfdaInternalVariables::B);
-      const auto IR   = static_cast<size_t>(LdvfdaInternalVariables::IR);
-      const auto II   = static_cast<size_t>(LdvfdaInternalVariables::II);
+      if (!in_service_)
+      {
+        return this->evaluateOutOfService(y, f);
+      }
 
       const ScalarT xp   = y[XP];
       const ScalarT xq   = y[XQ];
       const ScalarT mult = y[MULT];
       const ScalarT g    = y[G];
       const ScalarT b    = y[B];
-      const ScalarT ir   = y[IR];
-      const ScalarT ii   = y[II];
+      const ScalarT ir   = y[Y_IR];
+      const ScalarT ii   = y[Y_II];
 
       const ScalarT xp_dot   = yp[XP];
       const ScalarT xq_dot   = yp[XQ];
@@ -334,9 +234,9 @@ namespace GridKit
       const ScalarT g_dot    = yp[G];
       const ScalarT b_dot    = yp[B];
 
-      const ScalarT ec = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-      const ScalarT vr = wb[0];
-      const ScalarT vi = wb[1];
+      const ScalarT ec = std::sqrt(w[VR] * w[VR] + w[VI] * w[VI]);
+      const ScalarT vr = w[VR];
+      const ScalarT vi = w[VI];
 
       const ScalarT p  = mult * Math::clamp(K1_ / T1_ * (ec - xp) + Pref_, ZERO<RealT>, Phi_);
       const ScalarT q  = mult * Math::clamp(K2_ / T2_ * (ec - xq) + Qref_, ZERO<RealT>, Qhi_);
@@ -348,33 +248,20 @@ namespace GridKit
       f[MULT] = -mult_dot + (Math::linseg(ec, V0_, V1_, ONE<RealT>) - mult) / Tv_;
       f[G]    = -g_dot + (p / (vg * vg) - g) / Tg_;
       f[B]    = -b_dot + (q / (vg * vg) - b) / Tg_;
-      f[IR]   = -this->toComponentBase(ir) - g * vr - bt * vi;
-      f[II]   = -this->toComponentBase(ii) - g * vi + bt * vr;
-
+      f[Y_IR] = -this->toComponentBase(ir) - g * vr - bt * vi;
+      f[Y_II] = -this->toComponentBase(ii) - g * vi + bt * vr;
       return 0;
     }
 
-    /**
-     * @brief Evaluate the terminal-current contribution to the bus
-     *
-     * @param[in] y Internal variables.
-     * @param[in] yp Internal derivatives.
-     * @param[in] wb Terminal-bus voltage components.
-     * @param[out] h Bus-current contributions on system base.
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Ldvfda<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+    __attribute__((always_inline)) inline int Ldvfda<scalar_type, index_type>::evaluateCouplingResidual(
+        const ScalarT* y,
+        const ScalarT*,
+        const ScalarT*,
+        ScalarT* h)
     {
-      const auto IR = static_cast<size_t>(LdvfdaInternalVariables::IR);
-      const auto II = static_cast<size_t>(LdvfdaInternalVariables::II);
-
-      h[0] = y[IR];
-      h[1] = y[II];
-
+      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
+      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
       return 0;
     }
 
@@ -383,26 +270,9 @@ namespace GridKit
     //
 
     /**
-     * @brief Invert the smooth clamp strictly inside its limits
+     * @brief Read the parameters and initial values out of the model data
      *
-     * Used only by initialize().
-     *
-     * @param[in] value Smooth-clamp output strictly between the limits.
-     * @param[in] lower Lower limit.
-     * @param[in] upper Upper limit.
-     * @return Input whose smooth-clamp output equals @p value.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Ldvfda<scalar_type, index_type>::RealT Ldvfda<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-    {
-      const RealT mu = Math::MU<RealT>;
-      return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-    }
-
-    /**
-     * @brief Read the parameters out of the model data
-     *
-     * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+     * Omitted parameters keep their defaults. The operating point supplies the required values.
      *
      * @param[in] data Parameters and monitored-variable selections.
      */
@@ -413,10 +283,12 @@ namespace GridKit
       using InitialValue = typename ModelDataT::InitialValues;
 
       const Model::InitialValueReader initial_values(data, "Ldvfda");
-      const Model::ParameterReader    reader(data, "Ldvfda");
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      const Model::ParameterReader reader(data, "Ldvfda");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_ = in_service_ ? initial_values.requireReal(InitialValue::ir) : ZERO<RealT>;
+      ii_ = in_service_ ? initial_values.requireReal(InitialValue::ii) : ZERO<RealT>;
+
       K1_     = reader.readReal(Params::K1).value_or(K1_);
       T1_     = reader.readNonNegative(Params::T1).value_or(T1_);
       K2_     = reader.readReal(Params::K2).value_or(K2_);
@@ -441,26 +313,15 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[static_cast<size_t>(LdvfdaInternalVariables::IR)]; });
+                    { return y_.getData()[Y_IR]; });
       monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[static_cast<size_t>(LdvfdaInternalVariables::II)]; });
+                    { return y_.getData()[Y_II]; });
       monitor_->set(Variable::p, [this]
-                    { return Vr() * y_.getData()[static_cast<size_t>(LdvfdaInternalVariables::IR)] + Vi() * y_.getData()[static_cast<size_t>(LdvfdaInternalVariables::II)]; });
+                    { return w_.getData()[VR] * y_.getData()[Y_IR] + w_.getData()[VI] * y_.getData()[Y_II]; });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[static_cast<size_t>(LdvfdaInternalVariables::IR)] - Vr() * y_.getData()[static_cast<size_t>(LdvfdaInternalVariables::II)]; });
+                    { return w_.getData()[VI] * y_.getData()[Y_IR] - w_.getData()[VR] * y_.getData()[Y_II]; });
       monitor_->set(Variable::mult, [this]
-                    { return y_.getData()[static_cast<size_t>(LdvfdaInternalVariables::MULT)]; });
-    }
-
-    /**
-     * @brief Log the time constant warning
-     *
-     * @note Printed at most once per model type.
-     */
-    template <typename scalar_type, typename index_type>
-    void Ldvfda<scalar_type, index_type>::logTimeConstantWarning()
-    {
-      Log::warning() << "Ldvfda: T1, T2, and Tv below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                    { return y_.getData()[MULT]; });
     }
 
     /**
@@ -469,44 +330,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Ldvfda<scalar_type, index_type>::setDerivedParameters()
     {
-      if (T1_ < TIME_CONSTANT_MINIMUM || T2_ < TIME_CONSTANT_MINIMUM || Tv_ < TIME_CONSTANT_MINIMUM)
-      {
-        static std::atomic<bool> time_constant_warning_flag_{false};
-        if (!time_constant_warning_flag_.exchange(true))
-        {
-          logTimeConstantWarning();
-        }
-      }
-
-      T1_ = std::max(T1_, TIME_CONSTANT_MINIMUM);
-      T2_ = std::max(T2_, TIME_CONSTANT_MINIMUM);
-      Tv_ = std::max(Tv_, TIME_CONSTANT_MINIMUM);
+      floorTimeConstants<LDVFDA_MANIFEST>({&T1_, &T2_, &Tv_});
 
       Tg_ = static_cast<RealT>(1.0e-3);
     }
 
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldvfda<scalar_type, index_type>::Vr()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldvfda<scalar_type, index_type>::Vi()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldvfda<scalar_type, index_type>::Ir()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-    }
-
-    template <typename scalar_type, typename index_type>
-    scalar_type& Ldvfda<scalar_type, index_type>::Ii()
-    {
-      return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-    }
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the REXSYS exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "RexsysImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Rexsys<double, long int>;
       template class Rexsys<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Rexsys, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -53,6 +53,12 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Tgov1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "Tgov1");
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+
         using Parameter = typename ModelDataT::Parameters;
 
         const Model::ParameterReader reader(data, "Tgov1");
@@ -158,10 +164,7 @@ namespace GridKit
         return checks;
       }
 
-      /**
-       * @brief Initialization of the Governor
-       *
-       */
+      /// Initialize from this device's operating point.
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::initialize()
       {
@@ -171,39 +174,21 @@ namespace GridKit
           return 1;
         }
 
-        auto*       y = y_.getData();
-        const auto* h = h_.getData();
+        auto* y = y_.getData();
+        auto* h = h_.getData();
 
-        ScalarT omega0{ZERO<RealT>};
-        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
-        {
-          omega0 = speed_port.readSignal();
-        }
+        const RealT pv = std::clamp(this->toComponentBase(pmech_) + Dt_ * speed_, Pvmin_, Pvmax_);
 
-        const ScalarT pmech0 = h[PMECH];
-        const ScalarT pm0    = this->toComponentBase(pmech0);
-        const ScalarT pv0    = pm0 + Dt_ * omega0;
-        const ScalarT pref   = this->toSystemBase(omega0 + R_ * pv0);
+        y[XTURB] = pv;
+        y[PV]    = pv;
+        h[PMECH] = pmech_;
 
-        const RealT pv0_value       = static_cast<RealT>(pv0);
-        const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
-        if (pv0_value < Pvmin_ - limit_tolerance || pv0_value > Pvmax_ + limit_tolerance)
-        {
-          Log::error() << "Tgov1: initial valve position is outside [Pvmin, Pvmax]. "
-                          "Check initial dispatch and valve limits\n";
-          return 1;
-        }
-
-        y[XTURB] = pv0;
-        y[PV]    = pv0;
-
-        pref_set_ = static_cast<RealT>(pref);
-        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
-
+        auto* w       = w_.getData();
+        w[DELTAOMEGA] = speed_;
+        w[PREF]       = pref_;
+        w_.setDataUpdated();
         y_.setDataUpdated();
+        h_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
         // For DependencyTracking::Variable, set variable numbers
@@ -314,9 +299,6 @@ namespace GridKit
       void Tgov1<scalar_type, index_type>::gather()
       {
         auto* w = w_.getData();
-
-        w[DELTAOMEGA] = ScalarT{ZERO<RealT>};
-        w[PREF]       = pref_set_;
 
         if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
         {

@@ -5,6 +5,7 @@
  */
 
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
 
 #include "RepcaImpl.hpp"
 
@@ -121,5 +122,7 @@ namespace GridKit
       template class Repca<double, long int>;
       template class Repca<double, size_t>;
     } // namespace Controller
+
+    template DeviceEntry<double, size_t> deviceEntry<Controller::Repca, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

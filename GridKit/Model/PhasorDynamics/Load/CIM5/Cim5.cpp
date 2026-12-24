@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the CIM5 load model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Cim5Impl.hpp"
 
 namespace GridKit
@@ -19,5 +21,7 @@ namespace GridKit
 
     template class Cim5<double, long int>;
     template class Cim5<double, size_t>;
+
+    template DeviceEntry<double, size_t> deviceEntry<Cim5, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

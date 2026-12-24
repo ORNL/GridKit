@@ -7,15 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/LCFB1PTI/Lcfb1pti.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/LCFB1PTI/Lcfb1ptiData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
       Lcfb1pti<scalar_type, index_type>::Lcfb1pti(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Lcfb1ptiInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Lcfb1ptiExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Lcfb1ptiCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Lcfb1ptiInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Lcfb1pti<scalar_type, index_type>::~Lcfb1pti()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Lcfb1pti<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Lcfb1pti<scalar_type, index_type>::~Lcfb1pti() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Lcfb1pti<scalar_type, index_type>::allocate()
       {
-        const auto PREF = static_cast<size_t>(Lcfb1ptiInternalVariables::PREF);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<Lcfb1ptiExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<Lcfb1ptiSignalOutputs::pref>())
         {
-          port.link(&y[PREF], &(this->getVariableIndex(static_cast<IdxT>(PREF))));
+          port.link(&y[PREF], &indices[PREF]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the LCFB1PTI configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -116,80 +80,46 @@ namespace GridKit
         checks.check(ports_.out.template get<Lcfb1ptiSignalOutputs::pref>().connected(), "pref output signal must be assigned");
         checks.check(ports_.in.template get<Lcfb1ptiSignalInputs::pelec>().connected(), "pelec input signal must be assigned");
 
-        auto check_attached_signal = [&]<Lcfb1ptiSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<Lcfb1ptiSignalInputs::pelec>("pelec");
-        check_attached_signal.template operator()<Lcfb1ptiSignalInputs::freq>("freq");
-        check_attached_signal.template operator()<Lcfb1ptiSignalInputs::pmwset>("pmwset");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Lcfb1pti<scalar_type, index_type>::initialize()
       {
-        const auto PF   = static_cast<size_t>(Lcfb1ptiInternalVariables::PF);
-        const auto XI   = static_cast<size_t>(Lcfb1ptiInternalVariables::XI);
-        const auto ERR  = static_cast<size_t>(Lcfb1ptiInternalVariables::ERR);
-        const auto PREF = static_cast<size_t>(Lcfb1ptiInternalVariables::PREF);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Lcfb1pti: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        const RealT pref = static_cast<RealT>(y[PREF]);
+        const ScalarT pref{pref_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT freq{freq_};
+        const ScalarT pmwset{this->toComponentBase(pmwset_)};
 
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ep = power_on_ * (pmwset - bias_on_ * Fb_ * (ONE<RealT> - freq) - pelec);
+        Pref0_           = static_cast<RealT>(this->toComponentBase(pref));
 
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[PF]   = pelec;
+        y[XI]   = ZERO<RealT>;
+        y[ERR]  = emax_ * Math::clamp(Math::deadband2(ep / emax_, -db_ / emax_, db_ / emax_), -ONE<RealT>, ONE<RealT>);
+        y[PREF] = pref_;
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT freq  = static_cast<RealT>(freq_set_);
+        w[PELEC]  = ScalarT{pelec_};
+        w[FREQ]   = ScalarT{freq_};
+        w[PMWSET] = ScalarT{pmwset_};
 
-        ret = std::isfinite(pref) && std::isfinite(pelec) && std::isfinite(freq);
-        if (!ret)
-        {
-          Log::error() << "Lcfb1pti: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pf  = pelec;
-        const RealT xi  = ZERO<RealT>;
-        const RealT err = ZERO<RealT>;
-        Pref0_          = this->toComponentBase(pref);
-
-        y[PF]  = pf;
-        y[XI]  = xi;
-        y[ERR] = err;
-
-        pmwset_set_ = this->toSystemBase(pf + bias_on_ * Fb_ * (ONE<RealT> - freq));
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pmwset>())
-        {
-          port.writeValue(pmwset_set_);
-        }
-
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -208,89 +138,30 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Lcfb1pti<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto PF = static_cast<size_t>(Lcfb1ptiInternalVariables::PF);
-        const auto XI = static_cast<size_t>(Lcfb1ptiInternalVariables::XI);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[PF] = true;
         tag_[XI] = true;
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Lcfb1pti<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Lcfb1pti<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Lcfb1pti<scalar_type, index_type>::setSignalIndices()
+      void Lcfb1pti<scalar_type, index_type>::gather()
       {
-        const auto PELEC  = static_cast<size_t>(Lcfb1ptiExternalVariables::PELEC);
-        const auto FREQ   = static_cast<size_t>(Lcfb1ptiExternalVariables::FREQ);
-        const auto PMWSET = static_cast<size_t>(Lcfb1ptiExternalVariables::PMWSET);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pmwset>())
-        {
-          ws_indices_[PMWSET] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Lcfb1pti<scalar_type, index_type>::evaluateResidual()
       {
-        const auto PELEC  = static_cast<size_t>(Lcfb1ptiExternalVariables::PELEC);
-        const auto FREQ   = static_cast<size_t>(Lcfb1ptiExternalVariables::FREQ);
-        const auto PMWSET = static_cast<size_t>(Lcfb1ptiExternalVariables::PMWSET);
-
-        auto* ws = ws_.getData();
-
-        ws[PELEC]  = pelec_set_;
-        ws[FREQ]   = freq_set_;
-        ws[PMWSET] = pmwset_set_;
-
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pmwset>())
-        {
-          ws[PMWSET] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -299,34 +170,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Lcfb1pti<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto PF   = static_cast<size_t>(Lcfb1ptiInternalVariables::PF);
-        const auto XI   = static_cast<size_t>(Lcfb1ptiInternalVariables::XI);
-        const auto ERR  = static_cast<size_t>(Lcfb1ptiInternalVariables::ERR);
-        const auto PREF = static_cast<size_t>(Lcfb1ptiInternalVariables::PREF);
-
-        const auto PELEC  = static_cast<size_t>(Lcfb1ptiExternalVariables::PELEC);
-        const auto FREQ   = static_cast<size_t>(Lcfb1ptiExternalVariables::FREQ);
-        const auto PMWSET = static_cast<size_t>(Lcfb1ptiExternalVariables::PMWSET);
-
         const ScalarT pf   = y[PF];
         const ScalarT xi   = y[XI];
         const ScalarT err  = y[ERR];
@@ -335,9 +185,9 @@ namespace GridKit
         const ScalarT pf_dot = yp[PF];
         const ScalarT xi_dot = yp[XI];
 
-        const ScalarT pelec  = this->toComponentBase(ws[PELEC]);
-        const ScalarT freq   = ws[FREQ];
-        const ScalarT pmwset = this->toComponentBase(ws[PMWSET]);
+        const ScalarT pelec  = this->toComponentBase(w[PELEC]);
+        const ScalarT freq   = w[FREQ];
+        const ScalarT pmwset = this->toComponentBase(w[PMWSET]);
 
         const ScalarT ep = power_on_ * (pmwset - bias_on_ * Fb_ * (ONE<RealT> - freq) - pf);
 
@@ -354,18 +204,25 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Lcfb1pti<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Lcfb1pti");
+        const Model::InitialValueReader initial_values(data, "Lcfb1pti");
+        const Model::ParameterReader    reader(data, "Lcfb1pti");
+
+        pref_   = initial_values.requireReal(InitialValue::pref);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        freq_   = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        pmwset_ = initial_values.readReal(InitialValue::pmwset).value_or(pmwset_);
 
         mva_               = reader.readReal(Params::mva).value_or(mva_);
         Type_              = reader.readInteger(Params::Type).value_or(Type_);
@@ -391,22 +248,11 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::pref, [this]
-                      { return y_.getData()[static_cast<size_t>(Lcfb1ptiInternalVariables::PREF)]; });
+                      { return y_.getData()[PREF]; });
         monitor_->set(Variable::error, [this]
-                      { return y_.getData()[static_cast<size_t>(Lcfb1ptiInternalVariables::ERR)]; });
+                      { return y_.getData()[ERR]; });
         monitor_->set(Variable::bias, [this]
-                      { return y_.getData()[static_cast<size_t>(Lcfb1ptiInternalVariables::XI)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Lcfb1pti<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Lcfb1pti: Tpelec below " << TIME_CONSTANT_MINIMUM << " s is raised to that floor\n";
+                      { return y_.getData()[XI]; });
       }
 
       /**
@@ -415,16 +261,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Lcfb1pti<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tpelec_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tpelec_ = std::max(Tpelec_, TIME_CONSTANT_MINIMUM);
+        floorTimeConstants<LCFB1PTI_MANIFEST>({&Tpelec_});
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 

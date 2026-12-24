@@ -12,20 +12,13 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/SCL1C/Scl1cData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class BusBase;
-
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
-
     namespace Controller
     {
       /// Internal variables of a `Scl1c`.
@@ -44,11 +37,17 @@ namespace GridKit
         VSCL,  ///< \f$V_\mathrm{scl}\f$ Limiter output
       };
 
-      /// External signal variables of a `Scl1c`.
+      /// External variables of a `Scl1c`.
       enum class Scl1cExternalVariables : size_t
       {
         IR, ///< \f$I_r\f$ Machine terminal current, real component on system base
         II, ///< \f$I_i\f$ Machine terminal current, imaginary component on system base
+        VR,
+        VI,
+      };
+
+      enum class Scl1cCouplingTerms : size_t
+      {
       };
 
       /**
@@ -60,49 +59,58 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Scl1c : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::va_component_base_;
 
       private:
         using ScalarT      = scalar_type;
         using IdxT         = index_type;
         using RealT        = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT   = Scl1cData<RealT, IdxT>;
-        using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+        using ModelDataT   = typename Scl1cData<RealT, IdxT>::View;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
         using BusPortsT    = BusPorts<ScalarT, IdxT, ModelDataT>;
         using MonitorT     = Model::VariableMonitor<Scl1c, Scl1cData>;
 
-      public:
-        explicit Scl1c(const ModelDataT& data);
-        ~Scl1c();
+        static constexpr auto IQ    = static_cast<size_t>(Scl1cInternalVariables::IQ);
+        static constexpr auto IT    = static_cast<size_t>(Scl1cInternalVariables::IT);
+        static constexpr auto ITINV = static_cast<size_t>(Scl1cInternalVariables::ITINV);
+        static constexpr auto XOEX  = static_cast<size_t>(Scl1cInternalVariables::XOEX);
+        static constexpr auto XUEX  = static_cast<size_t>(Scl1cInternalVariables::XUEX);
+        static constexpr auto QTF   = static_cast<size_t>(Scl1cInternalVariables::QTF);
+        static constexpr auto EOEX  = static_cast<size_t>(Scl1cInternalVariables::EOEX);
+        static constexpr auto EUEX  = static_cast<size_t>(Scl1cInternalVariables::EUEX);
+        static constexpr auto VOEX  = static_cast<size_t>(Scl1cInternalVariables::VOEX);
+        static constexpr auto VUEX  = static_cast<size_t>(Scl1cInternalVariables::VUEX);
+        static constexpr auto VSCL  = static_cast<size_t>(Scl1cInternalVariables::VSCL);
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        static constexpr auto IR = static_cast<size_t>(Scl1cExternalVariables::IR);
+        static constexpr auto II = static_cast<size_t>(Scl1cExternalVariables::II);
+        static constexpr auto VR = static_cast<size_t>(Scl1cExternalVariables::VR);
+        static constexpr auto VI = static_cast<size_t>(Scl1cExternalVariables::VI);
+
+      public:
+        static constexpr const auto& manifest = SCL1C_MANIFEST;
+
+        explicit Scl1c(const ModelDataT& data);
+        ~Scl1c() override;
+
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setIndices() override final;
+        void gather() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
 
         BusPortsT& getBusPorts()
         {
@@ -119,8 +127,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -131,18 +138,9 @@ namespace GridKit
         /// Raise a current to the exponent K and keep its sign.
         __attribute__((always_inline)) inline ScalarT signedPower(ScalarT u) const;
 
-        /// Smooth anti-windup derivative with a narrow transition.
-        static __attribute__((always_inline)) inline ScalarT sharpAntiwindup(ScalarT x, ScalarT f, RealT lower, RealT upper);
-
-        /// Smooth clamp with a narrow transition.
-        static __attribute__((always_inline)) inline ScalarT sharpClamp(ScalarT x, RealT lower, RealT upper);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-
-        static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
-        static void            logTimeConstantWarning();
-
+        RealT vscl_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT ISCLim_{static_cast<RealT>(1.05)};
         RealT TIT_{static_cast<RealT>(0.005)};
@@ -166,10 +164,6 @@ namespace GridKit
         RealT inv_on_{ZERO<RealT>};
         RealT Imin_{ZERO<RealT>};
         RealT Tq_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

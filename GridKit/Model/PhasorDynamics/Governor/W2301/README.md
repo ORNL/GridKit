@@ -70,13 +70,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|-----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pelec` | Input  | Known   | Machine electrical power; required
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|-----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pelec` | Input  | Known | Machine electrical power; required
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -153,16 +153,15 @@ None.
 
 ## Initialization
 
-### Input Initialization
+### Initial Values
 
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
-\end{aligned}
-```
+Symbol           | Units  | JSON    | Description              | Default
+-----------------|--------|---------|--------------------------|--------
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power output  |
+$\omega$         | [p.u.] | `speed` | Machine speed deviation  | 0.0
+$P_\mathrm{e}$   | [p.u.] | `pelec` | Machine electrical power | 0.0
+$P^\mathrm{aux}$ | [p.u.] | `paux`  | Auxiliary power input    | 0.0
+$P^\mathrm{ref}$ | [p.u.] | `pref`  | Active-power reference   | 0.0
 
 ### Internal Initialization
 
@@ -170,26 +169,13 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  x_\omega &\leftarrow \omega \\
+  P^\mathrm{meas} &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
   x_\mathrm{T} &\leftarrow k_\mathrm{base} P_\mathrm{m} + D\omega \\
   G &\leftarrow \dfrac{x_\mathrm{T}}{K_\mathrm{turb}} + G_\mathrm{nl} \\
-  x_\mathrm{I} &\leftarrow G \\
-  x_\omega &\leftarrow \omega \\
-  P^\mathrm{meas} &\leftarrow k_\mathrm{base} P_\mathrm{e}
+  x_\mathrm{I} &\leftarrow G
 \end{aligned}
 ```
-
-Initialization rejects $G$ outside $[G^{\min}, G^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P^\mathrm{meas} + \dfrac{\omega}{\gamma}\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

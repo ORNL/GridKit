@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the PV1G converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Pv1gImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Pv1g<double, long int>;
       template class Pv1g<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Pv1g, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

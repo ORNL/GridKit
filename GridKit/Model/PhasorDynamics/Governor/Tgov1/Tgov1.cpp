@@ -3,6 +3,8 @@
  *
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "Tgov1Impl.hpp"
 
 namespace GridKit
@@ -27,5 +29,7 @@ namespace GridKit
       template class Tgov1<double, long int>;
       template class Tgov1<double, size_t>;
     } // namespace Governor
+
+    template DeviceEntry<double, size_t> deviceEntry<Governor::Tgov1, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

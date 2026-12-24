@@ -7,15 +7,13 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <format>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/STBSVC/Stbsvc.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/STBSVC/StbsvcData.hpp>
+#include <GridKit/Model/PhasorDynamics/TimeConstants.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,25 +35,16 @@ namespace GridKit
       Stbsvc<scalar_type, index_type>::Stbsvc(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<StbsvcInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<StbsvcExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<StbsvcCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<StbsvcInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
-      Stbsvc<scalar_type, index_type>::~Stbsvc()
-      {
-      }
-
-      /**
-       * @brief Set the component ID
-       */
-      template <typename scalar_type, typename index_type>
-      int Stbsvc<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
-      {
-        gridkit_component_id_ = component_id;
-        return 0;
-      }
+      Stbsvc<scalar_type, index_type>::~Stbsvc() = default;
 
       /**
        * @brief Allocate the model vectors and link the output signals
@@ -63,44 +52,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Stbsvc<scalar_type, index_type>::allocate()
       {
-        const auto VSS = static_cast<size_t>(StbsvcInternalVariables::VSS);
-
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<StbsvcExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        this->allocateVectors();
+        auto* y       = y_.getData();
+        auto* indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<StbsvcSignalOutputs::output>())
         {
-          port.link(&y[VSS], &(this->getVariableIndex(static_cast<IdxT>(VSS))));
+          port.link(&y[VSS], &indices[VSS]);
         }
-
-        allocated_ = true;
         return 0;
       }
 
       /**
        * @brief Validate the STBSVC configuration
-       *
-       * Operating-point feasibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -111,78 +75,45 @@ namespace GridKit
 
         checks.check(ports_.in.template get<StbsvcSignalInputs::input1>().connected(), "input1 input signal must be assigned");
 
-        auto check_attached_signal = [&]<StbsvcSignalInputs variable>(const char* name)
-        {
-          if (ports_.in.template get<variable>().connected() && !ports_.in.template get<variable>().linked())
-          {
-            checks.fail(std::format("{} signal attached with no linked source", name));
-          }
-        };
-
-        check_attached_signal.template operator()<StbsvcSignalInputs::input1>("input1");
-        check_attached_signal.template operator()<StbsvcSignalInputs::input2>("input2");
+        this->verifySignalInputs(ports_, checks);
 
         return checks;
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Stbsvc<scalar_type, index_type>::initialize()
       {
-        const auto X1  = static_cast<size_t>(StbsvcInternalVariables::X1);
-        const auto X2  = static_cast<size_t>(StbsvcInternalVariables::X2);
-        const auto X3  = static_cast<size_t>(StbsvcInternalVariables::X3);
-        const auto X4  = static_cast<size_t>(StbsvcInternalVariables::X4);
-        const auto X5  = static_cast<size_t>(StbsvcInternalVariables::X5);
-        const auto VSS = static_cast<size_t>(StbsvcInternalVariables::VSS);
-
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Stbsvc: cannot initialize with invalid configuration\n";
           return 1;
         }
 
         auto* y = y_.getData();
+        auto* w = w_.getData();
 
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input1>())
-        {
-          input1_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT input1{input1_};
+        const ScalarT input2{input2_};
 
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input2>())
-        {
-          input2_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT input1 = static_cast<RealT>(input1_set_);
-        const RealT input2 = static_cast<RealT>(input2_set_);
-
-        ret = std::isfinite(input1) && std::isfinite(input2);
-        if (!ret)
-        {
-          Log::error() << "Stbsvc: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT x1  = Ks1_ * input1;
-        const RealT x2  = x1;
-        const RealT x3  = Ks2_ * input2;
-        const RealT x4  = x3;
-        const RealT x5  = x2 + x4;
-        const RealT vss = Math::clamp(Ks3_ * KW_ * (x5 - wo_on_ * x5), -Vscs_, Vscs_);
+        const ScalarT x1 = Ks1_ * input1;
+        const ScalarT x3 = Ks2_ * input2;
 
         y[X1]  = x1;
-        y[X2]  = x2;
+        y[X2]  = x1;
         y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[VSS] = vss;
+        y[X4]  = x3;
+        y[X5]  = x1 + x3;
+        y[VSS] = output_;
 
+        w[INPUT1] = ScalarT{input1_};
+        w[INPUT2] = ScalarT{input2_};
+
+        w_.setDataUpdated();
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
@@ -201,12 +132,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Stbsvc<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto X1 = static_cast<size_t>(StbsvcInternalVariables::X1);
-        const auto X2 = static_cast<size_t>(StbsvcInternalVariables::X2);
-        const auto X3 = static_cast<size_t>(StbsvcInternalVariables::X3);
-        const auto X4 = static_cast<size_t>(StbsvcInternalVariables::X4);
-        const auto X5 = static_cast<size_t>(StbsvcInternalVariables::X5);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[X1] = true;
         tag_[X2] = true;
@@ -216,69 +141,24 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set every absolute tolerance to the solver relative tolerance
-       */
       template <typename scalar_type, typename index_type>
-      int Stbsvc<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int Stbsvc<scalar_type, index_type>::setIndices()
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
-        return 0;
+        this->setInputIndices(ports_);
+        return w_indices_.setDataUpdated();
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       */
       template <typename scalar_type, typename index_type>
-      int Stbsvc<scalar_type, index_type>::setSignalIndices()
+      void Stbsvc<scalar_type, index_type>::gather()
       {
-        const auto INPUT1 = static_cast<size_t>(StbsvcExternalVariables::INPUT1);
-        const auto INPUT2 = static_cast<size_t>(StbsvcExternalVariables::INPUT2);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input1>())
-        {
-          ws_indices_[INPUT1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input2>())
-        {
-          ws_indices_[INPUT2] = port.signalVariableIndex();
-        }
-
-        return 0;
+        this->gatherInputs(ports_);
+        w_.setDataUpdated();
       }
 
-      /**
-       * @brief Refresh the interface values and evaluate the residuals
-       */
       template <typename scalar_type, typename index_type>
       int Stbsvc<scalar_type, index_type>::evaluateResidual()
       {
-        const auto INPUT1 = static_cast<size_t>(StbsvcExternalVariables::INPUT1);
-        const auto INPUT2 = static_cast<size_t>(StbsvcExternalVariables::INPUT2);
-
-        auto* ws = ws_.getData();
-
-        ws[INPUT1] = input1_set_;
-        ws[INPUT2] = input2_set_;
-
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input1>())
-        {
-          ws[INPUT1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input2>())
-        {
-          ws[INPUT2] = port.readSignal();
-        }
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
-        f_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>
@@ -287,35 +167,13 @@ namespace GridKit
         return monitor_.get();
       }
 
-      /**
-       * @brief Evaluate the internal residual
-       *
-       * The body is free of branches so sparse automatic differentiation sees a fixed structure.
-       *
-       * @param[in] y Internal variables.
-       * @param[in] yp Internal derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Signal values.
-       * @param[out] f Internal residuals.
-       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Stbsvc<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto X1  = static_cast<size_t>(StbsvcInternalVariables::X1);
-        const auto X2  = static_cast<size_t>(StbsvcInternalVariables::X2);
-        const auto X3  = static_cast<size_t>(StbsvcInternalVariables::X3);
-        const auto X4  = static_cast<size_t>(StbsvcInternalVariables::X4);
-        const auto X5  = static_cast<size_t>(StbsvcInternalVariables::X5);
-        const auto VSS = static_cast<size_t>(StbsvcInternalVariables::VSS);
-
-        const auto INPUT1 = static_cast<size_t>(StbsvcExternalVariables::INPUT1);
-        const auto INPUT2 = static_cast<size_t>(StbsvcExternalVariables::INPUT2);
-
         const ScalarT x1  = y[X1];
         const ScalarT x2  = y[X2];
         const ScalarT x3  = y[X3];
@@ -329,8 +187,8 @@ namespace GridKit
         const ScalarT x4_dot = yp[X4];
         const ScalarT x5_dot = yp[X5];
 
-        const ScalarT input1 = ws[INPUT1];
-        const ScalarT input2 = ws[INPUT2];
+        const ScalarT input1 = w[INPUT1];
+        const ScalarT input2 = w[INPUT2];
 
         const ScalarT v1 = Math::leadlag(x1, x2, Ts8_, Ts9_);
         const ScalarT v2 = Math::leadlag(x3, x4, Ts11_, Ts12_);
@@ -351,18 +209,24 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
-       * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
+       * Omitted parameters keep their defaults. The operating point supplies the required values.
        *
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
       void Stbsvc<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Stbsvc");
+        const Model::InitialValueReader initial_values(data, "Stbsvc");
+        const Model::ParameterReader    reader(data, "Stbsvc");
+
+        output_ = initial_values.requireReal(InitialValue::output);
+        input1_ = initial_values.readReal(InitialValue::input1).value_or(input1_);
+        input2_ = initial_values.readReal(InitialValue::input2).value_or(input2_);
 
         Ks1_  = reader.readReal(Params::Ks1).value_or(Ks1_);
         Ts7_  = reader.readNonNegative(Params::Ts7).value_or(Ts7_);
@@ -389,18 +253,7 @@ namespace GridKit
         using Variable = typename ModelDataT::MonitorableVariables;
 
         monitor_->set(Variable::vss, [this]
-                      { return y_.getData()[static_cast<size_t>(StbsvcInternalVariables::VSS)]; });
-      }
-
-      /**
-       * @brief Log the time constant warning
-       *
-       * @note Printed at most once per model type.
-       */
-      template <typename scalar_type, typename index_type>
-      void Stbsvc<scalar_type, index_type>::logTimeConstantWarning()
-      {
-        Log::warning() << "Stbsvc: Ts7, Ts9, Ts14, Ts10, and Ts12 below " << TIME_CONSTANT_MINIMUM << " s are raised to that floor\n";
+                      { return y_.getData()[VSS]; });
       }
 
       /**
@@ -409,22 +262,9 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Stbsvc<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Ts7_ < TIME_CONSTANT_MINIMUM || Ts9_ < TIME_CONSTANT_MINIMUM || Ts14_ < TIME_CONSTANT_MINIMUM || Ts10_ < TIME_CONSTANT_MINIMUM || Ts12_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
+        floorTimeConstants<STBSVC_MANIFEST>({&Ts7_, &Ts9_, &Ts14_, &Ts10_, &Ts12_});
 
-        Ts7_  = std::max(Ts7_, TIME_CONSTANT_MINIMUM);
-        Ts9_  = std::max(Ts9_, TIME_CONSTANT_MINIMUM);
-        Ts14_ = std::max(Ts14_, TIME_CONSTANT_MINIMUM);
-        Ts10_ = std::max(Ts10_, TIME_CONSTANT_MINIMUM);
-        Ts12_ = std::max(Ts12_, TIME_CONSTANT_MINIMUM);
-
-        wo_on_ = static_cast<RealT>(Ts14_ > TIME_CONSTANT_MINIMUM);
+        wo_on_ = static_cast<RealT>(Ts14_ > TIME_CONSTANT_MINIMUM<RealT>);
         KW_    = ONE<RealT> + wo_on_ * (Ts13_ / Ts14_ - ONE<RealT>);
       }
     } // namespace Stabilizer

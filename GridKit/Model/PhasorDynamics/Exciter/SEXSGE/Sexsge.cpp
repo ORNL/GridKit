@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the SEXSGE exciter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "SexsgeImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Sexsge<double, long int>;
       template class Sexsge<double, size_t>;
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::Sexsge, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

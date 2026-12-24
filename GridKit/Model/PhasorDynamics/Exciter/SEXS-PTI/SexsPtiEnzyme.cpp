@@ -5,6 +5,7 @@
  */
 
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
 
 #include "SexsPtiImpl.hpp"
 
@@ -94,5 +95,7 @@ namespace GridKit
       template class SexsPti<double, size_t>;
 
     } // namespace Exciter
+
+    template DeviceEntry<double, size_t> deviceEntry<Exciter::SexsPti, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit

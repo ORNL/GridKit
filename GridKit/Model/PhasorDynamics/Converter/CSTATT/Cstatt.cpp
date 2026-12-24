@@ -4,6 +4,8 @@
  * @brief Non-Enzyme instantiation for the CSTATT converter model.
  */
 
+#include <GridKit/Model/PhasorDynamics/DeviceFactory.hpp>
+
 #include "CstattImpl.hpp"
 
 namespace GridKit
@@ -22,5 +24,7 @@ namespace GridKit
       template class Cstatt<double, long int>;
       template class Cstatt<double, size_t>;
     } // namespace Converter
+
+    template DeviceEntry<double, size_t> deviceEntry<Converter::Cstatt, double, size_t>();
   } // namespace PhasorDynamics
 } // namespace GridKit
