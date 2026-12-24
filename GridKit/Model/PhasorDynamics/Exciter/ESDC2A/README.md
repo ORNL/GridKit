@@ -1,121 +1,102 @@
 # ESDC2A
 
-ESDC2A is an IEEE Type DC excitation system with a voltage transducer, lead–lag
-input compensation, high-value under-excitation limiter selection, limited
-voltage regulator, exciter feedback, saturation, and optional speed multiplier.
-
-> [!WARNING]
-> Initialization does not yet invert the smooth gates and limits used by the
-> model equations.
+ESDC2A is the IEEE DC2A excitation-system model with a voltage transducer,
+lead-lag input compensation, a high-value gate for the under-excitation
+limiter, a voltage regulator supplied from the generator terminals, rate
+feedback, saturation, and an optional speed multiplier.
 
 ## Notes
 
-- Internal voltage signals are on model base unless otherwise stated.
-- The diagram labels the optional multiplier input as `Speed`; GridKit uses
-  machine speed deviation, so the enabled multiplier is $1+\omega$.
-- The PowerWorld selector `UEL` routes $V_{\mathrm{uel}}$ through the summing
-  junction when `UEL >= 2`, and through the high-value gate when `UEL < 2`.
-- The `exclim` flag lower-limits the exciter feedback signal at zero when
-  nonzero; otherwise the feedback signal is unlimited.
+- `UEL` of 2 or 3 adds $V_\mathrm{uel}$ to the voltage error; 0 or 1 sends it
+  to the high-value gate.
+- The enabled speed multiplier is $1 + \omega$, with $\omega$ the machine speed
+  deviation.
+- `exclim` limits the exciter voltage $E_\mathrm{fd}'$ from below at zero, as
+  in Fig. 1.
 
 ## Block Diagram
 
-![](../../../../../docs/Figures/PhasorDynamics/ESDC2A_diagram.png)
+![ESDC2A exciter block diagram](../../../../../docs/Figures/PhasorDynamics/ESDC2A/diagram.png)
 
-Figure 1: Exciter ESDC2A model. Figure courtesy of [PowerWorld](https://www.powerworld.com/WebHelp/)
+Figure 1: ESDC2A exciter model. Figure courtesy of the
+[PowerWorld ESDC2A model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20ESDC2A.htm).
 
 ## Model Parameters
 
-Symbol             | Units     | JSON     | Description                                             | Typical Value | Note
--------------------|-----------|----------|---------------------------------------------------------|---------------|----------------------------------------------------------
-$T_R$              | [s]       | `Tr`     | Transducer time constant                                | 0.0           | if zero, $V_C$ is algebraic
-$K_A$              | [p.u.]    | `Ka`     | Voltage-regulator gain                                  | 40.0          |
-$T_A$              | [s]       | `Ta`     | Voltage-regulator time constant                         | 0.1           |
-$T_B$              | [s]       | `Tb`     | Lag time constant for voltage-regulator input lead–lag  | 0.0           | if $T_B=T_C=0$, the lead–lag block is bypassed
-$T_C$              | [s]       | `Tc`     | Lead time constant for voltage-regulator input lead–lag | 0.0           | must be zero when $T_B=0$
-$V_R^{\max}$       | [p.u.]    | `Vrmax`  | Maximum voltage-regulator output                        | 1.0           |
-$V_R^{\min}$       | [p.u.]    | `Vrmin`  | Minimum voltage-regulator output                        | -1.0          |
-$K_E$              | [p.u.]    | `Ke`     | Exciter field-resistance line-slope margin              | 0.1           |
-$T_E$              | [s]       | `Te`     | Exciter time constant                                   | 0.5           |
-$K_F$              | [p.u.]    | `Kf`     | Stabilizing feedback gain                               | 0.05          |
-$T_{F1}$           | [s]       | `Tf1`    | Feedback lead time constant                             | 0.7           |
-$s_{\mathrm{spd}}$ | [binary]  | `Spdmlt` | Speed multiplier flag                                   | 0             | 1 enables the speed multiplier
-$E_1$              | [p.u.]    | `E1`     | First saturation voltage point                          | 2.8           |
-$S_E(E_1)$         | [p.u.]    | `SE1`    | Saturation value at $E_1$                               | 0.08          | Source label: `Se1`
-$E_2$              | [p.u.]    | `E2`     | Second saturation voltage point                         | 3.7           |
-$S_E(E_2)$         | [p.u.]    | `SE2`    | Saturation value at $E_2$                               | 0.33          | Source label: `Se2`
-$I_{\mathrm{uel}}$ | [integer] | `UEL`    | Under-excitation limiter input-location selector        | 0             | 0/1 = HV gate input, 2/3 = input-error summing junction
-$s_{\mathrm{lim}}$ | [binary]  | `exclim` | Exciter feedback lower-limit flag                       | 1             | nonzero enables the zero lower limit on $V_{\mathrm{FE}}$
+Symbol           | Units     | JSON     | Description                                        | Typical Value | Note
+-----------------|-----------|----------|----------------------------------------------------|---------------|-----------------------------------------------
+$T_R$            | [s]       | `Tr`     | Voltage transducer time constant                   | 0.0           |
+$K_A$            | [p.u.]    | `Ka`     | Voltage-regulator gain                             | 40.0          |
+$T_A$            | [s]       | `Ta`     | Voltage-regulator time constant                    | 0.1           |
+$T_B$            | [s]       | `Tb`     | Lead-lag denominator time constant                 | 0.0           |
+$T_C$            | [s]       | `Tc`     | Lead-lag numerator time constant                   | 0.0           |
+$V_R^{\max}$     | [p.u.]    | `Vrmax`  | Maximum regulator output at rated terminal voltage | 1.0           |
+$V_R^{\min}$     | [p.u.]    | `Vrmin`  | Minimum regulator output at rated terminal voltage | -1.0          |
+$K_E$            | [p.u.]    | `Ke`     | Exciter field resistance constant                  | 0.1           |
+$T_E$            | [s]       | `Te`     | Exciter time constant                              | 0.5           |
+$K_F$            | [p.u.]    | `Kf`     | Rate feedback gain                                 | 0.05          |
+$T_{F1}$         | [s]       | `Tf1`    | Rate feedback time constant                        | 0.7           |
+$s_\mathrm{spd}$ | [boolean] | `Spdmlt` | Speed-multiplier flag                              | `false`       |
+$E_1$            | [p.u.]    | `E1`     | First saturation voltage point                     | 2.8           |
+$S_E(E_1)$       | [p.u.]    | `SE1`    | Saturation coefficient at E1                       | 0.08          |
+$E_2$            | [p.u.]    | `E2`     | Second saturation voltage point                    | 3.7           |
+$S_E(E_2)$       | [p.u.]    | `SE2`    | Saturation coefficient at E2                       | 0.33          |
+$I_\mathrm{uel}$ | [integer] | `UEL`    | Under-excitation limiter input location            | 0             | 0 or 1: high-value gate, 2 or 3: voltage error
+$s_\mathrm{lim}$ | [boolean] | `exclim` | Exciter-voltage lower-limit flag                   | `true`        |
+
+Omitted parameters default to the typical value.
 
 ### Parameter Validation
 
-A valid ESDC2A parameter set must satisfy the following conditions:
-
 ```math
 \begin{aligned}
-  &K_A > 0 \\
-  &T_R \ge 0,\quad T_A > 0,\quad T_B \ge 0,\quad T_C \ge 0,\quad T_E > 0,\quad T_{F1} \ge 0 \\
-  &T_B > 0\quad\text{or}\quad(T_B = 0\ \text{and}\ T_C = 0) \\
-  &V_R^{\min} \le V_R^{\max} \\
-  &s_{\mathrm{spd}}, s_{\mathrm{lim}} \in \{0,1\} \\
-  &I_{\mathrm{uel}} \in \{0,1,2,3\}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_R, T_A, T_B, T_E, T_{F1}\} \\
+  T_C &\ge 0 \\
+  s_\mathrm{spd}, s_\mathrm{lim} &\in \{0, 1\} \\
+  K_A &> 0 \\
+  V_R^{\min} &< V_R^{\max} \\
+  I_\mathrm{uel} &\in \{0, 1, 2, 3\}
 \end{aligned}
 ```
 
-The saturation points are either disabled together,
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
+
+The saturation points are disabled with $S_E(E_1) = S_E(E_2) = 0$ or satisfy
 
 ```math
 \begin{aligned}
-  S_E(E_1) = 0,\quad S_E(E_2) = 0
-\end{aligned}
-```
-
-or define a valid two-point quadratic saturation fit:
-
-```math
-\begin{aligned}
-  &E_1 > 0,\quad E_2 > 0,\quad E_1 \ne E_2 \\
-  &S_E(E_1) > 0,\quad S_E(E_2) > 0,\quad S_E(E_1) \ne S_E(E_2)
+  E_1, E_2 &> 0 \\
+  S_E(E_1), S_E(E_2) &\ge 0 \\
+  (E_2 - E_1)(S_E(E_2) - S_E(E_1)) &> 0
 \end{aligned}
 ```
 
 ### Model Derived Parameters
 
-The UEL routing flag and off-mode flag complements are:
-
 ```math
 \begin{aligned}
-  s_{\mathrm{uel}} &=
-    \begin{cases}
-      1 & I_{\mathrm{uel}} \ge 2 \\
-      0 & I_{\mathrm{uel}} < 2
-    \end{cases} \\
-  s_{\mathrm{uel}}^{\mathrm{off}} &= 1 - s_{\mathrm{uel}} \\
-  s_{\mathrm{lim}}^{\mathrm{off}} &= 1 - s_{\mathrm{lim}}
-\end{aligned}
-```
-
-The saturation curve is fitted from the two supplied saturation points. If both
-saturation factors are zero, use $S_A=0$ and $S_B=0$. Otherwise:
-
-```math
-\begin{aligned}
-  C &= \sqrt{\dfrac{S_E(E_2)}{S_E(E_1)}} \\
+  s_\Sigma &= \begin{cases} 1 & I_\mathrm{uel} \ge 2\\ 0 & \text{otherwise} \end{cases} \\
+  s_\mathrm{uel} &= \begin{cases} 1 & \text{signal \texttt{vuel} attached} \\ 0 & \text{otherwise} \end{cases} \\
+  C &= \sqrt{\dfrac{E_2 S_E(E_2)}{E_1 S_E(E_1)}} \\
   S_A &= \dfrac{C E_1 - E_2}{C - 1} \\
-  S_B &= \dfrac{S_E(E_1)}{(E_1 - S_A)^2}
+  S_B &= \dfrac{E_1 S_E(E_1)}{(E_1 - S_A)^2}
 \end{aligned}
 ```
+
+A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name    | Port   | Init | Description
---------|--------|------|------------
-`ec`    | Input  | TBD  | Compensated terminal voltage magnitude $E_C$
-`vref`  | Input  | TBD  | Voltage-control reference $V_{\mathrm{ref}}$
-`vs`    | Input  | TBD  | Stabilizer input signal $V_S$
-`vuel`  | Input  | TBD  | Under-excitation limiter input $V_{\mathrm{uel}}$
-`speed` | Input  | TBD  | Machine speed deviation $\omega$
-`efd`   | Output | TBD  | Field-voltage output $E_{\mathrm{fd}}$
+Name    | Port   | Init    | Description
+--------|--------|---------|-------------------------------
+`bus`   | Bus    | Known   | Terminal bus voltage
+`speed` | Input  | Known   | Machine speed deviation
+`vref`  | Input  | Unknown | Voltage-control reference
+`vs`    | Input  | Known   | Stabilizer input signal
+`vuel`  | Input  | Known   | Under-excitation limiter input
+`efd`   | Output | Known   | Field-voltage output; required
 
 ## Model Variables
 
@@ -123,24 +104,24 @@ Name    | Port   | Init | Description
 
 #### Differential
 
-Symbol             | Units  | Description                                          | Note
--------------------|--------|------------------------------------------------------|---------------------------------------------------------------------
-$E_{\mathrm{fd}}'$ | [p.u.] | Field-voltage state before optional speed multiplier | State 1 in Fig. 1; Source label: `EFD`
-$V_C$              | [p.u.] | Sensed compensated voltage                           | State 2 in Fig. 1; Source label: `Sensed Vt`; algebraic when $T_R=0$
-$V_R$              | [p.u.] | Voltage-regulator output                             | State 3 in Fig. 1; Source label: `VR`
-$V_F$              | [p.u.] | Stabilizing feedback washout output                  | State 4 in Fig. 1; Source label: `VF`; algebraic when $T_{F1}=0$
-$x_{\mathrm{LL}}$  | [p.u.] | Lead–lag block state                                 | State 5 in Fig. 1; Source label: `Lead-Lag`
+Symbol           | Units  | Description                                 | Note
+-----------------|--------|---------------------------------------------|------------------
+$E_\mathrm{fd}'$ | [p.u.] | Exciter voltage before the speed multiplier | State 1 in Fig. 1
+$V_C$            | [p.u.] | Filtered terminal voltage                   | State 2 in Fig. 1
+$x_A$            | [p.u.] | Regulator state                             | State 3 in Fig. 1
+$V_F$            | [p.u.] | Rate feedback signal                        | State 4 in Fig. 1
+$x_\mathrm{LL}$  | [p.u.] | Lead-lag state                              | State 5 in Fig. 1
 
 #### Algebraic
 
-Symbol            | Units  | Description                                            | Note
-------------------|--------|--------------------------------------------------------|------------------------------------------------------------
-$e_V$             | [p.u.] | Voltage-regulator input error before lead–lag block    | Includes selected $V_{\mathrm{uel}}$ summing-junction input
-$V_{\mathrm{LL}}$ | [p.u.] | Lead–lag block output                                  | Input to high-value gate
-$V_{\mathrm{HV}}$ | [p.u.] | High-value gate output                                 | Selects $V_{\mathrm{LL}}$ or alternate $V_{\mathrm{uel}}$
-$S_E$             | [p.u.] | Saturation coefficient evaluated at $E_{\mathrm{fd}}'$ | Uses derived saturation curve
-$V_{\mathrm{FE}}$ | [p.u.] | Exciter feedback signal after optional lower limit     | Lower limited at zero when $s_{\mathrm{lim}}=1$
-$E_{\mathrm{fd}}$ | [p.u.] | Field-voltage output                                   | Output after optional speed multiplier
+Symbol          | Units  | Description              | Note
+----------------|--------|--------------------------|-------------------------------------
+$V_\mathrm{LL}$ | [p.u.] | Lead-lag output          |
+$V_\mathrm{HV}$ | [p.u.] | High-value gate output   |
+$V_R$           | [p.u.] | Limited regulator output |
+$s_e$           | [p.u.] | Saturation contribution  | $E_\mathrm{fd}' S_E(E_\mathrm{fd}')$
+$V_\mathrm{FE}$ | [p.u.] | Exciter feedback signal  |
+$E_\mathrm{fd}$ | [p.u.] | Field voltage            | Published through `efd`
 
 ### External Variables
 
@@ -150,17 +131,30 @@ None.
 
 #### Algebraic
 
-Symbol                              | Units  | Description                                             | Note
-------------------------------------|--------|---------------------------------------------------------|------
-$E_C$                               | [p.u.] | Compensated terminal voltage magnitude                  | Source label: `EC`
-$V_{\mathrm{ref}}$                  | [p.u.] | Voltage-control reference                               | Source label: `VREF`
-$V_S$                               | [p.u.] | Stabilizer input signal                                 | Source label: `VS`; optional, defaults to zero
-$V_{\mathrm{uel}}$                  | [p.u.] | Under-excitation limiter input                          | Source label: `VUEL`; optional, defaults to zero
-$\omega$                            | [p.u.] | Machine speed deviation                                 | Source label: `Speed`; optional when $s_{\mathrm{spd}}=0$
+Symbol           | Units  | Description                           | Note
+-----------------|--------|---------------------------------------|--------------------
+$V_r$            | [p.u.] | Terminal voltage, real component      | Bus input
+$V_i$            | [p.u.] | Terminal voltage, imaginary component | Bus input
+$\omega$         | [p.u.] | Machine speed deviation               | Signal port `speed`
+$V_\mathrm{ref}$ | [p.u.] | Voltage-control reference             | Signal port `vref`
+$V_S$            | [p.u.] | Stabilizer input signal               | Signal port `vs`
+$V_\mathrm{uel}$ | [p.u.] | Under-excitation limiter input        | Signal port `vuel`
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`max`](../../../../CommonMath.md#maximum), [$q$](../../../../CommonMath.md#quadratic-ramp), [$\rho$](../../../../CommonMath.md#ramp).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`leadlag`](../../../../CommonMath.md#lead-lag), [`max`](../../../../CommonMath.md#maximum), [`qramp`](../../../../CommonMath.md#quadratic-ramp).
+
+The lower-limit rule $\text{awmin}$ is defined in
+[Appendix A](#appendix-a-lower-limit-antiwindup).
+
+```math
+\begin{aligned}
+  E_C &= \sqrt{V_r^2 + V_i^2} \\
+  e_V &= V_\mathrm{ref} + V_S + s_\Sigma V_\mathrm{uel} - V_C - V_F \\
+  f_E &= \dfrac{1}{T_E}(V_R - V_\mathrm{FE}) \\
+  f_E^{\lim} &= f_E + s_\mathrm{lim}\left[\text{awmin}(E_\mathrm{fd}', f_E;\, 0) - f_E\right]
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -168,17 +162,11 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`max`](
 
 ```math
 \begin{aligned}
-  0 &= -T_R\dot V_C - V_C + E_C \\
-  0 &= -T_B\dot x_{\mathrm{LL}} - x_{\mathrm{LL}} + e_V \\
-  0 &= -T_A\dot V_R
-       + \text{antiwindup}\!(
-          V_R,
-          -V_R + K_A V_{\mathrm{HV}};
-          V_R^{\min},
-          V_R^{\max}
-       ) \\
-  0 &= -T_E\dot E_{\mathrm{fd}}' + V_R - V_{\mathrm{FE}} \\
-  0 &= -T_E T_{F1}\dot V_F - T_E V_F + K_F(V_R - V_{\mathrm{FE}})
+  0 &= -\dot{E}_\mathrm{fd}' + f_E^{\lim} \\
+  0 &= -\dot{V}_C + \dfrac{1}{T_R}(E_C - V_C) \\
+  0 &= -\dot{x}_A + \text{antiwindup}\left(x_A, \dfrac{1}{T_A}(K_A V_\mathrm{HV} - x_A);\, E_C V_R^{\min}, E_C V_R^{\max}\right) \\
+  0 &= -\dot{V}_F + \dfrac{1}{T_{F1}}(K_F f_E^{\lim} - V_F) \\
+  0 &= -\dot{x}_\mathrm{LL} + \dfrac{1}{T_B}(e_V - x_\mathrm{LL})
 \end{aligned}
 ```
 
@@ -186,20 +174,14 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`max`](
 
 ```math
 \begin{aligned}
-  0 &= -e_V + V_{\mathrm{ref}} + V_S + s_{\mathrm{uel}}V_{\mathrm{uel}} - V_C - V_F \\
-  0 &= -T_B(V_{\mathrm{LL}} - x_{\mathrm{LL}}) + T_C(e_V - x_{\mathrm{LL}}) \\
-  0 &= -V_{\mathrm{HV}}
-       + s_{\mathrm{uel}}V_{\mathrm{LL}}
-       + s_{\mathrm{uel}}^{\mathrm{off}}\text{max}(V_{\mathrm{LL}}, V_{\mathrm{uel}}) \\
-  0 &= -S_E + S_B\,q(E_{\mathrm{fd}}' - S_A) \\
-  0 &= -V_{\mathrm{FE}}
-       + s_{\mathrm{lim}}^{\mathrm{off}}(K_E + S_E)E_{\mathrm{fd}}'
-       + s_{\mathrm{lim}}\rho\!((K_E + S_E)E_{\mathrm{fd}}') \\
-  0 &= -E_{\mathrm{fd}} + (1 + s_{\mathrm{spd}}\omega)E_{\mathrm{fd}}'
+  0 &= -V_\mathrm{LL} + \text{leadlag}(e_V, x_\mathrm{LL}; T_C, T_B) \\
+  0 &= -V_\mathrm{HV} + V_\mathrm{LL} + s_\mathrm{uel}(1 - s_\Sigma)\left[\dfrac{1}{K_A}\text{max}(K_A V_\mathrm{LL}, K_A V_\mathrm{uel}) - V_\mathrm{LL}\right] \\
+  0 &= -V_R + \text{clamp}(x_A;\, E_C V_R^{\min}, E_C V_R^{\max}) \\
+  0 &= -s_e + S_B\,\text{qramp}(E_\mathrm{fd}' - S_A) \\
+  0 &= -V_\mathrm{FE} + K_E E_\mathrm{fd}' + s_e \\
+  0 &= -E_\mathrm{fd} + (1 + s_\mathrm{spd}\omega) E_\mathrm{fd}'
 \end{aligned}
 ```
-
-When $T_B=T_C=0$, the lead–lag block is bypassed so $V_{\mathrm{LL}}=e_V$.
 
 ### External Equations
 
@@ -207,41 +189,76 @@ None.
 
 ## Initialization
 
-The machine initializes $E_{\mathrm{fd}}$ first. For a standard unsaturated
-start, ESDC2A reads that value along with attached $\omega$, $E_C$, $V_S$, and
-$V_{\mathrm{uel}}$, sets all internal derivatives to zero, and evaluates:
+### Input Initialization
 
 ```math
 \begin{aligned}
-  E_{\mathrm{fd}}' &\leftarrow \dfrac{E_{\mathrm{fd}}}{1 + s_{\mathrm{spd}}\omega} \\
-  S_E &\leftarrow S_B\,q(E_{\mathrm{fd}}' - S_A) \\
-  V_{\mathrm{FE}}
-    &\leftarrow s_{\mathrm{lim}}^{\mathrm{off}}(K_E + S_E)E_{\mathrm{fd}}'
-       + s_{\mathrm{lim}}\rho\!((K_E + S_E)E_{\mathrm{fd}}') \\
-  V_R &\leftarrow V_{\mathrm{FE}} \\
-  V_{\mathrm{HV}} &\leftarrow \dfrac{V_R}{K_A} \\
-  V_C &\leftarrow E_C \\
-  V_F &\leftarrow 0 \\
-  V_{\mathrm{LL}} &\leftarrow V_{\mathrm{HV}} \\
-  e_V &\leftarrow V_{\mathrm{LL}} \\
-  x_{\mathrm{LL}} &\leftarrow e_V \\
-  V_{\mathrm{ref}}
-    &\leftarrow e_V + V_C + V_F - V_S - s_{\mathrm{uel}}V_{\mathrm{uel}}
+  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
+  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
+  \omega &\leftarrow \text{machine speed deviation or 0} \\
+  V_S &\leftarrow \text{stabilizer input signal or 0} \\
+  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input}
 \end{aligned}
 ```
 
-This closed-form start requires $1 + s_{\mathrm{spd}}\omega \ne 0$,
-$V_R^{\min} \le V_R \le V_R^{\max}$, and, when $s_{\mathrm{uel}}=0$,
-$V_{\mathrm{HV}} \ge V_{\mathrm{uel}}$. Saturated voltage-regulator starts
-and active high-value-gate starts are outside these closed-form equations.
+### Internal Initialization
+
+All internal derivatives initialize to zero.
+
+```math
+\begin{aligned}
+  E_\mathrm{fd}' &\leftarrow \dfrac{E_\mathrm{fd}}{1 + s_\mathrm{spd}\omega} \\
+  s_e &\leftarrow S_B\,\text{qramp}(E_\mathrm{fd}' - S_A) \\
+  V_\mathrm{FE} &\leftarrow K_E E_\mathrm{fd}' + s_e \\
+  V_R &\leftarrow V_\mathrm{FE} \\
+  x_A &\leftarrow \text{clamp}^{-1}(V_R;\, E_C V_R^{\min}, E_C V_R^{\max}) \\
+  V_\mathrm{HV} &\leftarrow \dfrac{x_A}{K_A} \\
+  V_\mathrm{LL} &\leftarrow \text{gate input giving } V_\mathrm{HV} \\
+  e_V &\leftarrow V_\mathrm{LL} \\
+  x_\mathrm{LL} &\leftarrow e_V \\
+  V_F &\leftarrow 0 \\
+  V_C &\leftarrow E_C
+\end{aligned}
+```
+
+Initialization rejects $V_R$ outside its limits, negative $E_\mathrm{fd}'$ when
+$s_\mathrm{lim} = 1$, and an active limiter gate.
+
+### Output Initialization
+
+```math
+\begin{aligned}
+  V_\mathrm{ref} &\leftarrow e_V + V_C + V_F - V_S - s_\Sigma V_\mathrm{uel}
+\end{aligned}
+```
+
+The resolved values are written to attached signals and stay constant when
+unattached.
 
 ## Monitors
 
-Monitor | Units  | Description                | Note
---------|--------|----------------------------|------------------
-`efd`   | [p.u.] | Field-voltage output       | $E_{\mathrm{fd}}$
-`vc`    | [p.u.] | Sensed compensated voltage | $V_C$
-`vr`    | [p.u.] | Voltage-regulator output   | $V_R$
-`vf`    | [p.u.] | Stabilizing feedback state | $V_F$
-`se`    | [p.u.] | Saturation coefficient     | $S_E$
-`vfe`   | [p.u.] | Exciter feedback signal    | $V_{\mathrm{FE}}$
+Monitor | Units  | Description               | Note
+--------|--------|---------------------------|----------------
+`efd`   | [p.u.] | Field-voltage output      | $E_\mathrm{fd}$
+`vc`    | [p.u.] | Filtered terminal voltage | $V_C$
+`vr`    | [p.u.] | Limited regulator output  | $V_R$
+`vf`    | [p.u.] | Rate feedback signal      | $V_F$
+`se`    | [p.u.] | Saturation contribution   | $s_e$
+`vfe`   | [p.u.] | Exciter feedback signal   | $V_\mathrm{FE}$
+
+## Appendix A: Lower-Limit Antiwindup
+
+```math
+\begin{aligned}
+  \text{awmin}(x, f; \ell) =
+    \begin{cases}
+      f & x > \ell \\
+      \text{max}(f, 0) & x \le \ell
+    \end{cases}
+\end{aligned}
+```
+
+The model evaluates this rule as
+$\left[\text{above}(x; \ell) + (1 - \text{above}(x; \ell))\,\sigma(f)\right] f$ with the
+smooth [`above`](../../../../CommonMath.md#above) and
+[$\sigma$](../../../../CommonMath.md#logistic-function).

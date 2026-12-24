@@ -1,0 +1,26 @@
+/**
+ * @file Oel1b.cpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief Non-Enzyme instantiation for the OEL1B limiter model.
+ */
+
+#include "Oel1bImpl.hpp"
+
+namespace GridKit
+{
+  namespace PhasorDynamics
+  {
+    namespace Controller
+    {
+      template <typename scalar_type, typename index_type>
+      int Oel1b<scalar_type, index_type>::evaluateJacobian()
+      {
+        Log::misc() << "Oel1b: Jacobian evaluation is not implemented\n";
+        return 0;
+      }
+
+      template class Oel1b<double, long int>;
+      template class Oel1b<double, size_t>;
+    } // namespace Controller
+  } // namespace PhasorDynamics
+} // namespace GridKit

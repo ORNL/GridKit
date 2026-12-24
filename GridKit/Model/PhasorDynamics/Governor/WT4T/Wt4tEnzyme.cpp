@@ -1,0 +1,92 @@
+/**
+ * @file Wt4tEnzyme.cpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief Enzyme sparse Jacobian for the WT4T power-control model.
+ */
+
+#include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
+
+#include "Wt4tImpl.hpp"
+
+namespace GridKit
+{
+  namespace PhasorDynamics
+  {
+    namespace Governor
+    {
+      /**
+       * @brief Evaluate the sparse Jacobian with Enzyme
+       *
+       * @pre evaluateResidual() has refreshed the interface buffers at the current state.
+       */
+      template <typename scalar_type, typename index_type>
+      int Wt4t<scalar_type, index_type>::evaluateJacobian()
+      {
+        if (J_rows_buffer_ == nullptr)
+        {
+          auto size        = static_cast<size_t>(size_);
+          auto signal_size = static_cast<size_t>(ws_.getSize());
+          auto buffer_size = 2 * size * size + size * signal_size;
+          J_rows_buffer_   = new IdxT[buffer_size];
+          J_cols_buffer_   = new IdxT[buffer_size];
+          J_vals_buffer_   = new RealT[buffer_size];
+        }
+
+        using ModelT = GridKit::PhasorDynamics::Governor::Wt4t<scalar_type, index_type>;
+        using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
+
+        nnz_ = 0;
+
+        GridKit::Enzyme::Sparse::DfDy<ModelT, Fn::InternalResidualWithSignal>::eval(this,
+                                                                                    static_cast<size_t>(f_.getSize()),
+                                                                                    static_cast<size_t>(y_.getSize()),
+                                                                                    (this->getResidualIndices()).data(),
+                                                                                    (this->getVariableIndices()).data(),
+                                                                                    y_.getData(),
+                                                                                    yp_.getData(),
+                                                                                    nullptr,
+                                                                                    ws_.getData(),
+                                                                                    J_rows_buffer_,
+                                                                                    J_cols_buffer_,
+                                                                                    J_vals_buffer_,
+                                                                                    nnz_);
+
+        GridKit::Enzyme::Sparse::DfDyp<ModelT, Fn::InternalResidualWithSignal>::eval(this,
+                                                                                     static_cast<size_t>(f_.getSize()),
+                                                                                     static_cast<size_t>(y_.getSize()),
+                                                                                     (this->getResidualIndices()).data(),
+                                                                                     (this->getVariableIndices()).data(),
+                                                                                     y_.getData(),
+                                                                                     yp_.getData(),
+                                                                                     nullptr,
+                                                                                     ws_.getData(),
+                                                                                     alpha_,
+                                                                                     J_rows_buffer_,
+                                                                                     J_cols_buffer_,
+                                                                                     J_vals_buffer_,
+                                                                                     nnz_);
+
+        GridKit::Enzyme::Sparse::DfDws<ModelT, Fn::InternalResidualWithSignal>::eval(this,
+                                                                                     static_cast<size_t>(f_.getSize()),
+                                                                                     static_cast<size_t>(ws_.getSize()),
+                                                                                     (this->getResidualIndices()).data(),
+                                                                                     ws_indices_.data(),
+                                                                                     y_.getData(),
+                                                                                     yp_.getData(),
+                                                                                     nullptr,
+                                                                                     ws_.getData(),
+                                                                                     J_rows_buffer_,
+                                                                                     J_cols_buffer_,
+                                                                                     J_vals_buffer_,
+                                                                                     nnz_);
+
+        this->constructCoo();
+
+        return 0;
+      }
+
+      template class Wt4t<double, long int>;
+      template class Wt4t<double, size_t>;
+    } // namespace Governor
+  } // namespace PhasorDynamics
+} // namespace GridKit

@@ -1,0 +1,247 @@
+# INDMOT1P
+
+INDMOT1P is a phasor model of many single-phase permanent-capacitor motors,
+such as residential air conditioners, with forward and backward rotating
+fields, saturation, and a polynomial load torque.
+
+## Notes
+
+- The motor phases are balanced over the network. The machine equations use the
+  magnitude of the terminal voltage, and the terminal current turns with its
+  angle.
+- The backward rotor flux is algebraic, as in the PowerWorld document.
+- `freq` is the speed of the terminal voltage. It enters the internal voltages
+  and the slip.
+- The saturation curve is $S(E) = A_\mathrm{sat}(E - B_\mathrm{sat})^2$,
+  without the factor $E$ of the three-phase motors.
+- The load torque opposes the rotation in both directions through the smooth
+  sign $2\sigma(1 + \omega) - 1$ of the speed, with the [logistic
+  function](../../../../CommonMath.md#logistic-function) $\sigma$.
+- Motor starting (`Tnom`) is not modeled.
+- The shunt susceptance $B_\mathrm{sh}$ supplies the difference between the
+  initial and motor reactive power.
+
+## Block Diagram
+
+![INDMOT1P load block diagram](../../../../../docs/Figures/PhasorDynamics/INDMOT1P/diagram.png)
+
+Figure 1: INDMOT1P load model. Figure courtesy of the
+[PowerWorld INDMOT1P model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Load%20Characteristic%20INDMOT1P.htm).
+
+## Model Parameters
+
+Symbol            | Units  | JSON    | Description                                             | Typical Value | Note
+------------------|--------|---------|---------------------------------------------------------|---------------|----------------------------------------------------------------
+$L_\mathrm{F}$    | [-]    | `LF`    | Ratio of initial active power to motor power base       | 1.0           |
+$S^\mathrm{base}$ | [MVA]  | `MBase` | Motor power base                                        | 0.0           | Zero selects the initial active power divided by $L_\mathrm{F}$
+$R_{ds}$          | [p.u.] | `Rds`   | Stator d-axis resistance                                | 0.0365        |
+$X'_{ds}$         | [p.u.] | `Xds`   | Stator d-axis reactance                                 | 0.1033        |
+$R_{qs}$          | [p.u.] | `Rqs`   | Stator q-axis resistance                                | 0.0729        |
+$X'_{qs}$         | [p.u.] | `Xqs`   | Stator q-axis reactance                                 | 0.1489        |
+$X_c$             | [p.u.] | `Xc`    | Capacitor reactance                                     | -2.779        | Negative
+$X_m$             | [p.u.] | `Xm`    | Magnetizing reactance                                   | 2.28          |
+$n$               | [-]    | `n`     | Turns ratio of the auxiliary to the main stator winding | 1.22          |
+$H$               | [s]    | `H`     | Inertia constant                                        | 0.048         |
+$R_r$             | [p.u.] | `Rr`    | Rotor resistance                                        | 0.051         |
+$X_r$             | [p.u.] | `Xr`    | Rotor reactance                                         | 2.33          |
+$E_1$             | [p.u.] | `E1`    | First saturation flux                                   | 1.0           |
+$E_2$             | [p.u.] | `E2`    | Second saturation flux                                  | 1.2           |
+$S_{E1}$          | [p.u.] | `SE1`   | Saturation factor at the first flux                     | 0.435         |
+$S_{E2}$          | [p.u.] | `SE2`   | Saturation factor at the second flux                    | 1.284         |
+$A$               | [-]    | `A`     | Quadratic load torque coefficient                       | 0.0           |
+$B$               | [-]    | `B`     | Linear load torque coefficient                          | 0.0           |
+$C_0$             | [-]    | `C0`    | Constant load torque coefficient                        | 1.0           |
+$D$               | [-]    | `D`     | Exponential load torque coefficient                     | 0.0           |
+$E$               | [-]    | `E`     | Load torque speed exponent                              | 0.0           |
+$B_\mathrm{pgas}$ | [-]    | `Bpgas` | Delayed linear load torque coefficient                  | 0.0           |
+$T_\mathrm{pgas}$ | [s]    | `Tpgas` | Gas pressure time constant                              | 0.5           |
+
+Omitted parameters default to the typical value.
+
+### Parameter Validation
+
+```math
+\begin{aligned}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_\mathrm{pgas}\} \\
+  S^\mathrm{base}, R_{ds}, R_{qs}, S_{E1}, S_{E2}, E &\ge 0 \\
+  X'_{ds}, X'_{qs}, X_m, X_r &> 0 \\
+  R_r &> 0 \\
+  X'_{qs} + X_c &< 0 \\
+  n &> 0 \\
+  H &> 0 \\
+  L_\mathrm{F} &> 0 \text{ when } S^\mathrm{base} = 0 \\
+  0 < E_1 < E_2,\ S_{E1} &< S_{E2} \text{ unless both factors are zero}
+\end{aligned}
+```
+
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
+
+### Model Derived Parameters
+
+```math
+\begin{aligned}
+  r_S &= \sqrt{\dfrac{S_{E2}}{S_{E1}}} \\
+  B_\mathrm{sat} &= \dfrac{r_S E_1 - E_2}{r_S - 1} \\
+  A_\mathrm{sat} &= \dfrac{S_{E1}}{(E_1 - B_\mathrm{sat})^2} \\
+  \tau &= \omega_0 T'_o = \dfrac{X_r}{R_r} \\
+  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
+  k_r &= \dfrac{X_m}{X_r} \\
+  X_{qc} &= X'_{qs} + X_c
+\end{aligned}
+```
+
+$S_{E1} = 0$ places $B_\mathrm{sat}$ at $E_1$ with $A_\mathrm{sat} =
+S_{E2}/(E_2 - E_1)^2$.
+
+## Model Ports
+
+Name   | Port  | Init  | Description
+-------|-------|-------|---------------------------------
+`bus`  | Bus   | Known | Terminal bus voltage
+`freq` | Input | Known | Bus frequency, absolute per unit
+
+## Model Variables
+
+### Internal Variables
+
+#### Differential
+
+Symbol              | Units  | Description                             | Note
+--------------------|--------|-----------------------------------------|-----------------------------------
+$\omega$            | [p.u.] | Speed deviation                         | $\omega_r$ minus 1
+$\psi_{fR}$         | [p.u.] | Forward rotor flux, real component      | In phase with the terminal voltage
+$\psi_{fI}$         | [p.u.] | Forward rotor flux, imaginary component |
+$\omega_\mathrm{d}$ | [p.u.] | Delayed speed deviation                 | $\omega_{r\,delayed}$ minus 1
+
+#### Algebraic
+
+Symbol      | Units  | Description                                    | Note
+------------|--------|------------------------------------------------|-----------------------------------------------
+$\psi_{bR}$ | [p.u.] | Backward rotor flux, real component            |
+$\psi_{bI}$ | [p.u.] | Backward rotor flux, imaginary component       |
+$I_{dsR}$   | [p.u.] | Main winding current, real component           | Motor base; in phase with the terminal voltage
+$I_{dsI}$   | [p.u.] | Main winding current, imaginary component      | Motor base
+$I_{qsR}$   | [p.u.] | Auxiliary winding current, real component      | Motor base
+$I_{qsI}$   | [p.u.] | Auxiliary winding current, imaginary component | Motor base
+$I_r$       | [p.u.] | Terminal current, real component               | System base
+$I_i$       | [p.u.] | Terminal current, imaginary component          | System base
+
+### External Variables
+
+#### Differential
+
+None.
+
+#### Algebraic
+
+Symbol | Units  | Description                           | Note
+-------|--------|---------------------------------------|----------------------------------------------------------
+$V_r$  | [p.u.] | Terminal voltage, real component      | Bus input
+$V_i$  | [p.u.] | Terminal voltage, imaginary component | Bus input
+$f$    | [p.u.] | Bus frequency, absolute per unit      | Signal port `freq`; $\omega_s$ in the PowerWorld document
+
+## Model Equations
+
+Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
+
+```math
+\begin{aligned}
+  E_C &= \sqrt{V_r^2 + V_i^2} \\
+  \omega_0 &= 2\pi f_\mathrm{base} \\
+  I_{fR} &= \dfrac{1}{2}(I_{dsR} + n I_{qsI}) \\
+  I_{fI} &= \dfrac{1}{2}(I_{dsI} - n I_{qsR}) \\
+  I_{bR} &= \dfrac{1}{2}(I_{dsR} - n I_{qsI}) \\
+  I_{bI} &= \dfrac{1}{2}(I_{dsI} + n I_{qsR}) \\
+  \psi &= \sqrt{\psi_{fR}^2 + \psi_{fI}^2 + \psi_{bR}^2 + \psi_{bI}^2} \\
+  k_\mathrm{sat} &= 1 + A_\mathrm{sat}\,\text{qramp}(\psi - B_\mathrm{sat}) \\
+  T_\mathrm{e} &= 2k_r(I_{fI}\psi_{fR} - I_{fR}\psi_{fI} - I_{bI}\psi_{bR} + I_{bR}\psi_{bI}) \\
+  T_\mathrm{m} &= T_\mathrm{load}\left[2\sigma(1 + \omega) - 1\right]\left[A(1 + \omega)^2 + B(1 + \omega) + C_0 + D|1 + \omega|^E + B_\mathrm{pgas}(1 + \omega_\mathrm{d})\right] \\
+  I_{sR} &= I_{dsR} + I_{qsR} \\
+  I_{sI} &= I_{dsI} + I_{qsI}
+\end{aligned}
+```
+
+### Internal Equations
+
+#### Differential
+
+```math
+\begin{aligned}
+  0 &= -\dot{\omega} + \dfrac{1}{2H}(T_\mathrm{e} - T_\mathrm{m}) \\
+  0 &= -\dot{\psi}_{fR} + \dfrac{\omega_0}{\tau}(X_m I_{fR} - k_\mathrm{sat}\psi_{fR}) + \omega_0(f - 1 - \omega)\psi_{fI} \\
+  0 &= -\dot{\psi}_{fI} + \dfrac{\omega_0}{\tau}(X_m I_{fI} - k_\mathrm{sat}\psi_{fI}) - \omega_0(f - 1 - \omega)\psi_{fR} \\
+  0 &= -\dot{\omega}_\mathrm{d} + \dfrac{1}{T_\mathrm{pgas}}(\omega - \omega_\mathrm{d})
+\end{aligned}
+```
+
+#### Algebraic
+
+```math
+\begin{aligned}
+  0 &= X_m I_{bR} - k_\mathrm{sat}\psi_{bR} + \tau(f + 1 + \omega)\psi_{bI} \\
+  0 &= X_m I_{bI} - k_\mathrm{sat}\psi_{bI} - \tau(f + 1 + \omega)\psi_{bR} \\
+  0 &= -E_C + R_{ds}I_{dsR} - X'_{ds}I_{dsI} - f k_r(\psi_{fI} + \psi_{bI}) \\
+  0 &= R_{ds}I_{dsI} + X'_{ds}I_{dsR} + f k_r(\psi_{fR} + \psi_{bR}) \\
+  0 &= -E_C + R_{qs}I_{qsR} - X_{qc}I_{qsI} - f n k_r(\psi_{fR} - \psi_{bR}) \\
+  0 &= R_{qs}I_{qsI} + X_{qc}I_{qsR} + f n k_r(\psi_{bI} - \psi_{fI}) \\
+  0 &= -k_\mathrm{base} I_r - \left[\dfrac{1}{E_C}(I_{sR}V_r - I_{sI}V_i) - B_\mathrm{sh}V_i\right] \\
+  0 &= -k_\mathrm{base} I_i - \left[\dfrac{1}{E_C}(I_{sR}V_i + I_{sI}V_r) + B_\mathrm{sh}V_r\right]
+\end{aligned}
+```
+
+### External Equations
+
+```math
+\begin{aligned}
+  \Delta I_r^\mathrm{bus} &+= I_r \\
+  \Delta I_i^\mathrm{bus} &+= I_i
+\end{aligned}
+```
+
+## Initialization
+
+### Input Initialization
+
+```math
+\begin{aligned}
+  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
+  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
+  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+\end{aligned}
+```
+
+### Internal Initialization
+
+All internal derivatives initialize to zero.
+
+```math
+\begin{aligned}
+  P_\mathrm{init} &\leftarrow -k_\mathrm{base}(V_r I_r + V_i I_i) \\
+  s &\leftarrow \text{smallest root of } E_C(I_{dsR} + I_{qsR}) = P_\mathrm{init} \text{ with zero flux derivatives at } 1 + \omega = f - s \\
+  \omega &\leftarrow f - s - 1 \\
+  \psi_{fR}, \psi_{fI}, \psi_{bR}, \psi_{bI}, I_{dsR}, I_{dsI}, I_{qsR}, I_{qsI} &\leftarrow \text{steady-state solution at } s \\
+  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[k_\mathrm{base}(V_i I_r - V_r I_i) - E_C(I_{dsI} + I_{qsI})\right] \\
+  T_\mathrm{load} &\leftarrow \dfrac{T_\mathrm{e}}{A(1 + \omega)^2 + (B + B_\mathrm{pgas})(1 + \omega) + C_0 + D(1 + \omega)^E} \\
+  \omega_\mathrm{d} &\leftarrow \omega
+\end{aligned}
+```
+
+Initialization rejects an active power at or below the no-load loss, one above
+the pull-out power, a nonpositive $T_\mathrm{e}$, and a load torque polynomial
+that is not positive at the initial speed.
+
+### Output Initialization
+
+None.
+
+## Monitors
+
+Monitor | Units  | Description                           | Note
+--------|--------|---------------------------------------|--------------------
+`ir`    | [p.u.] | Terminal current, real component      | $I_r$ (system base)
+`ii`    | [p.u.] | Terminal current, imaginary component | $I_i$ (system base)
+`p`     | [p.u.] | Active power into the bus             | System base
+`q`     | [p.u.] | Reactive power into the bus           | System base
+`omega` | [p.u.] | Speed deviation                       | $\omega$

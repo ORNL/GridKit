@@ -1,108 +1,121 @@
 # IEEEG1
 
 IEEEG1 is a steam turbine-governor model with speed deadband, a governor
-lead–lag, rate- and position-limited governor output, optional nonlinear
+lead-lag, rate- and position-limited governor output, optional nonlinear
 governor gain, turbine bowl and reheat stages, and separate high-pressure and
 low-pressure mechanical-power outputs.
 
 ## Notes
 
-- Input and output powers are on the turbine-rating base when `Trate > 0`;
-  otherwise the connected machine MVA base is used.
-- The dashed `dbL/dbH` speed deadband block is only for IEEEG1D. IEEEG1 uses
-  the Type 1 no-offset `db1` block documented with CommonMath `deadband1`.
+- Input and output powers are on the turbine-rating base `Trate`, which must be
+  positive. PowerWorld uses the machine MVA base when it is zero.
+- The dashed `dbL`/`dbH` speed deadband block is only for IEEEG1D and is
+  inactive when both are zero. IEEEG1 uses the Type 1 no-offset `db1` block.
+- The deadbands are evaluated on the scaled speed $K\omega$. `db1` is in p.u.
+  speed; PowerWorld lists it in Hz.
+- The deadband hysteresis `Eps` and the governor-output backlash `db2` are not
+  modeled and must be zero.
+- The steady state follows from `pmech_hp`. The machine on `pmech_lp` must be
+  dispatched at $K_\mathrm{LP} / K_\mathrm{HP}$ of that power.
 
 ## Block Diagram
 
-![](../../../../../docs/Figures/PhasorDynamics/IEEEG1_diagram.png)
+![IEEEG1 governor block diagram](../../../../../docs/Figures/PhasorDynamics/IEEEG1/diagram.png)
 
-Figure 1: Governor IEEEG1 model. Figure courtesy of [PowerWorld](https://www.powerworld.com/WebHelp/)
+Figure 1: IEEEG1 governor model. Figure courtesy of the
+[PowerWorld IEEEG1 model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Governor%20IEEEG1,%20IEEEG1D%20and%20IEEEG1_GE.htm).
 
 ## Model Parameters
 
-Symbol              | Units    | JSON    | Description                                 | Typical Value | Note
---------------------|----------|---------|---------------------------------------------|---------------|--------------------------------------
-$K$                 | [p.u.]   | `K`     | Governor speed-control gain                 | 20.0          |
-$T_1$               | [s]      | `T1`    | Governor lead–lag denominator time constant | 0.0           |
-$T_2$               | [s]      | `T2`    | Governor lead–lag numerator time constant   | 0.0           |
-$T_3$               | [s]      | `T3`    | Governor output servo time constant         | 0.1           |
-$U_\mathrm{o}$               | [p.u./s] | `Uo`    | Maximum opening rate                        | 0.1           | Source label: `UO`
-$U_\mathrm{c}$               | [p.u./s] | `Uc`    | Maximum closing rate                        | -0.1          | Source label: `UC`
-$P^{\max}$          | [p.u.]   | `Pmax`  | Maximum governor output                     | 1.0           | Source label: `PMAX`
-$P^{\min}$          | [p.u.]   | `Pmin`  | Minimum governor output                     | 0.0           | Source label: `PMIN`
-$T_4$               | [s]      | `T4`    | Turbine bowl time constant                  | 0.3           | State 3 in Fig. 1
-$K_1$               | [p.u.]   | `K1`    | High-pressure fraction from turbine bowl    | 0.2           | Top output branch
-$K_2$               | [p.u.]   | `K2`    | Low-pressure fraction from turbine bowl     | 0.0           | Bottom output branch
-$T_5$               | [s]      | `T5`    | Reheater time constant                      | 5.0           | State 4 in Fig. 1
-$K_3$               | [p.u.]   | `K3`    | High-pressure fraction from reheater        | 0.3           | Top output branch
-$K_4$               | [p.u.]   | `K4`    | Low-pressure fraction from reheater         | 0.0           | Bottom output branch
-$T_6$               | [s]      | `T6`    | Crossover time constant                     | 0.5           | State 5 in Fig. 1
-$K_5$               | [p.u.]   | `K5`    | High-pressure fraction from crossover       | 0.5           | Top output branch
-$K_6$               | [p.u.]   | `K6`    | Low-pressure fraction from crossover        | 0.0           | Bottom output branch
-$T_7$               | [s]      | `T7`    | Double-reheat time constant                 | 0.5           | State 6 in Fig. 1
-$K_7$               | [p.u.]   | `K7`    | High-pressure fraction from double reheat   | 0.0           | Top output branch
-$K_8$               | [p.u.]   | `K8`    | Low-pressure fraction from double reheat    | 0.0           | Bottom output branch
-$D_{\omega}$        | [p.u.]   | `db1`   | Type 1 speed deadband threshold             | 0.0           | uses CommonMath `deadband1`
-$\epsilon$          | [p.u.]   | `Eps`   | Nonlinear gain smoothing/curve tolerance    | 0.0           | Source nonlinear gain setting
-$D_{\mathrm{gv}}$   | [p.u.]   | `db2`   | Governor-output backlash/deadband width     | 0.0           | nonzero support must be explicit
-$P^{\mathrm{rate}}$ | [MW]     | `Trate` | Optional turbine-rating power base          | 0.0           | `Trate > 0` defines the governor base
+Symbol                | Units    | JSON    | Description                                 | Typical Value | Note
+----------------------|----------|---------|---------------------------------------------|---------------|--------------------------------
+$K$                   | [p.u.]   | `K`     | Governor speed-control gain                 | 20.0          | Reciprocal of droop
+$T_1$                 | [s]      | `T1`    | Governor lead-lag denominator time constant | 0.0           |
+$T_2$                 | [s]      | `T2`    | Governor lead-lag numerator time constant   | 0.0           |
+$T_3$                 | [s]      | `T3`    | Governor output servo time constant         | 0.1           |
+$U_\mathrm{o}$        | [p.u./s] | `Uo`    | Maximum opening rate                        | 0.1           |
+$U_\mathrm{c}$        | [p.u./s] | `Uc`    | Maximum closing rate                        | -0.1          |
+$P^{\max}$            | [p.u.]   | `Pmax`  | Maximum governor output                     | 1.0           |
+$P^{\min}$            | [p.u.]   | `Pmin`  | Minimum governor output                     | 0.0           |
+$T_4$                 | [s]      | `T4`    | Turbine bowl time constant                  | 0.3           |
+$K_1$                 | [p.u.]   | `K1`    | High-pressure fraction from turbine bowl    | 0.2           | Top output branch
+$K_2$                 | [p.u.]   | `K2`    | Low-pressure fraction from turbine bowl     | 0.0           | Bottom output branch
+$T_5$                 | [s]      | `T5`    | Reheater time constant                      | 5.0           |
+$K_3$                 | [p.u.]   | `K3`    | High-pressure fraction from reheater        | 0.3           | Top output branch
+$K_4$                 | [p.u.]   | `K4`    | Low-pressure fraction from reheater         | 0.0           | Bottom output branch
+$T_6$                 | [s]      | `T6`    | Crossover time constant                     | 0.5           |
+$K_5$                 | [p.u.]   | `K5`    | High-pressure fraction from crossover       | 0.5           | Top output branch
+$K_6$                 | [p.u.]   | `K6`    | Low-pressure fraction from crossover        | 0.0           | Bottom output branch
+$T_7$                 | [s]      | `T7`    | Double-reheat time constant                 | 0.5           |
+$K_7$                 | [p.u.]   | `K7`    | High-pressure fraction from double reheat   | 0.0           | Top output branch
+$K_8$                 | [p.u.]   | `K8`    | Low-pressure fraction from double reheat    | 0.0           | Bottom output branch
+$D_\mathrm{H}$        | [p.u.]   | `dbH`   | IEEEG1D speed deadband upper limit          | 0.0           | Type 2 deadband
+$D_\mathrm{L}$        | [p.u.]   | `dbL`   | IEEEG1D speed deadband lower limit          | 0.0           | Type 2 deadband
+$D_\omega$            | [p.u.]   | `db1`   | Speed deadband half-width                   | 0.0           | Type 1 deadband
+$\epsilon$            | [p.u.]   | `Eps`   | Speed deadband hysteresis                   | 0.0           |
+$D_\mathrm{gv}$       | [p.u.]   | `db2`   | Governor-output backlash width              | 0.0           |
+$T^\mathrm{rate}$     | [MW]     | `Trate` | Turbine-rating power base                   | 100.0         | Required
+$G_V^{(1)}$           | [p.u.]   | `Gv1`   | Governor-output curve input point 1         | 0.0           | All points zero: identity curve
+$P_\mathrm{GV}^{(1)}$ | [p.u.]   | `Pgv1`  | Governor-output curve value point 1         | 0.0           |
+$G_V^{(2)}$           | [p.u.]   | `Gv2`   | Governor-output curve input point 2         | 0.0           |
+$P_\mathrm{GV}^{(2)}$ | [p.u.]   | `Pgv2`  | Governor-output curve value point 2         | 0.0           |
+$G_V^{(3)}$           | [p.u.]   | `Gv3`   | Governor-output curve input point 3         | 0.0           |
+$P_\mathrm{GV}^{(3)}$ | [p.u.]   | `Pgv3`  | Governor-output curve value point 3         | 0.0           |
+$G_V^{(4)}$           | [p.u.]   | `Gv4`   | Governor-output curve input point 4         | 0.0           |
+$P_\mathrm{GV}^{(4)}$ | [p.u.]   | `Pgv4`  | Governor-output curve value point 4         | 0.0           |
+$G_V^{(5)}$           | [p.u.]   | `Gv5`   | Governor-output curve input point 5         | 0.0           |
+$P_\mathrm{GV}^{(5)}$ | [p.u.]   | `Pgv5`  | Governor-output curve value point 5         | 0.0           |
+$G_V^{(6)}$           | [p.u.]   | `Gv6`   | Governor-output curve input point 6         | 0.0           |
+$P_\mathrm{GV}^{(6)}$ | [p.u.]   | `Pgv6`  | Governor-output curve value point 6         | 0.0           |
 
-The optional nonlinear governor gain curve is represented by source points:
-
-Symbol                          | Units  | JSON       | Description                                  | Typical Value | Note
---------------------------------|--------|------------|----------------------------------------------|---------------|------
-$G_V^{(k)}$                     | [p.u.] | `Gv1`-`Gv6` | Governor-output curve input point $k$       | 0.0           | Source labels: `Gv1` through `Gv6`
-$P_{\mathrm{GV}}^{(k)}$         | [p.u.] | `Pgv1`-`Pgv6` | Governor-output curve value point $k$     | 0.0           | Source labels: `Pgv1` through `Pgv6`
+Omitted parameters default to the typical value.
 
 ### Parameter Validation
 
-A valid IEEEG1 parameter set must satisfy the following conditions:
-
 ```math
 \begin{aligned}
-  &T_1,T_2,T_3,T_4,T_5,T_6,T_7 \ge 0,\quad T_3>0 \\
-  &T_1 > 0\quad\text{or}\quad(T_1 = 0\ \text{and}\ T_2 = 0) \\
-  &U_\mathrm{c} < 0 < U_\mathrm{o},\quad P^{\min}\le P^{\max} \\
-  &D_{\omega}\ge 0,\quad D_{\mathrm{gv}}\ge 0,\quad P^{\mathrm{rate}}\ge 0 \\
-  &G_V^{(1)} < G_V^{(2)} < \cdots < G_V^{(6)} \\
-  &0 \le P_{\mathrm{GV}}^{(1)} \le P_{\mathrm{GV}}^{(2)} \le \cdots \le P_{\mathrm{GV}}^{(6)}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_1, T_3, T_4, T_5, T_6, T_7\} \\
+  T^\mathrm{rate} &> 0 \\
+  K, T_2, D_\omega &\ge 0 \\
+  T_1 &> \epsilon_T \quad \text{or} \quad T_2 = 0 \\
+  U_\mathrm{c} &< 0 < U_\mathrm{o} \\
+  P^{\min} &\le P^{\max} \\
+  K_\mathrm{HP} &> 0 \\
+  D_\mathrm{L} &\le 0 \le D_\mathrm{H} \\
+  G_V^{(k)} &< G_V^{(k+1)} \quad k \in \{1, \ldots, 5\},\ \text{curve supplied} \\
+  0 &\le P_\mathrm{GV}^{(k)} \le P_\mathrm{GV}^{(k+1)} \quad k \in \{1, \ldots, 5\} \\
+  P_\mathrm{GV}^{(1)} &< P_\mathrm{GV}^{(6)} \quad \text{curve supplied} \\
+  G_V^{(1)} &\le P^{\min}, \quad P^{\max} \le G_V^{(6)} \quad \text{curve supplied} \\
+  \epsilon &= 0 \\
+  D_\mathrm{gv} &= 0
 \end{aligned}
 ```
 
-### Model Derived Parameters
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
 
-The governor component base and nonlinear governor-output curve are:
+### Model Derived Parameters
 
 ```math
 \begin{aligned}
-  S_{\mathrm{gov}}^{\mathrm{base}}
-    &=
-    \begin{cases}
-      P^{\mathrm{rate}} & P^{\mathrm{rate}} > 0 \\
-      S^{\mathrm{machine}} & \text{otherwise}
-    \end{cases} \\
-  N_{\mathrm{GV}}(x)
-    &=
-      P_{\mathrm{GV}}^{(1)}
-      + \sum_{k=1}^{5}
-        \text{linseg}\!(
-          x;\,
-          G_V^{(k)},\,
-          G_V^{(k+1)},\,
-          P_{\mathrm{GV}}^{(k+1)} - P_{\mathrm{GV}}^{(k)}
-        )
+  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{T^\mathrm{rate}} \\
+  K_\mathrm{HP} &= K_1 + K_3 + K_5 + K_7 \\
+  K_\mathrm{LP} &= K_2 + K_4 + K_6 + K_8 \\
+  N_\mathrm{GV}(x) &= \begin{cases} x & \text{all curve points zero} \\
+  P_\mathrm{GV}^{(1)} + \displaystyle\sum_{k=1}^{5} \text{linseg}\left(x;\, G_V^{(k)}, G_V^{(k+1)}, P_\mathrm{GV}^{(k+1)} - P_\mathrm{GV}^{(k)}\right) & \text{otherwise} \end{cases}
 \end{aligned}
 ```
 
 ## Model Ports
 
-Name         | Port   | Init | Description
--------------|--------|------|------------
-`speed`      | Input  | TBD  | Machine speed deviation
-`pref`       | Input  | TBD  | Governor reference
-`paux`       | Input  | TBD  | Auxiliary power input
-`pmech_hp`   | Output | TBD  | High-pressure mechanical-power output
-`pmech_lp`   | Output | TBD  | Low-pressure mechanical-power output
+Name       | Port   | Init    | Description
+-----------|--------|---------|------------------------------------------------
+`speed`    | Input  | Known   | Machine speed deviation
+`pref`     | Input  | Unknown | Governor reference
+`paux`     | Input  | Known   | Auxiliary power input
+`pmech_hp` | Output | Known   | High-pressure mechanical-power output; required
+`pmech_lp` | Output | Unknown | Low-pressure mechanical-power output
 
 ## Model Variables
 
@@ -110,26 +123,21 @@ Name         | Port   | Init | Description
 
 #### Differential
 
-Symbol            | Units  | Description             | Note
-------------------|--------|-------------------------|-------------------------------------
-$P_{\mathrm{GV}}$ | [p.u.] | Governor output         | State 1 in Fig. 1
-$x_{\mathrm{LL}}$ | [p.u.] | Governor lead–lag state | State 2 in Fig. 1
-$x_4$             | [p.u.] | Turbine bowl state      | State 3 in Fig. 1; denominator $T_4$
-$x_5$             | [p.u.] | Reheater state          | State 4 in Fig. 1; denominator $T_5$
-$x_6$             | [p.u.] | Crossover state         | State 5 in Fig. 1; denominator $T_6$
-$x_7$             | [p.u.] | Double-reheat state     | State 6 in Fig. 1; denominator $T_7$
+Symbol          | Units  | Description             | Note
+----------------|--------|-------------------------|----------------------------------
+$P_\mathrm{GV}$ | [p.u.] | Governor output         | State 1 in Fig. 1; component base
+$x_\mathrm{LL}$ | [p.u.] | Governor lead-lag state | State 2 in Fig. 1; component base
+$x_4$           | [p.u.] | Turbine bowl state      | State 3 in Fig. 1; component base
+$x_5$           | [p.u.] | Reheater state          | State 4 in Fig. 1; component base
+$x_6$           | [p.u.] | Crossover state         | State 5 in Fig. 1; component base
+$x_7$           | [p.u.] | Double-reheat state     | State 6 in Fig. 1; component base
 
 #### Algebraic
 
-Symbol                          | Units    | Description                             | Note
---------------------------------|----------|-----------------------------------------|--------------------------------------------------
-$\omega_{\mathrm{db}}$          | [p.u.]   | Deadbanded speed deviation              | Defined by CommonMath `deadband1`
-$y_{\omega}$                    | [p.u.]   | Lead–lag-conditioned speed signal       | Output of $K(1+sT_2)/(1+sT_1)$
-$e_G$                           | [p.u.]   | Governor command error                  | Sum of references minus speed and output feedback
-$r_G$                           | [p.u./s] | Rate-limited governor derivative target | Limited by $U_\mathrm{c}$ and $U_\mathrm{o}$
-$P_{\mathrm{GV}}^{\mathrm{nl}}$ | [p.u.]   | Nonlinear governor gain output          | Output of `db2`/curve branch
-$P_\mathrm{m}^{\mathrm{HP}}$             | [p.u.]   | High-pressure mechanical-power output   | Source label: `PMECH_HP`
-$P_\mathrm{m}^{\mathrm{LP}}$             | [p.u.]   | Low-pressure mechanical-power output    | Source label: `PMECH_LP`
+Symbol                     | Units  | Description                           | Note
+---------------------------|--------|---------------------------------------|------------------------------------------
+$P_\mathrm{m}^\mathrm{HP}$ | [p.u.] | High-pressure mechanical-power output | System base; published through `pmech_hp`
+$P_\mathrm{m}^\mathrm{LP}$ | [p.u.] | Low-pressure mechanical-power output  | System base; published through `pmech_lp`
 
 ### External Variables
 
@@ -139,15 +147,24 @@ None.
 
 #### Algebraic
 
-Symbol                          | Units  | Description                    | Note
---------------------------------|--------|--------------------------------|------
-$\omega$                        | [p.u.] | Machine speed deviation        | Source label: `Speed`
-$P_{\mathrm{ref}}$              | [p.u.] | Governor reference             | Source label: `Pref`
-$P_{\mathrm{aux}}$              | [p.u.] | Auxiliary power input          | Source label: `Paux`; optional, defaults to zero
+Symbol           | Units  | Description             | Note
+-----------------|--------|-------------------------|--------------------------------
+$\omega$         | [p.u.] | Machine speed deviation | Signal port `speed`
+$P^\mathrm{ref}$ | [p.u.] | Governor reference      | Signal port `pref`; system base
+$P^\mathrm{aux}$ | [p.u.] | Auxiliary power input   | Signal port `paux`; system base
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband1`](../../../../CommonMath.md#type-i-deadband), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`linseg`](../../../../CommonMath.md#linear-segment).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband1`](../../../../CommonMath.md#type-i-deadband), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`leadlag`](../../../../CommonMath.md#lead-lag).
+
+```math
+\begin{aligned}
+  \omega_\mathrm{H} &= \text{deadband2}(K\omega;\, K D_\mathrm{L}, K D_\mathrm{H}) \\
+  \omega_\mathrm{db} &= \text{deadband1}(\omega_\mathrm{H};\, -K D_\omega, K D_\omega) \\
+  y_\omega &= \text{leadlag}(\omega_\mathrm{db}, x_\mathrm{LL}; T_2, T_1) \\
+  e_G &= k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - y_\omega - P_\mathrm{GV}
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -155,19 +172,12 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`
 
 ```math
 \begin{aligned}
-  0 &= -T_1\dot x_{\mathrm{LL}} - x_{\mathrm{LL}} + K\omega_{\mathrm{db}} \\
-  0 &=
-    -\dot P_{\mathrm{GV}}
-    + \text{antiwindup}\!(
-        P_{\mathrm{GV}},
-        r_G;
-        P^{\min},
-        P^{\max}
-      ) \\
-  0 &= -T_4\dot x_4 - x_4 + P_{\mathrm{GV}}^{\mathrm{nl}} \\
-  0 &= -T_5\dot x_5 - x_5 + x_4 \\
-  0 &= -T_6\dot x_6 - x_6 + x_5 \\
-  0 &= -T_7\dot x_7 - x_7 + x_6
+  0 &= -\dot{P}_\mathrm{GV} + \text{antiwindup}\left(P_\mathrm{GV}, \text{clamp}\left(\dfrac{e_G}{T_3};\, U_\mathrm{c}, U_\mathrm{o}\right);\, P^{\min}, P^{\max}\right) \\
+  0 &= -\dot{x}_\mathrm{LL} + \dfrac{1}{T_1}(\omega_\mathrm{db} - x_\mathrm{LL}) \\
+  0 &= -\dot{x}_4 + \dfrac{1}{T_4}\left[N_\mathrm{GV}(P_\mathrm{GV}) - x_4\right] \\
+  0 &= -\dot{x}_5 + \dfrac{1}{T_5}(x_4 - x_5) \\
+  0 &= -\dot{x}_6 + \dfrac{1}{T_6}(x_5 - x_6) \\
+  0 &= -\dot{x}_7 + \dfrac{1}{T_7}(x_6 - x_7)
 \end{aligned}
 ```
 
@@ -175,23 +185,10 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`
 
 ```math
 \begin{aligned}
-  0 &= -\omega_{\mathrm{db}} + \text{deadband1}(\omega;\ -D_{\omega},\ D_{\omega}) \\
-  0 &= -y_{\omega}
-       +
-       \begin{cases}
-         K\omega_{\mathrm{db}}, & T_1 = T_2 = 0 \\
-         x_{\mathrm{LL}} + \dfrac{T_2}{T_1}(K\omega_{\mathrm{db}}-x_{\mathrm{LL}}), & T_1 > 0
-       \end{cases} \\
-  0 &= -e_G + P_{\mathrm{ref}} + P_{\mathrm{aux}} - y_{\omega} - P_{\mathrm{GV}} \\
-  0 &= -r_G + \text{clamp}\!\left(\dfrac{e_G}{T_3}; U_\mathrm{c}, U_\mathrm{o}\right) \\
-  0 &= -P_{\mathrm{GV}}^{\mathrm{nl}} + N_{\mathrm{GV}}\!(\text{deadband2}(P_{\mathrm{GV}}; -D_{\mathrm{gv}}, D_{\mathrm{gv}})) \\
-  0 &= -P_\mathrm{m}^{\mathrm{HP}} + K_1x_4 + K_3x_5 + K_5x_6 + K_7x_7 \\
-  0 &= -P_\mathrm{m}^{\mathrm{LP}} + K_2x_4 + K_4x_5 + K_6x_6 + K_8x_7
+  0 &= -k_\mathrm{base} P_\mathrm{m}^\mathrm{HP} + K_1 x_4 + K_3 x_5 + K_5 x_6 + K_7 x_7 \\
+  0 &= -k_\mathrm{base} P_\mathrm{m}^\mathrm{LP} + K_2 x_4 + K_4 x_5 + K_6 x_6 + K_8 x_7
 \end{aligned}
 ```
-
-When $T_1=T_2=0$, the governor lead–lag block is bypassed so
-$y_{\omega}=K\omega_{\mathrm{db}}$.
 
 ### External Equations
 
@@ -199,48 +196,56 @@ None.
 
 ## Initialization
 
-For a power-flow start, require $\omega=0$ and initialize all internal derivatives to zero:
+### Input Initialization
 
 ```math
 \begin{aligned}
-  P_{\mathrm{aux}} &\leftarrow 0,\quad \text{if omitted} \\
-  \omega_{\mathrm{db}} &\leftarrow \text{deadband1}(0;\ -D_{\omega},\ D_{\omega}) \\
-  x_{\mathrm{LL}} &\leftarrow K\omega_{\mathrm{db}} \\
-  y_{\omega} &\leftarrow x_{\mathrm{LL}}
+  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{high-pressure mechanical-power output} \\
+  \omega &\leftarrow \text{machine speed deviation or 0} \\
+  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
 \end{aligned}
 ```
 
-Solve for $P_{\mathrm{GV}}$ and $P_{\mathrm{GV}}^{\mathrm{nl}}$ using the supplied
-high- and low-pressure mechanical powers:
+### Internal Initialization
+
+All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  0 &= -P_{\mathrm{GV}}^{\mathrm{nl}}
-    + N_{\mathrm{GV}}\!(\text{deadband2}(P_{\mathrm{GV}}; -D_{\mathrm{gv}}, D_{\mathrm{gv}})) \\
-  0 &= -P_{\mathrm{m}}^{\mathrm{HP}} + (K_1+K_3+K_5+K_7)P_{\mathrm{GV}}^{\mathrm{nl}} \\
-  0 &= -P_{\mathrm{m}}^{\mathrm{LP}} + (K_2+K_4+K_6+K_8)P_{\mathrm{GV}}^{\mathrm{nl}}
+  x_4 &\leftarrow \dfrac{k_\mathrm{base}}{K_\mathrm{HP}} P_\mathrm{m}^\mathrm{HP} \\
+  P_\mathrm{GV} &\leftarrow N_\mathrm{GV}^{-1}(x_4) \\
+  x_5 &\leftarrow x_4 \\
+  x_6 &\leftarrow x_4 \\
+  x_7 &\leftarrow x_4 \\
+  P_\mathrm{m}^\mathrm{LP} &\leftarrow \dfrac{K_\mathrm{LP}}{k_\mathrm{base}} x_4 \\
+  \omega_\mathrm{H} &\leftarrow \text{deadband2}(K\omega;\, K D_\mathrm{L}, K D_\mathrm{H}) \\
+  x_\mathrm{LL} &\leftarrow \text{deadband1}(\omega_\mathrm{H};\, -K D_\omega, K D_\omega)
 \end{aligned}
 ```
+
+Initialization rejects $x_4$ outside the gain curve and $P_\mathrm{GV}$ outside
+$[P^{\min}, P^{\max}]$.
+
+### Output Initialization
 
 ```math
 \begin{aligned}
-  x_4,x_5,x_6,x_7 &\leftarrow P_{\mathrm{GV}}^{\mathrm{nl}} \\
-  P_{\mathrm{ref}} &\leftarrow P_{\mathrm{GV}} + y_{\omega} - P_{\mathrm{aux}}
+  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P_\mathrm{GV} + x_\mathrm{LL} + T_3\,\text{clamp}^{-1}(0;\, U_\mathrm{c}, U_\mathrm{o})\right] - P^\mathrm{aux}
 \end{aligned}
 ```
 
-Initialization requires the effective governor output to lie inside
-$P^{\min}$ and $P^{\max}$ and the opening/closing rate limits to be inactive.
+The resolved values are written to attached signals and stay constant when
+unattached.
 
 ## Monitors
 
 Monitor         | Units  | Description                           | Note
-----------------|--------|---------------------------------------|--------------------
-`pmech_hp`      | [p.u.] | High-pressure mechanical-power output | $P_\mathrm{m}^{\mathrm{HP}}$
-`pmech_lp`      | [p.u.] | Low-pressure mechanical-power output  | $P_\mathrm{m}^{\mathrm{LP}}$
-`pgv`           | [p.u.] | Governor output                       | State 1
-`leadlag`       | [p.u.] | Governor lead–lag state               | State 2
-`bowl`          | [p.u.] | Turbine bowl state                    | State 3
-`reheater`      | [p.u.] | Reheater state                        | State 4
-`crossover`     | [p.u.] | Crossover state                       | State 5
-`double_reheat` | [p.u.] | Double-reheat state                   | State 6
+----------------|--------|---------------------------------------|-----------------------------------------
+`pmech_hp`      | [p.u.] | High-pressure mechanical-power output | $P_\mathrm{m}^\mathrm{HP}$ (system base)
+`pmech_lp`      | [p.u.] | Low-pressure mechanical-power output  | $P_\mathrm{m}^\mathrm{LP}$ (system base)
+`pgv`           | [p.u.] | Governor output                       | $P_\mathrm{GV}$ (component base)
+`leadlag`       | [p.u.] | Governor lead-lag state               | $x_\mathrm{LL}$ (component base)
+`bowl`          | [p.u.] | Turbine bowl state                    | $x_4$ (component base)
+`reheater`      | [p.u.] | Reheater state                        | $x_5$ (component base)
+`crossover`     | [p.u.] | Crossover state                       | $x_6$ (component base)
+`double_reheat` | [p.u.] | Double-reheat state                   | $x_7$ (component base)

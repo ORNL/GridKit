@@ -1,0 +1,26 @@
+/**
+ * @file Degov.cpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief Non-Enzyme instantiation for the DEGOV governor model.
+ */
+
+#include "DegovImpl.hpp"
+
+namespace GridKit
+{
+  namespace PhasorDynamics
+  {
+    namespace Governor
+    {
+      template <typename scalar_type, typename index_type>
+      int Degov<scalar_type, index_type>::evaluateJacobian()
+      {
+        Log::misc() << "Degov: Jacobian evaluation is not implemented\n";
+        return 0;
+      }
+
+      template class Degov<double, long int>;
+      template class Degov<double, size_t>;
+    } // namespace Governor
+  } // namespace PhasorDynamics
+} // namespace GridKit

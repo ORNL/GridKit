@@ -1,0 +1,184 @@
+# LCFB1PTI
+
+LCFB1_PTI is the PSS/E form of the turbine load controller LCFB1. It resets the
+reference of a governor until the generator power meets its setpoint, with an
+optional frequency bias and no output scaling.
+
+## Notes
+
+- The parameter `Pmwset` is replaced by the signal `pmwset`, which initializes
+  to the generator power with the frequency bias.
+- The output drives the `pref` input of the governor. Set `mva` to the rating
+  of that governor.
+- `PowerControlFlag` = false opens the error path, including the frequency
+  bias, and leaves the initial reference.
+- With the signs of Fig. 1, a positive $F_b$ lowers the power target below
+  nominal frequency. Use a negative $F_b$ to support frequency.
+
+## Block Diagram
+
+![LCFB1PTI turbine load block diagram](../../../../../docs/Figures/PhasorDynamics/LCFB1PTI/diagram.png)
+
+Figure 1: LCFB1PTI turbine load model. Figure courtesy of the
+[PowerWorld LCFB1PTI model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Pref%20Controller%20LCFB1_PTI.htm).
+
+## Model Parameters
+
+Symbol             | Units     | JSON                | Description                    | Typical Value | Note
+-------------------|-----------|---------------------|--------------------------------|---------------|-----------------------
+$S^\mathrm{rate}$  | [MVA]     | `mva`               | Turbine power base             | 100.0         | Rating of the governor
+$s_T$              | [integer] | `Type`              | Governor reference type        | 0             | Not used
+$s_f$              | [boolean] | `FrequencyBiasFlag` | Frequency bias flag            | `false`       |
+$s_P$              | [boolean] | `PowerControlFlag`  | Power controller flag          | `true`        |
+$D_b$              | [p.u.]    | `db`                | Deadband half-width            | 0.0           |
+$e^{\max}$         | [p.u.]    | `emax`              | Maximum control error          | 0.02          |
+$F_b$              | [p.u.]    | `Fb`                | Frequency bias gain            | 0.0           |
+$K_P$              | [p.u.]    | `Kp`                | Proportional gain              | 0.0           |
+$K_I$              | [p.u./s]  | `Ki`                | Integral gain                  | 0.02          |
+$T_\mathrm{pelec}$ | [s]       | `Tpelec`            | Power transducer time constant | 1.0           |
+$L_R^{\max}$       | [p.u.]    | `Irmax`             | Maximum reference bias         | 0.2           |
+
+Omitted parameters default to the typical value.
+
+### Parameter Validation
+
+```math
+\begin{aligned}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_\mathrm{pelec}\} \\
+  S^\mathrm{rate} &> 0 \\
+  D_b, K_P, K_I &\ge 0 \\
+  s_f, s_P &\in \{0, 1\} \\
+  e^{\max} &> 0 \\
+  L_R^{\max} &> 0
+\end{aligned}
+```
+
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
+
+### Model Derived Parameters
+
+```math
+\begin{aligned}
+  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{rate}}
+\end{aligned}
+```
+
+## Model Ports
+
+Name     | Port   | Init    | Description
+---------|--------|---------|-------------------------------------
+`pelec`  | Input  | Known   | Generator electrical power; required
+`freq`   | Input  | Known   | Bus frequency, absolute per unit
+`pmwset` | Input  | Unknown | Generator power setpoint
+`pref`   | Output | Known   | Governor reference output; required
+
+## Model Variables
+
+### Internal Variables
+
+#### Differential
+
+Symbol         | Units  | Description              | Note
+---------------|--------|--------------------------|----------------------------------
+$P_\mathrm{f}$ | [p.u.] | Filtered generator power | State 1 in Fig. 1; component base
+$x_I$          | [p.u.] | Load-control integrator  | State 2 in Fig. 1
+
+#### Algebraic
+
+Symbol           | Units  | Description           | Note
+-----------------|--------|-----------------------|--------------------------------------
+$e$              | [p.u.] | Limited control error | Component base
+$P^\mathrm{ref}$ | [p.u.] | Governor reference    | System base; published through `pref`
+
+### External Variables
+
+#### Differential
+
+None.
+
+#### Algebraic
+
+Symbol             | Units  | Description                      | Note
+-------------------|--------|----------------------------------|----------------------------------
+$P_\mathrm{e}$     | [p.u.] | Generator electrical power       | Signal port `pelec`; system base
+$f$                | [p.u.] | Bus frequency, absolute per unit | Signal port `freq`
+$P_\mathrm{mwset}$ | [p.u.] | Generator power setpoint         | Signal port `pmwset`; system base
+
+## Model Equations
+
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband).
+
+```math
+\begin{aligned}
+  e_P &= s_P\left[k_\mathrm{base}P_\mathrm{mwset} - s_f F_b(1 - f) - P_\mathrm{f}\right]
+\end{aligned}
+```
+
+### Internal Equations
+
+#### Differential
+
+```math
+\begin{aligned}
+  0 &= -\dot{P}_\mathrm{f} + \dfrac{1}{T_\mathrm{pelec}}(k_\mathrm{base}P_\mathrm{e} - P_\mathrm{f}) \\
+  0 &= -\dot{x}_I + K_I e^{\max}\,\text{antiwindup}\left(\dfrac{x_I}{L_R^{\max}}, \dfrac{e}{e^{\max}};\, -1, 1\right)
+\end{aligned}
+```
+
+#### Algebraic
+
+```math
+\begin{aligned}
+  0 &= -e + e^{\max}\,\text{clamp}\left(\text{deadband2}\left(\dfrac{e_P}{e^{\max}};\, -\dfrac{D_b}{e^{\max}}, \dfrac{D_b}{e^{\max}}\right);\, -1, 1\right) \\
+  0 &= -k_\mathrm{base} P^\mathrm{ref} + P_\mathrm{ref0} + L_R^{\max}\,\text{clamp}\left(\dfrac{x_I + K_P e}{L_R^{\max}};\, -1, 1\right)
+\end{aligned}
+```
+
+### External Equations
+
+None.
+
+## Initialization
+
+### Input Initialization
+
+```math
+\begin{aligned}
+  P^\mathrm{ref} &\leftarrow \text{governor reference} \\
+  P_\mathrm{e} &\leftarrow \text{generator electrical power} \\
+  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+\end{aligned}
+```
+
+### Internal Initialization
+
+All internal derivatives initialize to zero.
+
+```math
+\begin{aligned}
+  P_\mathrm{f} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
+  x_I, e &\leftarrow 0 \\
+  P_\mathrm{ref0} &\leftarrow k_\mathrm{base}P^\mathrm{ref}
+\end{aligned}
+```
+
+### Output Initialization
+
+```math
+\begin{aligned}
+  P_\mathrm{mwset} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P_\mathrm{f} + s_f F_b(1 - f)\right]
+\end{aligned}
+```
+
+The resolved values are written to attached signals and stay constant when
+unattached.
+
+## Monitors
+
+Monitor | Units  | Description               | Note
+--------|--------|---------------------------|-------------------------------
+`pref`  | [p.u.] | Governor reference output | $P^\mathrm{ref}$ (system base)
+`error` | [p.u.] | Limited control error     | $e$ (component base)
+`bias`  | [p.u.] | Load-control integrator   | $x_I$

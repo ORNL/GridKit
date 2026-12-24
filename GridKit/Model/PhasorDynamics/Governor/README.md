@@ -4,27 +4,71 @@ Governors regulate machine mechanical power.
 
 ## Types
 
+- [BBGOV1](BBGOV1/README.md): European steam turbine-governor
+- [BPAGG](BPAGG/README.md): BPA GG general turbine-governor
+- [BPAGH](BPAGH/README.md): BPA GH hydro turbine-governor
+- [BPAGSTA](BPAGSTA/README.md): BPA GSTA steam turbine-governor
+- [BPAGSTB](BPAGSTB/README.md): BPA GSTB steam turbine-governor
+- [BPAGSTC](BPAGSTC/README.md): BPA GSTC steam turbine-governor
+- [BPAGWTW](BPAGWTW/README.md): BPA GW and TW hydro turbine-governor
+- [CCBT1](CCBT1/README.md): Steam plant boiler, turbine and governor
+- [CRCMGV](CRCMGV/README.md): Cross-compound turbine-governor
+- [DEGOV](DEGOV/README.md): Woodward diesel governor
+- [DEGOV1](DEGOV1/README.md): Woodward diesel governor
+- [G2WSCC](G2WSCC/README.md): Double-derivative hydro governor
+- [GAST2A](GAST2A/README.md): Gas turbine-governor
+- [GAST2AAIR](GAST2AAIR/README.md): Gas turbine-governor
+- [GASTD](GASTD/README.md): Gas turbine-governor
 - [GASTGE](GASTGE/README.md): Gas turbine-governor
 - [GASTPTI](GASTPTI/README.md): Gas turbine-governor
+- [GASTWD](GASTWD/README.md): Woodward gas turbine-governor
+- [GASTWDAIR](GASTWDAIR/README.md): Woodward gas turbine-governor
 - [GGOV1](GGOV1/README.md): General governor-turbine
+- [GGOV2](GGOV2/README.md): General governor-turbine
+- [GGOV3](GGOV3/README.md): General governor-turbine
 - [GPWSCC](GPWSCC/README.md): PID hydro governor
+- [H6B](H6B/README.md): Hydro turbine-governor
+- [H6E](H6E/README.md): Hydro turbine-governor
+- [HRSGSimple](HRSGSimple/README.md): Heat recovery steam generator
 - [HYG3](HYG3/README.md): PID and double-derivative hydro governor
 - [HYGOV](HYGOV/README.md): Hydro turbine-governor
+- [HYGOV2](HYGOV2/README.md): Hydro turbine-governor
+- [HYGOV4](HYGOV4/README.md): Hydro turbine-governor
+- [HYGOVD](HYGOVD/README.md): Hydro turbine-governor
 - [HYGOVR](HYGOVR/README.md): Lead-lag hydro governor
 - [IEEEG1](IEEEG1/README.md): IEEE Type 1 speed-governor
+- [IEEEG1PID](IEEEG1PID/README.md): Steam turbine-governor
+- [IEEEG2](IEEEG2/README.md): Hydro turbine-governor
 - [IEEEG3](IEEEG3/README.md): Hydro turbine-governor
+- [IEEEG3GE](IEEEG3GE/README.md): Hydro turbine-governor
 - [IEESGO](IEESGO/README.md): Steam turbine-governor
+- [IEESGOD](IEESGOD/README.md): Steam turbine-governor
 - [ISOGOV1](ISOGOV1/README.md): Isochronous steam turbine-governor
 - [PIDGOV](PIDGOV/README.md): Hydro turbine-governor
 - [TGOV1](Tgov1/README.md): Steam turbine-governor
+- [TGOV1D](TGOV1D/README.md): Steam turbine-governor
+- [TGOV2](TGOV2/README.md): Steam turbine-governor with fast valving
+- [TGOV3](TGOV3/README.md): Steam turbine-governor with fast valving
+- [TGOV5](TGOV5/README.md): Steam turbine-governor with boiler controls
 - [TURCZT](TURCZT/README.md): Czech steam and hydro turbine-governor
 - [UCBGT](UCBGT/README.md): CIGRE 238 gas turbine-governor
+- [UCCPSS](UCCPSS/README.md): CIGRE 238 combined-cycle turbine-governor
+- [UHRSG](UHRSG/README.md): CIGRE 238 heat recovery steam turbine
 - [URGS3T](URGS3T/README.md): Gas turbine-governor
 - [W2301](W2301/README.md): Woodward 2301 governor and turbine
 - [WEHGOV](WEHGOV/README.md): Woodward electric hydro governor
+- [WESGOV](WESGOV/README.md): Westinghouse digital gas turbine-governor
+- [WNDTGE](WNDTGE/README.md): Wind turbine and turbine control
+- [WNDTRB](WNDTRB/README.md): Wind-turbine pitch governor
 - [WPIDHY](WPIDHY/README.md): Woodward PID hydro governor
 - [WSHYDD](WSHYDD/README.md): Double-derivative hydro governor
+- [WSHYGP](WSHYGP/README.md): PID hydro governor
 - [WSIEG1](WSIEG1/README.md): Steam turbine-governor
 - [WT12T1](WT12T1/README.md): Wind-turbine drive train
+- [WT1T](WT1T/README.md): Wind-turbine drive train
+- [WT3T](WT3T/README.md): Wind-turbine drive train
 - [WT3T1](WT3T1/README.md): Wind-turbine drive train
+- [WT4T](WT4T/README.md): Wind-turbine power control
+- [WTDTA1](WTDTA1/README.md): Wind-turbine drive train
 - [WTGTA](WTGTA/README.md): Wind-turbine drive train
+- [WTGTB](WTGTB/README.md): Wind-turbine drive train

@@ -1,73 +1,74 @@
 # SCRX
 
-SCRX is a static excitation system with a voltage-error lead–lag block, a
+SCRX is a static excitation-system model with a voltage-error lead-lag, a
 limited exciter lag, and a source selector that scales the exciter output by
-either terminal voltage or a constant source.
+the terminal voltage or by a constant source.
 
 ## Notes
 
-- Internal voltage signals are on model base unless otherwise stated.
-- The source diagram shows a shared SCRX/SCRX1-style selector. In the diagram,
-  `C_SWITCH = 0` selects the bus-fed multiplier $E_T$, and `C_SWITCH = 1`
-  selects the solid-fed multiplier 1.
-- Some source material labels the lead–lag numerator input as `TA/TB`; the
-  model equations below use explicit time constants $T_A$ and $T_B$.
-- `Rc_Rfd` is a source-data parameter for input compatibility, but it is not an
-  active block in Fig. 1 and is not used by the equations below.
+- PowerWorld lists the ratio `Ta_Tb`; $T_A$ is that ratio times $T_B$.
+- `Rc_Rfd` is accepted with the source data and is not used, because Fig. 1 has
+  no block for it.
+- PSS/E SCRX data correspond to `Cswitch` 1.
 
 ## Block Diagram
 
-![](../../../../../docs/Figures/PhasorDynamics/SCRX_diagram.png)
+![SCRX exciter block diagram](../../../../../docs/Figures/PhasorDynamics/SCRX/diagram.png)
 
-Figure 1: Exciter SCRX model. Figure courtesy of [PowerWorld](https://www.powerworld.com/WebHelp/)
+Figure 1: SCRX exciter model. Figure courtesy of the
+[PowerWorld SCRX model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20SCRX.htm).
 
 ## Model Parameters
 
-Symbol                   | Units    | JSON      | Description                                             | Typical Value | Note
--------------------------|----------|-----------|---------------------------------------------------------|---------------|----------------------------------------------------------------------
-$T_A$                    | [s]      | `Ta`      | Lead–lag numerator time constant                        | 0.0           | Source label: `TA/TB` in some SCRX source data
-$T_B$                    | [s]      | `Tb`      | Lead–lag denominator time constant                      | 0.0           | Source label: `TB`; if zero, the lead–lag block is algebraic
-$K$                      | [p.u.]   | `K`       | Exciter gain                                            | 1.0           |
-$T_E$                    | [s]      | `Te`      | Exciter lag time constant                               | 0.0           | Source label: `TE`; if zero, $E_{\mathrm{fd}}'$ is algebraic
-$E_{\mathrm{fd}}^{\max}$ | [p.u.]   | `Efdmax`  | Maximum limited exciter output before source multiplier | 5.0           | Source label: `EFDMAX`
-$E_{\mathrm{fd}}^{\min}$ | [p.u.]   | `Efdmin`  | Minimum limited exciter output before source multiplier | -5.0          | Source label: `EFDMIN`
-$C_{\mathrm{sw}}$        | [binary] | `Cswitch` | Source multiplier selector                              | 0             | Source label: `C_SWITCH`; 0 = bus-fed $E_T$, 1 = solid-fed constant 1
-$R_c/R_{\mathrm{fd}}$    | [p.u.]   | `Rc_Rfd`  | Source-data compatibility parameter                     | 0.0           | Not active in Fig. 1 equations
+Symbol                 | Units     | JSON      | Description                                           | Typical Value | Note
+-----------------------|-----------|-----------|-------------------------------------------------------|---------------|-------------------------
+$T_A$                  | [s]       | `Ta`      | Lead-lag numerator time constant                      | 1.0           |
+$T_B$                  | [s]       | `Tb`      | Lead-lag denominator time constant                    | 10.0          |
+$K$                    | [p.u.]    | `K`       | Exciter gain                                          | 200.0         |
+$T_E$                  | [s]       | `Te`      | Exciter time constant                                 | 0.05          |
+$E_\mathrm{fd}^{\max}$ | [p.u.]    | `Efdmax`  | Maximum exciter output ahead of the source multiplier | 5.0           |
+$E_\mathrm{fd}^{\min}$ | [p.u.]    | `Efdmin`  | Minimum exciter output ahead of the source multiplier | -5.0          |
+$C_\mathrm{sw}$        | [integer] | `Cswitch` | Source multiplier selector                            | 0             | 0: bus-fed, 1: solid-fed
+$R_c/R_\mathrm{fd}$    | [p.u.]    | `Rc_Rfd`  | Ratio of field discharge to field winding resistance  | 0.0           | Not used
+
+Omitted parameters default to the typical value.
 
 ### Parameter Validation
 
-A valid SCRX parameter set must satisfy the following conditions:
-
 ```math
 \begin{aligned}
-  &T_A \ge 0,\quad T_B \ge 0,\quad T_E \ge 0 \\
-  &T_B > 0\quad\text{or}\quad(T_B = 0\ \text{and}\ T_A = 0) \\
-  &E_{\mathrm{fd}}^{\min} \le E_{\mathrm{fd}}^{\max} \\
-  &C_{\mathrm{sw}} \in \{0,1\}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_B, T_E\} \\
+  T_A &\ge 0 \\
+  K &> 0 \\
+  T_B &> \epsilon_T \text{ or } T_A = 0 \\
+  E_\mathrm{fd}^{\min} &< E_\mathrm{fd}^{\max} \\
+  C_\mathrm{sw} &\in \{0, 1\}
 \end{aligned}
 ```
 
-### Model Derived Parameters
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
 
-The source multiplier is:
+### Model Derived Parameters
 
 ```math
 \begin{aligned}
-  M_{\mathrm{src}} &= (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}}
+  s_\mathrm{uel} &= \begin{cases} 1 & \text{signal \texttt{vuel} attached} \\ 0 & \text{otherwise} \end{cases} \\
+  s_\mathrm{oel} &= \begin{cases} 1 & \text{signal \texttt{voel} attached} \\ 0 & \text{otherwise} \end{cases}
 \end{aligned}
 ```
 
 ## Model Ports
 
-Name   | Port   | Init | Description
--------|--------|------|------------
-`ec`   | Input  | TBD  | Compensated terminal voltage magnitude $E_C$
-`et`   | Input  | TBD  | Terminal-voltage source multiplier $E_T$
-`vref` | Input  | TBD  | Voltage-control reference $V_{\mathrm{ref}}$
-`vuel` | Input  | TBD  | Under-excitation limiter input $V_{\mathrm{uel}}$
-`vs`   | Input  | TBD  | Stabilizer input signal $V_S$
-`voel` | Input  | TBD  | Over-excitation limiter input $V_{\mathrm{oel}}$
-`efd`  | Output | TBD  | Field-voltage output $E_{\mathrm{fd}}$
+Name   | Port   | Init    | Description
+-------|--------|---------|-------------------------------
+`bus`  | Bus    | Known   | Terminal bus voltage
+`vref` | Input  | Unknown | Voltage-control reference
+`vuel` | Input  | Known   | Under-excitation limiter input
+`vs`   | Input  | Known   | Stabilizer input signal
+`voel` | Input  | Known   | Over-excitation limiter input
+`efd`  | Output | Known   | Field-voltage output; required
 
 ## Model Variables
 
@@ -75,19 +76,19 @@ Name   | Port   | Init | Description
 
 #### Differential
 
-Symbol             | Units  | Description                                     | Note
--------------------|--------|-------------------------------------------------|------------------------------------------
-$x_{\mathrm{LL}}$  | [p.u.] | Lead–lag block state                            | State 1 in Fig. 1
-$E_{\mathrm{fd}}'$ | [p.u.] | Limited exciter output before source multiplier | State 2 in Fig. 1; algebraic when $T_E=0$
+Symbol           | Units  | Description                                   | Note
+-----------------|--------|-----------------------------------------------|------------------
+$x_\mathrm{LL}$  | [p.u.] | Lead-lag state                                | State 1 in Fig. 1
+$E_\mathrm{fd}'$ | [p.u.] | Exciter output ahead of the source multiplier | State 2 in Fig. 1
 
 #### Algebraic
 
-Symbol             | Units  | Description                                | Note
--------------------|--------|--------------------------------------------|-----------------------------------------------------------
-$e_V$              | [p.u.] | Voltage-error signal before lead–lag block | Summing junction in Fig. 1
-$V_{\mathrm{LL}}$  | [p.u.] | Lead–lag output                            | Drives the limited exciter lag
-$M_{\mathrm{src}}$ | [p.u.] | Source multiplier                          | $E_T$ when $C_{\mathrm{sw}}=0$, 1 when $C_{\mathrm{sw}}=1$
-$E_{\mathrm{fd}}$  | [p.u.] | Field-voltage output                       | Output after source multiplier
+Symbol           | Units  | Description       | Note
+-----------------|--------|-------------------|------------------------
+$e_V$            | [p.u.] | Voltage error     |
+$V_\mathrm{LL}$  | [p.u.] | Lead-lag output   |
+$M_\mathrm{src}$ | [p.u.] | Source multiplier |
+$E_\mathrm{fd}$  | [p.u.] | Field voltage     | Published through `efd`
 
 ### External Variables
 
@@ -97,18 +98,24 @@ None.
 
 #### Algebraic
 
-Symbol                              | Units  | Description                                             | Note
-------------------------------------|--------|---------------------------------------------------------|------
-$E_C$                               | [p.u.] | Compensated terminal voltage magnitude                  | Source label: `EC`
-$E_T$                               | [p.u.] | Terminal-voltage source multiplier                      | Source label: `ET`; used only when $C_{\mathrm{sw}}=0$
-$V_{\mathrm{ref}}$                  | [p.u.] | Voltage-control reference                               | Source label: `VREF`
-$V_{\mathrm{uel}}$                  | [p.u.] | Under-excitation limiter input                          | Source label: `VUEL`; optional, defaults to zero
-$V_S$                               | [p.u.] | Stabilizer input signal                                 | Source label: `VS`; optional, defaults to zero
-$V_{\mathrm{oel}}$                  | [p.u.] | Over-excitation limiter input                           | Source label: `VOEL`; optional, defaults to zero
+Symbol           | Units  | Description                           | Note
+-----------------|--------|---------------------------------------|-------------------
+$V_r$            | [p.u.] | Terminal voltage, real component      | Bus input
+$V_i$            | [p.u.] | Terminal voltage, imaginary component | Bus input
+$V_\mathrm{ref}$ | [p.u.] | Voltage-control reference             | Signal port `vref`
+$V_\mathrm{uel}$ | [p.u.] | Under-excitation limiter input        | Signal port `vuel`
+$V_S$            | [p.u.] | Stabilizer input signal               | Signal port `vs`
+$V_\mathrm{oel}$ | [p.u.] | Over-excitation limiter input         | Signal port `voel`
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`leadlag`](../../../../CommonMath.md#lead-lag).
+
+```math
+\begin{aligned}
+  E_C &= \sqrt{V_r^2 + V_i^2}
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -116,15 +123,8 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
 
 ```math
 \begin{aligned}
-  0 &= -T_B\dot x_{\mathrm{LL}} - x_{\mathrm{LL}} + e_V \\
-  0 &=
-    -T_E\dot E_{\mathrm{fd}}'
-    + \text{antiwindup}\!(
-        E_{\mathrm{fd}}',
-        -E_{\mathrm{fd}}' + K V_{\mathrm{LL}};
-        E_{\mathrm{fd}}^{\min},
-        E_{\mathrm{fd}}^{\max}
-      )
+  0 &= -\dot{x}_\mathrm{LL} + \dfrac{1}{T_B}(e_V - x_\mathrm{LL}) \\
+  0 &= -\dot{E}_\mathrm{fd}' + \text{antiwindup}\left(E_\mathrm{fd}', \dfrac{1}{T_E}(K V_\mathrm{LL} - E_\mathrm{fd}');\, E_\mathrm{fd}^{\min}, E_\mathrm{fd}^{\max}\right)
 \end{aligned}
 ```
 
@@ -132,14 +132,12 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
 
 ```math
 \begin{aligned}
-  0 &= -e_V + V_{\mathrm{ref}} + V_{\mathrm{uel}} + V_S + V_{\mathrm{oel}} - E_C \\
-  0 &= -T_B(V_{\mathrm{LL}} - x_{\mathrm{LL}}) + T_A(e_V - x_{\mathrm{LL}}) \\
-  0 &= -M_{\mathrm{src}} + (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}} \\
-  0 &= -E_{\mathrm{fd}} + M_{\mathrm{src}}E_{\mathrm{fd}}'
+  0 &= -e_V + V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} + s_\mathrm{oel} V_\mathrm{oel} - E_C \\
+  0 &= -V_\mathrm{LL} + \text{leadlag}(e_V, x_\mathrm{LL}; T_A, T_B) \\
+  0 &= -M_\mathrm{src} + (1 - C_\mathrm{sw}) E_C + C_\mathrm{sw} \\
+  0 &= -E_\mathrm{fd} + M_\mathrm{src} E_\mathrm{fd}'
 \end{aligned}
 ```
-
-When $T_B=0$, SCRX bypasses the lead–lag block so $V_{\mathrm{LL}}=e_V$.
 
 ### External Equations
 
@@ -147,32 +145,50 @@ None.
 
 ## Initialization
 
-The machine initializes $E_{\mathrm{fd}}$ first. For a standard unsaturated
-start, SCRX reads that value along with $E_C$, $E_T$, and any attached limiter
-or stabilizer inputs, sets all internal derivatives to zero, and evaluates:
+### Input Initialization
 
 ```math
 \begin{aligned}
-  M_{\mathrm{src}} &\leftarrow (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}} \\
-  E_{\mathrm{fd}}' &\leftarrow \dfrac{E_{\mathrm{fd}}}{M_{\mathrm{src}}} \\
-  V_{\mathrm{LL}} &\leftarrow \dfrac{E_{\mathrm{fd}}'}{K} \\
-  e_V &\leftarrow V_{\mathrm{LL}} \\
-  x_{\mathrm{LL}} &\leftarrow e_V \\
-  V_{\mathrm{ref}}
-    &\leftarrow e_V + E_C
-       - V_{\mathrm{uel}} - V_S - V_{\mathrm{oel}}
+  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
+  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
+  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
+  V_S &\leftarrow \text{stabilizer input signal or 0} \\
+  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input}
 \end{aligned}
 ```
 
-This closed-form start requires $M_{\mathrm{src}}\ne 0$, $K\ne 0$, and
-$E_{\mathrm{fd}}^{\min}\le E_{\mathrm{fd}}'\le E_{\mathrm{fd}}^{\max}$.
-Starts that bind the exciter limit are outside these closed-form equations.
+### Internal Initialization
+
+All internal derivatives initialize to zero.
+
+```math
+\begin{aligned}
+  M_\mathrm{src} &\leftarrow (1 - C_\mathrm{sw}) E_C + C_\mathrm{sw} \\
+  E_\mathrm{fd}' &\leftarrow \dfrac{E_\mathrm{fd}}{M_\mathrm{src}} \\
+  V_\mathrm{LL} &\leftarrow \dfrac{E_\mathrm{fd}'}{K} \\
+  e_V &\leftarrow V_\mathrm{LL} \\
+  x_\mathrm{LL} &\leftarrow e_V
+\end{aligned}
+```
+
+Initialization rejects $E_\mathrm{fd}'$ outside its limits.
+
+### Output Initialization
+
+```math
+\begin{aligned}
+  V_\mathrm{ref} &\leftarrow e_V + E_C - V_\mathrm{uel} - V_S - V_\mathrm{oel}
+\end{aligned}
+```
+
+The resolved values are written to attached signals and stay constant when
+unattached.
 
 ## Monitors
 
-Monitor   | Units  | Description                                     | Note
-----------|--------|-------------------------------------------------|-------------------
-`efd`     | [p.u.] | Field-voltage output                            | $E_{\mathrm{fd}}$
-`efd_pre` | [p.u.] | Limited exciter output before source multiplier | $E_{\mathrm{fd}}'$
-`vll`     | [p.u.] | Lead–lag output                                 | $V_{\mathrm{LL}}$
-`msrc`    | [p.u.] | Source multiplier                               | $M_{\mathrm{src}}$
+Monitor   | Units  | Description                                   | Note
+----------|--------|-----------------------------------------------|-----------------
+`efd`     | [p.u.] | Field-voltage output                          | $E_\mathrm{fd}$
+`efd_pre` | [p.u.] | Exciter output ahead of the source multiplier | $E_\mathrm{fd}'$
+`vll`     | [p.u.] | Lead-lag output                               | $V_\mathrm{LL}$
+`msrc`    | [p.u.] | Source multiplier                             | $M_\mathrm{src}$

@@ -1,0 +1,542 @@
+# CMPLDW
+
+CMPLDW is the WECC composite load. Four motors, an electronic load, and a
+static load are connected to a load bus behind a transformer and a feeder. The
+model has no motor stalling, tripping, or tap changing, so it does not show
+fault-induced delayed voltage recovery.
+
+## Notes
+
+- The motors are those of [MOTORCMP](../MOTORCMP/README.md) and
+  [LD1PAC](../LD1PAC/README.md), the electronic load is that of
+  [LDELEC](../LDELEC/README.md).
+- Events are not modeled, and the settings that need them are rejected. A
+  published data set needs these edits: `frcel` = 1; `LTC` = 0; for motors of
+  type 3 `Ftr1x_TTr1x` and `Ftr2x_Vc1onx` = 0; for motors of type 1
+  `Tpox_Tstallx` = 9999, `Vtr1x_Fuvrx` = 0, `Ftr2x_Vc1onx` = `Vtr2x_Vc1offx`,
+  and `Vrc2x_Vc2onx` = `Ttr2x_Vc2offx`, with the motor letter for `x`. Motors
+  with a fraction of 0 need none.
+- The state file gives the total load current. The loading factor of each motor
+  is its initial power on its own rating.
+- The fractions must not sum above 1. PowerWorld normalizes a larger sum.
+- A motor with a fraction of 0 stays at rest and sets no condition on the
+  initial voltage.
+- The static load has the constant-power terms $P_3$ and $Q_3$ of the WECC
+  specification. `PFs` is its power factor at 1 p.u. voltage.
+- A three-phase motor with a torque exponent of 0 has a constant load torque,
+  which also turns a stalled motor backwards.
+- The electronic and static loads are admittances with a 1 ms lag, constant
+  below $V_\mathrm{lo}$, so a solution exists at any voltage.
+- The shunts $B_\mathrm{f1}$ and $B_\mathrm{f2}$ stay constant. The WECC
+  specification reduces the shunt compensation with the fraction of the load
+  that contactors and relays disconnect.
+- The page combines the constants of both motor types in one parameter. The
+  trip and reconnection thresholds and delays of a type 3 motor and those of
+  the undervoltage relays of a type 1 motor are accepted and unused.
+- The transformer reactance is on the high side, $X_\mathrm{xf}
+  T_\mathrm{fixhs}^2$ in PowerWorld, and the variable tap on the low side.
+  `Xxf` = 0 omits the transformer.
+- The feeder impedance is reduced at initialization as in PowerWorld, so that
+  the load bus is not below 0.95 p.u. and not more than 0.1 p.u. above the
+  low-side bus. With the low-side bus at or below 0.95 p.u. it is $10^{-7} +
+  j10^{-5}$ p.u. on the system base instead.
+- The initial reactive power fixes the total feeder compensation
+  $B_\mathrm{f}$, which can be negative.
+- `LTC` must be 0. The tap is set at initialization, with the low-side bus in
+  the middle of `Vmin` and `Vmax`, and stays fixed. `LTC` = 1, a tap that also
+  moves during the simulation, needs timers and is rejected. `Tdel`,
+  `Tdelstep`, `Rcmp`, and `Xcmp` are omitted.
+
+## Block Diagram
+
+![CMPLDW load block diagram](../../../../../docs/Figures/PhasorDynamics/CMPLDW/diagram.png)
+
+Figure 1: CMPLDW load model. Figure courtesy of the
+[PowerWorld CMPLDW model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Load%20Characteristic%20CMPLDW.htm).
+
+## Model Parameters
+
+Symbol                               | Units     | JSON            | Description                                                                     | Typical Value | Note
+-------------------------------------|-----------|-----------------|---------------------------------------------------------------------------------|---------------|------------------------------------------------------------------------------------
+$S^\mathrm{base}$                    | [MVA]     | `Mbase`         | Load power base                                                                 | 0.0           | 0 selects the initial active power over 0.8; a negative value is the loading factor
+$B_\mathrm{ss}$                      | [p.u.]    | `Bss`           | Substation shunt susceptance                                                    | 0.0           |
+$R_\mathrm{fdr}$                     | [p.u.]    | `Rfdr`          | Feeder resistance                                                               | 0.04          |
+$X_\mathrm{fdr}$                     | [p.u.]    | `Xfdr`          | Feeder reactance                                                                | 0.04          |
+$F_\mathrm{b}$                       | [-]       | `Fb`            | Fraction of the feeder shunt compensation at the substation end                 | 0.75          |
+$X_\mathrm{xf}$                      | [p.u.]    | `Xxf`           | Transformer reactance                                                           | 0.08          |
+$T_\mathrm{fixhs}$                   | [p.u.]    | `Tfixhs`        | Transformer high-side fixed tap                                                 | 1.0           |
+$T_\mathrm{fixls}$                   | [p.u.]    | `Tfixls`        | Transformer low-side fixed tap                                                  | 1.0           |
+$M_\mathrm{LTC}$                     | [-]       | `LTC`           | Automatic tap adjustment                                                        | 0             | Must be 0, the tap set at initialization
+$T^{\min}$                           | [p.u.]    | `Tmin`          | Minimum variable tap                                                            | 0.9           |
+$T^{\max}$                           | [p.u.]    | `Tmax`          | Maximum variable tap                                                            | 1.1           |
+$T^\mathrm{step}$                    | [p.u.]    | `step`          | Variable tap step                                                               | 0.00625       |
+$V^{\min}$                           | [p.u.]    | `Vmin`          | Minimum low-side bus voltage                                                    | 1.025         |
+$V^{\max}$                           | [p.u.]    | `Vmax`          | Maximum low-side bus voltage                                                    | 1.04          |
+$F_\mathrm{mA}$                      | [-]       | `FmA`           | Motor A fraction of the active power                                            | 0.2           |
+$F_\mathrm{mB}$                      | [-]       | `FmB`           | Motor B fraction of the active power                                            | 0.1           |
+$F_\mathrm{mC}$                      | [-]       | `FmC`           | Motor C fraction of the active power                                            | 0.1           |
+$F_\mathrm{mD}$                      | [-]       | `FmD`           | Motor D fraction of the active power                                            | 0.2           |
+$F_\mathrm{el}$                      | [-]       | `Fel`           | Electronic fraction of the active power                                         | 0.15          |
+$p_\mathrm{fel}$                     | [-]       | `PFel`          | Electronic load power factor                                                    | 1.0           | Negative for a leading load
+$V_{d1}$                             | [p.u.]    | `Vd1`           | Voltage below which the electronic load decreases                               | 0.7           |
+$V_{d2}$                             | [p.u.]    | `Vd2`           | Voltage below which the electronic load is zero                                 | 0.5           |
+$F_\mathrm{rcel}$                    | [-]       | `frcel`         | Fraction of the electronic load that recovers from low voltage                  | 1.0           | Must be 1
+$p_\mathrm{fs}$                      | [-]       | `PFs`           | Static load power factor                                                        | -0.998        | Negative for a leading load
+$P_\mathrm{1e}$                      | [-]       | `P1e`           | Static load exponent of active-power term 1                                     | 2.0           |
+$P_\mathrm{1c}$                      | [-]       | `P1c`           | Static load coefficient of active-power term 1                                  | 0.4           |
+$P_\mathrm{2e}$                      | [-]       | `P2e`           | Static load exponent of active-power term 2                                     | 1.0           |
+$P_\mathrm{2c}$                      | [-]       | `P2c`           | Static load coefficient of active-power term 2                                  | 0.6           |
+$P_\mathrm{frq}$                     | [p.u.]    | `Pfrq`          | Static load frequency sensitivity of active power                               | 0.0           |
+$Q_\mathrm{1e}$                      | [-]       | `Q1e`           | Static load exponent of reactive-power term 1                                   | 2.0           |
+$Q_\mathrm{1c}$                      | [-]       | `Q1c`           | Static load coefficient of reactive-power term 1                                | -0.5          |
+$Q_\mathrm{2e}$                      | [-]       | `Q2e`           | Static load exponent of reactive-power term 2                                   | 1.0           |
+$Q_\mathrm{2c}$                      | [-]       | `Q2c`           | Static load coefficient of reactive-power term 2                                | 1.5           |
+$Q_\mathrm{frq}$                     | [p.u.]    | `Qfrq`          | Static load frequency sensitivity of reactive power                             | -1.0          |
+$M_\mathrm{typA}$                    | [-]       | `Mtypa`         | Motor A type                                                                    | 3             | 3 three-phase, 1 single-phase
+$M_\mathrm{typB}$                    | [-]       | `Mtypb`         | Motor B type                                                                    | 3             | 3 three-phase, 1 single-phase
+$M_\mathrm{typC}$                    | [-]       | `Mtypc`         | Motor C type                                                                    | 3             | 3 three-phase, 1 single-phase
+$M_\mathrm{typD}$                    | [-]       | `Mtypd`         | Motor D type                                                                    | 1             | 3 three-phase, 1 single-phase
+$L_\mathrm{FA}$                      | [-]       | `LFma`          | Motor A loading factor                                                          | 0.75          | Initial power over rating
+$R_\mathrm{aA}, p_\mathrm{fA}$       | [p.u., -] | `Rsa_CompPFa`   | Motor A stator resistance; power factor                                         | 0.04          |
+$L_\mathrm{sA}, V_\mathrm{stallA}$   | [p.u.]    | `Lsa_Vstalla`   | Motor A synchronous reactance; stall voltage                                    | 1.8           | Unused for type 1
+$L'_\mathrm{A}, R_\mathrm{stallA}$   | [p.u.]    | `Lpa_Rstalla`   | Motor A transient reactance; stall resistance                                   | 0.12          |
+$L''_\mathrm{A}, X_\mathrm{stallA}$  | [p.u.]    | `Lppa_Xstalla`  | Motor A sub-transient reactance; stall reactance                                | 0.104         |
+$T'_\mathrm{poA}, T_\mathrm{stallA}$ | [s]       | `Tpoa_Tstalla`  | Motor A transient rotor time constant; stall time delay                         | 0.095         | At least 9999 for type 1, no stalling
+$T''_\mathrm{poA}, F_\mathrm{rstA}$  | [s, -]    | `Tppoa_Frsta`   | Motor A sub-transient rotor time constant; restarting fraction                  | 0.0021        | 0 selects a single cage; unused for type 1
+$H_\mathrm{A}, V_\mathrm{rstA}$      | [s, p.u.] | `Ha_Vrsta`      | Motor A inertia constant; restart voltage                                       | 0.1           | Unused for type 1
+$e_\mathrm{trqA}, T_\mathrm{rstA}$   | [-, s]    | `Etrqa_Trsta`   | Motor A torque speed exponent; restart delay                                    | 0.0           | Unused for type 1
+$V_\mathrm{tr1A}, F_\mathrm{uvrA}$   | [p.u., -] | `Vtr1a_Fuvra`   | Motor A first trip voltage; fraction with undervoltage relays                   | 0.0           | Unused for type 3, 0 for type 1
+$T_\mathrm{tr1A}, V_\mathrm{uv1A}$   | [s, p.u.] | `Ttr1a_Vtr1a`   | Motor A first trip delay; first undervoltage relay voltage                      | 0.0           | Unused
+$F_\mathrm{tr1A}, T_\mathrm{uv1A}$   | [-, s]    | `Ftr1a_TTr1a`   | Motor A first trip fraction; first undervoltage relay delay                     | 0.0           | 0 for type 3, unused for type 1
+$V_\mathrm{rc1A}, V_\mathrm{uv2A}$   | [p.u.]    | `Vrc1a_Vtr2a`   | Motor A first reconnection voltage; second undervoltage relay voltage           | 0.0           | Unused
+$T_\mathrm{rc1A}, T_\mathrm{uv2A}$   | [s]       | `Trc1a_Ttr2a`   | Motor A first reconnection delay; second undervoltage relay delay               | 0.0           | Unused
+$V_\mathrm{tr2A}, V_\mathrm{c1offA}$ | [p.u.]    | `Vtr2a_Vc1offa` | Motor A second trip voltage; voltage at which contactors start to open          | 0.0           | Unused for type 3
+$T_\mathrm{tr2A}, V_\mathrm{c2offA}$ | [s, p.u.] | `Ttr2a_Vc2offa` | Motor A second trip delay; voltage at which all contactors are open             | 0.0           | Unused for type 3
+$F_\mathrm{tr2A}, V_\mathrm{c1onA}$  | [-, p.u.] | `Ftr2a_Vc1ona`  | Motor A second trip fraction; voltage at which all contactors are closed        | 0.0           | 0 for type 3, the opening voltage for type 1
+$V_\mathrm{rc2A}, V_\mathrm{c2onA}$  | [p.u.]    | `Vrc2a_Vc2ona`  | Motor A second reconnection voltage; voltage at which contactors start to close | 0.0           | Unused for type 3, the opening voltage for type 1
+$T_\mathrm{rc2A}, T_\mathrm{thA}$    | [s]       | `Trc2a_Ttha`    | Motor A second reconnection delay; heating time constant                        | 0.0           | Unused for type 3
+$\theta_{1,\mathrm{A}}$              | [p.u.]    | `Th1ta`         | Motor A temperature at which relays start to trip                               | 0.7           | Type 1
+$\theta_{2,\mathrm{A}}$              | [p.u.]    | `Th2ta`         | Motor A temperature at which all relays have tripped                            | 1.9           | Type 1
+$T_\mathrm{vA}$                      | [s]       | `Tva`           | Motor A voltage measurement time constant                                       | 0.025         | Type 1
+$L_\mathrm{FB}$                      | [-]       | `LFmb`          | Motor B loading factor                                                          | 0.75          | Initial power over rating
+$R_\mathrm{aB}, p_\mathrm{fB}$       | [p.u., -] | `Rsb_CompPFb`   | Motor B stator resistance; power factor                                         | 0.03          |
+$L_\mathrm{sB}, V_\mathrm{stallB}$   | [p.u.]    | `Lsb_Vstallb`   | Motor B synchronous reactance; stall voltage                                    | 1.8           | Unused for type 1
+$L'_\mathrm{B}, R_\mathrm{stallB}$   | [p.u.]    | `Lpb_Rstallb`   | Motor B transient reactance; stall resistance                                   | 0.19          |
+$L''_\mathrm{B}, X_\mathrm{stallB}$  | [p.u.]    | `Lppb_Xstallb`  | Motor B sub-transient reactance; stall reactance                                | 0.14          |
+$T'_\mathrm{poB}, T_\mathrm{stallB}$ | [s]       | `Tpob_Tstallb`  | Motor B transient rotor time constant; stall time delay                         | 0.2           | At least 9999 for type 1, no stalling
+$T''_\mathrm{poB}, F_\mathrm{rstB}$  | [s, -]    | `Tppob_Frstb`   | Motor B sub-transient rotor time constant; restarting fraction                  | 0.0026        | 0 selects a single cage; unused for type 1
+$H_\mathrm{B}, V_\mathrm{rstB}$      | [s, p.u.] | `Hb_Vrstb`      | Motor B inertia constant; restart voltage                                       | 0.5           | Unused for type 1
+$e_\mathrm{trqB}, T_\mathrm{rstB}$   | [-, s]    | `Etrqb_Trstb`   | Motor B torque speed exponent; restart delay                                    | 2.0           | Unused for type 1
+$V_\mathrm{tr1B}, F_\mathrm{uvrB}$   | [p.u., -] | `Vtr1b_Fuvrb`   | Motor B first trip voltage; fraction with undervoltage relays                   | 0.0           | Unused for type 3, 0 for type 1
+$T_\mathrm{tr1B}, V_\mathrm{uv1B}$   | [s, p.u.] | `Ttr1b_Vtr1b`   | Motor B first trip delay; first undervoltage relay voltage                      | 0.0           | Unused
+$F_\mathrm{tr1B}, T_\mathrm{uv1B}$   | [-, s]    | `Ftr1b_TTr1b`   | Motor B first trip fraction; first undervoltage relay delay                     | 0.0           | 0 for type 3, unused for type 1
+$V_\mathrm{rc1B}, V_\mathrm{uv2B}$   | [p.u.]    | `Vrc1b_Vtr2b`   | Motor B first reconnection voltage; second undervoltage relay voltage           | 0.0           | Unused
+$T_\mathrm{rc1B}, T_\mathrm{uv2B}$   | [s]       | `Trc1b_Ttr2b`   | Motor B first reconnection delay; second undervoltage relay delay               | 0.0           | Unused
+$V_\mathrm{tr2B}, V_\mathrm{c1offB}$ | [p.u.]    | `Vtr2b_Vc1offb` | Motor B second trip voltage; voltage at which contactors start to open          | 0.0           | Unused for type 3
+$T_\mathrm{tr2B}, V_\mathrm{c2offB}$ | [s, p.u.] | `Ttr2b_Vc2offb` | Motor B second trip delay; voltage at which all contactors are open             | 0.0           | Unused for type 3
+$F_\mathrm{tr2B}, V_\mathrm{c1onB}$  | [-, p.u.] | `Ftr2b_Vc1onb`  | Motor B second trip fraction; voltage at which all contactors are closed        | 0.0           | 0 for type 3, the opening voltage for type 1
+$V_\mathrm{rc2B}, V_\mathrm{c2onB}$  | [p.u.]    | `Vrc2b_Vc2onb`  | Motor B second reconnection voltage; voltage at which contactors start to close | 0.0           | Unused for type 3, the opening voltage for type 1
+$T_\mathrm{rc2B}, T_\mathrm{thB}$    | [s]       | `Trc2b_Tthb`    | Motor B second reconnection delay; heating time constant                        | 0.0           | Unused for type 3
+$\theta_{1,\mathrm{B}}$              | [p.u.]    | `Th1tb`         | Motor B temperature at which relays start to trip                               | 0.7           | Type 1
+$\theta_{2,\mathrm{B}}$              | [p.u.]    | `Th2tb`         | Motor B temperature at which all relays have tripped                            | 1.9           | Type 1
+$T_\mathrm{vB}$                      | [s]       | `Tvb`           | Motor B voltage measurement time constant                                       | 0.025         | Type 1
+$L_\mathrm{FC}$                      | [-]       | `LFmc`          | Motor C loading factor                                                          | 0.75          | Initial power over rating
+$R_\mathrm{aC}, p_\mathrm{fC}$       | [p.u., -] | `Rsc_CompPFc`   | Motor C stator resistance; power factor                                         | 0.03          |
+$L_\mathrm{sC}, V_\mathrm{stallC}$   | [p.u.]    | `Lsc_Vstallc`   | Motor C synchronous reactance; stall voltage                                    | 1.8           | Unused for type 1
+$L'_\mathrm{C}, R_\mathrm{stallC}$   | [p.u.]    | `Lpc_Rstallc`   | Motor C transient reactance; stall resistance                                   | 0.19          |
+$L''_\mathrm{C}, X_\mathrm{stallC}$  | [p.u.]    | `Lppc_Xstallc`  | Motor C sub-transient reactance; stall reactance                                | 0.14          |
+$T'_\mathrm{poC}, T_\mathrm{stallC}$ | [s]       | `Tpoc_Tstallc`  | Motor C transient rotor time constant; stall time delay                         | 0.2           | At least 9999 for type 1, no stalling
+$T''_\mathrm{poC}, F_\mathrm{rstC}$  | [s, -]    | `Tppoc_Frstc`   | Motor C sub-transient rotor time constant; restarting fraction                  | 0.0026        | 0 selects a single cage; unused for type 1
+$H_\mathrm{C}, V_\mathrm{rstC}$      | [s, p.u.] | `Hc_Vrstc`      | Motor C inertia constant; restart voltage                                       | 0.1           | Unused for type 1
+$e_\mathrm{trqC}, T_\mathrm{rstC}$   | [-, s]    | `Etrqc_Trstc`   | Motor C torque speed exponent; restart delay                                    | 2.0           | Unused for type 1
+$V_\mathrm{tr1C}, F_\mathrm{uvrC}$   | [p.u., -] | `Vtr1c_Fuvrc`   | Motor C first trip voltage; fraction with undervoltage relays                   | 0.0           | Unused for type 3, 0 for type 1
+$T_\mathrm{tr1C}, V_\mathrm{uv1C}$   | [s, p.u.] | `Ttr1c_Vtr1c`   | Motor C first trip delay; first undervoltage relay voltage                      | 0.0           | Unused
+$F_\mathrm{tr1C}, T_\mathrm{uv1C}$   | [-, s]    | `Ftr1c_TTr1c`   | Motor C first trip fraction; first undervoltage relay delay                     | 0.0           | 0 for type 3, unused for type 1
+$V_\mathrm{rc1C}, V_\mathrm{uv2C}$   | [p.u.]    | `Vrc1c_Vtr2c`   | Motor C first reconnection voltage; second undervoltage relay voltage           | 0.0           | Unused
+$T_\mathrm{rc1C}, T_\mathrm{uv2C}$   | [s]       | `Trc1c_Ttr2c`   | Motor C first reconnection delay; second undervoltage relay delay               | 0.0           | Unused
+$V_\mathrm{tr2C}, V_\mathrm{c1offC}$ | [p.u.]    | `Vtr2c_Vc1offc` | Motor C second trip voltage; voltage at which contactors start to open          | 0.0           | Unused for type 3
+$T_\mathrm{tr2C}, V_\mathrm{c2offC}$ | [s, p.u.] | `Ttr2c_Vc2offc` | Motor C second trip delay; voltage at which all contactors are open             | 0.0           | Unused for type 3
+$F_\mathrm{tr2C}, V_\mathrm{c1onC}$  | [-, p.u.] | `Ftr2c_Vc1onc`  | Motor C second trip fraction; voltage at which all contactors are closed        | 0.0           | 0 for type 3, the opening voltage for type 1
+$V_\mathrm{rc2C}, V_\mathrm{c2onC}$  | [p.u.]    | `Vrc2c_Vc2onc`  | Motor C second reconnection voltage; voltage at which contactors start to close | 0.0           | Unused for type 3, the opening voltage for type 1
+$T_\mathrm{rc2C}, T_\mathrm{thC}$    | [s]       | `Trc2c_Tthc`    | Motor C second reconnection delay; heating time constant                        | 0.0           | Unused for type 3
+$\theta_{1,\mathrm{C}}$              | [p.u.]    | `Th1tc`         | Motor C temperature at which relays start to trip                               | 0.7           | Type 1
+$\theta_{2,\mathrm{C}}$              | [p.u.]    | `Th2tc`         | Motor C temperature at which all relays have tripped                            | 1.9           | Type 1
+$T_\mathrm{vC}$                      | [s]       | `Tvc`           | Motor C voltage measurement time constant                                       | 0.025         | Type 1
+$L_\mathrm{FD}$                      | [-]       | `LFmd`          | Motor D loading factor                                                          | 1.0           | Initial power over rating
+$R_\mathrm{aD}, p_\mathrm{fD}$       | [p.u., -] | `Rsd_CompPFd`   | Motor D stator resistance; power factor                                         | 0.98          |
+$L_\mathrm{sD}, V_\mathrm{stallD}$   | [p.u.]    | `Lsd_Vstalld`   | Motor D synchronous reactance; stall voltage                                    | 0.45          | Unused for type 1
+$L'_\mathrm{D}, R_\mathrm{stallD}$   | [p.u.]    | `Lpd_Rstalld`   | Motor D transient reactance; stall resistance                                   | 0.1           |
+$L''_\mathrm{D}, X_\mathrm{stallD}$  | [p.u.]    | `Lppd_Xstalld`  | Motor D sub-transient reactance; stall reactance                                | 0.1           |
+$T'_\mathrm{poD}, T_\mathrm{stallD}$ | [s]       | `Tpod_Tstalld`  | Motor D transient rotor time constant; stall time delay                         | 9999.0        | At least 9999 for type 1, no stalling
+$T''_\mathrm{poD}, F_\mathrm{rstD}$  | [s, -]    | `Tppod_Frstd`   | Motor D sub-transient rotor time constant; restarting fraction                  | 0.2           | 0 selects a single cage; unused for type 1
+$H_\mathrm{D}, V_\mathrm{rstD}$      | [s, p.u.] | `Hd_Vrstd`      | Motor D inertia constant; restart voltage                                       | 0.95          | Unused for type 1
+$e_\mathrm{trqD}, T_\mathrm{rstD}$   | [-, s]    | `Etrqd_Trstd`   | Motor D torque speed exponent; restart delay                                    | 0.3           | Unused for type 1
+$V_\mathrm{tr1D}, F_\mathrm{uvrD}$   | [p.u., -] | `Vtr1d_Fuvrd`   | Motor D first trip voltage; fraction with undervoltage relays                   | 0.0           | Unused for type 3, 0 for type 1
+$T_\mathrm{tr1D}, V_\mathrm{uv1D}$   | [s, p.u.] | `Ttr1d_Vtr1d`   | Motor D first trip delay; first undervoltage relay voltage                      | 0.0           | Unused
+$F_\mathrm{tr1D}, T_\mathrm{uv1D}$   | [-, s]    | `Ftr1d_TTr1d`   | Motor D first trip fraction; first undervoltage relay delay                     | 0.0           | 0 for type 3, unused for type 1
+$V_\mathrm{rc1D}, V_\mathrm{uv2D}$   | [p.u.]    | `Vrc1d_Vtr2d`   | Motor D first reconnection voltage; second undervoltage relay voltage           | 0.0           | Unused
+$T_\mathrm{rc1D}, T_\mathrm{uv2D}$   | [s]       | `Trc1d_Ttr2d`   | Motor D first reconnection delay; second undervoltage relay delay               | 0.0           | Unused
+$V_\mathrm{tr2D}, V_\mathrm{c1offD}$ | [p.u.]    | `Vtr2d_Vc1offd` | Motor D second trip voltage; voltage at which contactors start to open          | 0.5           | Unused for type 3
+$T_\mathrm{tr2D}, V_\mathrm{c2offD}$ | [s, p.u.] | `Ttr2d_Vc2offd` | Motor D second trip delay; voltage at which all contactors are open             | 0.4           | Unused for type 3
+$F_\mathrm{tr2D}, V_\mathrm{c1onD}$  | [-, p.u.] | `Ftr2d_Vc1ond`  | Motor D second trip fraction; voltage at which all contactors are closed        | 0.5           | 0 for type 3, the opening voltage for type 1
+$V_\mathrm{rc2D}, V_\mathrm{c2onD}$  | [p.u.]    | `Vrc2d_Vc2ond`  | Motor D second reconnection voltage; voltage at which contactors start to close | 0.4           | Unused for type 3, the opening voltage for type 1
+$T_\mathrm{rc2D}, T_\mathrm{thD}$    | [s]       | `Trc2d_Tthd`    | Motor D second reconnection delay; heating time constant                        | 15.0          | Unused for type 3
+$\theta_{1,\mathrm{D}}$              | [p.u.]    | `Th1td`         | Motor D temperature at which relays start to trip                               | 0.7           | Type 1
+$\theta_{2,\mathrm{D}}$              | [p.u.]    | `Th2td`         | Motor D temperature at which all relays have tripped                            | 1.9           | Type 1
+$T_\mathrm{vD}$                      | [s]       | `Tvd`           | Motor D voltage measurement time constant                                       | 0.025         | Type 1
+
+Omitted parameters default to the typical value.
+
+### Parameter Validation
+
+```math
+\begin{aligned}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_\mathrm{vA}, T_\mathrm{vB}, T_\mathrm{vC}, T_\mathrm{vD}\} \\
+  R_\mathrm{fdr}, X_\mathrm{fdr}, F_\mathrm{b}, X_\mathrm{xf}, F_\mathrm{mA}, F_\mathrm{mB}, F_\mathrm{mC}, F_\mathrm{mD}, F_\mathrm{el}, P_\mathrm{1e}, P_\mathrm{2e}, Q_\mathrm{1e}, Q_\mathrm{2e}, T''_\mathrm{poA}, F_\mathrm{rstA}, e_\mathrm{trqA}, T_\mathrm{rstA}, T''_\mathrm{poB}, F_\mathrm{rstB}, e_\mathrm{trqB}, T_\mathrm{rstB}, T''_\mathrm{poC}, F_\mathrm{rstC}, e_\mathrm{trqC}, T_\mathrm{rstC}, T''_\mathrm{poD}, F_\mathrm{rstD}, e_\mathrm{trqD}, T_\mathrm{rstD} &\ge 0 \\
+  M_\mathrm{LTC} &= 0 \\
+  T^\mathrm{step} > 0,\; T^{\min} &< T^{\max} \\
+  T^{\min} + T_\mathrm{fixls} &> 1 \\
+  0 < V^{\min} &\le V^{\max} \\
+  T_\mathrm{fixhs}, T_\mathrm{fixls} &> 0 \\
+  F_\mathrm{b} &\le 1 \\
+  F_\mathrm{st} &\ge 0 \\
+  0 < V_{d2} &< V_{d1} \\
+  0 < |p_\mathrm{fel}|, |p_\mathrm{fs}| &\le 1 \\
+  F_\mathrm{rcel} &= 1 \quad F_\mathrm{el} > 0 \\
+  M_{\mathrm{typ}k} &\in \{1, 3\} \\
+  L_{\mathrm{F}k} &> 0 \\
+  0 < L'_k &< L_{\mathrm{s}k} \quad M_{\mathrm{typ}k} = 3 \\
+  0 < L''_k &\le L'_k \quad M_{\mathrm{typ}k} = 3,\; T''_{\mathrm{po}k} > 0 \\
+  R_{\mathrm{a}k} \ge 0,\; T'_{\mathrm{po}k}, H_k &> 0 \quad M_{\mathrm{typ}k} = 3 \\
+  F_{\mathrm{tr1}k} = F_{\mathrm{tr2}k} &= 0 \quad M_{\mathrm{typ}k} = 3,\; F_{\mathrm{m}k} > 0 \\
+  0 < p_{\mathrm{f}k} &\le 1 \quad M_{\mathrm{typ}k} = 1 \\
+  R_{\mathrm{stall}k} \ge 0,\; X_{\mathrm{stall}k} &> 0 \quad M_{\mathrm{typ}k} = 1 \\
+  0 \le V_{\mathrm{c2off}k} &< V_{\mathrm{c1off}k} \quad M_{\mathrm{typ}k} = 1 \\
+  T_{\mathrm{th}k} > 0,\; 0 < \theta_{1,k} &< \theta_{2,k} \quad M_{\mathrm{typ}k} = 1 \\
+  T_{\mathrm{stall}k} &\ge 9999 \quad M_{\mathrm{typ}k} = 1,\; F_{\mathrm{m}k} > 0 \\
+  F_{\mathrm{uvr}k} &= 0 \quad M_{\mathrm{typ}k} = 1,\; F_{\mathrm{m}k} > 0 \\
+  V_{\mathrm{c1on}k} = V_{\mathrm{c1off}k},\; V_{\mathrm{c2on}k} &= V_{\mathrm{c2off}k} \quad M_{\mathrm{typ}k} = 1,\; F_{\mathrm{m}k} > 0
+\end{aligned}
+```
+
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
+
+### Model Derived Parameters
+
+```math
+\begin{aligned}
+  m_{3,k} &= \begin{cases} 1 & M_{\mathrm{typ}k} = 3,\; F_{\mathrm{m}k} > 0 \\
+  0 & \text{otherwise} \end{cases} \\
+  m_{1,k} &= \begin{cases} 1 & M_{\mathrm{typ}k} = 1,\; F_{\mathrm{m}k} > 0 \\
+  0 & \text{otherwise} \end{cases} \\
+  X_{\mathrm{src}k} &= \begin{cases} L''_k & T''_{\mathrm{po}k} > 0 \\
+  L'_k & T''_{\mathrm{po}k} = 0 \end{cases} \\
+  T_k &= \begin{cases} T''_{\mathrm{po}k} & T''_{\mathrm{po}k} > 0 \\
+  10^{-3}\ \text{s} & T''_{\mathrm{po}k} = 0 \end{cases} \\
+  \Delta X_k &= m_{3,k}(L_{\mathrm{s}k} - L'_k) \\
+  \Delta X'_k &= m_{3,k}(L'_k - X_{\mathrm{src}k}) \\
+  G_{\mathrm{z}k} &= \dfrac{m_{3,k} R_{\mathrm{a}k}}{R_{\mathrm{a}k}^2 + X_{\mathrm{src}k}^2} \\
+  B_{\mathrm{z}k} &= \dfrac{m_{3,k} X_{\mathrm{src}k}}{R_{\mathrm{a}k}^2 + X_{\mathrm{src}k}^2} \\
+  G_{\mathrm{stall}k} &= \dfrac{R_{\mathrm{stall}k}}{R_{\mathrm{stall}k}^2 + X_{\mathrm{stall}k}^2} \\
+  B_{\mathrm{stall}k} &= \dfrac{X_{\mathrm{stall}k}}{R_{\mathrm{stall}k}^2 + X_{\mathrm{stall}k}^2} \\
+  T_\mathrm{f} &= 0.05 \\
+  K_{P2} &= 12 \\
+  N_{P2} &= 3.2 \\
+  K_{Q1} &= 6 \\
+  N_{Q1} &= 2 \\
+  K_{Q2} &= 11 \\
+  N_{Q2} &= 2.5 \\
+  K_\mathrm{pf} &= 1 \\
+  K_\mathrm{qf} &= -3.3 \\
+  V_\mathrm{brk}^\ast &= 0.86 \\
+  F_\mathrm{st} &= 1 - F_\mathrm{el} - \sum_k F_{\mathrm{m}k} \\
+  P_3 &= 1 - P_\mathrm{1c} - P_\mathrm{2c} \\
+  Q_3 &= 1 - Q_\mathrm{1c} - Q_\mathrm{2c} \\
+  k_\mathrm{el} &= \dfrac{1}{p_\mathrm{fel}}\sqrt{1 - p_\mathrm{fel}^2} \\
+  k_\mathrm{st} &= \dfrac{1}{p_\mathrm{fs}}\sqrt{1 - p_\mathrm{fs}^2} \\
+  T_G &= 10^{-3} \\
+  V_\mathrm{lo} &= 0.1 \\
+  X_\mathrm{t} &= X_\mathrm{xf} T_\mathrm{fixhs}^2
+\end{aligned}
+```
+
+The index $k$ is the motor, A to D. A motor of one type draws no current
+through the equations of the other type.
+
+## Model Ports
+
+Name   | Port  | Init  | Description
+-------|-------|-------|---------------------------------
+`bus`  | Bus   | Known | Terminal bus voltage
+`freq` | Input | Known | Bus frequency, absolute per unit
+
+## Model Variables
+
+### Internal Variables
+
+#### Differential
+
+Symbol               | Units  | Description                                        | Note
+---------------------|--------|----------------------------------------------------|-----
+$\omega_\mathrm{A}$  | [p.u.] | Motor A speed deviation                            |
+$E'_{r,\mathrm{A}}$  | [p.u.] | Motor A transient voltage, real component          |
+$E'_{i,\mathrm{A}}$  | [p.u.] | Motor A transient voltage, imaginary component     |
+$E''_{r,\mathrm{A}}$ | [p.u.] | Motor A sub-transient voltage, real component      |
+$E''_{i,\mathrm{A}}$ | [p.u.] | Motor A sub-transient voltage, imaginary component |
+$V_\mathrm{fA}$      | [p.u.] | Motor A filtered voltage                           |
+$\theta_\mathrm{A}$  | [p.u.] | Motor A temperature                                |
+$\omega_\mathrm{B}$  | [p.u.] | Motor B speed deviation                            |
+$E'_{r,\mathrm{B}}$  | [p.u.] | Motor B transient voltage, real component          |
+$E'_{i,\mathrm{B}}$  | [p.u.] | Motor B transient voltage, imaginary component     |
+$E''_{r,\mathrm{B}}$ | [p.u.] | Motor B sub-transient voltage, real component      |
+$E''_{i,\mathrm{B}}$ | [p.u.] | Motor B sub-transient voltage, imaginary component |
+$V_\mathrm{fB}$      | [p.u.] | Motor B filtered voltage                           |
+$\theta_\mathrm{B}$  | [p.u.] | Motor B temperature                                |
+$\omega_\mathrm{C}$  | [p.u.] | Motor C speed deviation                            |
+$E'_{r,\mathrm{C}}$  | [p.u.] | Motor C transient voltage, real component          |
+$E'_{i,\mathrm{C}}$  | [p.u.] | Motor C transient voltage, imaginary component     |
+$E''_{r,\mathrm{C}}$ | [p.u.] | Motor C sub-transient voltage, real component      |
+$E''_{i,\mathrm{C}}$ | [p.u.] | Motor C sub-transient voltage, imaginary component |
+$V_\mathrm{fC}$      | [p.u.] | Motor C filtered voltage                           |
+$\theta_\mathrm{C}$  | [p.u.] | Motor C temperature                                |
+$\omega_\mathrm{D}$  | [p.u.] | Motor D speed deviation                            |
+$E'_{r,\mathrm{D}}$  | [p.u.] | Motor D transient voltage, real component          |
+$E'_{i,\mathrm{D}}$  | [p.u.] | Motor D transient voltage, imaginary component     |
+$E''_{r,\mathrm{D}}$ | [p.u.] | Motor D sub-transient voltage, real component      |
+$E''_{i,\mathrm{D}}$ | [p.u.] | Motor D sub-transient voltage, imaginary component |
+$V_\mathrm{fD}$      | [p.u.] | Motor D filtered voltage                           |
+$\theta_\mathrm{D}$  | [p.u.] | Motor D temperature                                |
+$f_\Delta$           | [p.u.] | Filtered frequency deviation                       |
+$G_\mathrm{el}$      | [p.u.] | Electronic load conductance                        |
+$G_\mathrm{s}$       | [p.u.] | Static load conductance                            |
+$B_\mathrm{s}$       | [p.u.] | Static load susceptance                            |
+
+#### Algebraic
+
+Symbol             | Units  | Description                                      | Note
+-------------------|--------|--------------------------------------------------|------------
+$V_{\mathrm{s},r}$ | [p.u.] | Low-side bus voltage, real component             |
+$V_{\mathrm{s},i}$ | [p.u.] | Low-side bus voltage, imaginary component        |
+$V_{\mathrm{L},r}$ | [p.u.] | Load bus voltage, real component                 |
+$V_{\mathrm{L},i}$ | [p.u.] | Load bus voltage, imaginary component            |
+$I_{\mathrm{f},r}$ | [p.u.] | Feeder current, real component                   |
+$I_{\mathrm{f},i}$ | [p.u.] | Feeder current, imaginary component              |
+$G_\mathrm{mA}$    | [p.u.] | Motor A conductance before contactors and relays |
+$B_\mathrm{mA}$    | [p.u.] | Motor A susceptance before contactors and relays |
+$I_{r,\mathrm{A}}$ | [p.u.] | Motor A current, real component                  | Motor base
+$I_{i,\mathrm{A}}$ | [p.u.] | Motor A current, imaginary component             | Motor base
+$G_\mathrm{mB}$    | [p.u.] | Motor B conductance before contactors and relays |
+$B_\mathrm{mB}$    | [p.u.] | Motor B susceptance before contactors and relays |
+$I_{r,\mathrm{B}}$ | [p.u.] | Motor B current, real component                  | Motor base
+$I_{i,\mathrm{B}}$ | [p.u.] | Motor B current, imaginary component             | Motor base
+$G_\mathrm{mC}$    | [p.u.] | Motor C conductance before contactors and relays |
+$B_\mathrm{mC}$    | [p.u.] | Motor C susceptance before contactors and relays |
+$I_{r,\mathrm{C}}$ | [p.u.] | Motor C current, real component                  | Motor base
+$I_{i,\mathrm{C}}$ | [p.u.] | Motor C current, imaginary component             | Motor base
+$G_\mathrm{mD}$    | [p.u.] | Motor D conductance before contactors and relays |
+$B_\mathrm{mD}$    | [p.u.] | Motor D susceptance before contactors and relays |
+$I_{r,\mathrm{D}}$ | [p.u.] | Motor D current, real component                  | Motor base
+$I_{i,\mathrm{D}}$ | [p.u.] | Motor D current, imaginary component             | Motor base
+$I_r$              | [p.u.] | Terminal current, real component                 | System base
+$I_i$              | [p.u.] | Terminal current, imaginary component            | System base
+
+### External Variables
+
+#### Differential
+
+None.
+
+#### Algebraic
+
+Symbol | Units  | Description                           | Note
+-------|--------|---------------------------------------|-------------------
+$V_r$  | [p.u.] | Terminal voltage, real component      | Bus input
+$V_i$  | [p.u.] | Terminal voltage, imaginary component | Bus input
+$f$    | [p.u.] | Bus frequency, absolute per unit      | Signal port `freq`
+
+## Model Equations
+
+Functions: [`below`](../../../../CommonMath.md#below), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`ramp`](../../../../CommonMath.md#ramp).
+
+```math
+\begin{aligned}
+  V_\mathrm{L} &= \sqrt{V_{\mathrm{L},r}^2 + V_{\mathrm{L},i}^2} \\
+  \omega_0 &= 2\pi f_\mathrm{base} \\
+  F_{r,k} &= -\dfrac{1}{T'_{\mathrm{po}k}}(E'_{r,k} + \Delta X_k I_{i,k}) \\
+  F_{i,k} &= -\dfrac{1}{T'_{\mathrm{po}k}}(E'_{i,k} - \Delta X_k I_{r,k}) \\
+  T_{\mathrm{e}k} &= E''_{r,k} I_{r,k} + E''_{i,k} I_{i,k} \\
+  T_{\mathrm{m}k} &= T_{\mathrm{load}k}|1 + \omega_k|^{e_{\mathrm{trq}k}} \\
+  V_{\mathrm{up}k} &= \text{ramp}(V_{\mathrm{f}k} - V_\mathrm{brk}^\ast) \\
+  V_{\mathrm{dn}k} &= \text{ramp}(V_\mathrm{brk}^\ast - V_{\mathrm{f}k}) \\
+  P_{\mathrm{run}k} &= (P_{0,k} + K_{P2} V_{\mathrm{dn}k}^{N_{P2}})(1 + K_\mathrm{pf}f_\Delta) \\
+  Q_{\mathrm{run}k} &= (Q_{0,k} + K_{Q1} V_{\mathrm{up}k}^{N_{Q1}} + K_{Q2} V_{\mathrm{dn}k}^{N_{Q2}})(1 + K_\mathrm{qf}f_\Delta) \\
+  s_{\mathrm{st}k} &= \text{below}(V_{\mathrm{f}k};\, V_{\mathrm{sb}k}) \\
+  K_{\mathrm{con}k} &= \text{linseg}(V_{\mathrm{f}k};\, V_{\mathrm{c2off}k}, V_{\mathrm{c1off}k}, 1) \\
+  K_{\mathrm{on}k} &= K_{\mathrm{con}k}\left[1 - \text{linseg}(\theta_k;\, \theta_{1,k}, \theta_{2,k}, 1)\right] \\
+  F_\mathrm{vl} &= \text{linseg}(V_\mathrm{L};\, V_{d2}, V_{d1}, 1) \\
+  V_\mathrm{x} &= \text{max}(V_\mathrm{L},\, V_\mathrm{lo}) \\
+  G_\mathrm{L} &= G_\mathrm{el} + G_\mathrm{s} \\
+  B_\mathrm{L} &= k_\mathrm{el} G_\mathrm{el} + B_\mathrm{s} \\
+  I_{\mathrm{L},r} &= \sum_k W_k I_{r,k} + G_\mathrm{L} V_{\mathrm{L},r} + B_\mathrm{L} V_{\mathrm{L},i} \\
+  I_{\mathrm{L},i} &= \sum_k W_k I_{i,k} + G_\mathrm{L} V_{\mathrm{L},i} - B_\mathrm{L} V_{\mathrm{L},r}
+\end{aligned}
+```
+
+### Internal Equations
+
+#### Differential
+
+```math
+\begin{aligned}
+  0 &= -\dot{\omega}_\mathrm{A} + \dfrac{1}{2H_\mathrm{A}}(T_\mathrm{eA} - T_\mathrm{mA}) \\
+  0 &= -\dot{E}'_{r,\mathrm{A}} + F_{r,\mathrm{A}} - \omega_0 \omega_\mathrm{A} E'_{i,\mathrm{A}} \\
+  0 &= -\dot{E}'_{i,\mathrm{A}} + F_{i,\mathrm{A}} + \omega_0 \omega_\mathrm{A} E'_{r,\mathrm{A}} \\
+  0 &= -\dot{E}''_{r,\mathrm{A}} + F_{r,\mathrm{A}} + \dfrac{1}{T_\mathrm{A}}(E'_{r,\mathrm{A}} - E''_{r,\mathrm{A}} - \Delta X'_\mathrm{A} I_{i,\mathrm{A}}) - \omega_0 \omega_\mathrm{A} E''_{i,\mathrm{A}} \\
+  0 &= -\dot{E}''_{i,\mathrm{A}} + F_{i,\mathrm{A}} + \dfrac{1}{T_\mathrm{A}}(E'_{i,\mathrm{A}} - E''_{i,\mathrm{A}} + \Delta X'_\mathrm{A} I_{r,\mathrm{A}}) + \omega_0 \omega_\mathrm{A} E''_{r,\mathrm{A}} \\
+  0 &= -\dot{V}_\mathrm{fA} + \dfrac{1}{T_\mathrm{vA}}(V_\mathrm{L} - V_\mathrm{fA}) \\
+  0 &= -\dot{\theta}_\mathrm{A} + \dfrac{1}{T_\mathrm{thA}}\left[R_\mathrm{stallA} K_\mathrm{conA}^2 V_\mathrm{fA}^2(G_\mathrm{mA}^2 + B_\mathrm{mA}^2) - \theta_\mathrm{A}\right] \\
+  0 &= -\dot{\omega}_\mathrm{B} + \dfrac{1}{2H_\mathrm{B}}(T_\mathrm{eB} - T_\mathrm{mB}) \\
+  0 &= -\dot{E}'_{r,\mathrm{B}} + F_{r,\mathrm{B}} - \omega_0 \omega_\mathrm{B} E'_{i,\mathrm{B}} \\
+  0 &= -\dot{E}'_{i,\mathrm{B}} + F_{i,\mathrm{B}} + \omega_0 \omega_\mathrm{B} E'_{r,\mathrm{B}} \\
+  0 &= -\dot{E}''_{r,\mathrm{B}} + F_{r,\mathrm{B}} + \dfrac{1}{T_\mathrm{B}}(E'_{r,\mathrm{B}} - E''_{r,\mathrm{B}} - \Delta X'_\mathrm{B} I_{i,\mathrm{B}}) - \omega_0 \omega_\mathrm{B} E''_{i,\mathrm{B}} \\
+  0 &= -\dot{E}''_{i,\mathrm{B}} + F_{i,\mathrm{B}} + \dfrac{1}{T_\mathrm{B}}(E'_{i,\mathrm{B}} - E''_{i,\mathrm{B}} + \Delta X'_\mathrm{B} I_{r,\mathrm{B}}) + \omega_0 \omega_\mathrm{B} E''_{r,\mathrm{B}} \\
+  0 &= -\dot{V}_\mathrm{fB} + \dfrac{1}{T_\mathrm{vB}}(V_\mathrm{L} - V_\mathrm{fB}) \\
+  0 &= -\dot{\theta}_\mathrm{B} + \dfrac{1}{T_\mathrm{thB}}\left[R_\mathrm{stallB} K_\mathrm{conB}^2 V_\mathrm{fB}^2(G_\mathrm{mB}^2 + B_\mathrm{mB}^2) - \theta_\mathrm{B}\right] \\
+  0 &= -\dot{\omega}_\mathrm{C} + \dfrac{1}{2H_\mathrm{C}}(T_\mathrm{eC} - T_\mathrm{mC}) \\
+  0 &= -\dot{E}'_{r,\mathrm{C}} + F_{r,\mathrm{C}} - \omega_0 \omega_\mathrm{C} E'_{i,\mathrm{C}} \\
+  0 &= -\dot{E}'_{i,\mathrm{C}} + F_{i,\mathrm{C}} + \omega_0 \omega_\mathrm{C} E'_{r,\mathrm{C}} \\
+  0 &= -\dot{E}''_{r,\mathrm{C}} + F_{r,\mathrm{C}} + \dfrac{1}{T_\mathrm{C}}(E'_{r,\mathrm{C}} - E''_{r,\mathrm{C}} - \Delta X'_\mathrm{C} I_{i,\mathrm{C}}) - \omega_0 \omega_\mathrm{C} E''_{i,\mathrm{C}} \\
+  0 &= -\dot{E}''_{i,\mathrm{C}} + F_{i,\mathrm{C}} + \dfrac{1}{T_\mathrm{C}}(E'_{i,\mathrm{C}} - E''_{i,\mathrm{C}} + \Delta X'_\mathrm{C} I_{r,\mathrm{C}}) + \omega_0 \omega_\mathrm{C} E''_{r,\mathrm{C}} \\
+  0 &= -\dot{V}_\mathrm{fC} + \dfrac{1}{T_\mathrm{vC}}(V_\mathrm{L} - V_\mathrm{fC}) \\
+  0 &= -\dot{\theta}_\mathrm{C} + \dfrac{1}{T_\mathrm{thC}}\left[R_\mathrm{stallC} K_\mathrm{conC}^2 V_\mathrm{fC}^2(G_\mathrm{mC}^2 + B_\mathrm{mC}^2) - \theta_\mathrm{C}\right] \\
+  0 &= -\dot{\omega}_\mathrm{D} + \dfrac{1}{2H_\mathrm{D}}(T_\mathrm{eD} - T_\mathrm{mD}) \\
+  0 &= -\dot{E}'_{r,\mathrm{D}} + F_{r,\mathrm{D}} - \omega_0 \omega_\mathrm{D} E'_{i,\mathrm{D}} \\
+  0 &= -\dot{E}'_{i,\mathrm{D}} + F_{i,\mathrm{D}} + \omega_0 \omega_\mathrm{D} E'_{r,\mathrm{D}} \\
+  0 &= -\dot{E}''_{r,\mathrm{D}} + F_{r,\mathrm{D}} + \dfrac{1}{T_\mathrm{D}}(E'_{r,\mathrm{D}} - E''_{r,\mathrm{D}} - \Delta X'_\mathrm{D} I_{i,\mathrm{D}}) - \omega_0 \omega_\mathrm{D} E''_{i,\mathrm{D}} \\
+  0 &= -\dot{E}''_{i,\mathrm{D}} + F_{i,\mathrm{D}} + \dfrac{1}{T_\mathrm{D}}(E'_{i,\mathrm{D}} - E''_{i,\mathrm{D}} + \Delta X'_\mathrm{D} I_{r,\mathrm{D}}) + \omega_0 \omega_\mathrm{D} E''_{r,\mathrm{D}} \\
+  0 &= -\dot{V}_\mathrm{fD} + \dfrac{1}{T_\mathrm{vD}}(V_\mathrm{L} - V_\mathrm{fD}) \\
+  0 &= -\dot{\theta}_\mathrm{D} + \dfrac{1}{T_\mathrm{thD}}\left[R_\mathrm{stallD} K_\mathrm{conD}^2 V_\mathrm{fD}^2(G_\mathrm{mD}^2 + B_\mathrm{mD}^2) - \theta_\mathrm{D}\right] \\
+  0 &= -\dot{f}_\Delta + \dfrac{1}{T_\mathrm{f}}(f - 1 - f_\Delta) \\
+  0 &= -\dot{G}_\mathrm{el} + \dfrac{1}{T_G}\left(\dfrac{F_\mathrm{vl} P_\mathrm{el0}}{V_\mathrm{x}^2} - G_\mathrm{el}\right) \\
+  0 &= -\dot{G}_\mathrm{s} + \dfrac{1}{T_G}\left[\dfrac{P_\mathrm{st0}}{V_\mathrm{x}^2}(P_\mathrm{1c}V_\mathrm{x}^{P_\mathrm{1e}} + P_\mathrm{2c}V_\mathrm{x}^{P_\mathrm{2e}} + P_3)(1 + P_\mathrm{frq}(f - 1)) - G_\mathrm{s}\right] \\
+  0 &= -\dot{B}_\mathrm{s} + \dfrac{1}{T_G}\left[\dfrac{Q_\mathrm{st0}}{V_\mathrm{x}^2}(Q_\mathrm{1c}V_\mathrm{x}^{Q_\mathrm{1e}} + Q_\mathrm{2c}V_\mathrm{x}^{Q_\mathrm{2e}} + Q_3)(1 + Q_\mathrm{frq}(f - 1)) - B_\mathrm{s}\right]
+\end{aligned}
+```
+
+#### Algebraic
+
+```math
+\begin{aligned}
+  0 &= -V_{\mathrm{s},r} + k_\mathrm{t}(V_r - k_\mathrm{base} X_\mathrm{t} I_i) \\
+  0 &= -V_{\mathrm{s},i} + k_\mathrm{t}(V_i + k_\mathrm{base} X_\mathrm{t} I_r) \\
+  0 &= -V_{\mathrm{L},r} + V_{\mathrm{s},r} - R_\mathrm{f} I_{\mathrm{f},r} + X_\mathrm{f} I_{\mathrm{f},i} \\
+  0 &= -V_{\mathrm{L},i} + V_{\mathrm{s},i} - R_\mathrm{f} I_{\mathrm{f},i} - X_\mathrm{f} I_{\mathrm{f},r} \\
+  0 &= -I_{\mathrm{f},r} + I_{\mathrm{L},r} - B_\mathrm{f2} V_{\mathrm{L},i} \\
+  0 &= -I_{\mathrm{f},i} + I_{\mathrm{L},i} + B_\mathrm{f2} V_{\mathrm{L},r} \\
+  0 &= -G_\mathrm{mA} + m_{1,\mathrm{A}}\left[(1 - s_\mathrm{stA})\dfrac{P_\mathrm{runA}}{V_\mathrm{fA}^2} + s_\mathrm{stA} G_\mathrm{stallA}\right] \\
+  0 &= -B_\mathrm{mA} + m_{1,\mathrm{A}}\left[(1 - s_\mathrm{stA})\dfrac{Q_\mathrm{runA}}{V_\mathrm{fA}^2} + s_\mathrm{stA} B_\mathrm{stallA}\right] \\
+  0 &= -I_{r,\mathrm{A}} + G_\mathrm{zA}(V_{\mathrm{L},r} - E''_{r,\mathrm{A}}) + B_\mathrm{zA}(V_{\mathrm{L},i} - E''_{i,\mathrm{A}}) + K_\mathrm{onA}(G_\mathrm{mA} V_{\mathrm{L},r} + B_\mathrm{mA} V_{\mathrm{L},i}) \\
+  0 &= -I_{i,\mathrm{A}} + G_\mathrm{zA}(V_{\mathrm{L},i} - E''_{i,\mathrm{A}}) - B_\mathrm{zA}(V_{\mathrm{L},r} - E''_{r,\mathrm{A}}) + K_\mathrm{onA}(G_\mathrm{mA} V_{\mathrm{L},i} - B_\mathrm{mA} V_{\mathrm{L},r}) \\
+  0 &= -G_\mathrm{mB} + m_{1,\mathrm{B}}\left[(1 - s_\mathrm{stB})\dfrac{P_\mathrm{runB}}{V_\mathrm{fB}^2} + s_\mathrm{stB} G_\mathrm{stallB}\right] \\
+  0 &= -B_\mathrm{mB} + m_{1,\mathrm{B}}\left[(1 - s_\mathrm{stB})\dfrac{Q_\mathrm{runB}}{V_\mathrm{fB}^2} + s_\mathrm{stB} B_\mathrm{stallB}\right] \\
+  0 &= -I_{r,\mathrm{B}} + G_\mathrm{zB}(V_{\mathrm{L},r} - E''_{r,\mathrm{B}}) + B_\mathrm{zB}(V_{\mathrm{L},i} - E''_{i,\mathrm{B}}) + K_\mathrm{onB}(G_\mathrm{mB} V_{\mathrm{L},r} + B_\mathrm{mB} V_{\mathrm{L},i}) \\
+  0 &= -I_{i,\mathrm{B}} + G_\mathrm{zB}(V_{\mathrm{L},i} - E''_{i,\mathrm{B}}) - B_\mathrm{zB}(V_{\mathrm{L},r} - E''_{r,\mathrm{B}}) + K_\mathrm{onB}(G_\mathrm{mB} V_{\mathrm{L},i} - B_\mathrm{mB} V_{\mathrm{L},r}) \\
+  0 &= -G_\mathrm{mC} + m_{1,\mathrm{C}}\left[(1 - s_\mathrm{stC})\dfrac{P_\mathrm{runC}}{V_\mathrm{fC}^2} + s_\mathrm{stC} G_\mathrm{stallC}\right] \\
+  0 &= -B_\mathrm{mC} + m_{1,\mathrm{C}}\left[(1 - s_\mathrm{stC})\dfrac{Q_\mathrm{runC}}{V_\mathrm{fC}^2} + s_\mathrm{stC} B_\mathrm{stallC}\right] \\
+  0 &= -I_{r,\mathrm{C}} + G_\mathrm{zC}(V_{\mathrm{L},r} - E''_{r,\mathrm{C}}) + B_\mathrm{zC}(V_{\mathrm{L},i} - E''_{i,\mathrm{C}}) + K_\mathrm{onC}(G_\mathrm{mC} V_{\mathrm{L},r} + B_\mathrm{mC} V_{\mathrm{L},i}) \\
+  0 &= -I_{i,\mathrm{C}} + G_\mathrm{zC}(V_{\mathrm{L},i} - E''_{i,\mathrm{C}}) - B_\mathrm{zC}(V_{\mathrm{L},r} - E''_{r,\mathrm{C}}) + K_\mathrm{onC}(G_\mathrm{mC} V_{\mathrm{L},i} - B_\mathrm{mC} V_{\mathrm{L},r}) \\
+  0 &= -G_\mathrm{mD} + m_{1,\mathrm{D}}\left[(1 - s_\mathrm{stD})\dfrac{P_\mathrm{runD}}{V_\mathrm{fD}^2} + s_\mathrm{stD} G_\mathrm{stallD}\right] \\
+  0 &= -B_\mathrm{mD} + m_{1,\mathrm{D}}\left[(1 - s_\mathrm{stD})\dfrac{Q_\mathrm{runD}}{V_\mathrm{fD}^2} + s_\mathrm{stD} B_\mathrm{stallD}\right] \\
+  0 &= -I_{r,\mathrm{D}} + G_\mathrm{zD}(V_{\mathrm{L},r} - E''_{r,\mathrm{D}}) + B_\mathrm{zD}(V_{\mathrm{L},i} - E''_{i,\mathrm{D}}) + K_\mathrm{onD}(G_\mathrm{mD} V_{\mathrm{L},r} + B_\mathrm{mD} V_{\mathrm{L},i}) \\
+  0 &= -I_{i,\mathrm{D}} + G_\mathrm{zD}(V_{\mathrm{L},i} - E''_{i,\mathrm{D}}) - B_\mathrm{zD}(V_{\mathrm{L},r} - E''_{r,\mathrm{D}}) + K_\mathrm{onD}(G_\mathrm{mD} V_{\mathrm{L},i} - B_\mathrm{mD} V_{\mathrm{L},r}) \\
+  0 &= -k_\mathrm{base} I_r - k_\mathrm{t}\left[I_{\mathrm{f},r} - (B_\mathrm{ss} + B_\mathrm{f1})V_{\mathrm{s},i}\right] \\
+  0 &= -k_\mathrm{base} I_i - k_\mathrm{t}\left[I_{\mathrm{f},i} + (B_\mathrm{ss} + B_\mathrm{f1})V_{\mathrm{s},r}\right]
+\end{aligned}
+```
+
+### External Equations
+
+```math
+\begin{aligned}
+  \Delta I_r^\mathrm{bus} &+= I_r \\
+  \Delta I_i^\mathrm{bus} &+= I_i
+\end{aligned}
+```
+
+## Initialization
+
+### Input Initialization
+
+```math
+\begin{aligned}
+  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
+  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
+  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+\end{aligned}
+```
+
+### Internal Initialization
+
+All internal derivatives initialize to zero.
+
+```math
+\begin{aligned}
+  P_\mathrm{init} &\leftarrow -(V_r I_r + V_i I_i) \\
+  k_\mathrm{base} &\leftarrow \begin{cases} S^\mathrm{sys} / S^\mathrm{base} & S^\mathrm{base} > 0 \\ 0.8 / P_\mathrm{init} & S^\mathrm{base} = 0 \\ |S^\mathrm{base}| / P_\mathrm{init} & S^\mathrm{base} < 0 \end{cases} \\
+  V_\mathrm{h} &\leftarrow \sqrt{(V_r - k_\mathrm{base}X_\mathrm{t}I_i)^2 + (V_i + k_\mathrm{base}X_\mathrm{t}I_r)^2} \\
+  T^\ast &\leftarrow \dfrac{V^{\min} + V^{\max}}{2V_\mathrm{h}}T_\mathrm{fixhs} + 1 - T_\mathrm{fixls} \\
+  T &\leftarrow \text{clamp}\left(T^{\min} + T^\mathrm{step}\,\text{round}\left(\dfrac{T^\ast - T^{\min}}{T^\mathrm{step}}\right);\, T^{\min}, T^{\max}\right) \\
+  k_\mathrm{t} &\leftarrow \begin{cases} (T + T_\mathrm{fixls} - 1) / T_\mathrm{fixhs} & X_\mathrm{xf} > 0 \\ 1 & X_\mathrm{xf} = 0 \end{cases} \\
+  k_\mathrm{f} &\leftarrow \text{largest value up to 1 with } 0.95 \le V_\mathrm{L} \le V_\mathrm{s} + 0.1 \\
+  R_\mathrm{f}, X_\mathrm{f} &\leftarrow k_\mathrm{f} R_\mathrm{fdr}, k_\mathrm{f} X_\mathrm{fdr} \\
+  V_{\mathrm{s},r}, V_{\mathrm{s},i}, V_{\mathrm{L},r}, V_{\mathrm{L},i}, I_{\mathrm{f},r}, I_{\mathrm{f},i} &\leftarrow \text{solution of the algebraic equations} \\
+  P_\mathrm{L} &\leftarrow V_{\mathrm{L},r} I_{\mathrm{f},r} + V_{\mathrm{L},i} I_{\mathrm{f},i} \\
+  B_\mathrm{f} &\leftarrow \text{total } B_\mathrm{f} \text{ of the reactive balance at the load bus} \\
+  B_\mathrm{f1}, B_\mathrm{f2} &\leftarrow F_\mathrm{b} B_\mathrm{f}, (1 - F_\mathrm{b})B_\mathrm{f} \\
+  W_k &\leftarrow \dfrac{1}{L_{\mathrm{F}k}} F_{\mathrm{m}k} P_\mathrm{L} \\
+  s_k &\leftarrow \text{smallest root of } V_{\mathrm{L},r} I_{r,k} + V_{\mathrm{L},i} I_{i,k} = L_{\mathrm{F}k} \text{ with zero derivatives} \quad m_{3,k} = 1 \\
+  \omega_k &\leftarrow -s_k \quad m_{3,k} = 1 \\
+  E'_{r,k}, E'_{i,k}, E''_{r,k}, E''_{i,k} &\leftarrow \text{steady-state solution at } s_k \quad m_{3,k} = 1 \\
+  T_{\mathrm{load}k} &\leftarrow \dfrac{T_{\mathrm{e}k}}{(1 + \omega_k)^{e_{\mathrm{trq}k}}} \quad m_{3,k} = 1 \\
+  V_{\mathrm{f}k} &\leftarrow V_\mathrm{L} \\
+  P_{\mathrm{m}k} &\leftarrow \text{running power } P_{\mathrm{run}k} \text{ at } K_{\mathrm{on}k} G_{\mathrm{m}k} V_{\mathrm{f}k}^2 = L_{\mathrm{F}k} \quad m_{1,k} = 1 \\
+  P_{0,k} &\leftarrow \dfrac{P_{\mathrm{m}k}}{1 + K_\mathrm{pf}(f - 1)} - K_{P2} V_{\mathrm{dn}k}^{N_{P2}} \quad m_{1,k} = 1 \\
+  Q_{0,k} &\leftarrow \dfrac{\sqrt{1 - p_{\mathrm{f}k}^2}}{p_{\mathrm{f}k}}P_{\mathrm{m}k} - K_{Q1}(1 - V_\mathrm{brk}^\ast)^{N_{Q1}} \quad m_{1,k} = 1 \\
+  V_{\mathrm{sb}k} &\leftarrow \text{root of } G_{\mathrm{stall}k}V^2 = P_{0,k} + K_{P2}(V_\mathrm{brk}^\ast - V)^{N_{P2}} \quad m_{1,k} = 1 \\
+  \theta_k &\leftarrow R_{\mathrm{stall}k} K_{\mathrm{con}k}^2 V_{\mathrm{f}k}^2(G_{\mathrm{m}k}^2 + B_{\mathrm{m}k}^2) \quad m_{1,k} = 1 \\
+  f_\Delta &\leftarrow f - 1 \\
+  G_\mathrm{el} &\leftarrow \dfrac{F_\mathrm{el} P_\mathrm{L}}{V_\mathrm{L}^2} \\
+  G_\mathrm{s} &\leftarrow \dfrac{F_\mathrm{st} P_\mathrm{L}}{V_\mathrm{L}^2} \\
+  P_\mathrm{el0}, P_\mathrm{st0} &\leftarrow \text{zero derivatives of } G_\mathrm{el}, G_\mathrm{s} \\
+  Q_\mathrm{st0} &\leftarrow k_\mathrm{st} P_\mathrm{st0} \\
+  B_\mathrm{s} &\leftarrow \text{zero derivative}
+\end{aligned}
+```
+
+Initialization rejects a nonpositive $P_\mathrm{init}$, and for each component
+with load $V_\mathrm{L}$ at or below $V_{d1}$, $V_\mathrm{brk}^\ast$, or
+$V_{\mathrm{c1off}k}$, a three-phase motor loaded at or below its no-load loss
+or above its pull-out power, $G_{\mathrm{stall}k}(V_\mathrm{brk}^\ast)^2 \le
+P_{0,k}$, $\theta_k \ge \theta_{1,k}$, and a nonpositive static load factor in
+the $G_\mathrm{s}$ equation. A $B_\mathrm{f}$ that does not converge is
+rejected.
+
+### Output Initialization
+
+None.
+
+## Monitors
+
+Monitor   | Units  | Description                           | Note
+----------|--------|---------------------------------------|--------------------
+`ir`      | [p.u.] | Terminal current, real component      | $I_r$ (system base)
+`ii`      | [p.u.] | Terminal current, imaginary component | $I_i$ (system base)
+`p`       | [p.u.] | Active power into the bus             | System base
+`q`       | [p.u.] | Reactive power into the bus           | System base
+`vload`   | [p.u.] | Load bus voltage magnitude            |
+`omega_a` | [p.u.] | Motor A speed deviation               | $\omega_\mathrm{A}$
+`omega_b` | [p.u.] | Motor B speed deviation               | $\omega_\mathrm{B}$
+`omega_c` | [p.u.] | Motor C speed deviation               | $\omega_\mathrm{C}$
+`omega_d` | [p.u.] | Motor D speed deviation               | $\omega_\mathrm{D}$

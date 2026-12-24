@@ -1,0 +1,26 @@
+/**
+ * @file Bpasf.cpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief Non-Enzyme instantiation for the BPASF stabilizer model.
+ */
+
+#include "BpasfImpl.hpp"
+
+namespace GridKit
+{
+  namespace PhasorDynamics
+  {
+    namespace Stabilizer
+    {
+      template <typename scalar_type, typename index_type>
+      int Bpasf<scalar_type, index_type>::evaluateJacobian()
+      {
+        Log::misc() << "Bpasf: Jacobian evaluation is not implemented\n";
+        return 0;
+      }
+
+      template class Bpasf<double, long int>;
+      template class Bpasf<double, size_t>;
+    } // namespace Stabilizer
+  } // namespace PhasorDynamics
+} // namespace GridKit

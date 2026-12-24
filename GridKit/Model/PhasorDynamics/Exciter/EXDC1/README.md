@@ -1,126 +1,97 @@
 # EXDC1
 
-EXDC1 is a direct-current excitation-system model with a voltage transducer,
-input lead–lag compensation, a limited voltage regulator, exciter saturation,
-and stabilizing feedback.
+EXDC1 is the IEEE type DC1 excitation-system model, a DC commutator exciter
+with a continuously acting voltage regulator, a lead-lag, and rate feedback of
+the exciter voltage.
 
 ## Notes
 
-- Internal voltage signals are on component base.
-- The speed input is machine speed deviation, so the field-voltage multiplier
-  is $1 + \omega$.
+- The speed input is a deviation, so the field-voltage multiplier is
+  $1+\omega$.
+- $T_\mathrm{F2}$ is a second lag of the rate feedback that Fig. 1 does not
+  show.
 
 ## Block Diagram
 
-![EXDC1 exciter block diagram](../../../../../docs/Figures/EXDC1.JPG)
+![EXDC1 exciter block diagram](../../../../../docs/Figures/PhasorDynamics/EXDC1/diagram.png)
 
 Figure 1: EXDC1 exciter model. Figure courtesy of the
 [PowerWorld EXDC1 model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20EXDC1.htm).
 
 ## Model Parameters
 
-Symbol       | Units  | JSON | Description                                | Typical Value | Note
--------------|--------|------|--------------------------------------------|---------------|-----
-$T_R$        | [s]    | TBD  | Voltage transducer time constant           | 0.0           |
-$K_A$        | [p.u.] | TBD  | Voltage-regulator gain                     | 40.0          |
-$T_A$        | [s]    | TBD  | Voltage-regulator time constant            | 0.1           |
-$T_B$        | [s]    | TBD  | Input lead–lag denominator time constant   | 0.0           |
-$T_C$        | [s]    | TBD  | Input lead–lag numerator time constant     | 0.0           |
-$V_R^{\max}$ | [p.u.] | TBD  | Maximum voltage-regulator output           | 1.0           |
-$V_R^{\min}$ | [p.u.] | TBD  | Minimum voltage-regulator output           | -1.0          |
-$K_E$        | [p.u.] | TBD  | Exciter field resistance line slope margin | 0.1           |
-$T_E$        | [s]    | TBD  | Exciter time constant                      | 0.5           |
-$K_F$        | [p.u.] | TBD  | Stabilizing feedback gain                  | 0.05          |
-$T_{F1}$     | [s]    | TBD  | Stabilizing feedback time constant         | 0.7           |
-$E_1$        | [p.u.] | TBD  | First saturation voltage point             | 2.8           |
-$S_E(E_1)$   | [p.u.] | TBD  | Saturation coefficient at $E_1$            | 0.08          |
-$E_2$        | [p.u.] | TBD  | Second saturation voltage point            | 3.7           |
-$S_E(E_2)$   | [p.u.] | TBD  | Saturation coefficient at $E_2$            | 0.33          |
+Symbol          | Units  | JSON    | Description                                | Typical Value | Note
+----------------|--------|---------|--------------------------------------------|---------------|---------------------------------------------------
+$T_R$           | [s]    | `Tr`    | Voltage transducer time constant           | 0.0           |
+$K_A$           | [p.u.] | `Ka`    | Voltage-regulator gain                     | 40.0          |
+$T_A$           | [s]    | `Ta`    | Voltage-regulator time constant            | 0.1           |
+$T_B$           | [s]    | `Tb`    | Lead-lag denominator time constant         | 0.0           |
+$T_C$           | [s]    | `Tc`    | Lead-lag numerator time constant           | 0.0           |
+$V_R^{\max}$    | [p.u.] | `Vrmax` | Maximum voltage-regulator output           | 1.0           |
+$V_R^{\min}$    | [p.u.] | `Vrmin` | Minimum voltage-regulator output           | -1.0          |
+$K_E$           | [p.u.] | `Ke`    | Exciter field resistance line slope margin | 0.1           | 0: set at initialization for $V_R = V_R^{\max}/10$
+$T_E$           | [s]    | `Te`    | Exciter time constant                      | 0.5           |
+$K_F$           | [p.u.] | `Kf`    | Rate feedback gain                         | 0.05          |
+$T_\mathrm{F1}$ | [s]    | `Tf1`   | Rate feedback time constant                | 0.7           |
+$T_\mathrm{F2}$ | [s]    | `Tf2`   | Second rate feedback time constant         | 0.0           |
+$E_1$           | [p.u.] | `E1`    | First saturation voltage point             | 2.8           |
+$S_E(E_1)$      | [p.u.] | `SE1`   | Saturation coefficient at E1               | 0.08          |
+$E_2$           | [p.u.] | `E2`    | Second saturation voltage point            | 3.7           |
+$S_E(E_2)$      | [p.u.] | `SE2`   | Saturation coefficient at E2               | 0.33          |
 
-JSON parameter names are not yet specified.
+Omitted parameters default to the typical value.
 
 ### Parameter Validation
 
-A valid EXDC1 parameter set must satisfy the following conditions:
-
 ```math
 \begin{aligned}
-K_A &> 0 \\
-T_R, T_B, T_C, T_{F1} &\ge 0 \\
-T_A, T_E &> 0 \\
-T_B &> 0
-  \quad\text{or}\quad
-T_B = T_C = 0 \\
-V_R^{\min} &\le V_R^{\max}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_R, T_A, T_B, T_E, T_\mathrm{F1}, T_\mathrm{F2}\} \\
+  T_C &\ge 0 \\
+  K_A &> 0 \\
+  V_R^{\min} &< V_R^{\max} \\
+  T_B &> \epsilon_T \text{ or } T_C = 0
 \end{aligned}
 ```
 
-All parameters must be finite.
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
 
-The saturation points are either disabled together,
-
-```math
-S_E(E_1) = S_E(E_2) = 0
-```
-
-or define a valid two-point scaled-quadratic fit:
+The saturation points are disabled with $S_E(E_1) = S_E(E_2) = 0$ or satisfy
 
 ```math
 \begin{aligned}
-E_1, E_2 &> 0 \\
-S_E(E_1), S_E(E_2) &\ge 0 \\
-(E_2 - E_1) \left[S_E(E_2) - S_E(E_1)\right] &> 0
+  E_1, E_2 &> 0 \\
+  S_E(E_1), S_E(E_2) &\ge 0 \\
+  (E_2 - E_1)(S_E(E_2) - S_E(E_1)) &> 0
 \end{aligned}
 ```
 
 ### Model Derived Parameters
 
-The scaled saturation contribution is
-
-```math
-E S_E(E) = S_B q(E - S_A)
-```
-
-where $q$ is the quadratic ramp. When saturation is disabled,
-
-```math
-S_A = S_B = 0
-```
-
-When one saturation value is zero,
-
 ```math
 \begin{aligned}
-S_E(E_1) = 0 &: \quad
-  S_A = E_1, \qquad
-  S_B = \dfrac{E_2 S_E(E_2)}{(E_2 - E_1)^2} \\
-S_E(E_2) = 0 &: \quad
-  S_A = E_2, \qquad
-  S_B = \dfrac{E_1 S_E(E_1)}{(E_1 - E_2)^2}
+  s_\mathrm{uel} &= \begin{cases} 1 & \text{signal \texttt{vuel} attached} \\ 0 & \text{otherwise} \end{cases} \\
+  s_\mathrm{oel} &= \begin{cases} 1 & \text{signal \texttt{voel} attached} \\ 0 & \text{otherwise} \end{cases} \\
+  C &= \sqrt{\dfrac{E_2 S_E(E_2)}{E_1 S_E(E_1)}} \\
+  S_A &= \dfrac{C E_1 - E_2}{C - 1} \\
+  S_B &= \dfrac{E_1 S_E(E_1)}{(E_1 - S_A)^2}
 \end{aligned}
 ```
 
-When both saturation values are positive,
-
-```math
-\begin{aligned}
-C &= \sqrt{\dfrac{E_2 S_E(E_2)}{E_1 S_E(E_1)}} \\
-S_A &= \dfrac{C E_1 - E_2}{C - 1} \\
-S_B &= \dfrac{E_1 S_E(E_1)}{(E_1 - S_A)^2}
-\end{aligned}
-```
+A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
 Name    | Port   | Init    | Description
---------|--------|---------|------------
-`ec`    | Input  | Known   | Compensated terminal-voltage magnitude
+--------|--------|---------|-------------------------------
+`bus`   | Bus    | Known   | Terminal bus voltage
 `speed` | Input  | Known   | Machine speed deviation
 `vref`  | Input  | Unknown | Voltage-control reference
 `vs`    | Input  | Known   | Stabilizer input signal
 `vuel`  | Input  | Known   | Under-excitation limiter input
 `voel`  | Input  | Known   | Over-excitation limiter input
-`efd`   | Output | Known   | Field-voltage output
+`efd`   | Output | Known   | Field-voltage output; required
 
 ## Model Variables
 
@@ -128,23 +99,22 @@ Name    | Port   | Init    | Description
 
 #### Differential
 
-Symbol              | Units  | Description                         | Note
---------------------|--------|-------------------------------------|-----
-$V_C$               | [p.u.] | Filtered terminal-voltage magnitude | Algebraic when $T_R = 0$
-$x_{\mathrm{LL}}$   | [p.u.] | Input lead–lag denominator state    | Algebraic when $T_B = 0$
-$V_R$               | [p.u.] | Voltage-regulator output            |
-$E_{\mathrm{fd}}'$  | [p.u.] | Field-voltage state                 | Before the speed multiplier
-$V_F$               | [p.u.] | Stabilizing feedback state          | Algebraic when $T_{F1} = 0$
+Symbol           | Units  | Description               | Note
+-----------------|--------|---------------------------|------------------
+$E_\mathrm{fd}'$ | [p.u.] | Exciter field voltage     | State 1 in Fig. 1
+$V_C$            | [p.u.] | Filtered terminal voltage | State 2 in Fig. 1
+$x_\mathrm{LL}$  | [p.u.] | Lead-lag state            | State 3 in Fig. 1
+$V_R$            | [p.u.] | Voltage-regulator output  | State 4 in Fig. 1
+$x_F$            | [p.u.] | Rate feedback state       | State 5 in Fig. 1
+$x_\mathrm{F2}$  | [p.u.] | Rate feedback lag state   | Not in Fig. 1
 
 #### Algebraic
 
-Symbol            | Units  | Description                              | Note
-------------------|--------|------------------------------------------|-----
-$e_V$             | [p.u.] | Voltage-error summing output             |
-$V_B$             | [p.u.] | Input lead–lag output                    |
-$s_e$             | [p.u.] | Scaled-quadratic saturation contribution |
-$V_{\mathrm{FE}}$ | [p.u.] | Exciter feedback drive                   |
-$E_{\mathrm{fd}}$ | [p.u.] | Field-voltage output                     |
+Symbol          | Units  | Description                    | Note
+----------------|--------|--------------------------------|------------------------
+$e_V$           | [p.u.] | Voltage error                  |
+$V_\mathrm{FE}$ | [p.u.] | Exciter field-current feedback |
+$E_\mathrm{fd}$ | [p.u.] | Field voltage                  | Published through `efd`
 
 ### External Variables
 
@@ -154,16 +124,26 @@ None.
 
 #### Algebraic
 
-Symbol             | Units  | Description                            | Note
--------------------|--------|----------------------------------------|-----
-$E_C$              | [p.u.] | Compensated terminal-voltage magnitude |
-$\omega$           | [p.u.] | Machine speed deviation                |
-$V_{\mathrm{ref}}$ | [p.u.] | Voltage-control reference              |
-$V_S$              | [p.u.] | Stabilizer input signal                |
-$V_{\mathrm{uel}}$ | [p.u.] | Under-excitation limiter input         |
-$V_{\mathrm{oel}}$ | [p.u.] | Over-excitation limiter input          |
+Symbol           | Units  | Description                           | Note
+-----------------|--------|---------------------------------------|--------------------
+$V_r$            | [p.u.] | Terminal voltage, real component      | Bus input
+$V_i$            | [p.u.] | Terminal voltage, imaginary component | Bus input
+$\omega$         | [p.u.] | Machine speed deviation               | Signal port `speed`
+$V_\mathrm{ref}$ | [p.u.] | Voltage-control reference             | Signal port `vref`
+$V_S$            | [p.u.] | Stabilizer input signal               | Signal port `vs`
+$V_\mathrm{uel}$ | [p.u.] | Under-excitation limiter input        | Signal port `vuel`
+$V_\mathrm{oel}$ | [p.u.] | Over-excitation limiter input         | Signal port `voel`
 
 ## Model Equations
+
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`leadlag`](../../../../CommonMath.md#lead-lag), [`qramp`](../../../../CommonMath.md#quadratic-ramp).
+
+```math
+\begin{aligned}
+  E_C &= \sqrt{V_r^2 + V_i^2} \\
+  V_F &= \dfrac{K_F}{T_\mathrm{F1}}(x_\mathrm{F2} - x_F)
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -171,17 +151,12 @@ $V_{\mathrm{oel}}$ | [p.u.] | Over-excitation limiter input          |
 
 ```math
 \begin{aligned}
-0 &= -T_R \dot{V}_C - V_C + E_C \\
-0 &= -T_B \dot{x}_{\mathrm{LL}} - x_{\mathrm{LL}} + e_V \\
-0 &= -T_A \dot{V}_R
-  + \text{antiwindup}
-    (
-      V_R, -V_R + K_A V_B;
-      V_R^{\min}, V_R^{\max}
-    ) \\
-0 &= -T_E \dot{E}_{\mathrm{fd}}' + V_R - V_{\mathrm{FE}} \\
-0 &= -T_{F1} \dot{V}_F - V_F
-  + \dfrac{K_F}{T_E} (V_R - V_{\mathrm{FE}})
+  0 &= -\dot{E}_\mathrm{fd}' + \dfrac{1}{T_E}(V_R - V_\mathrm{FE}) \\
+  0 &= -\dot{V}_C + \dfrac{1}{T_R}(E_C - V_C) \\
+  0 &= -\dot{x}_\mathrm{LL} + \dfrac{1}{T_B}(e_V - x_\mathrm{LL}) \\
+  0 &= -\dot{V}_R + \text{antiwindup}\left(V_R, \dfrac{1}{T_A}\left[K_A\,\text{leadlag}(e_V, x_\mathrm{LL}; T_C, T_B) - V_R\right];\, V_R^{\min}, V_R^{\max}\right) \\
+  0 &= -\dot{x}_F + \dfrac{1}{T_\mathrm{F1}}(x_\mathrm{F2} - x_F) \\
+  0 &= -\dot{x}_\mathrm{F2} + \dfrac{1}{T_\mathrm{F2}}(E_\mathrm{fd}' - x_\mathrm{F2})
 \end{aligned}
 ```
 
@@ -189,22 +164,11 @@ $V_{\mathrm{oel}}$ | [p.u.] | Over-excitation limiter input          |
 
 ```math
 \begin{aligned}
-0 &= -e_V + V_{\mathrm{ref}} + V_S + V_{\mathrm{uel}} + V_{\mathrm{oel}} - V_C - V_F \\
-0 &=
-  \begin{cases}
-    -V_B + e_V & T_B = T_C = 0 \\
-    -T_B (V_B - x_{\mathrm{LL}})
-      + T_C (e_V - x_{\mathrm{LL}}) & T_B > 0
-  \end{cases} \\
-0 &= -s_e + S_B q(E_{\mathrm{fd}}' - S_A) \\
-0 &= -V_{\mathrm{FE}} + K_E E_{\mathrm{fd}}' + s_e \\
-0 &= -E_{\mathrm{fd}} + (1 + \omega) E_{\mathrm{fd}}'
+  0 &= -e_V + V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} + s_\mathrm{oel} V_\mathrm{oel} - V_C - V_F \\
+  0 &= -V_\mathrm{FE} + K_E^\mathrm{eff} E_\mathrm{fd}' + S_B\,\text{qramp}(E_\mathrm{fd}' - S_A) \\
+  0 &= -E_\mathrm{fd} + (1 + \omega) E_\mathrm{fd}'
 \end{aligned}
 ```
-
-The limiter and saturation use the CommonMath
-[antiwindup](../../../../CommonMath.md#antiwindup) and
-[quadratic ramp](../../../../CommonMath.md#quadratic-ramp) functions.
 
 ### External Equations
 
@@ -216,44 +180,52 @@ None.
 
 ```math
 \begin{aligned}
-E_C &\leftarrow \text{compensated terminal-voltage magnitude} \\
-E_{\mathrm{fd}} &\leftarrow \text{machine field voltage} \\
-\omega &\leftarrow \text{machine speed deviation or }0 \\
-V_S &\leftarrow \text{stabilizer signal or }0 \\
-V_{\mathrm{uel}} &\leftarrow \text{under-excitation limiter input or }0 \\
-V_{\mathrm{oel}} &\leftarrow \text{over-excitation limiter input or }0
+  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
+  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
+  \omega &\leftarrow \text{machine speed deviation or 0} \\
+  V_S &\leftarrow \text{stabilizer input signal or 0} \\
+  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input}
 \end{aligned}
 ```
 
 ### Internal Initialization
 
+All internal derivatives initialize to zero.
+
 ```math
 \begin{aligned}
-V_C &\leftarrow E_C \\
-E_{\mathrm{fd}}' &\leftarrow \dfrac{E_{\mathrm{fd}}}{1 + \omega} \\
-s_e &\leftarrow S_B q(E_{\mathrm{fd}}' - S_A) \\
-V_{\mathrm{FE}} &\leftarrow K_E E_{\mathrm{fd}}' + s_e \\
-V_R &\leftarrow V_{\mathrm{FE}} \\
-V_B &\leftarrow \dfrac{V_R}{K_A} \\
-V_F &\leftarrow 0 \\
-e_V &\leftarrow V_B \\
-x_{\mathrm{LL}} &\leftarrow e_V \\
-\dot{V}_C, \dot{x}_{\mathrm{LL}}, \dot{V}_R,
-\dot{E}_{\mathrm{fd}}', \dot{V}_F &\leftarrow 0
+  E_\mathrm{fd}' &\leftarrow \dfrac{E_\mathrm{fd}}{1 + \omega} \\
+  s_E &\leftarrow S_B\,\text{qramp}(E_\mathrm{fd}' - S_A) \\
+  K_E^\mathrm{eff} &\leftarrow \begin{cases} K_E & K_E \ne 0 \\ \dfrac{1}{E_\mathrm{fd}'}\left(\dfrac{V_R^{\max}}{10} - s_E\right) & K_E = 0 \end{cases} \\
+  V_\mathrm{FE} &\leftarrow K_E^\mathrm{eff} E_\mathrm{fd}' + s_E \\
+  V_R &\leftarrow V_\mathrm{FE} \\
+  e_V &\leftarrow \dfrac{V_R}{K_A} \\
+  x_\mathrm{LL} &\leftarrow e_V \\
+  x_F &\leftarrow E_\mathrm{fd}' \\
+  x_\mathrm{F2} &\leftarrow E_\mathrm{fd}' \\
+  V_C &\leftarrow E_C
 \end{aligned}
 ```
 
-Initialization requires $1 + \omega > 0$ and
-$V_R^{\min} \le V_R \le V_R^{\max}$.
+Initialization rejects $V_R$ outside its limits and nonpositive
+$E_\mathrm{fd}'$ when $K_E = 0$.
 
 ### Output Initialization
 
 ```math
-V_{\mathrm{ref}}
-\leftarrow
-e_V + V_C + V_F - V_S - V_{\mathrm{uel}} - V_{\mathrm{oel}}
+\begin{aligned}
+  V_\mathrm{ref} &\leftarrow e_V + V_C - V_S - V_\mathrm{uel} - V_\mathrm{oel}
+\end{aligned}
 ```
+
+The resolved values are written to attached signals and stay constant when
+unattached.
 
 ## Monitors
 
-TBD.
+Monitor | Units  | Description                    | Note
+--------|--------|--------------------------------|----------------
+`efd`   | [p.u.] | Field-voltage output           | $E_\mathrm{fd}$
+`vr`    | [p.u.] | Voltage-regulator output       | $V_R$
+`vfe`   | [p.u.] | Exciter field-current feedback | $V_\mathrm{FE}$
