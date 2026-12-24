@@ -31,7 +31,8 @@ $\Delta x^{\max}$ | [m]    | `dxmax`  | Maximum segment length              | 10
 
 ```math
 \begin{aligned}
-  L, D, \lambda, a, b_1, \Delta x^{\max}, b_2 &\in (0, \infty) \\
+  L, D, \lambda, a, b_1, \Delta x^{\max} &\in (0, \infty) \\
+  b_2 &\in [0, \infty)
 \end{aligned}
 ```
 
