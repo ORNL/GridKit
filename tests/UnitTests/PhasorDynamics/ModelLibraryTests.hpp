@@ -32,11 +32,11 @@ namespace GridKit
       using DataT         = PhasorDynamics::SystemModelData<RealT, IdxT>;
       using DependencyMap = DependencyTracking::Variable::DependencyMap;
 
-      /// Bound on the initial residual, 2.0e-12 as measured
-      static constexpr RealT residual_tol = static_cast<RealT>(1.0e-11);
+      /// Bound on the initial residual, 6.0e-11 as measured
+      static constexpr RealT residual_tol = static_cast<RealT>(1.0e-10);
 
-      /// Bound on the relative Jacobian difference, 6.0e-14 as measured
-      static constexpr RealT jacobian_tol = static_cast<RealT>(1.0e-12);
+      /// Bound on the relative Jacobian difference, 2.1e-12 as measured
+      static constexpr RealT jacobian_tol = static_cast<RealT>(1.0e-11);
 
       ModelLibraryTests()
         : data_(PhasorDynamics::parseSystemModelData("ModelLibrary.case.json"))

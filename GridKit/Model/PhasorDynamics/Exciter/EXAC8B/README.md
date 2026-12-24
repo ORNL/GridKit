@@ -1,0 +1,272 @@
+# EXAC8B
+
+EXAC8B is a brushless excitation-system model with a rotating alternator, an
+uncontrolled rectifier, and a PID voltage regulator.
+
+## Notes
+
+- `Limflg` is not in Fig. 1 and is not modeled; it must be zero.
+
+## Block Diagram
+
+![EXAC8B exciter block diagram](../../../../../docs/Figures/PhasorDynamics/EXAC8B/diagram.png)
+
+Figure 1: EXAC8B exciter model. Figure courtesy of the
+[PowerWorld EXAC8B model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20EXAC8B.htm).
+
+## Model Parameters
+
+Symbol           | Units     | JSON     | Description                                | Typical Value | Note
+-----------------|-----------|----------|--------------------------------------------|---------------|------------
+$T_R$            | [s]       | `Tr`     | Voltage transducer time constant           | 0.0           |
+$K_\mathrm{VP}$  | [p.u.]    | `Kvp`    | Voltage-regulator proportional gain        | 80.0          |
+$K_\mathrm{VI}$  | [p.u./s]  | `Kvi`    | Voltage-regulator integral gain            | 5.0           |
+$K_\mathrm{VD}$  | [s]       | `Kvd`    | Voltage-regulator derivative gain          | 10.0          |
+$T_\mathrm{VD}$  | [s]       | `Tvd`    | Voltage-regulator derivative time constant | 0.1           |
+$V_I^{\max}$     | [p.u.]    | `ViMax`  | Voltage error limit                        | 0.2           |
+$T_A$            | [s]       | `Ta`     | Voltage-regulator time constant            | 0.01          |
+$V_R^{\max}$     | [p.u.]    | `Vrmax`  | Maximum voltage-regulator output           | 35.0          |
+$V_R^{\min}$     | [p.u.]    | `Vrmin`  | Minimum voltage-regulator output           | 0.0           |
+$K_E$            | [p.u.]    | `Ke`     | Exciter field resistance constant          | 1.0           |
+$T_E$            | [s]       | `Te`     | Exciter time constant                      | 1.2           |
+$K_C$            | [p.u.]    | `Kc`     | Rectifier loading factor                   | 0.55          |
+$K_D$            | [p.u.]    | `Kd`     | Demagnetizing factor                       | 1.1           |
+$E_1$            | [p.u.]    | `E1`     | First saturation voltage point             | 6.5           |
+$S_E(E_1)$       | [p.u.]    | `SE1`    | Saturation coefficient at E1               | 0.3           |
+$E_2$            | [p.u.]    | `E2`     | Second saturation voltage point            | 9.0           |
+$S_E(E_2)$       | [p.u.]    | `SE2`    | Saturation coefficient at E2               | 3.0           |
+$I_\mathrm{lim}$ | [integer] | `Limflg` | Limit flag                                 | 0             | Not modeled
+
+Omitted parameters default to the typical value.
+
+### Parameter Validation
+
+```math
+\begin{aligned}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_R, T_\mathrm{VD}, T_A, T_E\} \\
+  K_C &\ge 0 \\
+  \lvert K_\mathrm{VP}\rvert + \lvert K_\mathrm{VI}\rvert &> 0 \\
+  V_I^{\max} &> 0 \\
+  V_R^{\min} &< V_R^{\max} \\
+  I_\mathrm{lim} &= 0
+\end{aligned}
+```
+
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
+
+The saturation points are disabled with $S_E(E_1) = S_E(E_2) = 0$ or satisfy
+
+```math
+\begin{aligned}
+  E_1, E_2 &> 0 \\
+  S_E(E_1), S_E(E_2) &\ge 0 \\
+  (E_2 - E_1)(S_E(E_2) - S_E(E_1)) &> 0
+\end{aligned}
+```
+
+### Model Derived Parameters
+
+```math
+\begin{aligned}
+  s_\mathrm{uel} &= \begin{cases} 1 & \text{signal \texttt{vuel} attached} \\ 0 & \text{otherwise} \end{cases} \\
+  s_\mathrm{oel} &= \begin{cases} 1 & \text{signal \texttt{voel} attached} \\ 0 & \text{otherwise} \end{cases} \\
+  C &= \sqrt{\dfrac{E_2 S_E(E_2)}{E_1 S_E(E_1)}} \\
+  S_A &= \dfrac{C E_1 - E_2}{C - 1} \\
+  S_B &= \dfrac{E_1 S_E(E_1)}{(E_1 - S_A)^2}
+\end{aligned}
+```
+
+A zero saturation value at one point places $S_A$ at that point.
+
+## Model Ports
+
+Name    | Port   | Init    | Description
+--------|--------|---------|-------------------------------
+`bus`   | Bus    | Known   | Terminal bus voltage
+`speed` | Input  | Known   | Machine speed deviation
+`ifd`   | Input  | Known   | Machine field current
+`vref`  | Input  | Unknown | Voltage-control reference
+`vs`    | Input  | Known   | Stabilizer input signal
+`vuel`  | Input  | Known   | Under-excitation limiter input
+`voel`  | Input  | Known   | Over-excitation limiter input
+`efd`   | Output | Known   | Field-voltage output; required
+
+## Model Variables
+
+### Internal Variables
+
+#### Differential
+
+Symbol | Units  | Description                           | Note
+-------|--------|---------------------------------------|------------------
+$V_E$  | [p.u.] | Alternator voltage behind commutation | State 1 in Fig. 1
+$V_C$  | [p.u.] | Filtered terminal voltage             | State 2 in Fig. 1
+$V_R$  | [p.u.] | Voltage-regulator output              | State 3 in Fig. 1
+$x_D$  | [p.u.] | Derivative state                      | State 4 in Fig. 1
+$x_I$  | [p.u.] | Integral state                        | State 5 in Fig. 1
+
+#### Algebraic
+
+Symbol            | Units  | Description                    | Note
+------------------|--------|--------------------------------|------------------------
+$V_\mathrm{FE}$   | [p.u.] | Exciter field-current feedback |
+$V_\mathrm{rect}$ | [p.u.] | Rectifier output voltage       |
+$E_\mathrm{fd}$   | [p.u.] | Field voltage                  | Published through `efd`
+
+### External Variables
+
+#### Differential
+
+None.
+
+#### Algebraic
+
+Symbol           | Units  | Description                           | Note
+-----------------|--------|---------------------------------------|--------------------
+$V_r$            | [p.u.] | Terminal voltage, real component      | Bus input
+$V_i$            | [p.u.] | Terminal voltage, imaginary component | Bus input
+$\omega$         | [p.u.] | Machine speed deviation               | Signal port `speed`
+$I_\mathrm{fd}$  | [p.u.] | Machine field current                 | Signal port `ifd`
+$V_\mathrm{ref}$ | [p.u.] | Voltage-control reference             | Signal port `vref`
+$V_S$            | [p.u.] | Stabilizer input signal               | Signal port `vs`
+$V_\mathrm{uel}$ | [p.u.] | Under-excitation limiter input        | Signal port `vuel`
+$V_\mathrm{oel}$ | [p.u.] | Over-excitation limiter input         | Signal port `voel`
+
+## Model Equations
+
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`qramp`](../../../../CommonMath.md#quadratic-ramp).
+
+The rectifier loading curve $f(I_N)$ is defined in
+[Appendix A](#appendix-a-rectifier-loading).
+
+The lower-limit rule $\text{awmin}$ is defined in
+[Appendix B](#appendix-b-lower-limit-antiwindup).
+
+```math
+\begin{aligned}
+  E_C &= \sqrt{V_r^2 + V_i^2} \\
+  V_I &= \text{clamp}(V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} + s_\mathrm{oel} V_\mathrm{oel} - V_C;\, -V_I^{\max}, V_I^{\max}) \\
+  V_\mathrm{PID} &= K_\mathrm{VP} V_I + x_I + \dfrac{K_\mathrm{VD}}{T_\mathrm{VD}}(V_I - x_D)
+\end{aligned}
+```
+
+### Internal Equations
+
+#### Differential
+
+```math
+\begin{aligned}
+  0 &= -\dot{V}_E + \text{awmin}\left(V_E, \dfrac{1}{T_E}(V_R - V_\mathrm{FE});\, 0\right) \\
+  0 &= -\dot{V}_C + \dfrac{1}{T_R}(E_C - V_C) \\
+  0 &= -\dot{V}_R + \text{antiwindup}\left(V_R, \dfrac{1}{T_A}(V_\mathrm{PID} - V_R);\, V_R^{\min}, V_R^{\max}\right) \\
+  0 &= -\dot{x}_D + \dfrac{1}{T_\mathrm{VD}}(V_I - x_D) \\
+  0 &= -\dot{x}_I + K_\mathrm{VI} V_I
+\end{aligned}
+```
+
+#### Algebraic
+
+```math
+\begin{aligned}
+  0 &= -V_\mathrm{FE} + K_E V_E + S_B\,\text{qramp}(V_E - S_A) + K_D I_\mathrm{fd} \\
+  0 &= -V_\mathrm{rect} + V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
+  0 &= -E_\mathrm{fd} + (1 + \omega)V_\mathrm{rect}
+\end{aligned}
+```
+
+### External Equations
+
+None.
+
+## Initialization
+
+### Input Initialization
+
+```math
+\begin{aligned}
+  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
+  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
+  \omega &\leftarrow \text{machine speed deviation or 0} \\
+  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
+  V_S &\leftarrow \text{stabilizer input signal or 0} \\
+  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input}
+\end{aligned}
+```
+
+### Internal Initialization
+
+All internal derivatives initialize to zero.
+
+```math
+\begin{aligned}
+  V_\mathrm{rect} &\leftarrow \dfrac{E_\mathrm{fd}}{1 + \omega} \\
+  V_E &\leftarrow \text{root of } V_\mathrm{rect} = V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
+  V_\mathrm{FE} &\leftarrow K_E V_E + S_B\,\text{qramp}(V_E - S_A) + K_D I_\mathrm{fd} \\
+  V_R &\leftarrow V_\mathrm{FE} \\
+  V_I &\leftarrow \begin{cases} 0 & K_\mathrm{VI} \ne 0 \\ \dfrac{V_R}{K_\mathrm{VP}} & K_\mathrm{VI} = 0 \end{cases} \\
+  x_D &\leftarrow V_I \\
+  x_I &\leftarrow V_R - K_\mathrm{VP} V_I \\
+  V_C &\leftarrow E_C
+\end{aligned}
+```
+
+Initialization rejects nonpositive $V_\mathrm{rect}$, negative $I_\mathrm{fd}$,
+and $V_R$ or $V_I$ outside its limits.
+
+### Output Initialization
+
+```math
+\begin{aligned}
+  V_\mathrm{ref} &\leftarrow \text{clamp}^{-1}(V_I;\, -V_I^{\max}, V_I^{\max}) + V_C - V_S - s_\mathrm{uel} V_\mathrm{uel} - s_\mathrm{oel} V_\mathrm{oel}
+\end{aligned}
+```
+
+The resolved values are written to attached signals and stay constant when
+unattached.
+
+## Monitors
+
+Monitor | Units  | Description                           | Note
+--------|--------|---------------------------------------|----------------
+`efd`   | [p.u.] | Field-voltage output                  | $E_\mathrm{fd}$
+`ve`    | [p.u.] | Alternator voltage behind commutation | $V_E$
+`vr`    | [p.u.] | Voltage-regulator output              | $V_R$
+`vfe`   | [p.u.] | Exciter field-current feedback        | $V_\mathrm{FE}$
+
+## Appendix A: Rectifier Loading
+
+```math
+\begin{aligned}
+  f(I_N) =
+    \begin{cases}
+      1 & I_N \le 0 \\
+      1 - \dfrac{I_N}{\sqrt{3}} & 0 < I_N \le \dfrac{\sqrt{3}}{4} \\
+      \sqrt{\dfrac{3}{4} - I_N^2} & \dfrac{\sqrt{3}}{4} < I_N < \dfrac{3}{4} \\
+      \sqrt{3}(1 - I_N) & \dfrac{3}{4} \le I_N \le 1 \\
+      0 & I_N > 1
+    \end{cases}
+\end{aligned}
+```
+
+The model evaluates this curve with one smooth
+[`clamp`](../../../../CommonMath.md#clamp) per mode.
+
+## Appendix B: Lower-Limit Antiwindup
+
+```math
+\begin{aligned}
+  \text{awmin}(x, f; \ell) =
+    \begin{cases}
+      f & x > \ell \\
+      \text{max}(f, 0) & x \le \ell
+    \end{cases}
+\end{aligned}
+```
+
+The model evaluates this rule as
+$\left[\text{above}(x; \ell) + (1 - \text{above}(x; \ell))\,\sigma(f)\right] f$ with the
+smooth [`above`](../../../../CommonMath.md#above) and
+[$\sigma$](../../../../CommonMath.md#logistic-function).

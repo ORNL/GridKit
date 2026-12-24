@@ -19,6 +19,7 @@ For the d–q reference frame:
 - One-Axis (See [GENPWFluxDecay](GENPWFluxDecay/README.md))
 - Two-Axis (See [GENPWTwoAxis](GENPWTwoAxis/README.md))
 - Saturated Inductances, Field Current Compensation (See [GENQEC](GENQEC/README.md))
+- Saturated Inductances, Current-Dependent Saturation Flux (See [GENQEJ](GENQEJ/README.md))
 - Round Rotor, Exponential Saturation (See [GENROE](GENROE/README.md))
 - Salient Rotor/Pole, Exponential Saturation (See [GENSAE](GENSAE/README.md))
 - Saturated Inductances (See [GENTPF](GENTPF/README.md))

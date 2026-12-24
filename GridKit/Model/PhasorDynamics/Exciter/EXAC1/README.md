@@ -1,103 +1,98 @@
 # EXAC1
 
-EXAC1 is an IEEE Type AC excitation system with a terminal-voltage transducer,
-lead–lag compensated voltage regulator, alternator field-voltage state,
-stabilizing feedback, exciter saturation, rectifier loading, and optional speed
-multiplier.
+EXAC1 is the IEEE Type AC1 excitation-system model with a rotating alternator,
+an uncontrolled rectifier, a lead-lag compensated voltage regulator, and
+exciter field-current rate feedback.
 
 ## Notes
 
-- Internal voltage and current signals are on model base unless otherwise stated.
-- The rectifier loading block $F_{\mathrm{ex}}=f(I_N)$ is the source AC-exciter
-  loading curve from Fig. 1; it is not a CommonMath helper.
-- The source diagram labels the optional multiplier input as `Speed`; GridKit
-  uses machine speed deviation, so the enabled multiplier is $1+\omega$.
+- The separate amplifier limits of PSLF are not included; use the narrower pair
+  for `Vrmin` and `Vrmax`.
 
 ## Block Diagram
 
-![](../../../../../docs/Figures/PhasorDynamics/EXAC1_diagram.png)
+![EXAC1 exciter block diagram](../../../../../docs/Figures/PhasorDynamics/EXAC1/diagram.png)
 
-Figure 1: Exciter EXAC1 model. Figure courtesy of [PowerWorld](https://www.powerworld.com/WebHelp/)
+Figure 1: EXAC1 exciter model. Figure courtesy of the
+[PowerWorld EXAC1 model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20EXAC1.htm).
 
 ## Model Parameters
 
-Symbol             | Units    | JSON     | Description                                             | Typical Value | Note
--------------------|----------|----------|---------------------------------------------------------|---------------|-----------------------------------------------
-$T_R$              | [s]      | `Tr`     | Transducer time constant                                | 0.0           | if zero, $V_C$ is algebraic
-$T_B$              | [s]      | `Tb`     | Lag time constant for voltage-regulator input lead–lag  | 0.0           | if $T_B=T_C=0$, the lead–lag block is bypassed
-$T_C$              | [s]      | `Tc`     | Lead time constant for voltage-regulator input lead–lag | 0.0           |
-$K_A$              | [p.u.]   | `Ka`     | Voltage-regulator gain                                  | 40.0          |
-$T_A$              | [s]      | `Ta`     | Voltage-regulator time constant                         | 0.1           |
-$V_R^{\max}$       | [p.u.]   | `Vrmax`  | Maximum voltage-regulator output                        | 1.0           |
-$V_R^{\min}$       | [p.u.]   | `Vrmin`  | Minimum voltage-regulator output                        | -1.0          |
-$T_E$              | [s]      | `Te`     | Exciter alternator time constant                        | 0.5           |
-$K_F$              | [p.u.]   | `Kf`     | Stabilizing feedback gain                               | 0.05          |
-$T_F$              | [s]      | `Tf`     | Stabilizing feedback time constant                      | 0.7           | if zero, $V_F$ is algebraic
-$K_C$              | [p.u.]   | `Kc`     | Rectifier loading current coefficient                   | 0.0           | forms $I_N$
-$K_D$              | [p.u.]   | `Kd`     | Demagnetizing factor feedback gain                      | 0.0           |
-$K_E$              | [p.u.]   | `Ke`     | Exciter field-resistance line-slope margin              | 0.1           |
-$E_1$              | [p.u.]   | `E1`     | First saturation voltage point                          | 2.8           |
-$S_E(E_1)$         | [p.u.]   | `SE1`    | Saturation value at $E_1$                               | 0.08          | Source label: `Se1`
-$E_2$              | [p.u.]   | `E2`     | Second saturation voltage point                         | 3.7           |
-$S_E(E_2)$         | [p.u.]   | `SE2`    | Saturation value at $E_2$                               | 0.33          | Source label: `Se2`
-$s_{\mathrm{spd}}$ | [binary] | `Spdmlt` | Speed multiplier flag                                   | 0             | 1 enables the speed multiplier
+Symbol           | Units     | JSON     | Description                        | Typical Value | Note
+-----------------|-----------|----------|------------------------------------|---------------|-----
+$T_R$            | [s]       | `Tr`     | Voltage transducer time constant   | 0.0           |
+$T_B$            | [s]       | `Tb`     | Lead-lag denominator time constant | 0.0           |
+$T_C$            | [s]       | `Tc`     | Lead-lag numerator time constant   | 0.0           |
+$K_A$            | [p.u.]    | `Ka`     | Voltage-regulator gain             | 400.0         |
+$T_A$            | [s]       | `Ta`     | Voltage-regulator time constant    | 0.02          |
+$V_R^{\max}$     | [p.u.]    | `Vrmax`  | Maximum voltage-regulator output   | 7.3           |
+$V_R^{\min}$     | [p.u.]    | `Vrmin`  | Minimum voltage-regulator output   | -6.6          |
+$T_E$            | [s]       | `Te`     | Exciter time constant              | 0.8           |
+$K_F$            | [p.u.]    | `Kf`     | Rate feedback gain                 | 0.03          |
+$T_F$            | [s]       | `Tf`     | Rate feedback time constant        | 1.0           |
+$K_C$            | [p.u.]    | `Kc`     | Rectifier loading factor           | 0.2           |
+$K_D$            | [p.u.]    | `Kd`     | Demagnetizing factor               | 0.38          |
+$K_E$            | [p.u.]    | `Ke`     | Exciter field resistance constant  | 1.0           |
+$E_1$            | [p.u.]    | `E1`     | First saturation voltage point     | 4.18          |
+$S_E(E_1)$       | [p.u.]    | `SE1`    | Saturation coefficient at E1       | 0.1           |
+$E_2$            | [p.u.]    | `E2`     | Second saturation voltage point    | 3.14          |
+$S_E(E_2)$       | [p.u.]    | `SE2`    | Saturation coefficient at E2       | 0.03          |
+$s_\mathrm{spd}$ | [boolean] | `Spdmlt` | Speed-multiplier flag              | `false`       |
+
+Omitted parameters default to the typical value.
 
 ### Parameter Validation
 
-A valid EXAC1 parameter set must satisfy the following conditions:
-
 ```math
 \begin{aligned}
-  &K_A > 0 \\
-  &T_R \ge 0,\quad T_A > 0,\quad T_B \ge 0,\quad T_C \ge 0,\quad T_E > 0,\quad T_F \ge 0 \\
-  &T_B > 0\quad\text{or}\quad(T_B = 0\ \text{and}\ T_C = 0) \\
-  &V_R^{\min} \le V_R^{\max} \\
-  &s_{\mathrm{spd}} \in \{0,1\}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_R, T_B, T_A, T_E, T_F\} \\
+  T_C, K_C &\ge 0 \\
+  s_\mathrm{spd} &\in \{0, 1\} \\
+  K_A &> 0 \\
+  V_R^{\min} &< V_R^{\max}
 \end{aligned}
 ```
 
-The saturation points are either disabled together,
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
+
+The saturation points are disabled with $S_E(E_1) = S_E(E_2) = 0$ or satisfy
 
 ```math
 \begin{aligned}
-  S_E(E_1) = 0,\quad S_E(E_2) = 0
-\end{aligned}
-```
-
-or define a valid two-point quadratic saturation fit:
-
-```math
-\begin{aligned}
-  &E_1 > 0,\quad E_2 > 0,\quad E_1 \ne E_2 \\
-  &S_E(E_1) > 0,\quad S_E(E_2) > 0,\quad S_E(E_1) \ne S_E(E_2)
+  E_1, E_2 &> 0 \\
+  S_E(E_1), S_E(E_2) &\ge 0 \\
+  (E_2 - E_1)(S_E(E_2) - S_E(E_1)) &> 0
 \end{aligned}
 ```
 
 ### Model Derived Parameters
 
-The saturation curve is fitted from the two supplied saturation points. If both
-saturation factors are zero, use $S_A=0$ and $S_B=0$. Otherwise:
-
 ```math
 \begin{aligned}
-  C &= \sqrt{\dfrac{S_E(E_2)}{S_E(E_1)}} \\
+  s_\mathrm{uel} &= \begin{cases} 1 & \text{signal \texttt{vuel} attached} \\ 0 & \text{otherwise} \end{cases} \\
+  s_\mathrm{oel} &= \begin{cases} 1 & \text{signal \texttt{voel} attached} \\ 0 & \text{otherwise} \end{cases} \\
+  C &= \sqrt{\dfrac{E_2 S_E(E_2)}{E_1 S_E(E_1)}} \\
   S_A &= \dfrac{C E_1 - E_2}{C - 1} \\
-  S_B &= \dfrac{S_E(E_1)}{(E_1 - S_A)^2}
+  S_B &= \dfrac{E_1 S_E(E_1)}{(E_1 - S_A)^2}
 \end{aligned}
 ```
 
+A zero saturation value at one point places $S_A$ at that point.
+
 ## Model Ports
 
-Name    | Port   | Init | Description
---------|--------|------|------------
-`ec`    | Input  | TBD  | Compensated terminal voltage magnitude $E_C$
-`vref`  | Input  | TBD  | Voltage-control reference $V_{\mathrm{ref}}$
-`vs`    | Input  | TBD  | Stabilizer input signal $V_S$
-`vuel`  | Input  | TBD  | Under-excitation limiter input $V_{\mathrm{uel}}$
-`voel`  | Input  | TBD  | Over-excitation limiter input $V_{\mathrm{oel}}$
-`ifd`   | Input  | TBD  | Machine field current $I_{\mathrm{fd}}$
-`speed` | Input  | TBD  | Machine speed deviation $\omega$
-`efd`   | Output | TBD  | Field-voltage output $E_{\mathrm{fd}}$
+Name    | Port   | Init    | Description
+--------|--------|---------|-------------------------------
+`bus`   | Bus    | Known   | Terminal bus voltage
+`speed` | Input  | Known   | Machine speed deviation
+`ifd`   | Input  | Known   | Machine field current
+`vref`  | Input  | Unknown | Voltage-control reference
+`vs`    | Input  | Known   | Stabilizer input signal
+`vuel`  | Input  | Known   | Under-excitation limiter input
+`voel`  | Input  | Known   | Over-excitation limiter input
+`efd`   | Output | Known   | Field-voltage output; required
 
 ## Model Variables
 
@@ -105,25 +100,22 @@ Name    | Port   | Init | Description
 
 #### Differential
 
-Symbol            | Units  | Description                                                | Note
-------------------|--------|------------------------------------------------------------|---------------------------------------------------------------------
-$V_E$             | [p.u.] | Exciter alternator voltage state before output multipliers | State 1 in Fig. 1; Source label: `VE`
-$V_C$             | [p.u.] | Sensed compensated voltage                                 | State 2 in Fig. 1; Source label: `Sensed Vt`; algebraic when $T_R=0$
-$V_R$             | [p.u.] | Voltage-regulator output                                   | State 3 in Fig. 1; Source label: `VR`
-$x_{\mathrm{LL}}$ | [p.u.] | Lead–lag block state                                       | State 4 in Fig. 1; Source label: `VLL`
-$V_F$             | [p.u.] | Stabilizing feedback washout output                        | State 5 in Fig. 1; Source label: `VF`; algebraic when $T_F=0$
+Symbol          | Units  | Description                           | Note
+----------------|--------|---------------------------------------|------------------
+$V_E$           | [p.u.] | Alternator voltage behind commutation | State 1 in Fig. 1
+$V_C$           | [p.u.] | Filtered terminal voltage             | State 2 in Fig. 1
+$V_R$           | [p.u.] | Voltage-regulator output              | State 3 in Fig. 1
+$x_\mathrm{LL}$ | [p.u.] | Lead-lag state                        | State 4 in Fig. 1
+$x_F$           | [p.u.] | Rate feedback state                   | State 5 in Fig. 1
 
 #### Algebraic
 
-Symbol            | Units  | Description                                         | Note
-------------------|--------|-----------------------------------------------------|-------------------------------------------------------------
-$e_V$             | [p.u.] | Voltage-regulator input error before lead–lag block | Summing junction after sensed voltage
-$V_{\mathrm{LL}}$ | [p.u.] | Lead–lag output                                     | Input to voltage regulator
-$S_E$             | [p.u.] | Saturation coefficient evaluated at $V_E$           | Uses derived saturation curve
-$I_N$             | [p.u.] | Normalized exciter loading current                  | Source label: `IN`; satisfies $V_E I_N=K_C I_{\mathrm{fd}}$
-$F_{\mathrm{ex}}$ | [p.u.] | Rectifier loading factor                            | Source label: `FEX`; source curve $F_{\mathrm{ex}}=f(I_N)$
-$V_{\mathrm{FE}}$ | [p.u.] | Exciter feedback signal                             | Sum of saturation/resistance and $K_D I_{\mathrm{fd}}$ paths
-$E_{\mathrm{fd}}$ | [p.u.] | Field-voltage output                                | Output after rectifier loading and optional speed multiplier
+Symbol            | Units  | Description                    | Note
+------------------|--------|--------------------------------|------------------------
+$e_V$             | [p.u.] | Voltage error                  |
+$V_\mathrm{FE}$   | [p.u.] | Exciter field-current feedback |
+$V_\mathrm{rect}$ | [p.u.] | Rectifier output voltage       |
+$E_\mathrm{fd}$   | [p.u.] | Field voltage                  | Published through `efd`
 
 ### External Variables
 
@@ -133,19 +125,33 @@ None.
 
 #### Algebraic
 
-Symbol                              | Units  | Description                                             | Note
-------------------------------------|--------|---------------------------------------------------------|------
-$E_C$                               | [p.u.] | Compensated terminal voltage magnitude                  | Source label: `EC`
-$V_{\mathrm{ref}}$                  | [p.u.] | Voltage-control reference                               | Source label: `VREF`
-$V_S$                               | [p.u.] | Stabilizer input signal                                 | Source label: `VS`; optional, defaults to zero
-$V_{\mathrm{uel}}$                  | [p.u.] | Under-excitation limiter input                          | Source label: `VUEL`; optional, defaults to zero
-$V_{\mathrm{oel}}$                  | [p.u.] | Over-excitation limiter input                           | Source label: `VOEL`; optional, defaults to zero
-$I_{\mathrm{fd}}$                   | [p.u.] | Machine field current                                   | Source label: `IFD`
-$\omega$                            | [p.u.] | Machine speed deviation                                 | Source label: `Speed`; optional when $s_{\mathrm{spd}}=0$
+Symbol           | Units  | Description                           | Note
+-----------------|--------|---------------------------------------|--------------------
+$V_r$            | [p.u.] | Terminal voltage, real component      | Bus input
+$V_i$            | [p.u.] | Terminal voltage, imaginary component | Bus input
+$\omega$         | [p.u.] | Machine speed deviation               | Signal port `speed`
+$I_\mathrm{fd}$  | [p.u.] | Machine field current                 | Signal port `ifd`
+$V_\mathrm{ref}$ | [p.u.] | Voltage-control reference             | Signal port `vref`
+$V_S$            | [p.u.] | Stabilizer input signal               | Signal port `vs`
+$V_\mathrm{uel}$ | [p.u.] | Under-excitation limiter input        | Signal port `vuel`
+$V_\mathrm{oel}$ | [p.u.] | Over-excitation limiter input         | Signal port `voel`
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [$q$](../../../../CommonMath.md#quadratic-ramp).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`leadlag`](../../../../CommonMath.md#lead-lag), [`qramp`](../../../../CommonMath.md#quadratic-ramp).
+
+The rectifier loading curve $f(I_N)$ is defined in
+[Appendix A](#appendix-a-rectifier-loading).
+
+The lower-limit rule $\text{awmin}$ is defined in
+[Appendix B](#appendix-b-lower-limit-antiwindup).
+
+```math
+\begin{aligned}
+  E_C &= \sqrt{V_r^2 + V_i^2} \\
+  V_F &= \dfrac{K_F}{T_F}(V_\mathrm{FE} - x_F)
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -153,17 +159,11 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [$q$](..
 
 ```math
 \begin{aligned}
-  0 &= -T_R\dot V_C - V_C + E_C \\
-  0 &= -T_B\dot x_{\mathrm{LL}} - x_{\mathrm{LL}} + e_V \\
-  0 &= -T_A\dot V_R
-       + \text{antiwindup}\!(
-          V_R,
-          -V_R + K_A V_{\mathrm{LL}};
-          V_R^{\min},
-          V_R^{\max}
-       ) \\
-  0 &= -T_E\dot V_E + V_R - V_{\mathrm{FE}} \\
-  0 &= -T_F\dot V_F - V_F + K_F\dot V_E
+  0 &= -\dot{V}_E + \text{awmin}\left(V_E, \dfrac{1}{T_E}(V_R - V_\mathrm{FE});\, 0\right) \\
+  0 &= -\dot{V}_C + \dfrac{1}{T_R}(E_C - V_C) \\
+  0 &= -\dot{V}_R + \text{antiwindup}\left(V_R, \dfrac{1}{T_A}\left[K_A\,\text{leadlag}(e_V, x_\mathrm{LL}; T_C, T_B) - V_R\right];\, V_R^{\min}, V_R^{\max}\right) \\
+  0 &= -\dot{x}_\mathrm{LL} + \dfrac{1}{T_B}(e_V - x_\mathrm{LL}) \\
+  0 &= -\dot{x}_F + \dfrac{1}{T_F}(V_\mathrm{FE} - x_F)
 \end{aligned}
 ```
 
@@ -171,19 +171,12 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [$q$](..
 
 ```math
 \begin{aligned}
-  0 &= -e_V + V_{\mathrm{ref}} + V_S + V_{\mathrm{uel}} + V_{\mathrm{oel}} - V_C - V_F \\
-  0 &= -T_B(V_{\mathrm{LL}} - x_{\mathrm{LL}}) + T_C(e_V - x_{\mathrm{LL}}) \\
-  0 &= -S_E + S_B\,q(V_E - S_A) \\
-  0 &= -V_E I_N + K_C I_{\mathrm{fd}} \\
-  0 &= -F_{\mathrm{ex}} + f(I_N) \\
-  0 &= -V_{\mathrm{FE}} + (K_E + S_E)V_E + K_D I_{\mathrm{fd}} \\
-  0 &= -E_{\mathrm{fd}}
-       + (1+s_{\mathrm{spd}}\omega)F_{\mathrm{ex}}V_E
+  0 &= -e_V + V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} + s_\mathrm{oel} V_\mathrm{oel} - V_C - V_F \\
+  0 &= -V_\mathrm{FE} + K_E V_E + S_B\,\text{qramp}(V_E - S_A) + K_D I_\mathrm{fd} \\
+  0 &= -V_\mathrm{rect} + V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
+  0 &= -E_\mathrm{fd} + (1 + s_\mathrm{spd}\omega) V_\mathrm{rect}
 \end{aligned}
 ```
-
-When $T_B=T_C=0$, the lead–lag block is bypassed so
-$V_{\mathrm{LL}}=e_V$.
 
 ### External Equations
 
@@ -191,53 +184,92 @@ None.
 
 ## Initialization
 
-The machine initializes $E_{\mathrm{fd}}$ and $I_{\mathrm{fd}}$ first. For a
-standard unsaturated start, EXAC1 reads those values along with attached
-$\omega$, $E_C$, $V_S$, $V_{\mathrm{uel}}$, and $V_{\mathrm{oel}}$, and sets all
-internal derivatives to zero. First solve the coupled rectifier-loading
-equations:
+### Input Initialization
 
 ```math
 \begin{aligned}
-  0 &= -V_E I_N + K_C I_{\mathrm{fd}} \\
-  0 &= -F_{\mathrm{ex}} + f(I_N) \\
-  0 &= -E_{\mathrm{fd}}
-       + (1+s_{\mathrm{spd}}\omega)F_{\mathrm{ex}}V_E
+  V_r, V_i &\leftarrow \text{terminal bus voltage} \\
+  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
+  \omega &\leftarrow \text{machine speed deviation or 0} \\
+  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
+  V_S &\leftarrow \text{stabilizer input signal or 0} \\
+  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input}
 \end{aligned}
 ```
 
-Then evaluate:
+### Internal Initialization
+
+All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  S_E &\leftarrow S_B\,q(V_E - S_A) \\
-  V_{\mathrm{FE}} &\leftarrow (K_E + S_E)V_E + K_D I_{\mathrm{fd}} \\
-  V_R &\leftarrow V_{\mathrm{FE}} \\
-  V_{\mathrm{LL}} &\leftarrow \dfrac{V_R}{K_A} \\
-  V_C &\leftarrow E_C \\
-  V_F &\leftarrow 0 \\
-  e_V &\leftarrow V_{\mathrm{LL}} \\
-  x_{\mathrm{LL}} &\leftarrow e_V \\
-  V_{\mathrm{ref}}
-    &\leftarrow e_V + V_C + V_F
-       - V_S - V_{\mathrm{uel}} - V_{\mathrm{oel}}
+  V_\mathrm{rect} &\leftarrow \dfrac{E_\mathrm{fd}}{1 + s_\mathrm{spd}\omega} \\
+  V_E &\leftarrow \text{root of } V_\mathrm{rect} = V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
+  V_\mathrm{FE} &\leftarrow K_E V_E + S_B\,\text{qramp}(V_E - S_A) + K_D I_\mathrm{fd} \\
+  V_R &\leftarrow V_\mathrm{FE} \\
+  e_V &\leftarrow \dfrac{V_R}{K_A} \\
+  x_\mathrm{LL} &\leftarrow e_V \\
+  x_F &\leftarrow V_\mathrm{FE} \\
+  V_C &\leftarrow E_C
 \end{aligned}
 ```
 
-This standard start requires $1+s_{\mathrm{spd}}\omega\ne 0$,
-$V_E\ne 0$, and $V_R^{\min}\le V_R\le V_R^{\max}$. Saturated regulator
-starts are outside these closed-form equations.
+Initialization rejects nonpositive $V_\mathrm{rect}$, negative $I_\mathrm{fd}$,
+and $V_R$ outside its limits.
+
+### Output Initialization
+
+```math
+\begin{aligned}
+  V_\mathrm{ref} &\leftarrow e_V + V_C - V_S - s_\mathrm{uel} V_\mathrm{uel} - s_\mathrm{oel} V_\mathrm{oel}
+\end{aligned}
+```
+
+The resolved values are written to attached signals and stay constant when
+unattached.
 
 ## Monitors
 
-Monitor | Units  | Description                        | Note
---------|--------|------------------------------------|------------------
-`efd`   | [p.u.] | Field-voltage output               | $E_{\mathrm{fd}}$
-`ve`    | [p.u.] | Exciter alternator voltage state   | $V_E$
-`vc`    | [p.u.] | Sensed compensated voltage         | $V_C$
-`vr`    | [p.u.] | Voltage-regulator output           | $V_R$
-`vll`   | [p.u.] | Lead–lag output                    | $V_{\mathrm{LL}}$
-`vf`    | [p.u.] | Stabilizing feedback state         | $V_F$
-`in`    | [p.u.] | Normalized exciter loading current | $I_N$
-`fex`   | [p.u.] | Rectifier loading factor           | $F_{\mathrm{ex}}$
-`se`    | [p.u.] | Saturation coefficient             | $S_E$
+Monitor | Units  | Description                           | Note
+--------|--------|---------------------------------------|----------------
+`efd`   | [p.u.] | Field-voltage output                  | $E_\mathrm{fd}$
+`ve`    | [p.u.] | Alternator voltage behind commutation | $V_E$
+`vc`    | [p.u.] | Filtered terminal voltage             | $V_C$
+`vr`    | [p.u.] | Voltage-regulator output              | $V_R$
+`vfe`   | [p.u.] | Exciter field-current feedback        | $V_\mathrm{FE}$
+
+## Appendix A: Rectifier Loading
+
+```math
+\begin{aligned}
+  f(I_N) =
+    \begin{cases}
+      1 & I_N \le 0 \\
+      1 - \dfrac{I_N}{\sqrt{3}} & 0 < I_N \le \dfrac{\sqrt{3}}{4} \\
+      \sqrt{\dfrac{3}{4} - I_N^2} & \dfrac{\sqrt{3}}{4} < I_N < \dfrac{3}{4} \\
+      \sqrt{3}(1 - I_N) & \dfrac{3}{4} \le I_N \le 1 \\
+      0 & I_N > 1
+    \end{cases}
+\end{aligned}
+```
+
+The model evaluates this curve with one smooth
+[`clamp`](../../../../CommonMath.md#clamp) per mode.
+
+## Appendix B: Lower-Limit Antiwindup
+
+```math
+\begin{aligned}
+  \text{awmin}(x, f; \ell) =
+    \begin{cases}
+      f & x > \ell \\
+      \text{max}(f, 0) & x \le \ell
+    \end{cases}
+\end{aligned}
+```
+
+The model evaluates this rule as
+$\left[\text{above}(x; \ell) + (1 - \text{above}(x; \ell))\,\sigma(f)\right] f$ with the
+smooth [`above`](../../../../CommonMath.md#above) and
+[$\sigma$](../../../../CommonMath.md#logistic-function).

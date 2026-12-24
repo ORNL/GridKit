@@ -5,7 +5,7 @@ droop, a power limit, and three turbine stages.
 
 ## Notes
 
-- The IEESGOD speed deadband is not modeled.
+- The speed deadband in Fig. 1 is part of IEESGOD only.
 
 ## Block Diagram
 

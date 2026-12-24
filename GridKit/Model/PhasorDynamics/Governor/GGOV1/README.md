@@ -1,126 +1,139 @@
 # GGOV1
 
 GGOV1 is a general governor-turbine model with electrical-power measurement,
-speed/load reference selection, proportional/integral/derivative governor
-control, load limiting, acceleration limiting, temperature limiting, actuator
-rate limits, turbine lag/lead dynamics, and optional diesel damping.
-
-> [!WARNING]
-> The damping, fuel-flow, PID, limiter, temperature, and transport-delay paths
-> remain incomplete or unverified. The initialization below does not yet
-> establish a consistent steady state for the smooth selector paths.
+speed/load reference selection, proportional-integral-derivative governor
+control, load limiting from the exhaust temperature, acceleration limiting,
+actuator rate limits, turbine lead-lag dynamics, and optional damping. It also
+covers GGOV1D.
 
 ## Notes
 
-- Internal control, valve-stroke, and turbine-power quantities are on the
-  GGOV1 component base unless otherwise stated.
-- The dashed speed deadband block and `Db` source field are only for GGOV1D.
-  GGOV1 uses the speed input directly.
-- The source diagram notes that `Rup` and `Rdown` inputs are not implemented in
-  Simulator; the equations below do not use those source fields.
+- Internal control, valve-stroke and turbine-power quantities are on the
+  turbine rating unless otherwise stated.
+- `dbH` and `dbL` are the GGOV1D parameters. `Db` acts on the governor error,
+  as in Fig. 1.
+- The smooth deadbands and the limits in speed units are evaluated on the
+  system frequency base $f^\mathrm{sys}$.
+- The transport delay `Teng` of the engine is not modeled and must be zero.
+- `Rup` and `Rdown` are not used, as in PowerWorld.
+- The acceleration control of Fig. 1 adds $K_A \Delta t$ times its error to the
+  fuel demand of the previous time step. The model replaces the time step by a
+  tracking lag with $T_A$, which limits the rate of $f_\mathrm{sr}$ to the same
+  $K_A(A_\mathrm{set} - a)$.
+- With $K_\mathrm{pgov} = 0$ or $K_\mathrm{pload} = 0$ the controller is a
+  plain integrator. The load integrator is then drawn back above 1 by its
+  excess.
+- $K_\mathrm{pload} = K_\mathrm{iload} = 0$ disables the load limiter.
+- `pref` is a speed/load reference: at zero speed deviation it equals $R$ times
+  the selected feedback.
 
 ## Block Diagram
 
-![](../../../../../docs/Figures/PhasorDynamics/GGOV1_diagram.png)
+![GGOV1 governor block diagram](../../../../../docs/Figures/PhasorDynamics/GGOV1/diagram.png)
 
-Figure 1: Governor GGOV1 model. Figure courtesy of [PowerWorld](https://www.powerworld.com/WebHelp/)
+Figure 1: GGOV1 governor model. Figure courtesy of the
+[PowerWorld GGOV1 model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Governor%20GGOV1%20and%20GGOV1D.htm).
 
 ## Model Parameters
 
-Symbol              | Units     | JSON      | Description                                     | Typical Value | Note
---------------------|-----------|-----------|-------------------------------------------------|---------------|----------------------------------------------------------------------------------------------------
-$P^{\mathrm{rate}}$ | [MW]      | `Trate`   | Optional turbine-rating power base              | 0.0           | `Trate > 0` defines the governor base
-$I_R$               | [integer] | `Rselect` | Droop feedback selector                         | 1             | selects speed, electrical power, or valve feedback
-$s_\mathrm{flag}$   | [binary]  | `Flag`    | Turbine-speed multiplier selector               | 1             | 1 uses $1+\omega$, 0 uses 1.0
-$R$                 | [p.u.]    | `R`       | Permanent droop                                 | 0.05          | Source label: `r`
-$T_\mathrm{pelec}$  | [s]       | `Tpelec`  | Electrical-power measurement time constant      | 0.0           | State 1 in Fig. 1
-$e^{\max}$          | [p.u.]    | `Maxerr`  | Upper limit on the signed governor error        | 1.0           | Source label: `maxerr`
-$e^{\min}$          | [p.u.]    | `Minerr`  | Lower limit on the signed governor error        | -1.0          | Source label: `minerr`
-$K_\mathrm{pgov}$   | [p.u.]    | `Kpgov`   | Governor proportional gain                      | 10.0          |
-$K_\mathrm{igov}$   | [p.u./s]  | `Kigov`   | Governor integral gain                          | 1.0           | State 3
-$K_\mathrm{dgov}$   | [p.u.]    | `Kdgov`   | Governor differential gain                      | 0.0           | State 2
-$T_\mathrm{dgov}$   | [s]       | `Tdgov`   | Governor differential time constant             | 0.0           |
-$V^{\max}$          | [p.u.]    | `Vmax`    | Maximum governor output before actuator         | 1.0           | Governor response limits may adjust this value
-$V^{\min}$          | [p.u.]    | `Vmin`    | Minimum governor output before actuator         | 0.0           | Governor response limits may adjust this value
-$T_\mathrm{act}$    | [s]       | `Tact`    | Turbine actuator time constant                  | 0.1           | State 4 in Fig. 1
-$R_\mathrm{open}$   | [p.u./s]  | `Ropen`   | Maximum actuator opening rate                   | 1.0           |
-$R_\mathrm{close}$  | [p.u./s]  | `Rclose`  | Maximum actuator closing rate                   | -1.0          |
-$K_\mathrm{turb}$   | [p.u.]    | `Kturb`   | Turbine gain                                    | 1.0           |
-$W_\mathrm{fnl}$    | [p.u.]    | `Wfnl`    | No-load fuel flow                               | 0.0           |
-$T_B$               | [s]       | `Tb`      | Turbine lead–lag denominator time constant      | 0.0           | State 5 in Fig. 1
-$T_C$               | [s]       | `Tc`      | Turbine lead–lag numerator time constant        | 0.0           |
-$T_\mathrm{eng}$    | [s]       | `Teng`    | Engine transport lag                            | 0.0           | Source label: `e^{-sTeng}`; source transport delay is not represented as a differential state below
-$T_\mathrm{fload}$  | [s]       | `Tfload`  | Load-limiter lag time constant                  | 0.0           | State 6 in Fig. 1
-$K_\mathrm{pload}$  | [p.u.]    | `Kpload`  | Load-limiter proportional gain                  | 0.0           | note path changes when zero
-$K_\mathrm{iload}$  | [p.u./s]  | `Kiload`  | Load-limiter integral gain                      | 0.0           | State 7 in Fig. 1
-$L_\mathrm{dref}$   | [p.u.]    | `Ldref`   | Load reference                                  | 1.0           |
-$D_\mathrm{m}$               | [p.u.]    | `Dm`      | Diesel damping gain                             | 0.0           | sign-dependent speed term in Fig. 1
-$K_\mathrm{imw}$    | [p.u./s]  | `Kimw`    | Supervisory load-control integral gain          | 0.0           | State 8 in Fig. 1
-$A_\mathrm{set}$    | [p.u.]    | `Aset`    | Acceleration-control reference                  | 0.0           | Source label: `aset`
-$K_A$               | [p.u.]    | `Ka`      | Acceleration-control gain                       | 0.0           | Source label: `KA`
-$T_A$               | [s]       | `Ta`      | Acceleration-control time constant              | 0.0           | State 9 in Fig. 1
-$T_\mathrm{sa}$     | [s]       | `Tsa`     | Temperature-detection numerator time constant   | 0.0           | State 10 in Fig. 1
-$T_\mathrm{sb}$     | [s]       | `Tsb`     | Temperature-detection denominator time constant | 0.0           | State 10 in Fig. 1
-$R_\mathrm{up}$     | [p.u./s]  | `Rup`     | Source upward ramp input                        | 0.0           | Source note says not implemented in Simulator
-$R_\mathrm{down}$   | [p.u./s]  | `Rdown`   | Source downward ramp input                      | 0.0           | Source note says not implemented in Simulator
+Symbol             | Units     | JSON      | Description                                     | Typical Value | Note
+-------------------|-----------|-----------|-------------------------------------------------|---------------|-----------------------------------------------------------------------
+$P^\mathrm{rate}$  | [MW]      | `Trate`   | Turbine-rating power base                       | 100.0         | Required
+$I_R$              | [integer] | `Rselect` | Droop feedback selector                         | 1             | 1 electrical power; 0 none; -1 valve stroke; -2 governor output
+$s_\mathrm{flag}$  | [integer] | `Flag`    | Turbine-speed multiplier selector               | 1             | 1 fuel flow proportional to $1 + \omega$; 0 independent of speed
+$R$                | [p.u.]    | `R`       | Permanent droop                                 | 0.04          |
+$T_\mathrm{pelec}$ | [s]       | `Tpelec`  | Electrical-power measurement time constant      | 1.0           |
+$e^{\max}$         | [p.u.]    | `Maxerr`  | Upper limit on the governor error               | 0.05          |
+$e^{\min}$         | [p.u.]    | `Minerr`  | Lower limit on the governor error               | -0.05         |
+$K_\mathrm{pgov}$  | [p.u.]    | `Kpgov`   | Governor proportional gain                      | 10.0          |
+$K_\mathrm{igov}$  | [p.u./s]  | `Kigov`   | Governor integral gain                          | 2.0           |
+$K_\mathrm{dgov}$  | [s]       | `Kdgov`   | Governor derivative gain                        | 0.0           |
+$T_\mathrm{dgov}$  | [s]       | `Tdgov`   | Governor derivative time constant               | 1.0           |
+$V^{\max}$         | [p.u.]    | `Vmax`    | Maximum governor output before actuator         | 1.0           |
+$V^{\min}$         | [p.u.]    | `Vmin`    | Minimum governor output before actuator         | 0.15          |
+$T_\mathrm{act}$   | [s]       | `Tact`    | Turbine actuator time constant                  | 0.5           |
+$K_\mathrm{turb}$  | [p.u.]    | `Kturb`   | Turbine gain                                    | 1.5           |
+$W_\mathrm{fnl}$   | [p.u.]    | `Wfnl`    | No-load fuel flow                               | 0.2           |
+$T_B$              | [s]       | `Tb`      | Turbine lead-lag denominator time constant      | 0.1           |
+$T_C$              | [s]       | `Tc`      | Turbine lead-lag numerator time constant        | 0.0           |
+$T_\mathrm{eng}$   | [s]       | `Teng`    | Engine transport delay                          | 0.0           | Nonzero values are rejected
+$T_\mathrm{fload}$ | [s]       | `Tfload`  | Load-limiter lag time constant                  | 3.0           |
+$K_\mathrm{pload}$ | [p.u.]    | `Kpload`  | Load-limiter proportional gain                  | 2.0           |
+$K_\mathrm{iload}$ | [p.u./s]  | `Kiload`  | Load-limiter integral gain                      | 0.67          |
+$L_\mathrm{dref}$  | [p.u.]    | `Ldref`   | Load reference                                  | 1.0           | Used when `ldref` is unattached
+$D_\mathrm{m}$     | [p.u.]    | `Dm`      | Speed sensitivity coefficient                   | 0.0           | Positive: power damping; negative: exponent of the exhaust temperature
+$R_\mathrm{open}$  | [p.u./s]  | `Ropen`   | Maximum actuator opening rate                   | 0.1           |
+$R_\mathrm{close}$ | [p.u./s]  | `Rclose`  | Maximum actuator closing rate                   | -0.1          |
+$K_\mathrm{imw}$   | [p.u./s]  | `Kimw`    | Supervisory load-control integral gain          | 0.0           |
+$A_\mathrm{set}$   | [p.u./s]  | `Aset`    | Acceleration-control reference                  | 0.01          |
+$K_A$              | [p.u.]    | `Ka`      | Acceleration-control gain                       | 10.0          | 0 disables the acceleration control
+$T_A$              | [s]       | `Ta`      | Acceleration-control time constant              | 0.1           |
+$D_B$              | [p.u.]    | `Db`      | Governor error deadband half-width              | 0.0           |
+$T_\mathrm{sa}$    | [s]       | `Tsa`     | Temperature-detection numerator time constant   | 4.0           |
+$T_\mathrm{sb}$    | [s]       | `Tsb`     | Temperature-detection denominator time constant | 5.0           |
+$R_\mathrm{up}$    | [p.u./s]  | `Rup`     | Upward ramp of the load limit                   | 99.0          | Not used
+$R_\mathrm{down}$  | [p.u./s]  | `Rdown`   | Downward ramp of the load limit                 | -99.0         | Not used
+$D_H$              | [p.u.]    | `dbH`     | Upper speed deadband                            | 0.0           | GGOV1D only
+$D_L$              | [p.u.]    | `dbL`     | Lower speed deadband                            | 0.0           | GGOV1D only
+
+Omitted parameters default to the typical value.
 
 ### Parameter Validation
 
-A valid GGOV1 parameter set must satisfy the following conditions:
-
 ```math
 \begin{aligned}
-  P^{\mathrm{rate}} &\ge 0,\quad R \gt 0,\quad K_\mathrm{turb} \gt 0 \\
-  I_R &\in \{-2,-1,1\},\quad s_\mathrm{flag} \in \{0,1\}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_\mathrm{pelec}, T_\mathrm{dgov}, T_\mathrm{act}, T_B, T_\mathrm{fload}, T_A, T_\mathrm{sb}\} \\
+  P^\mathrm{rate} &> 0 \\
+  R, K_\mathrm{pgov}, K_\mathrm{igov}, K_\mathrm{dgov}, T_C, K_\mathrm{pload}, K_\mathrm{iload}, K_\mathrm{imw}, K_A, D_B, T_\mathrm{sa} &\ge 0 \\
+  I_R &\in \{-2, -1, 0, 1\} \\
+  s_\mathrm{flag} &\in \{0, 1\} \\
+  e^{\min} &< 0 < e^{\max} \\
+  K_\mathrm{pgov} + K_\mathrm{igov} &> 0 \\
+  V^{\min} &< V^{\max} \\
+  R_\mathrm{close} &< 0 < R_\mathrm{open} \\
+  K_\mathrm{turb} &> 0 \\
+  T_B &> \epsilon_T \quad \text{when } T_C \ne 0 \\
+  T_\mathrm{sb} &> \epsilon_T \quad \text{when } T_\mathrm{sa} \ne 0 \\
+  T_\mathrm{eng} &= 0 \\
+  A_\mathrm{set} &> 0 \quad \text{when } K_A > 0 \\
+  D_L &\le 0 \le D_H
 \end{aligned}
 ```
 
-```math
-\begin{aligned}
-  T_\mathrm{pelec}, T_\mathrm{dgov}, T_\mathrm{eng}, T_\mathrm{fload} &\ge 0 \\
-  T_A, T_\mathrm{sa}, T_\mathrm{sb}, T_C &\ge 0 \\
-  T_\mathrm{act} &\gt 0 \\
-  T_B &\gt 0\quad\text{or}\quad T_B = T_C = 0
-\end{aligned}
-```
-
-```math
-\begin{aligned}
-  e^{\min} &\le e^{\max} \\
-  V^{\min} &\le V^{\max} \\
-  R_\mathrm{close} &\lt 0 \lt R_\mathrm{open}
-\end{aligned}
-```
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
 
 ### Model Derived Parameters
 
-The component base and flag complements are:
-
 ```math
 \begin{aligned}
-  S^{\mathrm{base}}
-    &=
-    \begin{cases}
-      P^{\mathrm{rate}} & P^{\mathrm{rate}} \gt 0 \\
-      S^{\mathrm{sys}} & \text{otherwise}
-    \end{cases} \\
-  s_\mathrm{flag}^{\mathrm{off}} &= 1 - s_\mathrm{flag}
+  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{P^\mathrm{rate}} \\
+  r_G &= \begin{cases} \dfrac{K_\mathrm{igov}}{K_\mathrm{pgov}} & K_\mathrm{pgov} > 0 \\
+  0 & K_\mathrm{pgov} = 0 \end{cases} \\
+  k_G &= \begin{cases} 0 & K_\mathrm{pgov} > 0 \\
+  K_\mathrm{igov} & K_\mathrm{pgov} = 0 \end{cases} \\
+  r_L &= \begin{cases} \dfrac{K_\mathrm{iload}}{K_\mathrm{pload}} & K_\mathrm{pload} > 0 \\
+  0 & K_\mathrm{pload} = 0 \end{cases} \\
+  k_L &= \begin{cases} 0 & K_\mathrm{pload} > 0 \\
+  K_\mathrm{iload} & K_\mathrm{pload} = 0 \end{cases} \\
+  D^+ &= \max(D_\mathrm{m}, 0) \\
+  D^- &= \min(D_\mathrm{m}, 0) \\
+  s_\mathrm{ld} &= \begin{cases} 1 & \text{signal \texttt{ldref} attached} \\ 0 & \text{otherwise} \end{cases}
 \end{aligned}
 ```
 
-$S^{\mathrm{sys}}$ is the system power base.
-
 ## Model Ports
 
-Name       | Port   | Init | Description
------------|--------|------|------------
-`pref`     | Input  | TBD  | Governor reference
-`paux`     | Input  | TBD  | Auxiliary power input
-`pmwset`   | Input  | TBD  | Supervisory MW setpoint
-`pelec`    | Input  | TBD  | Electrical active power
-`ldref`    | Input  | TBD  | Load reference
-`speed`    | Input  | TBD  | Machine speed deviation
-`pmech`    | Output | TBD  | Mechanical-power output
+Name     | Port   | Init    | Description
+---------|--------|---------|----------------------------------
+`pref`   | Input  | Unknown | Governor reference
+`paux`   | Input  | Known   | Auxiliary power input
+`pmwset` | Input  | Unknown | Supervisory MW setpoint
+`pelec`  | Input  | Known   | Electrical active power
+`ldref`  | Input  | Known   | External load reference
+`speed`  | Input  | Known   | Machine speed deviation
+`pmech`  | Output | Known   | Mechanical-power output; required
 
 ## Model Variables
 
@@ -128,36 +141,30 @@ Name       | Port   | Init | Description
 
 #### Differential
 
-Symbol                            | Units  | Description                          | Note
-----------------------------------|--------|--------------------------------------|--------------------------------------------------
-$P_\mathrm{elec}^{\mathrm{meas}}$ | [p.u.] | Measured electrical power            | State 1 in Fig. 1; Source label: `Pelec Measured`
-$x_D$                             | [p.u.] | Governor differential control state  | State 2 in Fig. 1
-$x_I$                             | [p.u.] | Governor integral control state      | State 3 in Fig. 1
-$x_\mathrm{act}$                  | [p.u.] | Turbine actuator or valve stroke     | State 4 in Fig. 1
-$x_\mathrm{turb}$                 | [p.u.] | Turbine lead–lag state               | State 5 in Fig. 1; Source label: `Turbine LL`
-$x_\mathrm{load}$                 | [p.u.] | Turbine load-limiter lag state       | State 6 in Fig. 1
-$x_\mathrm{ldint}$                | [p.u.] | Turbine load integral-control state  | State 7 in Fig. 1
-$x_\mathrm{mw}$                   | [p.u.] | Supervisory load-control state       | State 8 in Fig. 1
-$x_\mathrm{acc}$                  | [p.u.] | Acceleration-control state           | State 9 in Fig. 1
-$x_\mathrm{temp}$                 | [p.u.] | Temperature-detection lead–lag state | State 10 in Fig. 1
+Symbol                          | Units  | Description                                     | Note
+--------------------------------|--------|-------------------------------------------------|-----------------------------------
+$P_\mathrm{elec}^\mathrm{meas}$ | [p.u.] | Measured electrical power                       | State 1 in Fig. 1; component base
+$x_D$                           | [p.u.] | Governor differential control state             | State 2 in Fig. 1
+$x_I$                           | [p.u.] | Governor integral control state                 | State 3 in Fig. 1; component base
+$x_\mathrm{act}$                | [p.u.] | Turbine actuator or valve stroke                | State 4 in Fig. 1; component base
+$x_\mathrm{turb}$               | [p.u.] | Turbine lead-lag state                          | State 5 in Fig. 1; component base
+$x_\mathrm{load}$               | [p.u.] | Turbine load-limiter lag state                  | State 6 in Fig. 1; component base
+$x_\mathrm{ldint}$              | [p.u.] | Turbine load integral-control state             | State 7 in Fig. 1; component base
+$x_\mathrm{mw}$                 | [p.u.] | Supervisory load-control state                  | State 8 in Fig. 1
+$x_\mathrm{acc}$                | [p.u.] | Acceleration-control state                      | State 9 in Fig. 1
+$x_\mathrm{temp}$               | [p.u.] | Temperature-detection lead-lag state            | State 10 in Fig. 1; component base
+$x_\mathrm{sr}$                 | [p.u.] | Tracked fuel demand of the acceleration control | Component base
 
 #### Algebraic
 
-Symbol             | Units    | Description                               | Note
--------------------|----------|-------------------------------------------|----------------------------------------------------
-$P_\mathrm{mwref}$ | [p.u.]   | Supervisory load-control reference        | From $P_\mathrm{mwset}-P_\mathrm{elec}$
-$y_R$              | [p.u.]   | Selected droop feedback                   | Controlled by `Rselect`
-$e_G$              | [p.u.]   | Limited governor error                    | After $e^{\min}$ and $e^{\max}$
-$f_\mathrm{pid}$   | [p.u.]   | Governor PID output                       | Forms `fsrn`
-$f_\mathrm{srn}$   | [p.u.]   | Normal governor fuel/stroke request       | Low-value select input
-$f_\mathrm{sra}$   | [p.u.]   | Acceleration-control request              | Low-value select input
-$f_\mathrm{srt}$   | [p.u.]   | Temperature/load request                  | Low-value select input
-$f_\mathrm{srl}$   | [p.u.]   | Acceleration/temperature low-value select | Lesser of $f_\mathrm{sra}$ and $f_\mathrm{srt}$
-$f_\mathrm{sr}$    | [p.u.]   | Low-value select output                   | Limited by $V^{\min}$ and $V^{\max}$
-$r_\mathrm{act}$   | [p.u./s] | Actuator rate-limited derivative          | Limited by $R_\mathrm{close}$ and $R_\mathrm{open}$
-$P_\mathrm{turb}$  | [p.u.]   | Turbine power before damping              | After turbine lead–lag and transport lag
-$P_\mathrm{damp}$  | [p.u.]   | Damping power term                        | Source label: `Dm`
-$P_\mathrm{m}$              | [p.u.]   | Mechanical-power output                   | Source label: `Pmech`
+Symbol           | Units  | Description                  | Note
+-----------------|--------|------------------------------|-----------------------------------------------------
+$e_G$            | [p.u.] | Limited governor error       | After $e^{\min}$ and $e^{\max}$
+$f_\mathrm{srn}$ | [p.u.] | Normal governor request      | Low-value select input; component base
+$f_\mathrm{sra}$ | [p.u.] | Acceleration-control request | Low-value select input; component base
+$f_\mathrm{srt}$ | [p.u.] | Temperature/load request     | Low-value select input; component base
+$f_\mathrm{sr}$  | [p.u.] | Selected governor request    | Limited by $V^{\min}$ and $V^{\max}$; component base
+$P_\mathrm{m}$   | [p.u.] | Mechanical power             | System base; published through `pmech`
 
 ### External Variables
 
@@ -167,18 +174,33 @@ None.
 
 #### Algebraic
 
-Symbol                           | Units    | Description                           | Note
--------------------------------- | -------- | ------------------------------------- | ------------------------------------------------
-$P_\mathrm{ref}$                 | [p.u.]   | Governor reference                    | Source label: `Pref`
-$P_\mathrm{aux}$                 | [p.u.]   | Auxiliary power input                 | Source label: `Paux`; optional, defaults to zero
-$P_\mathrm{mwset}$               | [p.u.]   | Supervisory MW setpoint               | Source label: `Pmwset`
-$P_\mathrm{elec}$                | [p.u.]   | Electrical active power               | Source label: `Pelec`
-$L_\mathrm{dref}$                | [p.u.]   | Load reference input                  | Source label: `Ldref`
-$\omega$                         | [p.u.]   | Machine speed deviation               | Source label: `Speed`
+Symbol                         | Units  | Description             | Note
+-------------------------------|--------|-------------------------|------------------------------------------------------------------------------------
+$P_\mathrm{ref}$               | [p.u.] | Governor reference      | Signal port `pref`; system base
+$P_\mathrm{aux}$               | [p.u.] | Auxiliary power input   | Signal port `paux`; system base
+$P_\mathrm{mwset}$             | [p.u.] | Supervisory MW setpoint | Signal port `pmwset`; system base
+$P_\mathrm{elec}$              | [p.u.] | Electrical active power | Signal port `pelec`; system base; Required when `Rselect` is 1 or `Kimw` is nonzero
+$L_\mathrm{dref}^\mathrm{ext}$ | [p.u.] | External load reference | Signal port `ldref`; system base; Replaces `Ldref`
+$\omega$                       | [p.u.] | Machine speed deviation | Signal port `speed`
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`min`](../../../../CommonMath.md#minimum).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`leadlag`](../../../../CommonMath.md#lead-lag), [`min`](../../../../CommonMath.md#minimum), [`ramp`](../../../../CommonMath.md#ramp).
+
+```math
+\begin{aligned}
+  \omega_\mathrm{db} &= \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
+  y_R &= \begin{cases} P_\mathrm{elec}^\mathrm{meas} & I_R = 1 \\ x_\mathrm{act} & I_R = -1 \\ f_\mathrm{sr} & I_R = -2 \\ 0 & I_R = 0 \end{cases} \\
+  L &= \begin{cases} k_\mathrm{base}L_\mathrm{dref}^\mathrm{ext} & \text{signal \texttt{ldref} attached} \\ L_\mathrm{dref} & \text{otherwise} \end{cases} \\
+  d_G &= \dfrac{K_\mathrm{dgov}}{T_\mathrm{dgov}}(e_G - x_D) \\
+  a &= \dfrac{1}{T_A}(\omega_\mathrm{db} - x_\mathrm{acc}) \\
+  w_f &= x_\mathrm{act}(1 + s_\mathrm{flag}\omega) \\
+  w_T &= w_f(1 + \omega)^{D^-} \\
+  e_L &= \dfrac{L + k_\mathrm{base}P_\mathrm{aux}}{K_\mathrm{turb}} + W_\mathrm{fnl} - x_\mathrm{load} \\
+  P_f &= K_\mathrm{turb}(w_f - W_\mathrm{fnl}) \\
+  f_\mathrm{srl} &= \text{min}(f_\mathrm{srn}, f_\mathrm{srt})
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -186,23 +208,17 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`
 
 ```math
 \begin{aligned}
-  0 &= -T_\mathrm{pelec}\dot P_\mathrm{elec}^{\mathrm{meas}} - P_\mathrm{elec}^{\mathrm{meas}} + P_\mathrm{elec} \\
-  0 &= -T_\mathrm{dgov}\dot x_D - x_D + e_G \\
-  0 &=
-    -\dot x_I
-    + \text{antiwindup}(
-        f_\mathrm{pid},
-        K_\mathrm{igov}e_G;
-        V^{\min},
-        V^{\max}
-      ) \\
-  0 &= -\dot x_\mathrm{act} + r_\mathrm{act} \\
-  0 &= -T_B\dot x_\mathrm{turb} - x_\mathrm{turb} + x_\mathrm{act} \\
-  0 &= -T_\mathrm{fload}\dot x_\mathrm{load} - x_\mathrm{load} + f_\mathrm{srt} \\
-  0 &= -\dot x_\mathrm{ldint} + K_\mathrm{iload}(L_\mathrm{dref}-x_\mathrm{load}) \\
-  0 &= -\dot x_\mathrm{mw} + K_\mathrm{imw}(P_\mathrm{mwset}-P_\mathrm{elec}) \\
-  0 &= -T_A\dot x_\mathrm{acc} - x_\mathrm{acc} + \omega \\
-  0 &= -T_\mathrm{sb}\dot x_\mathrm{temp} - x_\mathrm{temp} + f_\mathrm{sr}
+  0 &= -\dot{P}_\mathrm{elec}^\mathrm{meas} + \dfrac{1}{T_\mathrm{pelec}}(k_\mathrm{base}P_\mathrm{elec} - P_\mathrm{elec}^\mathrm{meas}) \\
+  0 &= -\dot{x}_D + \dfrac{1}{T_\mathrm{dgov}}(e_G - x_D) \\
+  0 &= -\dot{x}_I + r_G(f_\mathrm{sr} - x_I) + \text{antiwindup}(f_\mathrm{srn}, k_G e_G;\, V^{\min}, V^{\max}) \\
+  0 &= -\dot{x}_\mathrm{act} + \text{clamp}\left(\dfrac{1}{T_\mathrm{act}}(f_\mathrm{sr} - x_\mathrm{act});\, R_\mathrm{close}, R_\mathrm{open}\right) \\
+  0 &= -\dot{x}_\mathrm{turb} + \dfrac{1}{T_B}(P_f - x_\mathrm{turb}) \\
+  0 &= -\dot{x}_\mathrm{load} + \dfrac{1}{T_\mathrm{fload}}\left[\text{leadlag}(w_T, x_\mathrm{temp}; T_\mathrm{sa}, T_\mathrm{sb}) - x_\mathrm{load}\right] \\
+  0 &= -\dot{x}_\mathrm{ldint} + r_L(f_\mathrm{sr} - x_\mathrm{ldint}) + k_L\left[e_L - \text{ramp}(x_\mathrm{ldint} - 1)\right] \\
+  0 &= -\dot{x}_\mathrm{mw} + \dfrac{1}{f^\mathrm{sys}}\text{antiwindup}\left(f^\mathrm{sys}x_\mathrm{mw}, f^\mathrm{sys}K_\mathrm{imw}(k_\mathrm{base}P_\mathrm{mwset} - P_\mathrm{elec}^\mathrm{meas});\, -1.1f^\mathrm{sys}R, 1.1f^\mathrm{sys}R\right) \\
+  0 &= -\dot{x}_\mathrm{acc} + a \\
+  0 &= -\dot{x}_\mathrm{temp} + \dfrac{1}{T_\mathrm{sb}}(w_T - x_\mathrm{temp}) \\
+  0 &= -\dot{x}_\mathrm{sr} + \dfrac{1}{T_A}(f_\mathrm{sr} - x_\mathrm{sr})
 \end{aligned}
 ```
 
@@ -210,39 +226,14 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`
 
 ```math
 \begin{aligned}
-  0 &= -P_\mathrm{mwref} + x_\mathrm{mw} + P_\mathrm{ref} + P_\mathrm{aux} \\
-  0 &= -R y_R
-       + \begin{cases}
-          \omega & I_R = 1 \\
-          P_\mathrm{elec}^{\mathrm{meas}} & I_R = -1 \\
-          x_\mathrm{act} & I_R = -2
-       \end{cases} \\
-  0 &= -e_G + \text{clamp}(P_\mathrm{mwref} - y_R;\ e^{\min},\ e^{\max}) \\
-  0 &= -f_\mathrm{pid} + K_\mathrm{pgov}e_G + K_\mathrm{dgov}(e_G - x_D) + x_I \\
-  0 &= -f_\mathrm{srn} + \text{clamp}(f_\mathrm{pid}; V^{\min}, V^{\max}) \\
-  0 &= -f_\mathrm{sra} + \text{clamp}(A_\mathrm{set} - K_A x_\mathrm{acc}; V^{\min}, V^{\max}) \\
-  0 &= -f_\mathrm{srt} + \text{clamp}\left(\dfrac{L_\mathrm{dref} + P_\mathrm{aux}}{K_\mathrm{turb}} + W_\mathrm{fnl} + x_\mathrm{ldint}; V^{\min}, V^{\max}\right) \\
-  0 &= -f_\mathrm{srl} + \text{min}(f_\mathrm{sra}, f_\mathrm{srt}) \\
-  0 &= -f_\mathrm{sr} + \text{min}(f_\mathrm{srn}, f_\mathrm{srl}) \\
-  0 &= -r_\mathrm{act} + \text{clamp}\left(\dfrac{f_\mathrm{sr}-x_\mathrm{act}}{T_\mathrm{act}}; R_\mathrm{close}, R_\mathrm{open}\right) \\
-  0 &= -P_\mathrm{turb}
-       + K_\mathrm{turb}
-       \begin{cases}
-         x_\mathrm{act} - W_\mathrm{fnl} & T_B = T_C = 0 \\
-         x_\mathrm{turb} + \dfrac{T_C}{T_B}(x_\mathrm{act}-x_\mathrm{turb}) - W_\mathrm{fnl} & T_B \gt 0
-       \end{cases} \\
-  0 &= -P_\mathrm{damp}
-       + D_\mathrm{m}
-       \begin{cases}
-          \omega & D_\mathrm{m} \ge 0 \\
-          (1+\omega)^{D_\mathrm{m}} & D_\mathrm{m} \lt 0
-       \end{cases} \\
-  0 &= -P_\mathrm{m} + P_\mathrm{turb} + P_\mathrm{damp}
+  0 &= -e_G + N_E\left(k_\mathrm{base}(P_\mathrm{ref} + P_\mathrm{aux}) + x_\mathrm{mw} - \omega_\mathrm{db} - R y_R\right) \\
+  0 &= -f_\mathrm{srn} + K_\mathrm{pgov}e_G + x_I + d_G \\
+  0 &= -f_\mathrm{sra} + x_\mathrm{sr} + K_A T_A(A_\mathrm{set} - a) \\
+  0 &= -f_\mathrm{srt} + \text{min}(x_\mathrm{ldint} + K_\mathrm{pload}e_L, 1) \\
+  0 &= -f_\mathrm{sr} + \text{clamp}\left(\begin{cases} \text{min}(f_\mathrm{srl}, f_\mathrm{sra}) & K_A > 0 \\ f_\mathrm{srl} & K_A = 0 \end{cases};\, V^{\min}, V^{\max}\right) \\
+  0 &= -k_\mathrm{base} P_\mathrm{m} + \text{leadlag}(P_f, x_\mathrm{turb}; T_C, T_B) - D^+\omega
 \end{aligned}
 ```
-
-When $T_B=T_C=0$, the turbine lead–lag block is bypassed before the turbine
-gain and no-load fuel-flow calculation.
 
 ### External Equations
 
@@ -250,70 +241,96 @@ None.
 
 ## Initialization
 
-For a power-flow start, require $\omega=0$ and initialize all internal derivatives to zero:
+### Input Initialization
 
 ```math
 \begin{aligned}
-  P_{\mathrm{aux}} &\leftarrow 0,\quad \text{if omitted} \\
-  P_{\mathrm{elec}}^{\mathrm{meas}} &\leftarrow P_{\mathrm{elec}} \\
-  x_{\mathrm{acc}} &\leftarrow 0 \\
-  P_{\mathrm{damp}} &\leftarrow 0
+  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
+  P_\mathrm{aux} &\leftarrow \text{auxiliary power input or 0} \\
+  P_\mathrm{elec} &\leftarrow \text{electrical active power or 0} \\
+  L_\mathrm{dref}^\mathrm{ext} &\leftarrow \text{external load reference} \\
+  \omega &\leftarrow \text{machine speed deviation or 0}
 \end{aligned}
 ```
 
-Given initialized machine mechanical power, solve the actuator and turbine path:
+### Internal Initialization
+
+All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_{\mathrm{turb}} &\leftarrow P_{\mathrm{m}} - P_{\mathrm{damp}} \\
-  x_{\mathrm{act}} &\leftarrow W_\mathrm{fnl} + \dfrac{P_{\mathrm{turb}}}{K_\mathrm{turb}} \\
-  x_{\mathrm{turb}} &\leftarrow x_{\mathrm{act}} \\
-  f_{\mathrm{sr}} &\leftarrow x_{\mathrm{act}} \\
-  f_{\mathrm{srn}},f_{\mathrm{sra}},f_{\mathrm{srt}},f_{\mathrm{srl}} &\leftarrow f_{\mathrm{sr}}
+  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
+  P_\mathrm{elec}^\mathrm{meas} &\leftarrow k_\mathrm{base}P_\mathrm{elec} \\
+  x_\mathrm{acc} &\leftarrow \omega_\mathrm{db} \\
+  x_\mathrm{turb} &\leftarrow k_\mathrm{base}P_\mathrm{m} + D^+\omega \\
+  x_\mathrm{act} &\leftarrow \dfrac{1}{1 + s_\mathrm{flag}\omega}\left(\dfrac{x_\mathrm{turb}}{K_\mathrm{turb}} + W_\mathrm{fnl}\right) \\
+  f_\mathrm{sr} &\leftarrow x_\mathrm{act} + T_\mathrm{act}\,\text{clamp}^{-1}(0;\, R_\mathrm{close}, R_\mathrm{open}) \\
+  f_\mathrm{low} &\leftarrow \text{clamp}^{-1}(f_\mathrm{sr};\, V^{\min}, V^{\max}) \\
+  x_\mathrm{sr} &\leftarrow f_\mathrm{sr} \\
+  f_\mathrm{sra} &\leftarrow x_\mathrm{sr} + K_A T_A A_\mathrm{set} \\
+  f_\mathrm{srl} &\leftarrow \begin{cases} \text{min}^{-1}(f_\mathrm{low};\, f_\mathrm{sra}) & K_A > 0 \\ f_\mathrm{low} & K_A = 0 \end{cases} \\
+  x_\mathrm{temp} &\leftarrow w_T \\
+  x_\mathrm{load} &\leftarrow x_\mathrm{temp} \\
+  e_L &\leftarrow \dfrac{L + k_\mathrm{base}P_\mathrm{aux}}{K_\mathrm{turb}} + W_\mathrm{fnl} - x_\mathrm{load} \\
+  x_\mathrm{ldint} &\leftarrow \begin{cases} f_\mathrm{sr} & K_\mathrm{pload} > 0 \\ 1 + \text{ramp}^{-1}(e_L) & K_\mathrm{pload} = 0,\ K_\mathrm{iload} > 0 \\ 1.15 & K_\mathrm{pload} = K_\mathrm{iload} = 0 \end{cases} \\
+  f_\mathrm{srt} &\leftarrow \text{min}(x_\mathrm{ldint} + K_\mathrm{pload}e_L, 1) \\
+  f_\mathrm{srn} &\leftarrow \text{min}^{-1}(f_\mathrm{srl};\, f_\mathrm{srt}) \\
+  x_I &\leftarrow \begin{cases} f_\mathrm{sr} & K_\mathrm{pgov} > 0 \\ f_\mathrm{srn} & K_\mathrm{pgov} = 0 \end{cases} \\
+  e_G &\leftarrow \begin{cases} \dfrac{f_\mathrm{srn} - x_I}{K_\mathrm{pgov}} & K_\mathrm{pgov} > 0 \\ 0 & K_\mathrm{pgov} = 0 \end{cases} \\
+  x_D &\leftarrow e_G \\
+  x_\mathrm{mw} &\leftarrow 0 \\
+  y_R &\leftarrow \begin{cases} P_\mathrm{elec}^\mathrm{meas} & I_R = 1 \\ x_\mathrm{act} & I_R = -1 \\ f_\mathrm{sr} & I_R = -2 \\ 0 & I_R = 0 \end{cases}
 \end{aligned}
 ```
 
-Initialize the limiter and control states:
+The value $1.15$ closes the smooth limit at 1, so a disabled load limiter has
+no effect.
+
+Initialization rejects $f_\mathrm{sr}$ outside $(V^{\min}, V^{\max})$, an
+active acceleration control or load limit, and $e_G \ge e^{\max}$.
+
+### Output Initialization
 
 ```math
 \begin{aligned}
-  x_{\mathrm{load}} &\leftarrow f_{\mathrm{srt}} \\
-  x_{\mathrm{ldint}}
-    &\leftarrow f_{\mathrm{srt}}
-       - \dfrac{L_{\mathrm{dref}}+P_{\mathrm{aux}}}{K_\mathrm{turb}}
-       - W_\mathrm{fnl} \\
-  x_{\mathrm{mw}} &\leftarrow 0 \\
-  y_R &\leftarrow \dfrac{1}{R}
-       \begin{cases}
-          \omega & I_R = 1 \\
-          P_{\mathrm{elec}}^{\mathrm{meas}} & I_R = -1 \\
-          x_{\mathrm{act}} & I_R = -2
-       \end{cases} \\
-  P_{\mathrm{mwref}} &\leftarrow f_{\mathrm{pid}} + y_R \\
-  P_{\mathrm{ref}} &\leftarrow P_{\mathrm{mwref}} - P_{\mathrm{aux}} - x_{\mathrm{mw}}
+  P_\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[N_E^{-1}(e_G) + \omega_\mathrm{db} + R y_R - x_\mathrm{mw}\right] - P_\mathrm{aux} \\
+  P_\mathrm{mwset} &\leftarrow \dfrac{1}{k_\mathrm{base}}P_\mathrm{elec}^\mathrm{meas}
 \end{aligned}
 ```
 
-These assignments assume inactive low-value select alternatives,
-inactive actuator rate limits, $V^{\min}\le f_{\mathrm{sr}}\le V^{\max}$,
-and $K_\mathrm{turb}\ne 0$.
+The resolved values are written to attached signals and stay constant when
+unattached.
 
 ## Monitors
 
 Monitor         | Units  | Description                          | Note
-----------------|--------|--------------------------------------|------------------------
-`pmech`         | [p.u.] | Mechanical-power output              | $P_\mathrm{m}$
-`pelec_meas`    | [p.u.] | Measured electrical power            | State 1
-`xd`            | [p.u.] | Governor differential-control state  | State 2
-`xi`            | [p.u.] | Governor integral-control state      | State 3
-`valve`         | [p.u.] | Turbine actuator or valve stroke     | State 4
-`turbine_ll`    | [p.u.] | Turbine lead–lag state               | State 5
-`load_limiter`  | [p.u.] | Turbine load-limiter state           | State 6
-`load_int`      | [p.u.] | Turbine load integral-control state  | State 7
-`mw_control`    | [p.u.] | Supervisory load-control state       | State 8
-`accel_control` | [p.u.] | Acceleration-control state           | State 9
-`temp_ll`       | [p.u.] | Temperature-detection lead–lag state | State 10
-`fsrn`          | [p.u.] | Normal governor request              | Low-value select input
-`fsra`          | [p.u.] | Acceleration-control request         | Low-value select input
-`fsrt`          | [p.u.] | Temperature/load request             | Low-value select input
-`fsr`           | [p.u.] | Selected governor request            | Low-value select output
+----------------|--------|--------------------------------------|-------------------------------------------------
+`pmech`         | [p.u.] | Mechanical-power output              | $P_\mathrm{m}$ (system base)
+`pelec_meas`    | [p.u.] | Measured electrical power            | $P_\mathrm{elec}^\mathrm{meas}$ (component base)
+`xd`            | [p.u.] | Governor differential-control state  | $x_D$
+`xi`            | [p.u.] | Governor integral-control state      | $x_I$ (component base)
+`valve`         | [p.u.] | Turbine actuator or valve stroke     | $x_\mathrm{act}$ (component base)
+`turbine_ll`    | [p.u.] | Turbine lead-lag state               | $x_\mathrm{turb}$ (component base)
+`load_limiter`  | [p.u.] | Turbine load-limiter state           | $x_\mathrm{load}$ (component base)
+`load_int`      | [p.u.] | Turbine load integral-control state  | $x_\mathrm{ldint}$ (component base)
+`mw_control`    | [p.u.] | Supervisory load-control state       | $x_\mathrm{mw}$
+`accel_control` | [p.u.] | Acceleration-control state           | $x_\mathrm{acc}$
+`temp_ll`       | [p.u.] | Temperature-detection lead-lag state | $x_\mathrm{temp}$ (component base)
+`fsrn`          | [p.u.] | Normal governor request              | $f_\mathrm{srn}$ (component base)
+`fsra`          | [p.u.] | Acceleration-control request         | $f_\mathrm{sra}$ (component base)
+`fsrt`          | [p.u.] | Temperature/load request             | $f_\mathrm{srt}$ (component base)
+`fsr`           | [p.u.] | Selected governor request            | $f_\mathrm{sr}$ (component base)
+
+## Appendix A: Governor Error Limit
+
+The deadband and the limits of the governor error use the smooth
+[`deadband2`](../../../../CommonMath.md#type-ii-deadband) and
+[`clamp`](../../../../CommonMath.md#clamp).
+
+```math
+\begin{aligned}
+  N_E(e) &=
+    \dfrac{1}{f^\mathrm{sys}}
+    \text{clamp}\left(\text{deadband2}(f^\mathrm{sys}e;\, -f^\mathrm{sys}D_B, f^\mathrm{sys}D_B);\, f^\mathrm{sys}e^{\min}, f^\mathrm{sys}e^{\max}\right)
+\end{aligned}
+```
