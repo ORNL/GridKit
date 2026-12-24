@@ -5,8 +5,8 @@
 
 #pragma once
 
+#include <format>
 #include <stdexcept>
-#include <string>
 #include <unordered_map>
 
 #include <GridKit/Model/Signal/Signal.hpp>
@@ -15,34 +15,64 @@ namespace GridKit
 {
   namespace Model
   {
-    /// Each signal ID has one source and may have multiple readers.
+    /**
+     * @brief Match signals to ports by ID during system assembly.
+     *
+     * Each signal ID has one source and may have multiple readers.
+     *
+     * @tparam index_type Type of signal IDs and system indices.
+     */
     template <typename index_type>
     class SignalSet
     {
-    public:
+    private:
       using IdxT    = index_type;
       using SignalT = Signal<IdxT>;
 
+    public:
+      /**
+       * @brief Register a signal source.
+       *
+       * @param[in] id Signal ID.
+       * @param[in] signal Connection to a solver variable or system input.
+       * @throws std::invalid_argument If the ID already has a source.
+       */
       void add(IdxT id, SignalT signal)
       {
         if (!signals_.emplace(id, signal).second)
         {
-          throw std::invalid_argument("Multiple sources for signal " + std::to_string(id));
+          throw std::invalid_argument(
+              std::format("Multiple sources for signal {}", id));
         }
       }
 
-      /// Get the signal for a port that expects size entries.
-      SignalT get(IdxT id, IdxT size = 1) const
+      /**
+       * @brief Get the signal for a port.
+       *
+       * @param[in] id Signal ID.
+       * @param[in] expected_size Number of entries required by the port.
+       * @return A copy of the connection, independent of this set.
+       * @throws std::invalid_argument If the source is missing or the sizes
+       *         differ.
+       */
+      SignalT get(IdxT id, IdxT expected_size = 1) const
       {
         const auto it = signals_.find(id);
         if (it == signals_.end())
         {
-          throw std::invalid_argument("No source for signal " + std::to_string(id));
+          throw std::invalid_argument(
+              std::format("No source for signal {}", id));
         }
-        if (it->second.size() != size)
+
+        if (it->second.size() != expected_size)
         {
-          throw std::invalid_argument("Wrong size for signal " + std::to_string(id));
+          throw std::invalid_argument(
+              std::format("Signal {} has size {}, expected {}",
+                          id,
+                          it->second.size(),
+                          expected_size));
         }
+
         return it->second;
       }
 
