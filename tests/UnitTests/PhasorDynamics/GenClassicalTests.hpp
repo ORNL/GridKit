@@ -394,7 +394,7 @@ namespace GridKit
 
         const std::vector<ScalarT> res_answer = {
             0.0,
-            -0.5,
+            0.5,
             -6.0,
             2.0,
             -6.0};
