@@ -1,14 +1,10 @@
 #pragma once
 
 #include <array>
-#include <sstream>
-#include <string>
 #include <utility>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/Hygov.hpp>
-#include <GridKit/Model/VariableMonitorController.hpp>
-#include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -62,11 +58,11 @@ namespace GridKit
         }};
         for (const auto& [parameter, value] : invalid_parameters)
         {
-          success *= rejects(makeData(), parameter, value);
+          success *= Fixture::rejects(makeData(), parameter, value);
         }
 
-        success *= rejects(makeCurveData(), Params::Gv2, 1.0);  // gate points must increase
-        success *= rejects(makeCurveData(), Params::Pgv2, 0.5); // power points must not fall
+        success *= Fixture::rejects(makeCurveData(), Params::Gv2, 1.0);  // gate points must increase
+        success *= Fixture::rejects(makeCurveData(), Params::Pgv2, 0.5); // power points must not fall
 
         // The curve must rise somewhere.
         auto level = makeCurveData();
@@ -74,7 +70,7 @@ namespace GridKit
         {
           level.parameters[point] = 0.0;
         }
-        success *= rejects(level, Params::Pgv5, 0.0);
+        success *= Fixture::rejects(level, Params::Pgv5, 0.0);
 
         Fixture no_system_base(makeData());
         no_system_base.model().setSystemBase(60.0, 0.0);
@@ -328,20 +324,7 @@ namespace GridKit
         governor.y(Internal::Q)      = 5.0;
         governor.y(Internal::H)      = 6.0;
 
-        RealT                                     time = 0.0;
-        std::stringstream                         output;
-        Model::VariableMonitorController<ScalarT> monitor(time);
-        monitor.addMonitor(governor.model().getMonitor());
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, output);
-        monitor.start();
-        monitor.print();
-        monitor.stop();
-
-        std::string header;
-        std::string values;
-        std::getline(output, header);
-        std::getline(output, values);
-        success *= Tokenizer<RealT>(values, ',')() == std::vector<RealT>{time, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
+        success *= governor.monitoredValues() == std::vector<RealT>{1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
 
         return success.report(__func__);
       }
@@ -421,14 +404,6 @@ namespace GridKit
         };
         data.initial_values = {{Initial::pmech, 2.0}};
         return data;
-      }
-
-      /// The model does not accept the data with this parameter value.
-      static bool rejects(Data data, Params parameter, RealT value)
-      {
-        data.parameters[parameter] = value;
-        return configurationRejected([&]()
-                                     { return Fixture(data).model().verify(); });
       }
     };
   } // namespace Testing

@@ -4,12 +4,17 @@
 #include <iostream>
 #include <limits>
 #include <set>
+#include <sstream>
+#include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/Testing.hpp>
+#include <GridKit/Testing/Tokenizer.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -50,6 +55,7 @@ namespace GridKit
       using InputsT  = typename DataT::SignalInputs;
       using OutputsT = typename DataT::SignalOutputs;
       using BusesT   = typename DataT::Buses;
+      using ParamsT  = typename DataT::Parameters;
 
       /// Inputs listed in `open` are left unconnected.
       explicit ComponentFixture(const DataT& data, const std::set<InputsT>& open = {})
@@ -107,6 +113,14 @@ namespace GridKit
 
       ComponentFixture(const ComponentFixture&)            = delete;
       ComponentFixture& operator=(const ComponentFixture&) = delete;
+
+      /// The model does not accept the data with this parameter value.
+      static bool rejects(DataT data, ParamsT parameter, double value)
+      {
+        data.parameters[parameter] = value;
+        return configurationRejected([&]()
+                                     { return ComponentFixture(data).model().verify(); });
+      }
 
       ModelT& model()
       {
@@ -198,6 +212,26 @@ namespace GridKit
       PhasorDynamics::Bus<ScalarT, IdxT>& bus(BusesT bus)
       {
         return buses_[static_cast<size_t>(bus)];
+      }
+
+      /// Values of the monitored variables, in the order of their enumeration
+      std::vector<double> monitoredValues()
+      {
+        double                                    time = 0.0;
+        std::stringstream                         output;
+        Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addMonitor(model_.getMonitor());
+        monitor.addSink({Model::VariableMonitorFormat::CSV}, output);
+        monitor.start();
+        monitor.print();
+        monitor.stop();
+
+        std::string line;
+        std::getline(output, line); // names
+        std::getline(output, line);
+        auto values = Tokenizer<double>(line, ',')();
+        values.erase(values.begin()); // time
+        return values;
       }
 
     private:
