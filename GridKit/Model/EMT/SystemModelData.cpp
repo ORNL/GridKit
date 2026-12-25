@@ -31,6 +31,11 @@ namespace GridKit
       return parseSystemModelData(stream);
     }
 
+    void applyState(std::istream& stream, SystemModelData<double, size_t>& data)
+    {
+      applyState(json::parse(stream), data);
+    }
+
     void applyState(const std::filesystem::path& file, SystemModelData<double, size_t>& data)
     {
       std::ifstream stream(file);
@@ -38,7 +43,7 @@ namespace GridKit
       {
         throw std::runtime_error("Could not open file " + file.string());
       }
-      applyState(json::parse(stream), data);
+      applyState(stream, data);
     }
   } // namespace EMT
 } // namespace GridKit

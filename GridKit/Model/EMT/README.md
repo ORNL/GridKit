@@ -22,7 +22,8 @@ and reusable operators in instantaneous phase coordinates.
   external variables are owned elsewhere. The memory states of an operator
   are listed in its README and not repeated by the model.
 - At a bus, a model reads the bus voltage and adds its current to the
-  current balance of the bus.
+  current balance of the bus. A model that only reads the voltage adds no
+  current.
 - A signal output is an internal variable of the model. A signal input reads
   its value and never its derivative.
 - A signal input that the case leaves out is a system input, not a solver
@@ -61,10 +62,14 @@ if (system.allocate() != 0 || system.initialize() != 0)
 }
 ```
 
-`applyState` checks the fields and numbers before replacing the previous
-values. Model constructors check vector sizes. Buses initialize first,
-then each device. `initialize` checks that each signal input agrees with its
-source, then the phase current balances and the assembled residual.
+`applyState` checks the fields, dimensions and required history against the
+case before replacing the previous values. Constructors retain those values.
+`SystemModel::initialize` resets time to zero. Each component restores its
+own variables and history from its saved values and the initial voltages of
+its buses. No component needs another component to initialize first.
+
+The system checks that connected ports agree before initializing the models.
+It then checks the signal outputs, phase current balances and assembled residual.
 
 ## Modeling checklist
 
@@ -87,12 +92,19 @@ To add a model:
    the stored offsets.
 4. Name the internal variable of each signal output in `SIGNAL_OUTPUTS`, and
    bind each monitor with `setMonitor` in `initializeMonitor`, which the
-   constructor calls after `setLayout`. Include every signal input in the
-   initial values.
+   constructor calls after `setLayout`. In `validateInitialValues`, check
+   the name and size of each public signal input and output and require any
+   history the model cannot derive. The enclosing model supplies the inputs
+   of its private submodels.
+   For a real output whose derivative follows from the model equations,
+   return `InitialDerivative::model` from `initialDerivative(output)`.
+   Phasors always prescribe both the value and its derivative.
 5. Override `tagDifferentiable` if a residual uses a derivative, and
-   `setAbsoluteTolerance` if a variable is not on the scale of the relative
-   tolerance.
-6. Add the model and its manifest to `ComponentLibrary::forEach`.
+   `setAbsoluteTolerance` to scale variables by their physical bases.
+   Use parameters and system bases directly so the result is independent
+   of the order in which other components set their tolerances.
+6. Associate the model with its `MANIFEST` and add it to the model list in
+   `ComponentLibrary.hpp`.
 7. Add `MyModelTests.hpp` and `runMyModelTests.cpp` in `tests/UnitTests/EMT`:
    the residual at a state without zeros and ones, and
    `jacobianMatchesResidual`.

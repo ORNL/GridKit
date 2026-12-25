@@ -178,10 +178,16 @@ None.
 
 ## Initialization
 
-The consuming model supplies the input. The response is $\hat{\mathbf{y}} = \mathbf{H}(s)\hat{\mathbf{u}}$
-with $s=0$ for constants and $s=\mathrm{j}2\pi f$ for sinusoids.
+The consuming model supplies the input, with $s=0$ for constants and
+$s=\mathrm{j}2\pi f$ for sinusoids. Away from the poles the response is
+$\hat{\mathbf{y}} = \mathbf{H}(s)\hat{\mathbf{u}}$.
 
-For a real pole, $\hat{\mathbf{w}}_q = \hat{\mathbf{u}} / (s-a_q)$.
+For a real pole with $s\ne a_q$, $\hat{\mathbf{w}}_q = \hat{\mathbf{u}} / (s-a_q)$.
+When $s=a_q=0$, the input must be zero and the consuming model supplies the
+constant $\mathbf{w}_q$ for that pole. `VectorFit::initialize` sets this
+integral. The system checks the zero input through the initial residual
+of the memory state. Standalone callers must check that residual themselves.
+
 For a conjugate pair, let $d_q=s-a_q$. The memory states are
 
 ```math
@@ -190,7 +196,7 @@ For a conjugate pair, let $d_q=s-a_q$. The memory states are
 \hat{\mathbf{v}}_q = \frac{\omega_q\hat{\mathbf{u}}}{d_q^2+\omega_q^2}.
 ```
 
-Initialization requires $s$ to differ from every pole.
+Initialization requires $s$ to differ from both poles of each conjugate pair.
 
 ## Monitors
 

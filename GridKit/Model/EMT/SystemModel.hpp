@@ -9,6 +9,7 @@
 #include <format>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -103,7 +104,7 @@ namespace GridKit
       {
         for (const SignalInput& entry : inputs_)
         {
-          if (entry.component == &component && entry.input == static_cast<IdxT>(input) && !entry.connected)
+          if (entry.component == &component && entry.input == static_cast<IdxT>(input) && !entry.source)
           {
             return {u_.getData() + entry.first, component.inputSize(input)};
           }
@@ -112,11 +113,10 @@ namespace GridKit
       }
 
     protected:
-      template <typename ModelT>
-      ModelT& addDevice(const DeviceDataT& device);
+      template <typename ModelT, typename DataT>
+      ModelT& addDevice(const DeviceData<RealT, IdxT, DataT>& device, const typename ModelT::ModelDataT& data);
 
-      template <typename ModelT>
-      void connectSignals(ModelT& model, const DeviceDataT& device);
+      void connectSignals();
 
     private:
       /// Component entries of the Jacobian and the CSR entry of each
@@ -132,9 +132,19 @@ namespace GridKit
         ComponentT*         component{nullptr};
         IdxT                input{0};
         std::string_view    name;
-        bool                connected{false};
+        IdxT                size{0};
+        std::optional<IdxT> source;   ///< Signal number, unless open
         IdxT                first{0}; ///< First system input, unless connected
         InitialValue<RealT> value;
+      };
+
+      /// Signal output of a device and the value that the state gives it
+      struct SignalOutput
+      {
+        const ComponentT*   component;
+        std::string_view    name;
+        InitialValue<RealT> value;
+        InitialDerivative   derivative;
       };
 
       ComponentT& add(const DeviceDataT& device);
@@ -143,7 +153,7 @@ namespace GridKit
       ModelT& addComponent(std::unique_ptr<ModelT> component);
 
       int initializeInputs();
-      int checkInputs();
+      int checkOutputs() const;
       int checkInitialResidual(std::span<const InitialState> state);
 
       int compose();
@@ -156,10 +166,11 @@ namespace GridKit
       std::map<std::string, BusT*>             system_buses_;
       std::map<std::string, ComponentT*>       devices_;
 
-      Model::SignalSet<IdxT>   signals_;       ///< Signal outputs by signal number
-      std::vector<SignalInput> inputs_;        ///< Signal inputs of every device
-      VectorT                  u_;             ///< System inputs, the signal inputs that the case leaves out
-      IdxT                     num_inputs_{0}; ///< Number of system inputs
+      Model::SignalSet<IdxT>       signals_;       ///< Signal outputs by signal number
+      std::map<IdxT, SignalOutput> outputs_;       ///< Initial values by first system variable, including open outputs
+      std::vector<SignalInput>     inputs_;        ///< Signal inputs of every device
+      VectorT                      u_;             ///< System inputs, the signal inputs that the case leaves out
+      IdxT                         num_inputs_{0}; ///< Number of system inputs
 
       bool                   has_state_{false};
       Monitor<ScalarT, IdxT> monitored_;

@@ -60,7 +60,7 @@ namespace GridKit
 
       Model::ConfigurationChecks verify() const;
 
-      int                initialize(const InitialValue<RealT>& u, InitialValue<RealT>& states, InitialValue<RealT>& y) const;
+      int                initialize(const InitialValue<RealT>& u, InitialValue<RealT>& states, InitialValue<RealT>& y, const InitialValue<RealT>& integrals = {}) const;
       std::vector<RealT> residualScale(const RealT* w, const RealT* wp, const InitialValue<RealT>& u) const;
       void               setAbsoluteTolerance(const RealT* u_tol, RealT* tol) const;
       bool               usesDerivative(IdxT input) const;

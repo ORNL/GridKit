@@ -13,26 +13,28 @@
 #include <string>
 #include <vector>
 
-#include <nlohmann/json.hpp>
-
 #include <GridKit/Constants.hpp>
-#include <GridKit/Model/EMT/ComponentData.hpp>
+#include <GridKit/Model/EMT/ComponentLibrary.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace EMT
   {
+    /// Data of the bus or of any device model
+    template <typename RealT, typename IdxT>
+    using ModelData = typename ComponentLibrary<RealT, IdxT>::ModelDataT;
+
     /// Bus or device of a case
-    template <typename real_type, typename index_type>
+    template <typename real_type, typename index_type, typename model_data = ModelData<real_type, index_type>>
     struct DeviceData
     {
-      std::string                                    device_class;
-      std::string                                    id;
-      nlohmann::json                                 params;
-      std::map<std::string, index_type>              ports; ///< Bus number at each bus port, and signal number at each signal port
-      std::vector<std::string>                       mon;
-      std::map<std::string, InitialValue<real_type>> initial_values;
+      using ModelDataT = model_data;
+
+      std::string                       id;
+      ModelDataT                        model; ///< Parameters and initial values of the model
+      std::map<std::string, index_type> ports; ///< Bus number at each bus port, and signal number at each signal port
+      std::vector<std::string>          mon;
     };
 
     template <typename real_type = double, typename index_type = size_t>
@@ -52,10 +54,10 @@ namespace GridKit
       std::vector<MonitorSinkSpec> monitor_sink;
     };
 
-    /// @throw nlohmann::json::exception for a missing or mistyped value
     SystemModelData<double, size_t> parseSystemModelData(std::istream& stream);
     SystemModelData<double, size_t> parseSystemModelData(const std::filesystem::path& file);
 
+    void applyState(std::istream& stream, SystemModelData<double, size_t>& data);
     void applyState(const std::filesystem::path& file, SystemModelData<double, size_t>& data);
   } // namespace EMT
 } // namespace GridKit

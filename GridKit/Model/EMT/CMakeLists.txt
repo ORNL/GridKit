@@ -35,7 +35,6 @@ gridkit_add_library(
           SystemModelData.hpp
           ComponentLibrary.hpp
           Monitor.hpp
-          StateJSONParser.hpp
   LINK_LIBRARIES
     PUBLIC
     GridKit::emt_components

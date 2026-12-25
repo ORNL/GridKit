@@ -46,6 +46,8 @@ namespace GridKit
     enum class ExampleInitialValues : size_t
     {
       state,
+      output,
+      status,
     };
 
     using ExampleManifest = PhasorDynamics::ComponentManifest<ExampleParameters,
@@ -76,6 +78,8 @@ namespace GridKit
         }},
         .initial_values = {{
             {ExampleInitialValues::state, "p.u.", "Initial state"},
+            {ExampleInitialValues::output, "p.u.", "Output signal"},
+            {ExampleInitialValues::status, "-", "Status signal"},
         }},
     };
     static_assert(EXAMPLE_MANIFEST.complete());
@@ -95,6 +99,25 @@ namespace GridKit
 
     using PhasorDynamics::GENROU_MANIFEST;
     using PhasorDynamics::GenrouManifest;
+
+    /// Both signals are described, but neither has an initial value.
+    using MissingSignalValues = PhasorDynamics::ComponentManifest<ExampleParameters,
+                                                                  ExampleBuses,
+                                                                  ExampleSignalInputs,
+                                                                  ExampleSignalOutputs,
+                                                                  ExampleMonitorableVariables,
+                                                                  Utilities::EmptyEnum>;
+    inline constexpr MissingSignalValues MISSING_SIGNAL_VALUES{
+        .class_name     = EXAMPLE_MANIFEST.class_name,
+        .description    = EXAMPLE_MANIFEST.description,
+        .parameters     = EXAMPLE_MANIFEST.parameters,
+        .buses          = EXAMPLE_MANIFEST.buses,
+        .inputs         = EXAMPLE_MANIFEST.inputs,
+        .outputs        = EXAMPLE_MANIFEST.outputs,
+        .monitors       = EXAMPLE_MANIFEST.monitors,
+        .initial_values = {},
+    };
+    static_assert(!MISSING_SIGNAL_VALUES.complete());
 
     static_assert(rejectsSwap(GENROU_MANIFEST, &GenrouManifest::inputs));
     static_assert(rejectsSwap(GENROU_MANIFEST, &GenrouManifest::monitors));

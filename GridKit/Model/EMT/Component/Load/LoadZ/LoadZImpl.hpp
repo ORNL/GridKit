@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include <vector>
+#include <algorithm>
 
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
@@ -53,10 +53,14 @@ namespace GridKit
     {
       using InitialValues = typename ModelDataT::InitialValues;
       i_                  = requireInitialValue(data, InitialValues::i, num_phases_);
+      if (const auto q = data.initial_values.find(InitialValues::q); q != data.initial_values.end())
+      {
+        q_ = q->second;
+      }
     }
 
     /**
-     * @brief Initialize the memory states from the current and check the
+     * @brief Initialize the memory states from the current and stored charge and check the
      *        impedance voltage against the bus voltage.
      */
     template <typename scalar_type, typename index_type>
@@ -65,7 +69,7 @@ namespace GridKit
       InitialValue<RealT> z;
       InitialValue<RealT> voltage;
       if (i_.initialize(this->y(InternalVariablesT::i), this->yp(InternalVariablesT::i)) != 0
-          || z_.initialize(i_, z, voltage) != 0
+          || z_.initialize(i_, z, voltage, q_) != 0
           || z.initialize(this->y(InternalVariablesT::z), this->yp(InternalVariablesT::z)) != 0)
       {
         return 1;
@@ -149,17 +153,14 @@ namespace GridKit
      * @param[in] rel_tol Relative tolerance of the integrator.
      * @return 0.
      *
-     * @pre The bus has set its tolerances with the same `rel_tol`.
+     * @pre The system has bound this load.
      */
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
-      const auto i = this->absoluteTolerance(InternalVariablesT::i);
-      for (IdxT phase = 0; phase < num_phases_; ++phase)
-      {
-        const RealT v_base = this->externalTolerance(bus_offset_ + phase) / rel_tol;
-        i[phase]           = rel_tol * this->va_system_base_ / v_base;
-      }
+      const auto  i   = this->absoluteTolerance(InternalVariablesT::i);
+      const auto& bus = this->connectedBus(BusesT::bus);
+      std::ranges::fill(i, rel_tol * this->va_system_base_ / bus.baseVoltage());
       z_.setAbsoluteTolerance(i.data(), this->absoluteTolerance(InternalVariablesT::z).data());
       return 0;
     }

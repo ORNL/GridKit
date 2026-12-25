@@ -1,12 +1,10 @@
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
-#include <string_view>
 #include <type_traits>
 #include <variant>
 
@@ -17,53 +15,12 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    using Model::ComponentManifest;
     using Model::entriesComplete;
     using Model::InitialValueEntry;
     using Model::MonitorEntry;
     using Model::ParameterEntry;
     using Model::PortEntry;
-
-    /// Metadata for component constituents.
-    ///
-    /// Specifies units, symbols, and descriptions for parameters, buses, inputs, outputs, monitors, and initial values.
-    template <Utilities::SizedEnum parameters_type,
-              Utilities::SizedEnum buses_type,
-              Utilities::SizedEnum inputs_type,
-              Utilities::SizedEnum outputs_type,
-              Utilities::SizedEnum monitors_type,
-              Utilities::SizedEnum initial_values_type>
-    struct ComponentManifest
-    {
-    private:
-      using ParametersT    = parameters_type;
-      using BusesT         = buses_type;
-      using InputsT        = inputs_type;
-      using OutputsT       = outputs_type;
-      using MonitorsT      = monitors_type;
-      using InitialValuesT = initial_values_type;
-
-      template <typename entry_type, typename enum_type>
-      using TableT = std::array<entry_type, Utilities::enum_size<enum_type>()>;
-
-    public:
-      std::string_view                                          class_name;
-      std::string_view                                          description;
-      TableT<ParameterEntry<ParametersT>, ParametersT>          parameters;
-      TableT<PortEntry<BusesT>, BusesT>                         buses;
-      TableT<PortEntry<InputsT>, InputsT>                       inputs;
-      TableT<PortEntry<OutputsT>, OutputsT>                     outputs;
-      TableT<MonitorEntry<MonitorsT>, MonitorsT>                monitors;
-      TableT<InitialValueEntry<InitialValuesT>, InitialValuesT> initial_values;
-
-      /// True when the class and description are set and every table is complete, false otherwise
-      consteval bool complete() const
-      {
-        return !class_name.empty() && !description.empty() && entriesComplete(parameters)
-               && entriesComplete(buses) && entriesComplete(inputs)
-               && entriesComplete(outputs) && entriesComplete(monitors)
-               && entriesComplete(initial_values);
-      }
-    };
 
     /**
      * @brief Unified interface for `Component` data containers

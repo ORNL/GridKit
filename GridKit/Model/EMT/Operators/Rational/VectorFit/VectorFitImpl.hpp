@@ -41,19 +41,21 @@ namespace GridKit
     /**
      * @brief Memory states and output for a constant or sinusoidal input.
      *
+     * At a zero pole at DC the caller checks the zero input through the memory residual.
+     *
      * @param[in] u Input.
      * @param[out] states Memory states, `w` then `v`.
      * @param[out] y Output.
-     * @return 0 on success, 1 if the input has the wrong size or its
-     *         frequency coincides with a pole.
+     * @param[in] integrals At DC, one constant per input for each zero pole.
+     * @return 0 on success, 1 for invalid or missing values or resonance.
      */
     template <typename real_type, typename index_type>
-    int VectorFit<real_type, index_type>::initialize(const InitialValue<RealT>& u, InitialValue<RealT>& states, InitialValue<RealT>& y) const
+    int VectorFit<real_type, index_type>::initialize(const InitialValue<RealT>& u, InitialValue<RealT>& states, InitialValue<RealT>& y, const InitialValue<RealT>& integrals) const
     {
       using ComplexT = std::complex<RealT>;
       using Log      = ::GridKit::Utilities::Logger;
 
-      if (u.values.size() != num_inputs_)
+      if (u.values.size() != num_inputs_ || integrals.omega != ZERO<RealT>)
       {
         return 1;
       }
@@ -65,17 +67,32 @@ namespace GridKit
 
       states.omega = u.omega;
       states.values.resize(size());
+      size_t integral = 0;
       for (IdxT pole = 0; pole < num_real_poles_; ++pole)
       {
-        if (s == ar[pole])
-        {
-          Log::error() << "EMT::VectorFit: input frequency coincides with a pole\n";
-          return 1;
-        }
         for (IdxT input = 0; input < num_inputs_; ++input)
         {
-          states.values[pole * num_inputs_ + input] = u.values[input] / (s - ar[pole]);
+          auto& w = states.values[pole * num_inputs_ + input];
+          if (s == ar[pole])
+          {
+            // At DC, dw/dt = u leaves the integral free. The initial residual requires the input to be zero.
+            if (integral == integrals.values.size())
+            {
+              Log::error() << "EMT::VectorFit: a pole at zero needs its initial integral at DC\n";
+              return 1;
+            }
+            w = integrals.values[integral++];
+          }
+          else
+          {
+            w = u.values[input] / (s - ar[pole]);
+          }
         }
+      }
+      if (integral != integrals.values.size())
+      {
+        Log::error() << "EMT::VectorFit: unexpected initial integral\n";
+        return 1;
       }
       for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
       {

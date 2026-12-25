@@ -7,6 +7,7 @@
 #pragma once
 
 #include <array>
+#include <complex>
 #include <cstddef>
 #include <map>
 #include <string_view>
@@ -31,7 +32,7 @@ namespace GridKit
 
     enum class VariableCapacitorSignalInputs : size_t
     {
-      u, ///< Square root of the capacitance of each phase
+      u, ///< Command for the square root of the capacitance of each phase
     };
 
     enum class VariableCapacitorSignalOutputs : size_t
@@ -48,11 +49,12 @@ namespace GridKit
     enum class VariableCapacitorInternalVariables : size_t
     {
       c, ///< Capacitance of each phase [F]
+      w, ///< Filtered command
     };
 
     enum class VariableCapacitorInitialValues : size_t
     {
-      u, ///< Square root of the capacitance
+      u, ///< Command for the square root of the capacitance
       c, ///< Capacitance
     };
 
@@ -66,10 +68,16 @@ namespace GridKit
 
       std::map<InitialValues, InitialValue<RealT>> initial_values;
 
+      void validateInitialValues(const decltype(initial_values)& values) const
+      {
+        requireInitialValue(values, InitialValues::u, N);
+        requireInitialValue(values, InitialValues::c, N);
+      }
+
       static constexpr std::tuple PARAMETERS{Parameter{Parameters::N, &VariableCapacitorData::N}};
     };
 
-    /// Capacitor in each phase with `0 = -c + u^2`, which injects `-c dv/dt` into the bus
+    /// Capacitor with `dw/dt = u - w` and `c = w^2`, which injects `-c dv/dt` into each phase
     template <typename scalar_type, typename index_type>
     class VariableCapacitor final : public Component<scalar_type, index_type>
     {
@@ -89,15 +97,21 @@ namespace GridKit
 
       static constexpr std::array SIGNAL_OUTPUTS{InternalVariablesT::c};
 
+      static constexpr InitialDerivative initialDerivative(SignalOutputsT)
+      {
+        return InitialDerivative::model;
+      }
+
       explicit VariableCapacitor(const ModelDataT& data)
         : num_phases_(data.N)
       {
-        this->setLayout({num_phases_}, {num_phases_}, {num_phases_});
+        this->setLayout({num_phases_, num_phases_}, {num_phases_}, {num_phases_});
         this->setMonitor(MonitorableVariablesT::c, InternalVariablesT::c);
         this->setMonitor(MonitorableVariablesT::i, num_phases_, [this](IdxT phase)
-                         { return current(phase, this->y_.getData(), this->gather().second); });
+                         { return current(phase, this->y_.getData(), this->connectedBus(BusesT::bus).yp().getData()); });
         if (!data.initial_values.empty())
         {
+          u_ = requireInitialValue(data, ModelDataT::InitialValues::u, num_phases_);
           c_ = requireInitialValue(data, ModelDataT::InitialValues::c, num_phases_);
         }
       }
@@ -109,12 +123,32 @@ namespace GridKit
 
       int initialize() override
       {
-        return c_.initialize(this->y(InternalVariablesT::c), this->yp(InternalVariablesT::c));
+        auto w = u_;
+        for (auto& value : w.values)
+        {
+          value /= std::complex<RealT>{ONE<RealT>, u_.omega};
+        }
+        const auto y  = this->y(InternalVariablesT::w);
+        const auto wp = this->yp(InternalVariablesT::w);
+        const auto cp = this->yp(InternalVariablesT::c);
+        if (w.initialize(y, wp) != 0 || c_.initialize(this->y(InternalVariablesT::c), cp) != 0)
+        {
+          return 1;
+        }
+        for (IdxT phase = 0; phase < num_phases_; ++phase)
+        {
+          cp[phase] = TWO<RealT> * y[phase] * wp[phase];
+        }
+        return 0;
       }
 
       int tagDifferentiable() override
       {
         this->external_tag_.assign(num_phases_, true);
+        for (IdxT phase = 0; phase < num_phases_; ++phase)
+        {
+          this->tag_[num_phases_ + phase] = true;
+        }
         return 0;
       }
 
@@ -134,12 +168,14 @@ namespace GridKit
       }
 
       template <typename T>
-      void internalResidual(const T* y, const T*, const T* w, const T*, T* f) const
+      void internalResidual(const T* y, const T* yp, const T* w, const T*, T* f) const
       {
         const T* u = w + this->inputOffset(SignalInputsT::u);
         for (IdxT phase = 0; phase < num_phases_; ++phase)
         {
-          f[phase] = -y[phase] + u[phase] * u[phase];
+          const IdxT index = num_phases_ + phase;
+          f[phase]         = -y[phase] + y[index] * y[index];
+          f[index]         = -yp[index] - y[index] + u[phase];
         }
       }
 
@@ -160,6 +196,7 @@ namespace GridKit
         return -y[phase] * wp[phase];
       }
 
+      InitialValue<RealT> u_;
       InitialValue<RealT> c_;
 
       IdxT num_phases_{0};

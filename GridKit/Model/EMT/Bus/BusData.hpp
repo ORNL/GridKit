@@ -46,6 +46,11 @@ namespace GridKit
 
       std::map<InitialValues, InitialValue<RealT>> initial_values;
 
+      void validateInitialValues(const decltype(initial_values)& values) const
+      {
+        requireInitialValue(values, InitialValues::v, N);
+      }
+
       static constexpr std::tuple PARAMETERS{Parameter{Parameters::N, &BusData::N}, Parameter{Parameters::kv, &BusData::kv}};
     };
 

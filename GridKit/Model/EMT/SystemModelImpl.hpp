@@ -18,8 +18,8 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
-#include <GridKit/Model/EMT/ComponentDataJSONParser.hpp>
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
 #include <GridKit/Model/EMT/ComponentLibrary.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
@@ -31,9 +31,10 @@ namespace GridKit
     /**
      * @brief Construct the buses, then the devices, and the monitor sinks of `data`.
      *
-     * @throws std::invalid_argument for an unknown class, bus or name, a
-     *         duplicate id, a bus port that the case leaves out, or a signal
-     *         without exactly one source.
+     * @throws std::invalid_argument for a device among the buses or a bus
+     *         among the devices, an unknown bus or name, a duplicate id, a bus
+     *         port that the case leaves out, a missing initial value, or a
+     *         signal without exactly one source.
      *
      * @post Every bus port and signal input is connected.
      */
@@ -47,11 +48,12 @@ namespace GridKit
 
       for (const auto& bus : data.buses)
       {
-        if (bus.device_class != BusT::CLASS_NAME)
+        const auto* bus_data = std::get_if<typename BusT::ModelDataT>(&bus.model);
+        if (bus_data == nullptr)
         {
-          throw std::invalid_argument(std::format("EMT::SystemModel: bus {} has unknown class '{}'", bus.id, bus.device_class));
+          throw std::invalid_argument(std::format("EMT::SystemModel: entry {} is not a bus", bus.id));
         }
-        if (!system_buses_.emplace(bus.id, &addDevice<BusT>(bus)).second)
+        if (!system_buses_.emplace(bus.id, &addDevice<BusT>(bus, *bus_data)).second)
         {
           throw std::invalid_argument(std::format("EMT::SystemModel: duplicate bus {}", bus.id));
         }
@@ -64,14 +66,7 @@ namespace GridKit
         }
       }
 
-      // The source of each signal is known once every device is added
-      for (const auto& device : data.devices)
-      {
-        ComponentLibrary<ScalarT, IdxT>::visit(
-            this->device(device.id),
-            [&](auto& model)
-            { connectSignals(model, device); });
-      }
+      connectSignals();
 
       for (const auto& sink : data.monitor_sink)
       {
@@ -80,11 +75,11 @@ namespace GridKit
     }
 
     /**
-     * @brief Add the library model of the class that `device` names.
+     * @brief Add the library model of `device`.
      *
      * @param[in] device Case entry of a device.
      *
-     * @throws std::invalid_argument if no library model has that class.
+     * @throws std::invalid_argument if the model is not a device.
      */
     template <typename scalar_type, typename index_type>
     typename SystemModel<scalar_type, index_type>::ComponentT&
@@ -92,16 +87,16 @@ namespace GridKit
     {
       ComponentT* added = nullptr;
       ComponentLibrary<ScalarT, IdxT>::forEach(
-          [&]<typename ModelT>(std::type_identity<ModelT>, const auto& manifest)
+          [&]<typename ModelT>(std::type_identity<ModelT>, const auto&)
           {
-            if (manifest.class_name == device.device_class)
+            if (const auto* data = std::get_if<typename ModelT::ModelDataT>(&device.model); data && !std::is_same_v<ModelT, BusT>)
             {
-              added = &addDevice<ModelT>(device);
+              added = &addDevice<ModelT>(device, *data);
             }
           });
       if (added == nullptr)
       {
-        throw std::invalid_argument(std::format("{}: unknown class '{}'", device.id, device.device_class));
+        throw std::invalid_argument(std::format("{}: expected an EMT device", device.id));
       }
       return *added;
     }
@@ -126,18 +121,20 @@ namespace GridKit
      *
      * @tparam ModelT Model of the entry.
      * @param[in] device Case entry of a bus or a device.
+     * @param[in] data Model parameters and initial values.
      *
      * @throws std::invalid_argument if a parameter, port or monitor is
      *         invalid, a bus port is left out, or a signal has a source.
      */
     template <typename scalar_type, typename index_type>
-    template <typename ModelT>
-    ModelT& SystemModel<scalar_type, index_type>::addDevice(const DeviceDataT& device)
+    template <typename ModelT, typename DataT>
+    ModelT& SystemModel<scalar_type, index_type>::addDevice(const DeviceData<RealT, IdxT, DataT>& device, const typename ModelT::ModelDataT& data)
     {
       using BusesT         = typename ModelT::BusesT;
       using SignalInputsT  = typename ModelT::SignalInputsT;
       using SignalOutputsT = typename ModelT::SignalOutputsT;
       using MonitorsT      = typename ModelT::MonitorableVariablesT;
+      using InitialValuesT = typename ModelT::ModelDataT::InitialValues;
       static_assert(Utilities::enum_names_distinct<BusesT, SignalInputsT>()
                         && Utilities::enum_names_distinct<BusesT, SignalOutputsT>()
                         && Utilities::enum_names_distinct<SignalInputsT, SignalOutputsT>(),
@@ -146,18 +143,11 @@ namespace GridKit
       std::unique_ptr<ModelT> constructed;
       try
       {
-        using ModelDataT = typename ModelT::ModelDataT;
-        auto data        = device.params.template get<ModelDataT>();
-        for (const auto& [name, value] : device.initial_values)
-        {
-          const auto key = Utilities::enumKey<typename ModelDataT::InitialValues>(name, "initial value", device.id);
-          data.initial_values.emplace(key, value);
-        }
         constructed = std::make_unique<ModelT>(data);
       }
       catch (const std::exception& error)
       {
-        throw std::invalid_argument(std::format("{}: {}: {}", device.id, device.device_class, error.what()));
+        throw std::invalid_argument(std::format("{}: {}: {}", device.id, ModelT::CLASS_NAME, error.what()));
       }
 
       ModelT&     model     = addComponent(std::move(constructed));
@@ -166,16 +156,8 @@ namespace GridKit
 
       for (const auto& [name, number] : device.ports)
       {
-        if (Utilities::enum_cast<SignalInputsT>(name))
+        if (Utilities::enum_cast<SignalInputsT>(name) || Utilities::enum_cast<SignalOutputsT>(name))
         {
-          continue;
-        }
-        if (const auto output = Utilities::enum_cast<SignalOutputsT>(name))
-        {
-          if constexpr (Utilities::enum_size<SignalOutputsT>() > 0)
-          {
-            signals_.add(number, component.internalSignal(ModelT::SIGNAL_OUTPUTS[static_cast<size_t>(*output)]));
-          }
           continue;
         }
 
@@ -197,49 +179,67 @@ namespace GridKit
       {
         monitored_.add(model, Utilities::enumKey<MonitorsT>(name, "monitor", device.id));
       }
+
+      if constexpr (Utilities::enum_size<SignalOutputsT>() > 0)
+      {
+        static_assert(ModelT::SIGNAL_OUTPUTS.size() == Utilities::enum_size<SignalOutputsT>());
+        for (const auto output : Utilities::enum_values<SignalOutputsT>())
+        {
+          const std::string name{Utilities::enum_name(output)};
+          const auto        signal = component.internalSignal(ModelT::SIGNAL_OUTPUTS[static_cast<size_t>(output)]);
+          if (const auto port = device.ports.find(name); port != device.ports.end())
+          {
+            signals_.add(port->second, signal);
+          }
+          if (has_state_)
+          {
+            const auto  key           = Utilities::enumKey<InitialValuesT>(name, "initial value", device.id);
+            const auto& value         = requireInitialValue(data, key, signal.size());
+            const auto  derivative    = ModelT::initialDerivative(output);
+            const auto [it, inserted] = outputs_.emplace(signal.variableIndex(), SignalOutput{&component, Utilities::enum_name(output), value, derivative});
+            if (!inserted && (!value.matches(it->second.value) || derivative != it->second.derivative))
+            {
+              throw std::invalid_argument(std::format("{}: inconsistent initial values for outputs '{}' and '{}'", device.id, name, it->second.name));
+            }
+          }
+        }
+      }
+
+      for (const auto input : Utilities::enum_values<SignalInputsT>())
+      {
+        const std::string name{Utilities::enum_name(input)};
+        SignalInput       entry{.component = &component, .input = static_cast<IdxT>(input), .name = Utilities::enum_name(input), .size = component.inputSize(input)};
+        if (const auto port = device.ports.find(name); port != device.ports.end())
+        {
+          entry.source = port->second;
+        }
+        if (has_state_)
+        {
+          const auto key = Utilities::enumKey<InitialValuesT>(name, "initial value", device.id);
+          entry.value    = requireInitialValue(data, key, entry.size);
+        }
+        inputs_.push_back(std::move(entry));
+      }
       return model;
     }
 
-    /**
-     * @brief Connect each signal input of `model` to its source, or to a
-     *        system input when the case leaves it out.
-     *
-     * @tparam ModelT Model of the entry.
-     * @param[in] model Device that `addDevice` returned for `device`.
-     * @param[in] device Case entry of the device.
-     *
-     * @throws std::invalid_argument if a signal has no source or differs in size.
-     */
+    /// All outputs are registered before any input is connected.
     template <typename scalar_type, typename index_type>
-    template <typename ModelT>
-    void SystemModel<scalar_type, index_type>::connectSignals(ModelT& model, const DeviceDataT& device)
+    void SystemModel<scalar_type, index_type>::connectSignals()
     {
-      ComponentT& component = model;
-      for (const auto input : Utilities::enum_values<typename ModelT::SignalInputsT>())
+      num_inputs_ = 0;
+      for (auto& entry : inputs_)
       {
-        const std::string name{Utilities::enum_name(input)};
-        const IdxT        size = component.inputSize(input);
-
-        SignalInput entry{.component = &component, .input = static_cast<IdxT>(input), .name = Utilities::enum_name(input)};
-        const auto  port = device.ports.find(name);
-        if (port == device.ports.end())
+        if (entry.source)
         {
-          entry.first = num_inputs_;
-          component.connect(entry.input, SignalT::input(num_inputs_, size));
-          num_inputs_ += size;
+          entry.component->connect(entry.input, signals_.get(*entry.source, entry.size));
         }
         else
         {
-          entry.connected = true;
-          component.connect(entry.input, signals_.get(port->second, size));
+          entry.first = num_inputs_;
+          entry.component->connect(entry.input, SignalT::input(num_inputs_, entry.size));
+          num_inputs_ += entry.size;
         }
-
-        const auto value = device.initial_values.find(name);
-        if (value != device.initial_values.end())
-        {
-          entry.value = value->second;
-        }
-        inputs_.push_back(std::move(entry));
       }
     }
 
@@ -334,6 +334,7 @@ namespace GridKit
         Log::error() << "EMT::SystemModel: missing initial values\n";
         return 1;
       }
+      this->updateTime(ZERO<RealT>, ZERO<RealT>);
       if (y_.setToZero() != 0 || yp_.setToZero() != 0 || initializeInputs() != 0)
       {
         return 1;
@@ -349,8 +350,7 @@ namespace GridKit
       y_.setDataUpdated();
       yp_.setDataUpdated();
 
-      // An input may read a variable of a later device
-      if (checkInputs() != 0)
+      if (checkOutputs() != 0)
       {
         return 1;
       }
@@ -365,23 +365,28 @@ namespace GridKit
       return checkInitialResidual(state);
     }
 
-    /// Set each system input to the constant that the state gives
+    /// Check both ends of each signal before any model initializes and set the open inputs.
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initializeInputs()
     {
       for (const SignalInput& input : inputs_)
       {
-        if (input.connected)
+        if (input.source)
         {
+          const auto& signal = *input.component->signal_inputs_[input.input];
+          if (!input.value.matches(outputs_.at(signal.variableIndex()).value))
+          {
+            Log::error() << input.component->id() << ": initial value of '" << input.name << "' disagrees with signal " << *input.source << '\n';
+            return 1;
+          }
           continue;
         }
-        const IdxT size = input.component->signal_inputs_[input.input]->size();
-        if (input.value.omega != ZERO<RealT> || input.value.values.size() != size)
+        if (input.value.omega != ZERO<RealT>)
         {
-          Log::error() << input.component->id() << ": open signal input '" << input.name << "' requires " << size << " constants\n";
+          Log::error() << input.component->id() << ": open signal input '" << input.name << "' requires " << input.size << " constants\n";
           return 1;
         }
-        for (IdxT entry = 0; entry < size; ++entry)
+        for (IdxT entry = 0; entry < input.size; ++entry)
         {
           u_.getData()[input.first + entry] = input.value.values[entry].real();
         }
@@ -390,28 +395,16 @@ namespace GridKit
       return 0;
     }
 
-    /// Check the value that the state gives each connected signal input against its source
+    /// Check the initialized source variables against the state.
     template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::checkInputs()
+    int SystemModel<scalar_type, index_type>::checkOutputs() const
     {
-      for (const SignalInput& input : inputs_)
+      for (const auto& [first, output] : outputs_)
       {
-        if (!input.connected)
+        const size_t size = output.value.values.size();
+        if (!output.value.matches({y_.getData() + first, size}, {yp_.getData() + first, size}, output.derivative))
         {
-          continue;
-        }
-        const SignalT& signal     = *input.component->signal_inputs_[input.input];
-        bool           consistent = input.value.values.size() == signal.size();
-        for (IdxT entry = 0; consistent && entry < signal.size(); ++entry)
-        {
-          const RealT source = y_.getData()[signal.variableIndex(entry)];
-          const RealT value  = input.value.values[entry].real();
-          const RealT scale  = std::max({ONE<RealT>, std::abs(source), std::abs(value)});
-          consistent         = std::abs(source - value) <= INITIAL_STATE_TOLERANCE<RealT> * scale;
-        }
-        if (!consistent)
-        {
-          Log::error() << input.component->id() << ": signal input '" << input.name << "' is inconsistent with its source\n";
+          Log::error() << output.component->id() << ": signal output '" << output.name << "' is inconsistent with the state\n";
           return 1;
         }
       }

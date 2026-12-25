@@ -6,7 +6,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
+#include <stdexcept>
 #include <tuple>
 
 #include <GridKit/Model/EMT/ComponentData.hpp>
@@ -29,6 +31,12 @@ namespace GridKit
       Z, ///< Impedance matrix with one row and column per phase
     };
 
+    /// Signal outputs of a `LoadZ`
+    enum class LoadZSignalOutputs : size_t
+    {
+      i, ///< Current injected into each phase [A]
+    };
+
     /// Monitorable variables of a `LoadZ`
     enum class LoadZMonitorableVariables : size_t
     {
@@ -39,6 +47,7 @@ namespace GridKit
     enum class LoadZInitialValues : size_t
     {
       i, ///< Current injection into the bus
+      q, ///< Integral of the current injection for each pole at zero, at DC
     };
 
     /// Data of a `LoadZ`
@@ -53,11 +62,29 @@ namespace GridKit
 
       std::map<InitialValues, InitialValue<RealT>> initial_values;
 
+      /// At DC each zero pole needs one current integral per phase.
+      void validateInitialValues(const decltype(initial_values)& values) const
+      {
+        const auto& i     = requireInitialValue(values, InitialValues::i, N);
+        const auto  count = i.omega == ZERO<RealT> ? static_cast<size_t>(std::ranges::count(Z.poles, Pair<RealT>{})) : 0;
+        if (count == 0)
+        {
+          if (values.contains(InitialValues::q))
+          {
+            throw std::invalid_argument("Initial value 'q' applies only to zero poles at DC");
+          }
+        }
+        else if (requireInitialValue(values, InitialValues::q, N * count).omega != ZERO<RealT>)
+        {
+          throw std::invalid_argument("Initial value 'q' requires constants");
+        }
+      }
+
       static constexpr std::tuple PARAMETERS{Parameter{Parameters::N, &LoadZData::N}, Parameter{Parameters::Z, &LoadZData::Z}};
     };
 
     /// Type of the manifest of a `LoadZ`
-    using LoadZManifest = ComponentManifest<LoadZParameters, LoadZBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, LoadZMonitorableVariables, LoadZInitialValues>;
+    using LoadZManifest = ComponentManifest<LoadZParameters, LoadZBuses, Utilities::EmptyEnum, LoadZSignalOutputs, LoadZMonitorableVariables, LoadZInitialValues>;
 
     /// Units, symbols and descriptions of a `LoadZ`
     inline constexpr LoadZManifest LOADZ_MANIFEST{
@@ -71,12 +98,15 @@ namespace GridKit
             {LoadZBuses::bus, "Bus of the load"},
         }},
         .inputs         = {},
-        .outputs        = {},
+        .outputs        = {{
+            {LoadZSignalOutputs::i, "Current injection into the bus"},
+        }},
         .monitors       = {{
             {LoadZMonitorableVariables::i, "A", "Current injection into the bus"},
         }},
         .initial_values = {{
             {LoadZInitialValues::i, "A", "Current injection into the bus"},
+            {LoadZInitialValues::q, "C", "Integral of the current injection for each pole at zero, at DC"},
         }},
     };
 

@@ -27,6 +27,8 @@ namespace GridKit
 {
   namespace EMT
   {
+    using Model::ComponentManifest;
+
     /// Parameter `key` of the model data, and its member
     template <typename KeyT, typename DataT, typename MemberT>
     struct Parameter
@@ -49,7 +51,14 @@ namespace GridKit
     template <typename RealT>
     inline constexpr RealT INITIAL_STATE_TOLERANCE = static_cast<RealT>(1e-9);
 
-    /// Constant values (omega = 0) or peak phasors at the initial time.
+    /// A real output can be a prescribed constant or an instantaneous value.
+    enum class InitialDerivative
+    {
+      waveform, ///< Zero for constants, or the derivative of a supplied phasor
+      model,    ///< The model determines the derivative of a real value
+    };
+
+    /// Real values (omega = 0) or peak phasors at the initial time.
     template <typename RealT>
     struct InitialValue
     {
@@ -92,58 +101,48 @@ namespace GridKit
         }
         return true;
       }
+
+      /// A phasor always prescribes the derivative. Model-derived rates must be finite.
+      bool matches(std::span<const RealT> y, std::span<const RealT> yp, InitialDerivative derivative = InitialDerivative::waveform) const
+      {
+        if (values.size() != y.size() || values.size() != yp.size())
+        {
+          return false;
+        }
+        const bool prescribed = omega != ZERO<RealT> || derivative == InitialDerivative::waveform;
+        for (size_t entry = 0; entry < values.size(); ++entry)
+        {
+          const RealT magnitude   = std::abs(values[entry]);
+          const RealT value_error = std::abs(y[entry] - values[entry].real());
+          const RealT rate_error  = std::abs(yp[entry] + omega * values[entry].imag());
+          if (!std::isfinite(omega * magnitude) || !std::isfinite(yp[entry])
+              || !(value_error <= INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, magnitude))
+              || (prescribed && !(rate_error <= INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, omega * magnitude))))
+          {
+            return false;
+          }
+        }
+        return true;
+      }
     };
 
     /// Require the declared number of entries for each initial value.
-    template <typename DataT>
-    const auto& requireInitialValue(const DataT& data, typename DataT::InitialValues key, size_t size)
+    template <typename KeyT, typename RealT>
+    const InitialValue<RealT>& requireInitialValue(const std::map<KeyT, InitialValue<RealT>>& values, KeyT key, size_t size)
     {
-      const auto entry = data.initial_values.find(key);
-      if (entry == data.initial_values.end() || entry->second.values.size() != size)
+      const auto entry = values.find(key);
+      if (entry == values.end() || entry->second.values.size() != size)
       {
         throw std::invalid_argument(std::format("Initial value '{}' needs {} entries", Utilities::enum_name(key), size));
       }
       return entry->second;
     }
 
-    /// Units, symbols and descriptions of a model
-    template <Utilities::SizedEnum parameters_type,
-              Utilities::SizedEnum buses_type,
-              Utilities::SizedEnum inputs_type,
-              Utilities::SizedEnum outputs_type,
-              Utilities::SizedEnum monitors_type,
-              Utilities::SizedEnum initial_values_type>
-    struct ComponentManifest
+    /// Read a value from the state installed on a model.
+    template <typename DataT>
+    const auto& requireInitialValue(const DataT& data, typename DataT::InitialValues key, size_t size)
     {
-    private:
-      using ParametersT    = parameters_type;
-      using BusesT         = buses_type;
-      using InputsT        = inputs_type;
-      using OutputsT       = outputs_type;
-      using MonitorsT      = monitors_type;
-      using InitialValuesT = initial_values_type;
-
-      template <typename entry_type, typename enum_type>
-      using TableT = std::array<entry_type, Utilities::enum_size<enum_type>()>;
-
-    public:
-      std::string_view                                                 class_name;
-      std::string_view                                                 description;
-      TableT<Model::ParameterEntry<ParametersT>, ParametersT>          parameters;
-      TableT<Model::PortEntry<BusesT>, BusesT>                         buses;
-      TableT<Model::PortEntry<InputsT>, InputsT>                       inputs;
-      TableT<Model::PortEntry<OutputsT>, OutputsT>                     outputs;
-      TableT<Model::MonitorEntry<MonitorsT>, MonitorsT>                monitors;
-      TableT<Model::InitialValueEntry<InitialValuesT>, InitialValuesT> initial_values;
-
-      /// True when the class and description are set and every table is complete, false otherwise
-      consteval bool complete() const
-      {
-        return !class_name.empty() && !description.empty() && Model::entriesComplete(parameters)
-               && Model::entriesComplete(buses) && Model::entriesComplete(inputs)
-               && Model::entriesComplete(outputs) && Model::entriesComplete(monitors)
-               && Model::entriesComplete(initial_values);
-      }
-    };
+      return requireInitialValue(data.initial_values, key, size);
+    }
   } // namespace EMT
 } // namespace GridKit

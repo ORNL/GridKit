@@ -30,6 +30,7 @@ None.
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
 $\mathbf{v}$, $\mathbf{i}$ | `bus` | Bus | [V], [A] | Reads the bus voltage and injects the load current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
+$\mathbf{i}$ | `i` | Output | [A] | Current injection into the bus | Optional connection, $\mathbf{i} \in \mathbb{R}^N$
 
 ## Submodels
 
@@ -103,8 +104,13 @@ The load is device $d$ of the [bus current balance](../../../Bus/README.md#model
 
 ## Initialization
 
-Supply the phase current injections `i` in amperes. The impedance operator
-initializes from `i`. Its voltage response must equal the negative bus voltage.
+Supply the phase current injections `i` in amperes. The impedance response
+must equal the negative bus voltage.
+
+At DC a pole at zero requires zero current and a stored integral `q` in
+coulombs for each phase, in pole order. The sign follows the injected current.
+For example, a capacitor with $Z(s)=4/s$ at 1 V requires
+`{"i": [0.0], "q": [-0.25]}`. Omit `q` in all other cases.
 
 ## Monitors
 

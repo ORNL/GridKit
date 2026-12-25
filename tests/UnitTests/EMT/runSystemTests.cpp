@@ -12,6 +12,8 @@ int main()
   GridKit::Testing::SystemTests    test;
 
   result += test.sinusoidalState();
+  result += test.capacitorCharge();
+  result += test.phasorTolerance();
   result += test.initialValues();
   result += test.replaceState();
   result += test.currentBalance();
@@ -24,6 +26,8 @@ int main()
   result += test.computedMonitor();
   result += test.openInput();
   result += test.signals();
+  result += test.currentSignal();
+  result += test.initializationOrder();
   result += test.layout();
 
   return result.summary();

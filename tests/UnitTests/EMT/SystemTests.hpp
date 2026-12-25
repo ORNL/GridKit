@@ -6,12 +6,14 @@
 
 #pragma once
 
+#include <array>
 #include <limits>
 #include <map>
 #include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -29,11 +31,12 @@ namespace GridKit
   {
     class SystemTests : private SystemCases
     {
-      using LoadZT     = EMT::LoadZ<RealT, IdxT>;
-      using CapacitorT = EMT::VariableCapacitor<RealT, IdxT>;
-      using ValueT     = EMT::InitialValue<RealT>;
-      using DeviceT    = EMT::DeviceData<RealT, IdxT>;
-      using DataT      = EMT::SystemModelData<RealT, IdxT>;
+      using LoadZT        = EMT::LoadZ<RealT, IdxT>;
+      using CapacitorT    = EMT::VariableCapacitor<RealT, IdxT>;
+      using ValueT        = EMT::InitialValue<RealT>;
+      using DeviceT       = EMT::DeviceData<RealT, IdxT, CapacitorT::ModelDataT>;
+      using InitialValues = EMT::VariableCapacitorInitialValues;
+      using DataT         = EMT::SystemModelData<RealT, IdxT>;
 
       /// Buses of a case with variable capacitors, which the library does not have
       class CapacitorSystem : public SystemT
@@ -44,18 +47,17 @@ namespace GridKit
         {
           for (const DeviceT& capacitor : capacitors)
           {
-            capacitors_.push_back(&this->addDevice<CapacitorT>(capacitor));
+            capacitors_.push_back(&this->addDevice<CapacitorT>(capacitor, capacitor.model));
           }
-          for (size_t device = 0; device < capacitors.size(); ++device)
-          {
-            this->connectSignals(*capacitors_[device], capacitors[device]);
-          }
+          this->connectSignals();
         }
 
         CapacitorT& capacitor(size_t device)
         {
           return *capacitors_[device];
         }
+
+        using SystemT::time;
 
       private:
         std::vector<CapacitorT*> capacitors_;
@@ -70,7 +72,8 @@ namespace GridKit
           "devices": []
         })");
         auto               data = EMT::parseSystemModelData(input);
-        EMT::applyState(nlohmann::json::parse(R"({"buses": {"1": {"v": [1.0, 2.0]}}, "devices": {}})"), data);
+        std::istringstream state(R"({"buses": {"1": {"v": [1.0, 2.0]}}, "devices": {}})");
+        EMT::applyState(state, data);
         return data;
       }
 
@@ -78,12 +81,11 @@ namespace GridKit
       static DeviceT capacitorDevice(const char* id, const std::map<std::string, IdxT>& signals, const ValueT& u, const ValueT& c)
       {
         DeviceT device;
-        device.device_class   = CapacitorT::CLASS_NAME;
-        device.id             = id;
-        device.params["N"]    = 2;
-        device.ports          = signals;
-        device.ports["bus"]   = 1;
-        device.initial_values = {{"u", u}, {"c", c}};
+        device.id                   = id;
+        device.model.N              = 2;
+        device.ports                = signals;
+        device.ports["bus"]         = 1;
+        device.model.initial_values = {{InitialValues::u, u}, {InitialValues::c, c}};
         return device;
       }
 
@@ -149,6 +151,9 @@ namespace GridKit
         invalid["devices"]["C1"]["z"]     = {{-0.25, 0.25}};
         success                          *= rejectedState(CASE, invalid);
         invalid                           = state;
+        invalid["devices"]["C1"]["q"]     = {-0.25};
+        success                          *= rejectedState(CASE, invalid);
+        invalid                           = state;
         invalid["buses"]["1"]["v"][0]     = {1.0, -1.0, 0.0};
         success                          *= rejectedState(CASE, invalid);
         invalid                           = state;
@@ -165,7 +170,95 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// All case entries and all declared values are required, including zeros.
+      /// A charged capacitor at DC has zero phase current and a nonzero current integral.
+      TestOutcome capacitorCharge()
+      {
+        TestStatus            success  = true;
+        constexpr const char* CASE     = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
+          "devices": [{"class": "LoadZ", "id": "C1", "ports": {"bus": 1},
+                       "params": {"N": 1, "Z": {"poles": [[0.0, 0.0]], "residues": [[[[4.0, 0.0]]]]}}}]
+        })";
+        auto                  state    = nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [1.0]}},
+          "devices": {"C1": {"i": [0.0], "q": [-0.25]}}
+        })");
+        const auto            system   = makeSystem(CASE, state);
+        success                       *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        auto& load  = system->device<LoadZT>("C1");
+        auto  z     = load.y(EMT::LoadZInternalVariables::z);
+        success    *= rowsEqual(z, {-0.25});
+        success    *= rowsEqual(load.yp(EMT::LoadZInternalVariables::z), {0.0});
+
+        // The load can initialize before the bus, independently of its live voltage.
+        auto v   = system->bus("1").y(EMT::BusInternalVariables::v);
+        v[0]     = 7.0;
+        z[0]     = 2.0;
+        success *= load.initialize() == 0;
+        success *= rowsEqual(z, {-0.25}) && rowsEqual(v, {7.0});
+        success *= system->initialize() == 0 && rowsEqual(v, {1.0});
+
+        // The current is zero to the tolerance of the initial residual
+        auto& capacitor     = state["devices"]["C1"];
+        capacitor["i"]      = {1.0e-12};
+        success            *= makeSystem(CASE, state) != nullptr;
+        capacitor["i"]      = {1.0};
+        success            *= failsInitialization(CASE, state);
+        capacitor["i"]      = {0.0};
+        capacitor["q"]      = {0.25};
+        success            *= failsInitialization(CASE, state);
+        capacitor["q"]      = {-0.25, 0.0};
+        success            *= rejectedState(CASE, state);
+        state["frequency"]  = FREQUENCY;
+        capacitor["q"]      = {{-0.25, 0.0}};
+        success            *= rejectedState(CASE, state);
+        capacitor.erase("q");
+        success *= rejectedState(CASE, state);
+        return success.report(__func__);
+      }
+
+      /// Variables match a sinusoid to a tolerance relative to its phasor, also where the value or the derivative crosses zero.
+      TestOutcome phasorTolerance()
+      {
+        TestStatus success = true;
+
+        // The first current is at its peak and the second at a zero crossing
+        const ValueT               current{.omega = 400.0, .values = {{2.0e4, 0.0}, {0.0, 2.0e4}}};
+        const std::array<RealT, 2> y{2.0e4, 0.0};
+        const std::array<RealT, 2> yp{0.0, -8.0e6};
+        success *= current.matches(y, yp);
+
+        const auto matches = [&](RealT error)
+        {
+          const std::array<RealT, 2> value{2.0e4, 2.0e4 * error};
+          const std::array<RealT, 2> rate{8.0e6 * error, -8.0e6};
+          return std::array{current.matches(value, yp), current.matches(y, rate)};
+        };
+        success *= matches(1.0e-10) == std::array{true, true};
+        success *= matches(1.0e-8) == std::array{false, false};
+
+        // A constant has no derivative
+        const ValueT constant{.values = {2.0e4, 0.0}};
+        success *= constant.matches(y, std::array<RealT, 2>{0.0, 0.0});
+        success *= !constant.matches(y, yp);
+
+        // Only an instantaneous real output may take its derivative from the model.
+        using EMT::InitialDerivative;
+        success *= constant.matches(y, yp, InitialDerivative::model);
+        success *= !constant.matches(yp, y, InitialDerivative::model);
+        success *= !constant.matches(y, std::array<RealT, 2>{0.0, std::numeric_limits<RealT>::infinity()}, InitialDerivative::model);
+        success *= !current.matches(y, std::array<RealT, 2>{0.0, 0.0}, InitialDerivative::model);
+
+        return success.report(__func__);
+      }
+
+      /// All case entries and all required initial values must be present, including zeros.
       TestOutcome initialValues()
       {
         TestStatus success = true;
@@ -183,6 +276,9 @@ namespace GridKit
         invalid["devices"]["LD1"]["z"]  = {0.0};
         success                        *= rejectedState(LOAD_CASE, invalid);
         invalid                         = state;
+        invalid["devices"]["LD1"]["q"]  = {0.0};
+        success                        *= rejectedState(LOAD_CASE, invalid);
+        invalid                         = state;
         invalid["devices"]["LD2"]       = invalid["devices"]["LD1"];
         success                        *= rejectedState(LOAD_CASE, invalid);
         invalid["devices"].erase("LD1");
@@ -196,13 +292,12 @@ namespace GridKit
         invalid["devices"]["LD1"]["i"]  = {false};
         success                        *= rejectedState(LOAD_CASE, invalid);
 
-        invalid                    = state;
-        invalid["buses"]["1"]["v"] = {0.0, 0.0};
-        std::istringstream input(LOAD_CASE);
-        auto               data = EMT::parseSystemModelData(input);
-        EMT::applyState(invalid, data);
-        success *= throws<std::invalid_argument>([&]
-                                                 { SystemT system(data); });
+        invalid                         = state;
+        invalid["buses"]["1"]["v"]      = {0.0, 0.0};
+        success                        *= rejectedState(LOAD_CASE, invalid);
+        invalid                         = state;
+        invalid["devices"]["LD1"]["i"]  = {0.0, 0.0};
+        success                        *= rejectedState(LOAD_CASE, invalid);
 
         return success.report(__func__);
       }
@@ -221,9 +316,10 @@ namespace GridKit
         invalid["devices"]["LD1"].erase("i");
         success *= throws<std::invalid_argument>([&]
                                                  { EMT::applyState(invalid, data); });
-        success *= !data.has_state && data.buses.front().initial_values.empty();
+        success *= !data.has_state && std::get<EMT::BusData<RealT, IdxT>>(data.buses.front().model).initial_values.empty();
         EMT::applyState(state, data);
-        success *= throws<std::invalid_argument>([&]
+        invalid["devices"]["LD1"]  = {{"i", {0.0}}, {"q", {1.0}}};
+        success                   *= throws<std::invalid_argument>([&]
                                                  { EMT::applyState(invalid, data); });
         SystemT system(data);
         success *= data.has_state && system.allocate() == 0 && system.initialize() == 0;
@@ -417,6 +513,12 @@ namespace GridKit
 
         auto& load = system->device<LoadZT>("LD1");
 
+        // The load can set its tolerances before the bus.
+        system->bus("1").absoluteTolerance(EMT::BusInternalVariables::v)[0]  = 7.0;
+        success                                                             *= load.setAbsoluteTolerance(REL_TOL) == 0;
+        success                                                             *= rowsEqual(load.absoluteTolerance(EMT::LoadZInternalVariables::i), {1.0});
+        success                                                             *= rowsEqual(load.absoluteTolerance(EMT::LoadZInternalVariables::z), {0.25});
+
         success *= system->setAbsoluteTolerance(REL_TOL) == 0;
         success *= rowsEqual(system->bus("1").absoluteTolerance(EMT::BusInternalVariables::v), {1.0});
         success *= rowsEqual(load.absoluteTolerance(EMT::LoadZInternalVariables::i), {1.0});
@@ -445,9 +547,10 @@ namespace GridKit
         success                          *= inductance && inductance->tag() == std::vector<bool>{false, false, true, false};
 
         // A capacitor uses the derivative of the bus voltage.
-        CapacitorSystem capacitor(capacitorBus(), {capacitorDevice("C1", {}, {}, {.values = {0.0, 0.0}})});
+        const ValueT    zero{.values = {0.0, 0.0}};
+        CapacitorSystem capacitor(capacitorBus(), {capacitorDevice("C1", {}, zero, zero)});
         success *= capacitor.allocate() == 0 && capacitor.tagDifferentiable() == 0;
-        success *= capacitor.tag() == std::vector<bool>{true, true, false, false};
+        success *= capacitor.tag() == std::vector<bool>{true, true, false, false, true, true};
 
         return success.report(__func__);
       }
@@ -482,7 +585,7 @@ namespace GridKit
         const ValueT    c{.values = {0.25, 2.25}};
         CapacitorSystem system(capacitorBus(), {capacitorDevice("C1", {}, u, c)});
         success *= system.allocate() == 0 && system.initialize() == 0;
-        success *= system.size() == 4;
+        success *= system.size() == 6;
         if (!success)
         {
           return success.report(__func__);
@@ -532,26 +635,29 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        // The bus voltage and the capacitance of two phases
+        // The bus voltage, capacitance and filtered command of two phases
         auto&      capacitor  = system.capacitor(0);
         const auto input      = system.input(capacitor, EMT::VariableCapacitorSignalInputs::u);
-        success              *= system.size() == 4;
+        success              *= system.size() == 6;
         success              *= rowsEqual(input, {0.5, 1.5});
 
         // A new input changes the residual, and it adds no column to the Jacobian
         input[0] = 2.0;
         std::ranges::copy(std::vector<RealT>{0.5, -0.25}, system.bus("1").yp(EMT::BusInternalVariables::v).begin());
         success *= system.evaluateResidual() == 0;
-        success *= rowsEqual(capacitor.getResidual(EMT::VariableCapacitorInternalVariables::c), {3.75, 0.0});
+        success *= rowsEqual(capacitor.getResidual(EMT::VariableCapacitorInternalVariables::w), {1.5, 0.0});
         success *= rowsEqual(system.bus("1").getResidual(EMT::BusInternalVariables::v), {-0.125, 0.5625});
         success *= jacobianMatchesResidual(system, ZERO<RealT>, ALPHA, kTol);
 
         // The state gives an open input one constant per entry
-        for (const ValueT& value : {ValueT{.omega = 1.0, .values = {0.5, 1.5}}, ValueT{.values = {0.5}}})
-        {
-          CapacitorSystem invalid(capacitorBus(), {capacitorDevice("C1", {}, value, c)});
-          success *= invalid.allocate() == 0 && invalid.initialize() != 0;
-        }
+        CapacitorSystem invalid(capacitorBus(), {capacitorDevice("C1", {}, {.omega = 1.0, .values = {0.5, 1.5}}, c)});
+        success *= invalid.allocate() == 0 && invalid.initialize() != 0;
+        success *= rejectsCapacitors({capacitorDevice("C1", {}, {.values = {0.5}}, c)});
+
+        // The output is required even when it has no signal number or readers.
+        auto missing = capacitorDevice("C1", {}, u, c);
+        missing.model.initial_values.erase(InitialValues::c);
+        success *= rejectsCapacitors({missing});
 
         return success.report(__func__);
       }
@@ -574,22 +680,33 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        // The bus voltage and both capacitances: the signal adds no variable
-        success *= system.size() == 6;
+        // The signal adds no variable to the bus and the two capacitors
+        success *= system.size() == 10;
         success *= throws<std::invalid_argument>([&]
                                                  { system.input(system.capacitor(0), EMT::VariableCapacitorSignalInputs::u); });
 
         system.capacitor(1).y(EMT::VariableCapacitorInternalVariables::c)[0]  = 0.5;
         success                                                              *= system.evaluateResidual() == 0;
-        success                                                              *= rowsEqual(system.capacitor(0).getResidual(EMT::VariableCapacitorInternalVariables::c), {0.1875, 0.0});
+        success                                                              *= rowsEqual(system.capacitor(0).getResidual(EMT::VariableCapacitorInternalVariables::w), {0.25, 0.0});
         success                                                              *= rowsEqual(system.capacitor(1).getResidual(EMT::VariableCapacitorInternalVariables::c), {-0.25, 0.0});
         success                                                              *= jacobianMatchesResidual(system, ZERO<RealT>, ALPHA, kTol);
 
         // The state gives both ends of a signal the same value
-        auto inconsistent                = reader;
-        inconsistent.initial_values["u"] = {.values = {0.25, 2.0}};
+        auto inconsistent                                   = reader;
+        inconsistent.model.initial_values[InitialValues::u] = {.values = {0.25, 2.0}};
         CapacitorSystem disagreeing(capacitorBus(), {inconsistent, source});
         success *= disagreeing.allocate() == 0 && disagreeing.initialize() != 0;
+
+        // The same real parts satisfy the instantaneous residual, even for different waveforms.
+        auto sinusoid                                   = source;
+        sinusoid.model.initial_values[InitialValues::c] = {.omega = 1.0, .values = {0.25, 2.25}};
+        CapacitorSystem frequency(capacitorBus(), {reader, sinusoid});
+        success *= frequency.allocate() == 0 && frequency.initialize() != 0;
+
+        // With u = (1 + j) w the filter gives the same real w at omega = 1.
+        inconsistent.model.initial_values[InitialValues::u] = {.omega = 1.0, .values = {{0.25, 0.25}, {2.25, 2.25}}};
+        CapacitorSystem quadrature(capacitorBus(), {inconsistent, sinusoid});
+        success *= quadrature.allocate() == 0 && quadrature.initialize() != 0;
 
         // A signal has one source, of the size that its readers expect
         auto second  = source;
@@ -599,16 +716,127 @@ namespace GridKit
 
         auto data = capacitorBus();
         data.buses.push_back(data.buses.front());
-        data.buses.back().id          = "2";
-        data.buses.back().params["N"] = 1;
-        data.buses.back().initial_values["v"].values.resize(1);
-        auto narrow            = reader;
-        narrow.params["N"]     = 1;
-        narrow.ports["bus"]    = 2;
-        narrow.initial_values  = {{"u", {.values = {0.25}}}, {"c", {.values = {0.0625}}}};
-        success               *= throws<std::invalid_argument>([&]
+        data.buses.back().id = "2";
+        auto& bus            = std::get<EMT::BusData<RealT, IdxT>>(data.buses.back().model);
+        bus.N                = 1;
+        bus.initial_values[EMT::BusInitialValues::v].values.resize(1);
+        auto narrow                  = reader;
+        narrow.model.N               = 1;
+        narrow.ports["bus"]          = 2;
+        narrow.model.initial_values  = {{InitialValues::u, {.values = {0.25}}}, {InitialValues::c, {.values = {0.0625}}}};
+        success                     *= throws<std::invalid_argument>([&]
                                                  { CapacitorSystem narrowed(data, {narrow, source}); });
 
+        return success.report(__func__);
+      }
+
+      /// The current signal of a load shares the variable of the bus current balance.
+      TestOutcome currentSignal()
+      {
+        TestStatus success = true;
+        using Variables    = EMT::VariableCapacitorInternalVariables;
+
+        std::istringstream input(R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 2, "kv": 1.0}}],
+          "devices": [{"id": "L1", "class": "LoadZ", "ports": {"bus": 1, "i": 8},
+                       "params": {"N": 2, "Z": {"D": [[-2.0, 0.0], [0.0, -2.0]]}}},
+                      {"id": "L2", "class": "LoadZ", "ports": {"bus": 1},
+                       "params": {"N": 2, "Z": {"D": [[2.0, 0.0], [0.0, 2.0]]}}}]
+        })");
+        auto               data  = EMT::parseSystemModelData(input);
+        auto               state = nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [[2.0, 0.0], [4.0, 0.0]]}},
+          "devices": {"L1": {"i": [[1.0, 0.0], [2.0, 0.0]]}, "L2": {"i": [[-1.0, 0.0], [-2.0, 0.0]]}}
+        })");
+        state["frequency"]       = FREQUENCY / FOUR<RealT>;
+        EMT::applyState(state, data);
+
+        // At 1 rad/s, w = u / (1 + j) and dc/dt = 2 w dw/dt.
+        auto            reader = capacitorDevice("C1", {{"u", 8}}, {.omega = 1.0, .values = {1.0, 2.0}}, {.values = {0.25, 1.0}});
+        CapacitorSystem system(data, {reader});
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success                                                          *= system.size() == 10;
+        success                                                          *= rowsEqual(system.capacitor(0).yp(Variables::c), {0.5, 2.0});
+        system.device<LoadZT>("L1").y(EMT::LoadZInternalVariables::i)[1]  = 4.0;
+        success                                                          *= system.evaluateResidual() == 0;
+        success                                                          *= rowsEqual(system.capacitor(0).getResidual(Variables::w), {0.0, 2.0});
+
+        // A phasor with the same value but a prescribed zero rate must fail.
+        reader.model.initial_values.at(InitialValues::c).omega = 1.0;
+        CapacitorSystem invalid(data, {reader});
+        success *= invalid.allocate() == 0 && invalid.initialize() != 0;
+
+        // A signal has one source, and a bus has no signal ports.
+        auto duplicate                       = data;
+        duplicate.devices.back().ports["i"]  = 8;
+        success                             *= throws<std::invalid_argument>([&]
+                                                 { SystemT system(duplicate); });
+        data.buses.front().ports["v"]        = 7;
+        success                             *= throws<std::invalid_argument>([&]
+                                                 { SystemT system(data); });
+        return success.report(__func__);
+      }
+
+      /// Each device initializes its memory from its own input, even in a feedback loop.
+      TestOutcome initializationOrder()
+      {
+        TestStatus success = true;
+        using Variables    = EMT::VariableCapacitorInternalVariables;
+
+        const auto state = nlohmann::json::parse(R"({
+          "C1": {"u": [0.25, 2.25], "c": [0.0625, 5.0625]},
+          "C2": {"u": [0.5, 1.5], "c": [0.25, 2.25]}
+        })");
+        DeviceT    reader{.id = "C1", .model = {.N = 2}, .ports = {{"bus", 1}, {"u", 7}}};
+        DeviceT    source{.id = "C2", .model = {.N = 2}, .ports = {{"bus", 1}, {"c", 7}}};
+        reader.model.initial_values = EMT::readInitialValues(state.at("C1"), 0.0, reader.id, reader.model);
+        source.model.initial_values = EMT::readInitialValues(state.at("C2"), 0.0, source.id, source.model);
+        for (const size_t first : {0u, 1u})
+        {
+          CapacitorSystem system(capacitorBus(), first == 0 ? std::vector{reader, source} : std::vector{source, reader});
+          success *= system.allocate() == 0 && system.initialize() == 0;
+          if (!success)
+          {
+            return success.report(__func__);
+          }
+          auto& load    = system.capacitor(first);
+          auto& supply  = system.capacitor(1 - first);
+          success      *= rowsEqual(load.y(Variables::w), {0.25, 2.25});
+
+          // Reinitialize the reader alone with stale values at its source.
+          supply.y(Variables::c)[0]  = 3.0;
+          load.y(Variables::w)[0]    = 4.0;
+          load.yp(Variables::w)[1]   = 5.0;
+          success                   *= load.initialize() == 0;
+          success                   *= rowsEqual(load.y(Variables::w), {0.25, 2.25});
+          success                   *= rowsEqual(load.yp(Variables::w), {0.0, 0.0});
+          success                   *= rowsEqual(supply.y(Variables::c), {3.0, 2.25});
+          auto input                 = system.input(supply, EMT::VariableCapacitorSignalInputs::u);
+          input[0]                   = 4.0;
+          system.updateTime(0.5, ALPHA);
+          success *= system.time() == 0.5;
+          success *= system.initialize() == 0;
+          success *= system.time() == 0.0;
+          success *= rowsEqual(input, {0.5, 1.5});
+          success *= rowsEqual(supply.y(Variables::c), {0.25, 2.25});
+        }
+
+        const ValueT    value{.values = {1.0, 0.0}};
+        const auto      a = capacitorDevice("A", {{"u", 7}, {"c", 8}}, value, value);
+        const auto      b = capacitorDevice("B", {{"u", 8}, {"c", 7}}, value, value);
+        CapacitorSystem loop(capacitorBus(), {a, b});
+        success *= loop.allocate() == 0 && loop.initialize() == 0;
+        for (const auto port : {InitialValues::u, InitialValues::c})
+        {
+          auto incomplete = a;
+          incomplete.model.initial_values.erase(port);
+          success *= rejectsCapacitors({incomplete, b});
+        }
         return success.report(__func__);
       }
 
@@ -619,6 +847,11 @@ namespace GridKit
 
         struct Probe final : EMT::Component<RealT, IdxT>
         {
+          int initialize() override
+          {
+            return 0;
+          }
+
           Model::ConfigurationChecks verify() const override
           {
             return Model::ConfigurationChecks("Probe");

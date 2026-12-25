@@ -8,10 +8,11 @@
 
 #include <cmath>
 #include <format>
-#include <map>
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <variant>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -68,7 +69,28 @@ namespace GridKit
       return result;
     }
 
-    /// Each bus and device supplies exactly the initial values in its manifest.
+    /// Read a model's initial values by their declared names.
+    template <typename DataT, typename RealT>
+    auto readInitialValues(const json& values, RealT omega, const std::string& id, const DataT& data)
+    {
+      decltype(data.initial_values) initial;
+      for (const auto& [name, value] : values.items())
+      {
+        const auto key = Utilities::enumKey<typename DataT::InitialValues>(name, "initial value", id);
+        initial.emplace(key, readInitialValue(value, omega, id, name));
+      }
+      try
+      {
+        data.validateInitialValues(initial);
+      }
+      catch (const std::invalid_argument& error)
+      {
+        throw std::invalid_argument(std::format("{}: {}", id, error.what()));
+      }
+      return initial;
+    }
+
+    /// Check each bus and device against its case parameters before installing the state.
     template <typename RealT, typename IdxT>
     void applyState(const json& state, SystemModelData<RealT, IdxT>& data)
     {
@@ -87,53 +109,26 @@ namespace GridKit
         }
       }
 
-      using Values    = std::map<std::string, InitialValue<RealT>>;
       const auto read = [&](const char* section, const auto& devices)
       {
         if (!state.contains(section) || !state.at(section).is_object() || state.at(section).size() != devices.size())
         {
           throw std::invalid_argument(std::format("State '{}' must contain each case entry exactly once", section));
         }
-        const auto&                   entries = state.at(section);
-        std::map<std::string, Values> result;
+        using ValuesT                = typename ComponentLibrary<RealT, IdxT>::InitialValuesT;
+        const auto&          entries = state.at(section);
+        std::vector<ValuesT> result;
+        result.reserve(devices.size());
         for (const auto& device : devices)
         {
           if (!entries.contains(device.id) || !entries.at(device.id).is_object())
           {
             throw std::invalid_argument(std::format("Missing initial values for {} in '{}'", device.id, section));
           }
-          const auto& values  = entries.at(device.id);
-          auto&       initial = result[device.id];
-          bool        found   = false;
-          ComponentLibrary<RealT, IdxT>::forEach(
-              [&](auto, const auto& manifest)
-              {
-                if (manifest.class_name != device.device_class)
-                {
-                  return;
-                }
-                found = true;
-                for (const auto& entry : manifest.initial_values)
-                {
-                  const std::string name(entry.name());
-                  if (!values.contains(name))
-                  {
-                    throw std::invalid_argument(std::format("{}: missing initial value '{}'", device.id, name));
-                  }
-                  initial.emplace(name, readInitialValue(values.at(name), omega, device.id, name));
-                }
-              });
-          if (!found)
-          {
-            throw std::invalid_argument(std::format("{}: unknown class '{}'", device.id, device.device_class));
-          }
-          for (const auto& [name, value] : values.items())
-          {
-            if (!initial.contains(name))
-            {
-              throw std::invalid_argument(std::format("{}: unknown initial value '{}'", device.id, name));
-            }
-          }
+          const auto& values = entries.at(device.id);
+          std::visit([&](const auto& model)
+                     { result.emplace_back(readInitialValues(values, omega, device.id, model)); },
+                     device.model);
         }
         return result;
       };
@@ -142,14 +137,17 @@ namespace GridKit
       auto devices = read("devices", data.devices);
 
       // Install a new operating point only after the entire state file has passed validation.
-      for (auto& bus : data.buses)
+      const auto install = [](auto& entries, auto& values)
       {
-        bus.initial_values.swap(buses.at(bus.id));
-      }
-      for (auto& device : data.devices)
-      {
-        device.initial_values.swap(devices.at(device.id));
-      }
+        for (size_t i = 0; i < entries.size(); ++i)
+        {
+          std::visit([&](auto& model)
+                     { model.initial_values.swap(std::get<decltype(model.initial_values)>(values[i])); },
+                     entries[i].model);
+        }
+      };
+      install(data.buses, buses);
+      install(data.devices, devices);
       data.has_state = true;
     }
   } // namespace EMT

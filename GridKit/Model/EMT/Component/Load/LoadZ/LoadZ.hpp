@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <string_view>
 
@@ -39,10 +40,12 @@ namespace GridKit
       using InternalVariablesT    = LoadZInternalVariables;
       using BusesT                = LoadZBuses;
       using SignalInputsT         = Utilities::EmptyEnum;
-      using SignalOutputsT        = Utilities::EmptyEnum;
+      using SignalOutputsT        = LoadZSignalOutputs;
       using MonitorableVariablesT = LoadZMonitorableVariables;
 
-      static constexpr std::string_view CLASS_NAME = LOADZ_MANIFEST.class_name;
+      static constexpr const auto&      MANIFEST   = LOADZ_MANIFEST;
+      static constexpr std::string_view CLASS_NAME = MANIFEST.class_name;
+      static constexpr std::array       SIGNAL_OUTPUTS{InternalVariablesT::i};
 
       explicit LoadZ(const ModelDataT& data);
 
@@ -66,6 +69,7 @@ namespace GridKit
       void setInitialValues(const ModelDataT& data);
 
       InitialValue<RealT> i_;
+      InitialValue<RealT> q_;
 
       VectorFitT z_;             ///< Impedance
       IdxT       num_phases_{0}; ///< Number of phases

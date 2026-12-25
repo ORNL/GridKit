@@ -39,7 +39,8 @@ namespace GridKit
       using SignalOutputsT        = Utilities::EmptyEnum;
       using MonitorableVariablesT = BusMonitorableVariables;
 
-      static constexpr std::string_view CLASS_NAME = BUS_MANIFEST.class_name;
+      static constexpr const auto&      MANIFEST   = BUS_MANIFEST;
+      static constexpr std::string_view CLASS_NAME = MANIFEST.class_name;
 
       explicit Bus(const ModelDataT& data);
 
@@ -59,6 +60,12 @@ namespace GridKit
       const InitialValue<RealT>& initialVoltage() const
       {
         return v_;
+      }
+
+      /// Base voltage [V]
+      RealT baseVoltage() const
+      {
+        return KILO<RealT> * base_voltage_kv_;
       }
 
       Model::ConfigurationChecks verify() const override;

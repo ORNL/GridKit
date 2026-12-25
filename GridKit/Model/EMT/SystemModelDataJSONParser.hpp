@@ -6,11 +6,16 @@
 
 #pragma once
 
+#include <exception>
+#include <format>
+#include <stdexcept>
 #include <string>
+#include <type_traits>
 
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Model/EMT/ComponentDataJSONParser.hpp>
+#include <GridKit/Model/EMT/ComponentLibrary.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 
 namespace GridKit
@@ -19,12 +24,36 @@ namespace GridKit
   {
     using json = nlohmann::json;
 
-    /// The caller sets the id
+    /// The caller sets the id before reading the parameters.
     template <typename RealT, typename IdxT>
     void from_json(const json& j, DeviceData<RealT, IdxT>& device)
     {
-      j.at("class").get_to(device.device_class);
-      device.params = j.value("params", json::object());
+      const auto device_class = j.at("class").get<std::string>();
+      bool       found        = false;
+      ComponentLibrary<RealT, IdxT>::forEach(
+          [&]<typename ModelT>(std::type_identity<ModelT>, const auto& manifest)
+          {
+            if (manifest.class_name == device_class)
+            {
+              try
+              {
+                auto& data = device.model.template emplace<typename ModelT::ModelDataT>();
+                if (j.contains("params"))
+                {
+                  j.at("params").get_to(data);
+                }
+                found = true;
+              }
+              catch (const std::exception& error)
+              {
+                throw std::invalid_argument(std::format("{}: {}: {}", device.id, device_class, error.what()));
+              }
+            }
+          });
+      if (!found)
+      {
+        throw std::invalid_argument(std::format("{}: unknown class '{}'", device.id, device_class));
+      }
 
       const json ports = j.value("ports", json::object());
       for (const auto& [name, number] : ports.items())
@@ -42,13 +71,15 @@ namespace GridKit
 
       for (const auto& entry : j.at("buses"))
       {
-        auto& bus = data.buses.emplace_back(entry.get<DeviceData<RealT, IdxT>>());
+        auto& bus = data.buses.emplace_back();
         bus.id    = std::to_string(readIndex<IdxT>(entry.at("number"), "bus number"));
+        entry.get_to(bus);
       }
       for (const auto& entry : j.at("devices"))
       {
-        auto& device = data.devices.emplace_back(entry.get<DeviceData<RealT, IdxT>>());
+        auto& device = data.devices.emplace_back();
         entry.at("id").get_to(device.id);
+        entry.get_to(device);
       }
     }
   } // namespace EMT

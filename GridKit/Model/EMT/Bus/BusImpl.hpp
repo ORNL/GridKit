@@ -84,7 +84,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
-      std::ranges::fill(this->absoluteTolerance(BusInternalVariables::v), rel_tol * KILO<RealT> * base_voltage_kv_);
+      std::ranges::fill(this->absoluteTolerance(InternalVariablesT::v), rel_tol * baseVoltage());
       return 0;
     }
   } // namespace EMT

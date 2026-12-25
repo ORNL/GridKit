@@ -108,6 +108,13 @@ namespace GridKit
 
       virtual Model::ConfigurationChecks verify() const = 0;
 
+      /// Models with instantaneous outputs specify which derivatives their equations determine.
+      template <Utilities::SizedEnum OutputT>
+      static constexpr InitialDerivative initialDerivative(OutputT)
+      {
+        return InitialDerivative::waveform;
+      }
+
       /// Connect `bus` to a bus port
       int connect(IdxT port, const BusT& bus);
 
@@ -194,10 +201,9 @@ namespace GridKit
         return 0;
       }
 
-      int initialize() override
-      {
-        return 0;
-      }
+      /// Initialize only this component's variables and history from the supplied
+      /// port values and initial bus voltages, independently of component order.
+      int initialize() override = 0;
 
       /// Components with only algebraic equations inherit the layout's all-false tags
       int tagDifferentiable() override
@@ -501,8 +507,6 @@ namespace GridKit
       template <typename ModelT>
       int evaluateResidual(const ModelT& model);
 
-      std::pair<const ScalarT*, const ScalarT*> gather();
-
       /// Derivative entries and partials of a model whose parameters size its layout
       template <typename ModelT>
       int allocate(const ModelT& model);
@@ -510,8 +514,6 @@ namespace GridKit
       /// Partials at the current values, then dF/dy + alpha dF/dy', of such a model that is not linear
       template <typename ModelT>
       int evaluateJacobian(const ModelT& model);
-
-      ScalarT externalTolerance(IdxT external) const;
 
       /// Simulation time [s], shared with the monitor and time-dependent models.
       const RealT& time() const
@@ -544,8 +546,9 @@ namespace GridKit
       template <typename ModelT>
       int evaluatePartials(const ModelT& model);
 
-      void scatter(const ScalarT* f);
-      void setIndices();
+      std::pair<const ScalarT*, const ScalarT*> gather();
+      void                                      scatter(const ScalarT* f);
+      void                                      setIndices();
 
       std::string                         id_;
       IdxT                                size_{0};          ///< Number of internal variables
@@ -565,11 +568,10 @@ namespace GridKit
       RealVectorT dfdy_;             ///< dF/dy of each entry
       RealVectorT dfdyp_;            ///< dF/dy' of each entry
 
-      std::span<const ScalarT> system_y_;                ///< System values, once bound
-      std::span<const ScalarT> system_yp_;               ///< System derivatives, once bound
-      std::span<const ScalarT> system_inputs_;           ///< System inputs, once bound
-      ScalarT*                 system_f_{nullptr};       ///< System residuals, once bound
-      ScalarT*                 system_abs_tol_{nullptr}; ///< System absolute tolerances, once bound
+      std::span<const ScalarT> system_y_;          ///< System values, once bound
+      std::span<const ScalarT> system_yp_;         ///< System derivatives, once bound
+      std::span<const ScalarT> system_inputs_;     ///< System inputs, once bound
+      ScalarT*                 system_f_{nullptr}; ///< System residuals, once bound
     };
 
     /// Return the component as its concrete model, or nullptr on a mismatch.

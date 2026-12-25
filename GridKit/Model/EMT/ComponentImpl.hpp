@@ -117,21 +117,6 @@ namespace GridKit
     }
 
     /**
-     * @brief Absolute tolerance of external value `external`.
-     *
-     * @param[in] external Index among the external values, `busOffset(p) + k` or `inputOffset(i) + k`.
-     * @return Tolerance set by the component that owns the variable.
-     *
-     * @pre The value is a variable, not a system input. The system has bound
-     *      this component, and the owner has set its tolerance.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Component<scalar_type, index_type>::ScalarT Component<scalar_type, index_type>::externalTolerance(IdxT external) const
-    {
-      return system_abs_tol_[variable_indices_[size_ + external]];
-    }
-
-    /**
      * @brief Add the residual of a linear model to the system residual.
      *
      * The residual of a linear model is its constant partials dF/dy and
@@ -259,11 +244,10 @@ namespace GridKit
         return 1;
       }
 
-      system_y_       = {y.getData(), y.getSize()};
-      system_yp_      = {yp.getData(), yp.getSize()};
-      system_inputs_  = {inputs.getData(), inputs.getSize()};
-      system_f_       = f.getData();
-      system_abs_tol_ = abs_tol.getData();
+      system_y_      = {y.getData(), y.getSize()};
+      system_yp_     = {yp.getData(), yp.getSize()};
+      system_inputs_ = {inputs.getData(), inputs.getSize()};
+      system_f_      = f.getData();
       setIndices();
       return 0;
     }
