@@ -15,10 +15,10 @@
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/Signal/Signal.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
+#include <GridKit/Model/Signal/SignalSet.hpp>
 
 namespace GridKit
 {
@@ -27,8 +27,9 @@ namespace GridKit
     /**
      * @brief AC optimal power flow in Cartesian coordinates
      *
-     * `allocate()` gives each component a contiguous block of the system
-     * vectors. Each evaluation loops over the components, which gather,
+     * Each component has a contiguous block of the system vectors, in the order
+     * in which the components are added, followed by one variable for each open
+     * signal input. Each evaluation loops over the components, which gather,
      * evaluate, and scatter as described in ComponentImpl.hpp.
      *
      * @todo Address thread safety. Constraint and gradient scatters and the
@@ -50,8 +51,8 @@ namespace GridKit
       using BusT         = Bus<ScalarT, IdxT>;
       using GeneratorT   = Generator<ScalarT, IdxT>;
       using LoadT        = Load<ScalarT, IdxT>;
-      using GenrouT      = PhasorDynamics::Genrou<ScalarT, IdxT>;
-      using SignalT      = PhasorDynamics::Signal<ScalarT, IdxT>;
+      using GenrouT      = PhasorSteadyState::Genrou<ScalarT, IdxT>;
+      using SignalT      = Model::Signal<IdxT>;
       using Block        = typename ComponentT::Block;
       using CooBufferT   = typename ComponentT::CooBuffer;
 
@@ -108,14 +109,19 @@ namespace GridKit
         IndexVectorT                   map_to_csr;
       };
 
-      void     addBus(const BusData<RealT, IdxT>& data);
-      SignalT* addSignal(const std::string& id);
+      template <typename ModelT>
+      ModelT* addComponent(std::unique_ptr<ModelT> component);
+
+      void addBus(const BusData<RealT, IdxT>& data);
 
       template <typename ModelT, typename DataT>
       ModelT* addDevice(const DataT& data);
 
+      template <typename ModelT, typename DataT>
+      void connectSignals(ModelT& device, const DataT& data);
+
       int compose();
-      int bind(ComponentT& component, const Block& offset);
+      int bind(ComponentT& component);
       int allocateDerivatives();
 
       std::unique_ptr<CsrMatrixT> assemble(IdxT rows, IdxT cols, Assembly& assembly) const;
@@ -132,8 +138,8 @@ namespace GridKit
       std::map<std::string, LoadT*>      loads_;
       std::map<std::string, GenrouT*>    genrous_;
 
-      /// Signals by number
-      std::map<IdxT, SignalT*> signals_;
+      /// Signals by number, each a variable of the device that outputs it
+      Model::SignalSet<IdxT> signals_;
 
       Assembly jacobian_assembly_;
       Assembly hessian_assembly_;

@@ -41,16 +41,19 @@ Name    | Port   | Description
 ### Internal Variables
 
 Symbol           | Units  | Description                       | Note
------------------|--------|-----------------------------------|-----
+-----------------|--------|-----------------------------------|--------
+$\omega$         | [p.u.] | Speed deviation                   | `speed`
 $P$              | [p.u.] | Active power on the system base   |
 $Q$              | [p.u.] | Reactive power on the system base |
 $k_\mathrm{sat}$ | [-]    | Saturation                        |
 
 ### External Variables
 
-Symbol                         | Units  | Description | Note
--------------------------------|--------|-------------|------
-$V_\mathrm{r}$, $V_\mathrm{i}$ | [p.u.] | Bus voltage | `bus`
+Symbol                         | Units  | Description                         | Note
+-------------------------------|--------|-------------------------------------|--------
+$V_\mathrm{r}$, $V_\mathrm{i}$ | [p.u.] | Bus voltage                         | `bus`
+$P_\mathrm{m}$                 | [p.u.] | Mechanical power on the system base | `pmech`
+$E_\mathrm{fd}$                | [p.u.] | Field voltage                       | `efd`
 
 ## Model Equations
 
@@ -108,6 +111,9 @@ zero out of service.
 
 ```math
 \begin{aligned}
+0 &= -\omega \\
+0 &= -P_\mathrm{m} + u P + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} R_\mathrm{a} (I_\mathrm{r}^2 + I_\mathrm{i}^2) \\
+0 &= -E_\mathrm{fd} + (1 + k_\mathrm{sat}) \psi''_d + (X_d - X''_d) I_d \\
 0 &= -k_\mathrm{sat} + S_B \, q\left(\sqrt{(\psi''_\mathrm{r})^2 + (\psi''_\mathrm{i})^2} - S_A\right)
 \end{aligned}
 ```
@@ -118,15 +124,12 @@ None.
 
 ### External Constraints
 
-Power into the bus, added to its balance, and the mechanical power and field
-voltage of the terminal current, added to the signals `pmech` and `efd`:
+Power into the bus, added to its balance:
 
 ```math
 \begin{aligned}
 \Delta P^\mathrm{bus} &\mathrel{+}= u P \\
-\Delta Q^\mathrm{bus} &\mathrel{+}= u Q \\
-\Delta P_\mathrm{m} &\mathrel{+}= u P + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} R_\mathrm{a} (I_\mathrm{r}^2 + I_\mathrm{i}^2) \\
-\Delta E_\mathrm{fd} &\mathrel{+}= (1 + k_\mathrm{sat}) \psi''_d + (X_d - X''_d) I_d
+\Delta Q^\mathrm{bus} &\mathrel{+}= u Q
 \end{aligned}
 ```
 

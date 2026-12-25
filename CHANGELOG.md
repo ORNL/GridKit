@@ -43,7 +43,7 @@
 - Added the SCRX exciter model.
 - Added `Model::Signal` and `Model::SignalSet` for sharing solver variables
   and system inputs between components.
-- Added steady-state models for `Genrou` and `Signal` to `OptimalPowerFlow`. The `Initialization` example writes a PhasorDynamics state file from a bus voltage and each `LoadZIP`'s power.
+- Added a steady-state model of `Genrou` to `OptimalPowerFlow`. The `Initialization` example writes a PhasorDynamics state file from a bus voltage and each `LoadZIP`'s power.
 
 ## v0.2
 

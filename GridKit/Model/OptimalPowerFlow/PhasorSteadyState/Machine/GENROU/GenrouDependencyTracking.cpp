@@ -11,7 +11,7 @@ namespace GridKit
 {
   namespace OptimalPowerFlow
   {
-    namespace PhasorDynamics
+    namespace PhasorSteadyState
     {
       template <typename scalar_type, typename index_type>
       int Genrou<scalar_type, index_type>::evaluateGradient()
@@ -32,6 +32,6 @@ namespace GridKit
       }
 
       template class Genrou<DependencyTracking::Variable, size_t>;
-    } // namespace PhasorDynamics
+    } // namespace PhasorSteadyState
   } // namespace OptimalPowerFlow
 } // namespace GridKit

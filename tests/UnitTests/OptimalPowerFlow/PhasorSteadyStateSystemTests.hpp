@@ -17,15 +17,17 @@ namespace GridKit
 {
   namespace Testing
   {
-    using OPF::PhasorDynamics::GenrouParameters;
-    using OPF::PhasorDynamics::GenrouSignals;
+    using OPF::PhasorSteadyState::GenrouInternalVariables;
+    using OPF::PhasorSteadyState::GenrouParameters;
+    using OPF::PhasorSteadyState::GenrouSignalInputs;
+    using OPF::PhasorSteadyState::GenrouSignalOutputs;
 
     /**
      * @brief Steady state of a two-bus PhasorDynamics case
      *
      * A machine at bus 1, the reference bus, and a load at bus 2.
      */
-    class PhasorDynamicsSystemTests
+    class PhasorSteadyStateSystemTests
     {
       using RealT     = double;
       using IdxT      = size_t;
@@ -37,7 +39,7 @@ namespace GridKit
       // The Jacobian entries reach 7.7 eps against dependency tracking for the saturated machine.
       static constexpr RealT kTol = static_cast<RealT>(32.0) * std::numeric_limits<RealT>::epsilon();
 
-      /// One local signal for each unconnected port
+      /// An open signal input is a variable of the system
       TestOutcome steadyState()
       {
         TestStatus success = true;
@@ -53,10 +55,11 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        // Bus 1 Vr, Vi. Bus 2 Vr, Vi. Signals pmech, efd, speed. Machine P, Q, KSAT.
-        constexpr std::array<RealT, 10> X{1.0, 0.0, 1.0, 0.0, 0.5, 1.55, 0.0, 0.5, 0.0, 0.0};
+        // Bus 1 Vr, Vi. Bus 2 Vr, Vi. Machine OMEGA, P, Q, KSAT. Inputs pmech, efd.
+        constexpr std::array<RealT, 10> X{1.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.5, 1.55};
 
-        // Bus 1 P, Q, VM2. Bus 2 P, Q, VM2. Branch S1, S2. Signals pmech, efd, speed. Machine SATURATION.
+        // Bus 1 P, Q, VM2. Bus 2 P, Q, VM2. Branch S1, S2.
+        // Machine SYNCHRONOUS, MECHANICAL, FIELD, SATURATION.
         constexpr std::array<RealT, 12> G{0.5, 0.0, 1.0, -0.5, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
         success *= system.size() == X.size() && system.sizeConstraints() == G.size();
@@ -82,9 +85,9 @@ namespace GridKit
           success *= std::isinf(x_lower[j]) && std::isinf(x_upper[j]);
         }
 
-        // Each signal equals what the models add to it
+        // The machine is at rest
         const auto& tag = system.tag();
-        for (const IdxT i : std::array<IdxT, 3>{8, 9, 10})
+        for (const IdxT i : std::array<IdxT, 4>{8, 9, 10, 11})
         {
           success *= !tag[i] && isEqual(g_lower[i], 0.0) && isEqual(g_upper[i], 0.0);
         }
@@ -93,15 +96,18 @@ namespace GridKit
         const auto* load    = system.getLoad("load");
         system.getBus(1)->fixVariable(static_cast<IdxT>(OPF::BusInternalVariables::VR), 1.0);
         system.getBus(1)->fixVariable(static_cast<IdxT>(OPF::BusInternalVariables::VI), 0.0);
-        machine->getSignal(GenrouSignals::pmech)->fixVariable(0, 0.5);
+        success *= machine->signal(GenrouSignalOutputs::speed).variableIndex() == 4;
+        success *= machine->signal(GenrouSignalInputs::pmech).variableIndex() == 8;
+        success *= machine->signal(GenrouSignalInputs::efd).variableIndex() == 9;
+        system.fixVariable(8, 0.5);
         success *= throws<std::invalid_argument>([&]()
-                                                 { machine->getSignal(GenrouSignals::pmech)->fixVariable(0, 0.6); });
+                                                 { system.fixVariable(8, 0.6); });
         success *= throws<std::invalid_argument>([&]()
                                                  { system.getBus(2)->fixVariable(0, std::numeric_limits<RealT>::quiet_NaN()); });
         success *= isEqual(x_lower[0], 1.0) && isEqual(x_upper[0], 1.0);
         success *= isEqual(x_lower[1], 0.0) && isEqual(x_upper[1], 0.0);
         success *= std::isinf(x_lower[2]) && std::isinf(x_upper[2]);
-        success *= isEqual(x_lower[4], 0.5) && isEqual(x_upper[4], 0.5);
+        success *= isEqual(x_lower[8], 0.5) && isEqual(x_upper[8], 0.5);
 
         setVariables(system, X);
         success *= system.evaluateConstraints() == 0;
@@ -114,9 +120,6 @@ namespace GridKit
         const auto [machine_ir, machine_ii]  = system.getBus(1)->current(machine->P(), machine->Q());
         success                             *= isEqual(load_ir, -0.5, kTol) && isEqual(load_ii, 0.0, kTol);
         success                             *= isEqual(machine_ir, 0.5, kTol) && isEqual(machine_ii, 0.0, kTol);
-        success                             *= isEqual(machine->getSignal(GenrouSignals::pmech)->value(), 0.5, kTol);
-        success                             *= isEqual(machine->getSignal(GenrouSignals::efd)->value(), 1.55, kTol);
-        success                             *= isEqual(machine->getSignal(GenrouSignals::speed)->value(), 0.0, kTol);
 
         // At a non-unit voltage the load still draws 0.5 p.u. of active power.
         auto point = X;
@@ -151,13 +154,13 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        // Bus 1 Vr, Vi. Bus 2 Vr, Vi. Signals pmech, efd, speed. Machine P, Q, KSAT.
-        constexpr std::array<RealT, 10> X{1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.5, 0.1, 0.0};
+        // Bus 1 Vr, Vi. Bus 2 Vr, Vi. Machine OMEGA, P, Q, KSAT. Inputs pmech, efd.
+        constexpr std::array<RealT, 10> X{1.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.1, 0.0, 0.0, 1.0};
 
-        // Bus 1 P, Q. Signals pmech, efd at the open-circuit voltage.
+        // Bus 1 P, Q. Machine at the open-circuit voltage.
         setVariables(system, X);
         success *= system.evaluateConstraints() == 0;
-        for (const IdxT i : std::array<IdxT, 4>{0, 1, 8, 9})
+        for (const IdxT i : std::array<IdxT, 6>{0, 1, 8, 9, 10, 11})
         {
           success *= isEqual(system.g().getData()[i], 0.0, kTol);
         }
@@ -167,42 +170,51 @@ namespace GridKit
         success             *= isEqual(ir, 0.0, kTol) && isEqual(ii, 0.0, kTol);
         success             *= system.evaluateObjective() == 0 && isEqual(system.f(), 0.0);
         success             *= throws<std::invalid_argument>([&]()
-                                                 { system.getGenrou("machine")->fixVariable(0, 0.5); });
+                                                 { system.getGenrou("machine")->fixVariable(static_cast<IdxT>(GenrouInternalVariables::P), 0.5); });
 
         return success.report(__func__);
       }
 
-      /// Reject unknown signals, multiple sources and duplicate signal numbers
+      /// A signal input reads the output that has its number, in any order of the devices
+      TestOutcome signals()
+      {
+        TestStatus success = true;
+
+        constexpr IdxT NUMBER = 7;
+
+        auto data = caseData();
+        data.genrou.push_back(data.genrou[0]);
+        data.genrou[1].id                                       = "second machine";
+        data.genrou[0].signal_inputs[GenrouSignalInputs::pmech] = NUMBER;
+
+        // No source, one source, two sources
+        success *= throws<std::invalid_argument>([&]()
+                                                 { SystemT system(data); });
+
+        data.genrou[1].signal_outputs[GenrouSignalOutputs::speed] = NUMBER;
+
+        SystemT     system(data);
+        const auto* reader  = system.getGenrou("machine");
+        const auto* source  = system.getGenrou("second machine");
+        success            *= system.verify().passed();
+        success            *= reader->signal(GenrouSignalInputs::pmech).variableIndex()
+                   == source->signal(GenrouSignalOutputs::speed).variableIndex();
+
+        data.genrou[0].signal_outputs[GenrouSignalOutputs::speed]  = NUMBER;
+        success                                                   *= throws<std::invalid_argument>([&]()
+                                                 { SystemT shared(data); });
+
+        return success.report(__func__);
+      }
+
       TestOutcome unsupported()
       {
         TestStatus success = true;
 
-        auto unknown = saturatedCaseData();
-        unknown.signal.pop_back();
-        success *= !SystemT(unknown).verify().passed();
-
-        // Two machines cannot both set a signal
-        auto shared = saturatedCaseData();
-        shared.genrou.push_back(shared.genrou[0]);
-        shared.genrou[1].id  = "second machine";
-        success             *= !SystemT(shared).verify().passed();
-        shared.genrou[1].signals.erase(GenrouSignals::pmech);
-        shared.genrou[1].signals.erase(GenrouSignals::efd);
-        success *= SystemT(shared).verify().passed();
-
-        auto duplicate      = saturatedCaseData();
-        duplicate.signal[2] = PMECH_SIGNAL;
-        duplicate.genrou[0].signals.erase(GenrouSignals::speed);
-        success *= !SystemT(duplicate).verify().passed();
-
-        auto incompatible                                     = saturatedCaseData();
-        incompatible.genrou[0].signals[GenrouSignals::speed]  = PMECH_SIGNAL;
-        success                                              *= !SystemT(incompatible).verify().passed();
-
         auto  mixed                                = caseData();
         auto& generator                            = mixed.generator.emplace_back();
         generator.id                               = "generator";
-        generator.ports[OPF::GeneratorPorts::bus]  = 1;
+        generator.buses[OPF::GeneratorBuses::bus]  = 1;
         success                                   *= !SystemT(mixed).verify().passed();
 
         auto invalid                                         = caseData();
@@ -378,9 +390,9 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        // Bus 1 Vr, Vi. Bus 2 Vr, Vi. Signals pmech, efd, speed. Machine P, Q, KSAT.
+        // Bus 1 Vr, Vi. Bus 2 Vr, Vi. Machine OMEGA, P, Q, KSAT. Inputs pmech, efd.
         // Machine current is (1.4, -0.2) on 100 MVA and (0.7, -0.1) on 200 MVA.
-        constexpr std::array<RealT, 10> X{1.0, 0.0, 0.96, -0.28, 0.71, 2.3560482955676085, 0.0, 0.7, 0.1, 0.25514336986991076};
+        constexpr std::array<RealT, 10> X{1.0, 0.0, 0.96, -0.28, 0.0, 0.7, 0.1, 0.25514336986991076, 0.71, 2.3560482955676085};
         setVariables(system, X);
         success *= system.evaluateConstraints() == 0;
         for (IdxT i = 0; i < system.sizeConstraints(); ++i)
@@ -400,23 +412,14 @@ namespace GridKit
       }
 
     private:
-      static constexpr IdxT PMECH_SIGNAL = 0;
-      static constexpr IdxT EFD_SIGNAL   = 1;
-      static constexpr IdxT SPEED_SIGNAL = 2;
+      /// Bus 1 Vr, Vi. Bus 2 Vr, Vi. Machine OMEGA, P, Q, KSAT. Inputs pmech, efd.
+      static constexpr std::array<RealT, 10> SATURATED_POINT{1.02, 0.05, 0.97, -0.07, 0.0, 0.4, -0.15, 0.2, 0.4, 1.5};
 
-      /// Bus 1 Vr, Vi. Bus 2 Vr, Vi. Signals pmech, efd, speed. Machine P, Q, KSAT.
-      static constexpr std::array<RealT, 10> SATURATED_POINT{1.02, 0.05, 0.97, -0.07, 0.4, 1.5, 0.0, 0.4, -0.15, 0.2};
-
-      /// Saturated machine with its signal ports connected to signals of the case
       static OPF::SystemModelData<> saturatedCaseData()
       {
         auto data                                        = caseData();
         data.genrou[0].parameters[GenrouParameters::S10] = 0.1;
         data.genrou[0].parameters[GenrouParameters::S12] = 0.4;
-        data.genrou[0].signals[GenrouSignals::pmech]     = PMECH_SIGNAL;
-        data.genrou[0].signals[GenrouSignals::efd]       = EFD_SIGNAL;
-        data.genrou[0].signals[GenrouSignals::speed]     = SPEED_SIGNAL;
-        data.signal                                      = {PMECH_SIGNAL, EFD_SIGNAL, SPEED_SIGNAL};
 
         return data;
       }
@@ -430,25 +433,25 @@ namespace GridKit
 
         auto& branch                                = data.branch.emplace_back();
         branch.id                                   = "branch";
-        branch.ports[OPF::BranchPorts::bus1]        = 1;
-        branch.ports[OPF::BranchPorts::bus2]        = 2;
+        branch.buses[OPF::BranchBuses::bus1]        = 1;
+        branch.buses[OPF::BranchBuses::bus2]        = 2;
         branch.parameters[OPF::BranchParameters::X] = 0.1;
 
         auto& load                              = data.load.emplace_back();
         load.id                                 = "load";
-        load.ports[OPF::LoadPorts::bus]         = 2;
+        load.buses[OPF::LoadBuses::bus]         = 2;
         load.parameters[OPF::LoadParameters::P] = 0.5;
         load.parameters[OPF::LoadParameters::Q] = 0.0;
 
-        auto& machine                                        = data.genrou.emplace_back();
-        machine.id                                           = "machine";
-        machine.ports[OPF::PhasorDynamics::GenrouPorts::bus] = 1;
-        machine.parameters[GenrouParameters::Ra]             = 0.0;
-        machine.parameters[GenrouParameters::Xd]             = 1.25;
-        machine.parameters[GenrouParameters::Xdpp]           = 0.25;
-        machine.parameters[GenrouParameters::Xq]             = 0.75;
-        machine.parameters[GenrouParameters::Xqpp]           = 0.25;
-        machine.parameters[GenrouParameters::mva]            = 50.0;
+        auto& machine                                           = data.genrou.emplace_back();
+        machine.id                                              = "machine";
+        machine.buses[OPF::PhasorSteadyState::GenrouBuses::bus] = 1;
+        machine.parameters[GenrouParameters::Ra]                = 0.0;
+        machine.parameters[GenrouParameters::Xd]                = 1.25;
+        machine.parameters[GenrouParameters::Xdpp]              = 0.25;
+        machine.parameters[GenrouParameters::Xq]                = 0.75;
+        machine.parameters[GenrouParameters::Xqpp]              = 0.25;
+        machine.parameters[GenrouParameters::mva]               = 50.0;
         return data;
       }
     };

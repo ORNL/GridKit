@@ -25,14 +25,29 @@ namespace GridKit
       in_service, ///< \f$u\f$ Service status
     };
 
-    /// Ports of a load
-    enum class LoadPorts : size_t
+    /// Buses of a load
+    enum class LoadBuses : size_t
     {
       bus, ///< Port bus
     };
 
+    /// Signal inputs of a load
+    enum class LoadSignalInputs : size_t
+    {
+    };
+
+    /// Signal outputs of a load
+    enum class LoadSignalOutputs : size_t
+    {
+    };
+
     /// Data of a `Load`
     template <typename real_type, typename index_type>
-    using LoadData = ComponentData<real_type, index_type, LoadParameters, LoadPorts>;
+    using LoadData = ComponentData<real_type,
+                                   index_type,
+                                   LoadParameters,
+                                   LoadBuses,
+                                   LoadSignalInputs,
+                                   LoadSignalOutputs>;
   } // namespace OptimalPowerFlow
 } // namespace GridKit

@@ -78,7 +78,11 @@ namespace GridKit
       IdxT variableIndex(IdxT k = 0) const noexcept
       {
         assert(k >= 0 && k < size_);
-        return source_ == Source::VARIABLE ? first_ + k : INVALID_INDEX<IdxT>;
+        if (source_ == Source::VARIABLE)
+        {
+          return first_ + k;
+        }
+        return INVALID_INDEX<IdxT>;
       }
 
       /**
@@ -98,8 +102,12 @@ namespace GridKit
                               IdxT                         k = 0) const noexcept
       {
         assert(k >= 0 && k < size_);
-        const auto data = source_ == Source::VARIABLE ? variables : inputs;
-        const auto i    = static_cast<std::size_t>(first_ + k);
+        auto data = inputs;
+        if (source_ == Source::VARIABLE)
+        {
+          data = variables;
+        }
+        const auto i = static_cast<std::size_t>(first_ + k);
         assert(i < data.size());
         return data[i];
       }

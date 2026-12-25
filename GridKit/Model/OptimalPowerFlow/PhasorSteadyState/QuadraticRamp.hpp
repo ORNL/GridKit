@@ -14,7 +14,7 @@ namespace GridKit
 {
   namespace OptimalPowerFlow
   {
-    namespace PhasorDynamics
+    namespace PhasorSteadyState
     {
       /// Argument beyond which `tanh` is one in double precision
       template <typename RealT>
@@ -40,6 +40,6 @@ namespace GridKit
         const ScalarT half_square = HALF<RealT> * x * x;
         return half_square + half_square * std::tanh(bounded);
       }
-    } // namespace PhasorDynamics
+    } // namespace PhasorSteadyState
   } // namespace OptimalPowerFlow
 } // namespace GridKit

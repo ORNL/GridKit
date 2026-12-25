@@ -528,7 +528,7 @@ namespace GridKit
 
         OPF::LoadData<RealT, IdxT> data;
         data.id                                 = "load_2";
-        data.ports[OPF::LoadPorts::bus]         = 2;
+        data.buses[OPF::LoadBuses::bus]         = 2;
         data.parameters[OPF::LoadParameters::P] = LOAD_P;
         data.parameters[OPF::LoadParameters::Q] = LOAD_Q;
 
@@ -877,8 +877,8 @@ namespace GridKit
       {
         OPF::BranchData<RealT, IdxT> data;
         data.id                                       = BRANCH_ID;
-        data.ports[OPF::BranchPorts::bus1]            = 1;
-        data.ports[OPF::BranchPorts::bus2]            = 2;
+        data.buses[OPF::BranchBuses::bus1]            = 1;
+        data.buses[OPF::BranchBuses::bus2]            = 2;
         data.parameters[OPF::BranchParameters::R]     = R;
         data.parameters[OPF::BranchParameters::X]     = X;
         data.parameters[OPF::BranchParameters::G]     = G;
@@ -895,7 +895,7 @@ namespace GridKit
       {
         OPF::GeneratorData<RealT, IdxT> data;
         data.id                                         = "gen_1";
-        data.ports[OPF::GeneratorPorts::bus]            = 1;
+        data.buses[OPF::GeneratorBuses::bus]            = 1;
         data.parameters[OPF::GeneratorParameters::Pmin] = PMIN;
         data.parameters[OPF::GeneratorParameters::Pmax] = PMAX;
         data.parameters[OPF::GeneratorParameters::Qmin] = QMIN;

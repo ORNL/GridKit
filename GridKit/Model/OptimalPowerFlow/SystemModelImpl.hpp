@@ -20,7 +20,7 @@
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
@@ -30,7 +30,8 @@ namespace GridKit
   {
     /**
      * @throw std::invalid_argument for a duplicate bus, an invalid parameter,
-     * or a port without a bus of this system
+     * a port without a bus of this system, a signal with more than one source,
+     * or a connected signal input whose signal has no source
      */
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel(const SystemModelData<RealT, IdxT>& data)
@@ -38,11 +39,6 @@ namespace GridKit
       for (const auto& bus : data.bus)
       {
         addBus(bus);
-      }
-
-      for (const IdxT number : data.signal)
-      {
-        signals_.emplace(number, addSignal(std::format("signal {}", number)));
       }
 
       for (const auto& branch : data.branch)
@@ -64,32 +60,38 @@ namespace GridKit
       {
         genrous_.emplace(machine.id, addDevice<GenrouT>(machine));
       }
+
+      // The source of each signal is known once every device is added
+      for (const auto& machine : data.genrou)
+      {
+        connectSignals(*genrous_.at(machine.id), machine);
+      }
       setSystemBase(data.va_base);
     }
 
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel(std::vector<std::unique_ptr<ComponentT>> components)
-      : components_(std::move(components))
     {
-      for (const auto& component : components_)
+      for (auto& component : components)
       {
         if (!component)
         {
           throw std::invalid_argument("OptimalPowerFlow::SystemModel: null component");
         }
-        if (auto* bus = dynamic_cast<BusT*>(component.get()))
+        ComponentT* const added = addComponent(std::move(component));
+        if (auto* bus = dynamic_cast<BusT*>(added))
         {
           buses_.emplace(bus->number(), bus);
         }
-        else if (auto* generator = dynamic_cast<GeneratorT*>(component.get()))
+        else if (auto* generator = dynamic_cast<GeneratorT*>(added))
         {
           generators_.emplace(generator->id(), generator);
         }
-        else if (auto* load = dynamic_cast<LoadT*>(component.get()))
+        else if (auto* load = dynamic_cast<LoadT*>(added))
         {
           loads_.emplace(load->id(), load);
         }
-        else if (auto* machine = dynamic_cast<GenrouT*>(component.get()))
+        else if (auto* machine = dynamic_cast<GenrouT*>(added))
         {
           genrous_.emplace(machine->id(), machine);
         }
@@ -128,8 +130,7 @@ namespace GridKit
                      std::format("{}: invalid bus number", bus->id()));
       }
 
-      std::map<const SignalT*, bool> sources;
-      std::set<std::string>          ids;
+      std::set<std::string> ids;
       for (const auto& component : components_)
       {
         checks.check(ids.insert(component->id()).second, std::format("{}: duplicate id", component->id()));
@@ -140,22 +141,17 @@ namespace GridKit
           checks.fail(std::format("{}: {}", component->id(), error));
         }
 
-        const auto& ports = component->ports();
-        for (IdxT port = 0; port < ports.size(); ++port)
+        for (const BusT* bus : component->bus_ports_)
         {
-          checks.check(components.contains(ports[port].component),
-                       std::format("{}: port {} must connect to a component in this system", component->id(), port));
-          // A signal port that reads no variable either supplies a value or requires zero at rest.
-          if (ports[port].size.variables == 0 && components.contains(ports[port].component))
-          {
-            if (const auto* signal = dynamic_cast<const SignalT*>(ports[port].component))
-            {
-              const bool supplies        = ports[port].size.constraints > 0;
-              const auto [source, first] = sources.emplace(signal, supplies);
-              checks.check(first || (!source->second && !supplies),
-                           std::format("{}: incompatible signal sources", signal->id()));
-            }
-          }
+          checks.check(components.contains(bus),
+                       std::format("{}: each bus port must connect to a bus of this system", component->id()));
+        }
+
+        // A system input has no variable index
+        for (const auto& signal : component->signal_inputs_)
+        {
+          checks.check(signal && signal->variableIndex() < this->size_.variables,
+                       std::format("{}: each signal input must connect to a variable of this system", component->id()));
         }
       }
 
@@ -323,42 +319,41 @@ namespace GridKit
       return genrous_.at(id);
     }
 
+    /// Add `component`, whose blocks follow those of the components before it
     template <typename scalar_type, typename index_type>
-    typename SystemModel<scalar_type, index_type>::SignalT*
-    SystemModel<scalar_type, index_type>::addSignal(const std::string& id)
+    template <typename ModelT>
+    ModelT* SystemModel<scalar_type, index_type>::addComponent(std::unique_ptr<ModelT> component)
     {
-      PhasorDynamics::SignalData<RealT, IdxT> data;
-      data.id = id;
+      component->offset_  = this->size_;
+      this->size_        += component->size_;
 
-      auto           signal = std::make_unique<SignalT>(data);
-      SignalT* const added  = signal.get();
-      components_.push_back(std::move(signal));
+      ModelT* const added = component.get();
+      components_.push_back(std::move(component));
       return added;
     }
 
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::addBus(const BusData<RealT, IdxT>& data)
     {
-      auto bus = std::make_unique<BusT>(data);
-      if (!buses_.emplace(data.number, bus.get()).second)
+      if (!buses_.emplace(data.number, addComponent(std::make_unique<BusT>(data))).second)
       {
         throw std::invalid_argument(std::format("OptimalPowerFlow::SystemModel: duplicate bus {}", data.number));
       }
-      components_.push_back(std::move(bus));
     }
 
-    /// Connect the bus ports first, followed by the signal ports.
+    /// Device from `data`, connected to its buses, and the source of its signal outputs
     template <typename scalar_type, typename index_type>
     template <typename ModelT, typename DataT>
     ModelT* SystemModel<scalar_type, index_type>::addDevice(const DataT& data)
     {
-      using Ports = typename DataT::Ports;
+      using Buses         = typename DataT::Buses;
+      using SignalOutputs = typename DataT::SignalOutputs;
 
-      auto device = std::make_unique<ModelT>(data);
-      for (const Ports port : Utilities::enum_values<Ports>())
+      ModelT* const device = addComponent(std::make_unique<ModelT>(data));
+      for (const Buses port : Utilities::enum_values<Buses>())
       {
-        const auto number = data.ports.find(port);
-        if (number == data.ports.end())
+        const auto number = data.buses.find(port);
+        if (number == data.buses.end())
         {
           throw std::invalid_argument(std::format("{}: port '{}' has no bus", data.id, Utilities::enum_name(port)));
         }
@@ -369,60 +364,46 @@ namespace GridKit
           throw std::invalid_argument(
               std::format("{}: port '{}' names unknown bus {}", data.id, Utilities::enum_name(port), number->second));
         }
+        device->connect(static_cast<IdxT>(port), *bus->second);
+      }
 
-        if (device->connect(static_cast<IdxT>(port), *bus->second) != 0)
+      if constexpr (Utilities::enum_size<SignalOutputs>() > 0)
+      {
+        for (const auto& [output, number] : data.signal_outputs)
         {
-          throw std::invalid_argument(
-              std::format("{}: port '{}' does not fit bus {}", data.id, Utilities::enum_name(port), number->second));
+          signals_.add(number, device->signal(output));
         }
       }
 
-      if constexpr (requires { typename DataT::Signals; })
-      {
-        using Signals = typename DataT::Signals;
-        static_assert(ModelT::NUM_PORT_VARIABLES.size() == Utilities::enum_size<Ports>() + Utilities::enum_size<Signals>());
+      return device;
+    }
 
-        // An unconnected signal port gets its own signal.
-        IdxT port = Utilities::enum_size<Ports>();
-        for (const auto key : Utilities::enum_values<Signals>())
+    /// Connect each signal input of `device` to its source, or to a variable of its own when it is open
+    template <typename scalar_type, typename index_type>
+    template <typename ModelT, typename DataT>
+    void SystemModel<scalar_type, index_type>::connectSignals(ModelT& device, const DataT& data)
+    {
+      using SignalInputs = typename DataT::SignalInputs;
+
+      for (const SignalInputs input : Utilities::enum_values<SignalInputs>())
+      {
+        const auto number = data.signal_inputs.find(input);
+        if (number == data.signal_inputs.end())
         {
-          SignalT*   signal = nullptr;
-          const auto number = data.signals.find(key);
-          if (number == data.signals.end())
-          {
-            signal = addSignal(std::format("{} {}", data.id, Utilities::enum_name(key)));
-          }
-          else if (const auto it = signals_.find(number->second); it != signals_.end())
-          {
-            signal = it->second;
-          }
-          if (signal && device->connect(port, *signal) != 0)
-          {
-            throw std::invalid_argument(std::format("{}: port '{}' does not fit {}", data.id, Utilities::enum_name(key), signal->id()));
-          }
-          ++port;
+          device.connect(static_cast<IdxT>(input), SignalT::variable(this->size_.variables++));
+        }
+        else
+        {
+          device.connect(static_cast<IdxT>(input), signals_.get(number->second));
         }
       }
-      else
-      {
-        static_assert(ModelT::NUM_PORT_VARIABLES.size() == Utilities::enum_size<Ports>());
-      }
-
-      ModelT* const added = device.get();
-      components_.push_back(std::move(device));
-      return added;
     }
 
     /// Size the system vectors and bind each component to its blocks
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::compose()
     {
-      Block size;
-      for (const auto& component : components_)
-      {
-        size += component->size_;
-      }
-
+      const Block& size = this->size_;
       if (x_.resize(size.variables) != 0
           || x_lower_.resize(size.variables) != 0
           || x_upper_.resize(size.variables) != 0
@@ -438,30 +419,23 @@ namespace GridKit
       }
       tag_.assign(size.constraints, false);
 
-      Block offset;
       for (const auto& component : components_)
       {
-        if (bind(*component, offset) != 0)
+        if (bind(*component) != 0)
         {
           return 1;
         }
-        offset += component->size_;
-      }
-
-      // Port indices need the offsets of every component
-      for (const auto& component : components_)
-      {
         component->setIndices();
       }
       return 0;
     }
 
-    /// View the internal blocks of the system vectors from `offset`
+    /// View the internal blocks of the system vectors
     template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::bind(ComponentT& component, const Block& offset)
+    int SystemModel<scalar_type, index_type>::bind(ComponentT& component)
     {
-      component.offset_ = offset;
-      const Block& size = component.size_;
+      const Block& offset = component.offset_;
+      const Block& size   = component.size_;
 
       const auto view = [](auto& local, auto& global, IdxT start, IdxT count)
       { return local.setData(global.getData() + start, count) != 0; };
@@ -477,7 +451,7 @@ namespace GridKit
       {
         return 1;
       }
-      component.bound_ = true;
+      component.system_ = this;
       return 0;
     }
   } // namespace OptimalPowerFlow

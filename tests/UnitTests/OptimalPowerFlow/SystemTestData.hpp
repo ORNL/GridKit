@@ -59,7 +59,7 @@ namespace GridKit
 
         auto& load                              = data.load.emplace_back();
         load.id                                 = "load_2";
-        load.ports[OPF::LoadPorts::bus]         = 2;
+        load.buses[OPF::LoadBuses::bus]         = 2;
         load.parameters[OPF::LoadParameters::P] = LOAD_P;
         load.parameters[OPF::LoadParameters::Q] = LOAD_Q;
 
@@ -76,8 +76,8 @@ namespace GridKit
       {
         auto& branch                                = data.branch.emplace_back();
         branch.id                                   = id;
-        branch.ports[OPF::BranchPorts::bus1]        = bus1;
-        branch.ports[OPF::BranchPorts::bus2]        = bus2;
+        branch.buses[OPF::BranchBuses::bus1]        = bus1;
+        branch.buses[OPF::BranchBuses::bus2]        = bus2;
         branch.parameters[OPF::BranchParameters::R] = r;
         branch.parameters[OPF::BranchParameters::X] = x;
         branch.parameters[OPF::BranchParameters::B] = b;
@@ -87,7 +87,7 @@ namespace GridKit
       {
         auto& generator                                      = data.generator.emplace_back();
         generator.id                                         = id;
-        generator.ports[OPF::GeneratorPorts::bus]            = bus;
+        generator.buses[OPF::GeneratorBuses::bus]            = bus;
         generator.parameters[OPF::GeneratorParameters::Pmin] = 0.0;
         generator.parameters[OPF::GeneratorParameters::Pmax] = 2.0;
         generator.parameters[OPF::GeneratorParameters::Qmin] = -1.0;

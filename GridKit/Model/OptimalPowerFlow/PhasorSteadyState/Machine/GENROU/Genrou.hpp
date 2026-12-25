@@ -8,45 +8,48 @@
 #include <array>
 #include <cstddef>
 
-#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/Signal/Signal.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/GenrouData.hpp>
+#include <GridKit/Model/Signal/Signal.hpp>
 
 namespace GridKit
 {
   namespace OptimalPowerFlow
   {
-    namespace PhasorDynamics
+    namespace PhasorSteadyState
     {
       /// Internal variables of a `Genrou`
       enum class GenrouInternalVariables : size_t
       {
-        P,    ///< \f$P\f$ Active power on the system base [p.u.]
-        Q,    ///< \f$Q\f$ Reactive power on the system base [p.u.]
-        KSAT, ///< \f$k_\mathrm{sat}\f$ Saturation [-]
+        OMEGA, ///< \f$\omega\f$ Speed deviation [p.u.]
+        P,     ///< \f$P\f$ Active power on the system base [p.u.]
+        Q,     ///< \f$Q\f$ Reactive power on the system base [p.u.]
+        KSAT,  ///< \f$k_\mathrm{sat}\f$ Saturation [-]
       };
 
-      /// External variables of a `Genrou`, the voltage of its bus
+      /// External variables of a `Genrou`, the voltage of its bus and its signal inputs
       enum class GenrouExternalVariables : size_t
       {
-        VR, ///< \f$V_\mathrm{r}\f$ Real voltage [p.u.]
-        VI, ///< \f$V_\mathrm{i}\f$ Imaginary voltage [p.u.]
+        VR,  ///< \f$V_\mathrm{r}\f$ Real voltage [p.u.]
+        VI,  ///< \f$V_\mathrm{i}\f$ Imaginary voltage [p.u.]
+        PM,  ///< \f$P_\mathrm{m}\f$ Mechanical power on the system base [p.u.]
+        EFD, ///< \f$E_\mathrm{fd}\f$ Field voltage [p.u.]
       };
 
       /// Internal constraints of a `Genrou`
       enum class GenrouInternalConstraints : size_t
       {
-        SATURATION, ///< Saturation of the sub-transient flux [-]
+        SYNCHRONOUS, ///< Zero speed deviation [p.u.]
+        MECHANICAL,  ///< Mechanical power balance [p.u.]
+        FIELD,       ///< Field voltage balance [p.u.]
+        SATURATION,  ///< Saturation of the sub-transient flux [-]
       };
 
-      /// External constraint contributions of a `Genrou`, the power into its bus and its signals
+      /// External constraint contributions of a `Genrou`, the power into its bus
       enum class GenrouExternalConstraints : size_t
       {
-        DP,    ///< \f$\Delta P^\mathrm{bus}\f$ Active power into the bus [p.u.]
-        DQ,    ///< \f$\Delta Q^\mathrm{bus}\f$ Reactive power into the bus [p.u.]
-        PMECH, ///< \f$P_\mathrm{m}\f$ Mechanical power on the system base [p.u.]
-        EFD,   ///< \f$E_\mathrm{fd}\f$ Field voltage [p.u.]
+        DP, ///< \f$\Delta P^\mathrm{bus}\f$ Active power into the bus [p.u.]
+        DQ, ///< \f$\Delta Q^\mathrm{bus}\f$ Reactive power into the bus [p.u.]
       };
 
       /// Steady state of the PhasorDynamics `Genrou`
@@ -58,28 +61,19 @@ namespace GridKit
         using IdxT       = index_type;
         using RealT      = typename ComponentT::RealT;
         using ModelDataT = GenrouData<RealT, IdxT>;
-        using BusT       = Bus<scalar_type, index_type>;
-        using SignalT    = Signal<scalar_type, index_type>;
+        using SignalT    = Model::Signal<index_type>;
 
       public:
         using InternalVariablesT   = GenrouInternalVariables;
         using ExternalVariablesT   = GenrouExternalVariables;
         using InternalConstraintsT = GenrouInternalConstraints;
         using ExternalConstraintsT = GenrouExternalConstraints;
+        using BusesT               = GenrouBuses;
+        using SignalInputsT        = GenrouSignalInputs;
 
-        static constexpr IdxT NUM_PORTS = Utilities::enum_size<GenrouPorts>() + Utilities::enum_size<GenrouSignals>();
-
-        /// The machine is at rest, so it adds nothing to `speed`
-        static constexpr std::array<IdxT, NUM_PORTS> NUM_PORT_VARIABLES{
-            BusT::NUM_SHARED_VARIABLES,
-            0,
-            0,
-            0};
-        static constexpr std::array<IdxT, NUM_PORTS> NUM_PORT_CONSTRAINTS{
-            BusT::NUM_SHARED_CONSTRAINTS,
-            SignalT::NUM_SHARED_CONSTRAINTS,
-            SignalT::NUM_SHARED_CONSTRAINTS,
-            0};
+        /// Internal variable of each signal output
+        static constexpr std::array<InternalVariablesT, Utilities::enum_size<GenrouSignalOutputs>()> SIGNAL_OUTPUTS{
+            InternalVariablesT::OMEGA};
 
         explicit Genrou(const ModelDataT& data);
 
@@ -94,10 +88,16 @@ namespace GridKit
         [[gnu::always_inline]] void    internalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const override;
         [[gnu::always_inline]] void    externalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const override;
 
-        SignalT* getSignal(GenrouSignals port) const
+        /// Signal that the machine reads
+        SignalT signal(GenrouSignalInputs input) const
         {
-          const auto index = Utilities::enum_size<GenrouPorts>() + static_cast<IdxT>(port);
-          return dynamic_cast<SignalT*>(this->ports().at(index).component);
+          return this->inputSignal(static_cast<IdxT>(input));
+        }
+
+        /// Signal that the machine is the source of
+        SignalT signal(GenrouSignalOutputs output) const
+        {
+          return this->internalSignal(static_cast<IdxT>(SIGNAL_OUTPUTS[static_cast<size_t>(output)]));
         }
 
         /// Active power into the bus after evaluateConstraints() [p.u.]
@@ -134,6 +134,6 @@ namespace GridKit
         RealT Xqd_{ZERO<RealT>};
         RealT u_{ONE<RealT>}; ///< Service status as a factor
       };
-    } // namespace PhasorDynamics
+    } // namespace PhasorSteadyState
   } // namespace OptimalPowerFlow
 } // namespace GridKit

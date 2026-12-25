@@ -22,6 +22,7 @@ namespace GridKit
     namespace OPF = GridKit::OptimalPowerFlow;
 
     using EntryMap = std::map<std::pair<size_t, size_t>, double>;
+    using SignalT  = Model::Signal<size_t>;
 
     template <typename ScalarT, typename... ModelsT>
     OPF::SystemModel<ScalarT, size_t> makeSystem(std::unique_ptr<ModelsT>... models)

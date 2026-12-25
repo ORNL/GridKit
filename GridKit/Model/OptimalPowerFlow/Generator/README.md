@@ -41,7 +41,9 @@ $Q$    | [p.u.] | Reactive power into the bus |
 
 ### External Variables
 
-None.
+Symbol                         | Units  | Description | Note
+-------------------------------|--------|-------------|---------
+$V_\mathrm{r}$, $V_\mathrm{i}$ | [p.u.] | Bus voltage | Not used
 
 ## Model Equations
 
