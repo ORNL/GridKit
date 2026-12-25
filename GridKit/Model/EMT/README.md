@@ -13,7 +13,9 @@ and reusable operators in instantaneous phase coordinates.
   $M$ a mode count, and $Q$ a pole count.
 - Corresponding calligraphic symbols denote index sets, such as
   $\mathcal{M}$ for modal indices and $\mathcal{Q}$ for pole indices.
-- Equations use SI units unless a model states otherwise.
+- Equations use SI units unless a model states otherwise. Per-unit power
+  and current commands use the system power base. Convert to equipment base
+  inside the model. Machine `efd` and `ifd` use the exciter base.
 - Time derivatives are written explicitly as $\mathrm{d}(\cdot)/\mathrm{d}t$.
 - Current injection terms are written as positive into buses.
 - $\mathrm{j}$ denotes the imaginary unit and is not used as an index.
@@ -27,7 +29,7 @@ and reusable operators in instantaneous phase coordinates.
 - A signal output is an internal variable of the model. A signal input reads
   its value and never its derivative.
 - A signal input that the case leaves out is a system input, not a solver
-  variable. The state file gives its value.
+  variable. The state file gives its value, and an event changes it.
 - A monitor is an internal variable, or a value that the model computes from
   the variables it reads. A computed monitor adds no variable.
 - The system tags a variable as differential if any residual uses its
@@ -73,7 +75,14 @@ It then checks the signal outputs, phase current balances and assembled residual
 
 ## Modeling checklist
 
-Each model is implemented in four files:
+[LoadZ](Component/Load/LoadZ/README.md) illustrates a model whose parameters set
+its layout, and [Pll](Operators/Reference/Pll/README.md) a fixed-layout model.
+[Controllers](Component/Controller/README.md) share their EMT adapter and keep
+each model's ratings and manifest in its own header.
+
+Each other model is implemented in four files. Use standard containers for case
+data, `LinearAlgebra::Vector` for runtime arrays and `std::array` for fixed
+sizes.
 - `MyModel.hpp`: internal variables and declaration.
 - `MyModelData.hpp`: parameters, buses, signal inputs, signal outputs,
   monitorable variables and initial values. The `MYMODEL_MANIFEST` lists
@@ -90,7 +99,9 @@ To add a model:
 2. In the constructor, read the parameters, call `setLayout` once, then store
    each offset the kernels use. A fixed-layout model instead declares
    `NUM_INTERNAL_VARIABLES`, `NUM_BUS_VARIABLES` and `NUM_INPUT_VARIABLES`,
-   and constructs `Component` from `std::type_identity<MyModel>`.
+   and constructs `Component` from `std::type_identity<MyModel>`. Derive
+   offsets from the group widths. An enum ordinal is an offset only when all
+   preceding groups are scalar.
 3. Write `internalResidual`, and `externalResidual` for a model with buses,
    with the arguments defined in `ComponentImpl.hpp`. Kernels index only with
    the stored offsets.
@@ -106,10 +117,13 @@ To add a model:
 5. Override `tagDifferentiable` if a residual uses a derivative, and
    `setAbsoluteTolerance` to scale variables by their physical bases.
    Use parameters and system bases directly so the result is independent
-   of the order in which other components set their tolerances.
+   of the order in which other components set their tolerances. An integrator
+   at a limit remains differential when its derivative appears in the residual.
 6. Associate the model with its `MANIFEST` and add it to the model list in
-   `ComponentLibrary.hpp`.
+   `ComponentLibrary.hpp`. Guard an Enzyme-only model, its registration and
+   its tests together.
 7. Add `MyModelTests.hpp` and `runMyModelTests.cpp` in `tests/UnitTests/EMT`:
+   initialization from a consistent state, rejection of an inconsistent state,
    the residual at a state without zeros and ones, and
    `jacobianMatchesResidual`.
 

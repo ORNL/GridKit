@@ -21,6 +21,7 @@
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/ComponentManifest.hpp>
+#include <GridKit/Model/Parameter.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
@@ -28,18 +29,7 @@ namespace GridKit
   namespace EMT
   {
     using Model::ComponentManifest;
-
-    /// Parameter `key` of the model data, and its member
-    template <typename KeyT, typename DataT, typename MemberT>
-    struct Parameter
-    {
-      KeyT    key;
-      MemberT DataT::* member;
-    };
-
-    /// Clang 16 has no aggregate deduction
-    template <typename KeyT, typename DataT, typename MemberT>
-    Parameter(KeyT, MemberT DataT::*) -> Parameter<KeyT, DataT, MemberT>;
+    using Model::Parameter;
 
     template <typename T>
     using Matrix = std::vector<std::vector<T>>;
@@ -155,6 +145,16 @@ namespace GridKit
         throw std::invalid_argument(std::format("Initial value '{}' requires a number", Utilities::enum_name(key)));
       }
       return value.values.front().real();
+    }
+
+    /// Require one real entry for each initial value of `KeyT`.
+    template <typename KeyT, typename RealT>
+    void requireInitialScalars(const std::map<KeyT, InitialValue<RealT>>& values)
+    {
+      for (const KeyT key : Utilities::enum_values<KeyT>())
+      {
+        requireInitialScalar(values, key);
+      }
     }
 
     /// Read a number from the state installed on a model.

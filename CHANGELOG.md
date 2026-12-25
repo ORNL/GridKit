@@ -45,6 +45,12 @@
 - EMT models initialize their internal variables from bus voltages, current injections and signal values in a state file.
 - Added the EMT `VoltageSource` and `LineLumped` models.
 - Added Enzyme Jacobians for fixed-layout EMT models and the EMT `Pll` and `Pmu` operators.
+- Added the EMT `Switch` model and IDA root handling for opening each phase at its current zero.
+- Added `TransientSimulation` with signal events and reference comparisons, and the ThreeBusBasic EMT example.
+- Added the EMT `LoadRLC`, `Transformer` and `Machine` models.
+- Added shared controller equations and EMT components for synchronous machine governors, exciters and stabilizers.
+- Added the EMT `Regca` converter and `Reecb`, `Reeca` and `Repca` controllers.
+- Added EMT benchmark cases, fault, trip and reference step examples, Hawaii PSCAD references and system response plots.
 
 ## v0.2
 
