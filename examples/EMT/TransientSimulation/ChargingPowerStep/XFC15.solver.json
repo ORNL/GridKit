@@ -1,0 +1,29 @@
+{
+    "system_model_file": "XFC15.case.json",
+    "state_file": "XFC15.state.json",
+    "output_file": "XFC15.csv",
+    "rel_tol": 0.001,
+    "max_order": 2,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 1e-05,
+    "tmax": 0.4,
+    "events": [
+        { "time": 0.2, "devices": {
+            "xfc1A_power": {"pref": [-0.03292928189365845]},
+            "xfc1B_power": {"pref": [-0.03292928189365845]},
+            "xfc1C_power": {"pref": [-0.03292928189365845]},
+            "xfc2A_power": {"pref": [-0.03292928189365845]},
+            "xfc2B_power": {"pref": [-0.03292928189365845]},
+            "xfc2C_power": {"pref": [-0.03292928189365845]},
+            "xfc3A_power": {"pref": [-0.03292928189365845]},
+            "xfc3B_power": {"pref": [-0.03292928189365845]},
+            "xfc3C_power": {"pref": [-0.03292928189365845]},
+            "xfc4A_power": {"pref": [-0.03292928189365845]},
+            "xfc4B_power": {"pref": [-0.03292928189365845]},
+            "xfc4C_power": {"pref": [-0.03292928189365845]},
+            "xfc5A_power": {"pref": [-0.03292928189365845]},
+            "xfc5B_power": {"pref": [-0.03292928189365845]},
+            "xfc5C_power": {"pref": [-0.03292928189365845]}
+        } }
+    ]
+}

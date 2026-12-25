@@ -54,6 +54,7 @@
 - Added the EMT `Bridge`, `DcDc`, `Mmc` and `MmcAverage` converters with pulse-width modulation, and their controls.
 - Added the EMT `Battery` and `PvArray` sources and the `LoadPQ` load.
 - Added the EMT `LineDistributed` model and its transport delays, whose jumps restart the IDA integration.
+- Added EMT converter, photovoltaic and fast-charging cases with fault, charging power step and operating point examples.
 
 ## v0.2
 

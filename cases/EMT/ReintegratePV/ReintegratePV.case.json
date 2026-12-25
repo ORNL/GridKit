@@ -1,0 +1,25 @@
+{
+  "header": {"format_version": 0.2, "format_revision": 0, "case_name": "ReintegratePV", "case_description": "Grid-connected photovoltaic inverter with MPPT, boost stage and LCL filter", "case_comments": "Marthi et al. Fig. 2. Equipment based on Choi et al. Tables I-II. Estimated array and control gains."},
+  "params": {"freq_base": 60.0, "va_base": 1000000.0},
+  "buses": [
+    {"number": 1, "class": "Bus", "name": "Grid", "params": {"N": 3, "kv": 0.48}, "mon": ["v"]},
+    {"number": 100, "class": "Bus", "name": "inverter DC pos", "params": {"N": 1, "kv": 0.6}, "mon": ["v"]},
+    {"number": 101, "class": "Bus", "name": "inverter DC neg", "params": {"N": 1, "kv": 0.6}, "mon": ["v"]},
+    {"number": 200, "class": "Bus", "name": "PV positive terminal", "params": {"N": 1, "kv": 0.8}, "mon": ["v"]}
+  ],
+  "devices": [
+    {"class": "PvArray", "id": "array", "ports": {"vpos": 200, "vneg": 101, "i": 1}, "params": {"V": [0.0, 480.0, 800.0, 880.0, 960.0], "I": [1410.0, 1390.0, 1310.0, 950.0, 0.0]}, "mon": ["i"]},
+    {"class": "LineLumped", "id": "array_rc", "ports": {"bus1": 200, "bus2": 101}, "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-0.05, 0.0]], "residues": [[[[1000.0, 0.0]]]]}}},
+    {"class": "Mppt", "id": "mppt", "ports": {"vpos": 200, "vneg": 101, "i": 1, "pref": 2}, "params": {"Tp": 0.0003, "Veps": 0.3, "Km": 15000.0, "Kp": 0.0005, "Ki": 0.03}, "mon": ["vref", "pref"]},
+    {"class": "Bridge", "id": "inverter", "ports": {"bus": 1, "vpos": 100, "vneg": 101, "theta": 11, "mdq": 8, "ig": 3, "idq": 4, "vodq": 5}, "params": {"Rs": 0.001, "Ls": 0.0003, "C": 0.0002, "G": 5e-05, "Rg": 0.001, "Lg": 0.000125, "pwm": {"fc": 10000.0, "mu": 250000.0, "injection": false}, "Np": 1}, "mon": ["i", "ig", "vo"]},
+    {"class": "DcLinkControl", "id": "link", "ports": {"vpos": 100, "vneg": 101, "q": 13, "ipcmd": 6, "iqcmd": 7}, "params": {"Kvp": 0.001, "Kvi": 0.02, "Kqp": 0.1, "Kqi": 20.0, "Imax": 1.25}, "mon": ["ipcmd", "iqcmd"]},
+    {"class": "CurrentControl", "id": "current", "ports": {"vpos": 100, "vneg": 101, "vdq": 5, "idq": 4, "omega": 12, "ipcmd": 6, "iqcmd": 7, "mdq": 8}, "params": {"V": 480.0, "Kp": 0.15, "Ki": 1.875, "L": 0.0003, "C": 0.0002, "G": 5e-05, "Mmax": 1.0, "Tv": 0.0001}},
+    {"class": "DcPowerControl", "id": "power", "ports": {"vlow": 200, "vneg": 101, "i": 10, "pref": 2, "duty": 9}, "params": {"Tp": 0.0001, "Kp": 0.8, "Ki": 80.0}, "mon": ["p", "duty"]},
+    {"class": "DcDc", "id": "boost", "ports": {"vpos": 100, "vneg": 101, "vlow": 200, "duty": 9, "i": 10}, "params": {"R": 0.001, "L": 0.001, "pwm": {"fc": 5000.0, "mu": 125000.0, "alignment": 0.453499703354821, "injection": false}}, "mon": ["i", "s"]},
+    {"class": "LoadRLC", "id": "positive", "ports": {"bus": 100}, "params": {"N": 1, "C": [0.0099]}},
+    {"class": "LoadRLC", "id": "negative", "ports": {"bus": 101}, "params": {"N": 1, "C": [0.0099]}},
+    {"class": "LineLumped", "id": "bleeder", "ports": {"bus1": 100, "bus2": 101}, "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"D": [[20000.0]]}}},
+    {"class": "Pmu", "id": "pcc", "ports": {"bus": 1, "i": 3, "theta": 11, "omega": 12, "q": 13}, "params": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}, "mon": ["vrms", "p", "q"]},
+    {"class": "VoltageSource", "id": "grid", "ports": {"bus": 1}, "params": {"N": 3, "E": [271.305452600257, 271.305452600257, 271.305452600257], "phi": [-1.58887890159291, -3.6832740039861, 0.505516200800288], "omega": 376.991118430775, "Y": {"D": [[200.0, 0.0, 0.0], [0.0, 200.0, 0.0], [0.0, 0.0, 200.0]]}}}
+  ]
+}

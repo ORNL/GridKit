@@ -8,7 +8,7 @@
 | --- | --- |
 | [ThreeBusBasic](Toy/ThreeBusBasic/README.md) | Line energization. |
 | [SystemResponse](SystemResponse/README.md) | Phase waveforms, one-cycle RMS values and frequency response for each EMT case. |
-| [TransientSimulation](TransientSimulation/README.md) | Faults, a generator trip and reference steps on the ACTIVSg200, Hawaii and WECC240 cases. |
+| [TransientSimulation](TransientSimulation/README.md) | Faults, a generator trip and reference steps on the ACTIVSg200, Hawaii and WECC240 cases, and converter and fast-charging cases. |
 
 ## LineDistributed
 

@@ -40,6 +40,54 @@
 :class-card: gk-card
 :::
 
+:::{grid-item-card} MARSPittsburg
+:link: EMT/MARSPittsburg/README
+:link-type: doc
+:class-card: gk-card
+
+Modular multilevel converter on a reduced grid.
+:::
+
+:::{grid-item-card} MARSReduced
+:link: EMT/MARSReduced/README
+:link-type: doc
+:class-card: gk-card
+
+Modular multilevel converter with fixed cell voltages.
+:::
+
+:::{grid-item-card} ReintegratePV
+:link: EMT/ReintegratePV/README
+:link-type: doc
+:class-card: gk-card
+
+Photovoltaic array, boost stage and inverter.
+:::
+
+:::{grid-item-card} XFC15
+:link: EMT/XFC15/README
+:link-type: doc
+:class-card: gk-card
+
+Fifteen fast chargers on five feeders.
+:::
+
+:::{grid-item-card} XFC150
+:link: EMT/XFC150/README
+:link-type: doc
+:class-card: gk-card
+
+150 fast chargers on the IEEE 118-bus network.
+:::
+
+:::{grid-item-card} XFC300
+:link: EMT/XFC300/README
+:link-type: doc
+:class-card: gk-card
+
+300 fast chargers on the IEEE 9-bus network.
+:::
+
 :::{grid-item-card} Toy Cases
 :link: EMT/Toy/README
 :link-type: doc
@@ -60,6 +108,12 @@ Hawaii <EMT/Hawaii/README>
 Hawaii Complete <EMT/HawaiiComplete/README>
 WECC240 <EMT/WECC240/README>
 ParaEMT WECC240 <EMT/WECC240ParaEMT/README>
+MARSPittsburg <EMT/MARSPittsburg/README>
+MARSReduced <EMT/MARSReduced/README>
+ReintegratePV <EMT/ReintegratePV/README>
+XFC15 <EMT/XFC15/README>
+XFC150 <EMT/XFC150/README>
+XFC300 <EMT/XFC300/README>
 Toy Cases <EMT/Toy/README>
 ```
 

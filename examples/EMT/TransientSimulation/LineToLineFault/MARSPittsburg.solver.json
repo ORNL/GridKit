@@ -1,0 +1,18 @@
+{
+    "system_model_file": "MARSPittsburg.case.json",
+    "state_file": "MARSPittsburg.state.json",
+    "output_file": "MARSPittsburg.csv",
+    "rel_tol": 0.001,
+    "max_order": 5,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 0.0001,
+    "tmax": 1.0,
+    "events": [
+        { "time": 0.2, "devices": {
+            "SW_AB": {"open": [0, 0, 0]}
+        } },
+        { "time": 0.45, "devices": {
+            "SW_AB": {"open": [1, 0, 0]}
+        } }
+    ]
+}
