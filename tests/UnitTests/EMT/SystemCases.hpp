@@ -15,6 +15,7 @@
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -124,6 +125,18 @@ namespace GridKit
         system.bus("1").y(EMT::BusInternalVariables::v)[0] = 1.0;
         load.y(EMT::LoadZInternalVariables::i)[0]          = -0.5;
         load.y(EMT::LoadZInternalVariables::z)[0]          = 0.25;
+      }
+
+      /// Each controller variable is scalar. Only the named states are differential.
+      template <Utilities::SizedEnum VariableT>
+      static std::vector<bool> controllerTags(std::initializer_list<VariableT> states)
+      {
+        std::vector<bool> tags(Utilities::enum_size<VariableT>(), false);
+        for (const auto state : states)
+        {
+          tags[static_cast<size_t>(state)] = true;
+        }
+        return tags;
       }
 
       static bool rowsEqual(std::span<const RealT> rows, std::initializer_list<RealT> expected, RealT tol = std::numeric_limits<RealT>::epsilon())

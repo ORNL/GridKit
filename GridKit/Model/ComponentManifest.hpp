@@ -109,7 +109,8 @@ namespace GridKit
               Utilities::SizedEnum inputs_type,
               Utilities::SizedEnum outputs_type,
               Utilities::SizedEnum monitors_type,
-              Utilities::SizedEnum initial_values_type>
+              Utilities::SizedEnum initial_values_type,
+              Utilities::SizedEnum ratings_type = Utilities::EmptyEnum>
     struct ComponentManifest
     {
     private:
@@ -119,6 +120,7 @@ namespace GridKit
       using OutputsT       = outputs_type;
       using MonitorsT      = monitors_type;
       using InitialValuesT = initial_values_type;
+      using RatingsT       = ratings_type;
 
       template <typename entry_type, typename enum_type>
       using TableT = std::array<entry_type, Utilities::enum_size<enum_type>()>;
@@ -127,6 +129,7 @@ namespace GridKit
       std::string_view                                          class_name;
       std::string_view                                          description;
       TableT<ParameterEntry<ParametersT>, ParametersT>          parameters;
+      TableT<ParameterEntry<RatingsT>, RatingsT>                ratings{};
       TableT<PortEntry<BusesT>, BusesT>                         buses;
       TableT<PortEntry<InputsT>, InputsT>                       inputs;
       TableT<PortEntry<OutputsT>, OutputsT>                     outputs;
@@ -151,6 +154,7 @@ namespace GridKit
           }
         }
         return !class_name.empty() && !description.empty() && entriesComplete(parameters)
+               && entriesComplete(ratings) && Utilities::enum_names_distinct<ParametersT, RatingsT>()
                && entriesComplete(buses) && entriesComplete(inputs)
                && entriesComplete(outputs) && entriesComplete(monitors)
                && entriesComplete(initial_values);

@@ -49,6 +49,7 @@
 - Added the `TransientSimulation` application with events that set signal inputs, and the ThreeBusBasic EMT example.
 - Added the EMT `LoadRLC`, `Transformer` and `Machine` models, and the ACTIVSg200 EMT case with fault examples.
 - Added the EMT `Regca` model.
+- Added the `Esdc1a`, `GastPti`, `Hygov`, `Ieeest`, `Ieeet1`, `Reecb`, `Repca`, `SexsPti` and `Tgov1` controller models in `GridKit/Model/Controller`, and their EMT components.
 
 ## v0.2
 

@@ -73,7 +73,14 @@ It then checks the signal outputs, phase current balances and assembled residual
 
 ## Modeling checklist
 
-Each model is implemented in four files:
+[LoadZ](Component/Load/LoadZ/README.md) illustrates a model whose parameters set
+its layout, and [Pll](Operators/Reference/Pll/README.md) a fixed-layout model.
+[Controllers](Component/Controller/README.md) share their EMT adapter and keep
+each model's ratings and manifest in its own header.
+
+Each other model is implemented in four files. Use standard containers for case
+data, `LinearAlgebra::Vector` for runtime arrays and `std::array` for fixed
+sizes.
 - `MyModel.hpp`: internal variables and declaration.
 - `MyModelData.hpp`: parameters, buses, signal inputs, signal outputs,
   monitorable variables and initial values. The `MYMODEL_MANIFEST` lists

@@ -19,6 +19,15 @@
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Controller/Esdc1a.hpp>
+#include <GridKit/Model/EMT/Component/Controller/GastPti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Hygov.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeest.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeet1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Reecb.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Repca.hpp>
+#include <GridKit/Model/EMT/Component/Controller/SexsPti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Tgov1.hpp>
 #include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
@@ -51,10 +60,19 @@ namespace GridKit
                                         LoadRLC<ScalarT, IdxT>,
                                         LoadZ<ScalarT, IdxT>,
 #ifdef GRIDKIT_ENABLE_ENZYME
+                                        Esdc1a<ScalarT, IdxT>,
+                                        GastPti<ScalarT, IdxT>,
+                                        Hygov<ScalarT, IdxT>,
+                                        Ieeest<ScalarT, IdxT>,
+                                        Ieeet1<ScalarT, IdxT>,
                                         Machine<ScalarT, IdxT>,
                                         Pll<ScalarT, IdxT>,
                                         Pmu<ScalarT, IdxT>,
+                                        Reecb<ScalarT, IdxT>,
                                         Regca<ScalarT, IdxT>,
+                                        Repca<ScalarT, IdxT>,
+                                        SexsPti<ScalarT, IdxT>,
+                                        Tgov1<ScalarT, IdxT>,
                                         Transformer<ScalarT, IdxT>,
 #endif
                                         Switch<ScalarT, IdxT>,
