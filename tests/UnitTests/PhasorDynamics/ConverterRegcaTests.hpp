@@ -435,6 +435,14 @@ namespace GridKit
                                      test_case.expected_rate,
                                      test_case.label);
           }
+
+          // Without LVPL the voltage sensor is at rest
+          y[index(Vars::VM)] = 0.5;
+          fixture.regca.y().setDataUpdated();
+          success *= (fixture.evaluate() == 0);
+          success *= scalarMatches(fixture.regca.getResidual().getData()[index(Vars::VM)],
+                                   0.0,
+                                   "voltage sensor with LVPL bypassed");
         }
 
         struct LvplCase

@@ -1,4 +1,8 @@
 if(GRIDKIT_ENABLE_ENZYME)
   add_subdirectory(ThreePhaseFault)
   add_subdirectory(LineToGroundFault)
+  add_subdirectory(GeneratorTrip)
+  add_subdirectory(LoadReferenceStep)
+  add_subdirectory(VoltageReferenceStep)
+  add_subdirectory(PlantReferenceStep)
 endif()

@@ -1,0 +1,10 @@
+{
+    "system_model_file": "ACTIVSg200.case.json",
+    "state_file": "ACTIVSg200.state.json",
+    "output_file": "ACTIVSg200.csv",
+    "dt_monitor": 1.0e-3,
+    "tmax": 10.0,
+    "events": [
+        { "time": 1.0, "devices": { "189_1_sexs_pti": { "vref": [1.06] } } }
+    ]
+}

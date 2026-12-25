@@ -14,6 +14,7 @@
 #include <format>
 #include <fstream>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -25,6 +26,9 @@
 #include <GridKit/Model/EMT/ComponentLibrary.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
+#include <GridKit/Testing/AggregateErrors.hpp>
+#include <GridKit/Testing/CSV.hpp>
+#include <GridKit/Testing/Tokenizer.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
@@ -51,11 +55,18 @@ namespace GridKit
       AnalysisManager::Sundials::IdaConsistentICType consistent_ic_type;
       std::vector<json>                              events; ///< Signal inputs, each set at its `time`
       fs::path                                       output_file;
+      fs::path                                       reference_file; ///< Empty for no comparison
+      double                                         error_tol;      ///< Bound on the total relative error against the reference
       ::GridKit::Model::VariableMonitorLayout        output_layout;
       SystemModelData<>                              model_data;
     };
 
-    inline constexpr double DEFAULT_SOLVER_REL_TOL = 1.0e-5;
+    inline constexpr double DEFAULT_SOLVER_REL_TOL   = 1.0e-2;
+    inline constexpr int    DEFAULT_SOLVER_MAX_ORDER = 2;
+    inline constexpr double DEFAULT_VERIFICATION_TOL = 1.0e-4;
+
+    /// Largest difference between a reference time and the time of the monitor row it is compared with
+    inline constexpr double REFERENCE_TIME_TOL = 1.0e-9;
 
     /// IDA counts steps in `long`, so no limit
     inline constexpr std::size_t UNLIMITED_STEPS = std::numeric_limits<long>::max();
@@ -72,7 +83,7 @@ namespace GridKit
       c.abs_tol                   = j.value("abs_tol", 0.0);
       c.dt_fixed                  = j.value("dt_fixed", 0.0);
       c.max_steps                 = j.value("max_steps", UNLIMITED_STEPS);
-      c.max_order                 = j.value("max_order", 5);
+      c.max_order                 = j.value("max_order", DEFAULT_SOLVER_MAX_ORDER);
       c.suppress_algebraic_errors = j.value("suppress_algebraic_errors", true);
       c.consistent_ic_type        = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;
 
@@ -90,7 +101,9 @@ namespace GridKit
         throw std::invalid_argument("Events must be in chronological order, after the initial time and before tmax");
       }
 
-      c.output_file = j.value("output_file", fs::path{});
+      c.output_file    = j.value("output_file", fs::path{});
+      c.reference_file = j.value("reference_file", fs::path{});
+      c.error_tol      = j.value("error_tolerance", DEFAULT_VERIFICATION_TOL);
 
       using OutputLayout = ::GridKit::Model::VariableMonitorLayout;
       c.output_layout    = OutputLayout::WIDE;
@@ -147,7 +160,7 @@ namespace GridKit
       return discontinuity;
     }
 
-    /// The case and state paths are relative to the solver file
+    /// The case, state and reference paths are relative to the solver file
     inline SolverData parseSolverData(const fs::path& file_path)
     {
       std::ifstream stream(file_path);
@@ -169,6 +182,11 @@ namespace GridKit
         data.state_file = loc / data.state_file;
       }
       applyState(data.state_file, data.model_data);
+
+      if (!data.reference_file.empty() && !data.reference_file.is_absolute())
+      {
+        data.reference_file = loc / data.reference_file;
+      }
 
       if (!data.output_file.empty())
       {
@@ -195,6 +213,82 @@ namespace GridKit
                             appName);
         exit(1);
       }
+    }
+
+    /**
+     * @brief Compare the monitor output with the reference file.
+     *
+     * The reference has monitored columns, found by name, at monitor times.
+     * It is compared with the first monitor row at each of its times, since an
+     * event or a current zero adds rows at its own time.
+     *
+     * @param[in] solver_data Solver data with a wide CSV output file.
+     * @return Whether the total relative error is below the tolerance, or a
+     *         pass without a reference.
+     *
+     * @throws std::runtime_error if a reference column or time is not in the output.
+     */
+    inline Testing::TestStatus checkErrors(const SolverData& solver_data)
+    {
+      auto status = Testing::TestStatus{"monitor file vs reference file"};
+      if (solver_data.output_file.empty() || solver_data.reference_file.empty())
+      {
+        return status;
+      }
+
+      auto output    = Testing::checkOpenFile(solver_data.output_file.string());
+      auto reference = Testing::checkOpenFile(solver_data.reference_file.string());
+
+      std::string line;
+      std::getline(output, line);
+      const auto monitored = Testing::Tokenizer<>(line, ',')();
+      std::getline(reference, line);
+      const auto labels = Testing::Tokenizer<>(line, ',')();
+
+      // Column of the monitor output for each reference column, the time first
+      std::vector<std::size_t> columns{0};
+      for (const auto& label : std::span{labels}.subspan(1))
+      {
+        const auto found = std::ranges::find(monitored, label);
+        if (found == monitored.end())
+        {
+          throw std::runtime_error(std::format("Reference column {} is not monitored", label));
+        }
+        columns.push_back(static_cast<std::size_t>(found - monitored.begin()));
+      }
+
+      auto errors = Testing::makeErrorSet(Testing::ErrorType::RELATIVE, std::span{labels}.subspan(1));
+      while (std::getline(reference, line))
+      {
+        const Testing::OutputAtTime expected(Testing::Tokenizer<double>(line, ',')());
+
+        std::vector<double> row;
+        do
+        {
+          if (!std::getline(output, line))
+          {
+            throw std::runtime_error(std::format("No monitor output at reference time {}", expected.t));
+          }
+          row = Testing::Tokenizer<double>(line, ',')();
+        } while (row.front() < expected.t - REFERENCE_TIME_TOL);
+        if (row.front() > expected.t + REFERENCE_TIME_TOL)
+        {
+          throw std::runtime_error(std::format("No monitor output at reference time {}", expected.t));
+        }
+
+        std::vector<double> values;
+        for (const auto column : columns)
+        {
+          values.push_back(row[column]);
+        }
+        errors->push(Testing::OutputAtTime(values), expected);
+      }
+      errors->wrap();
+      errors->display();
+
+      status *= errors->total_error.max_value < solver_data.error_tol;
+      status.report();
+      return status;
     }
   } // namespace EMT
 } // namespace GridKit

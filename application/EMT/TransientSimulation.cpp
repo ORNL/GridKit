@@ -19,6 +19,9 @@ using scalar_type = double;
 using real_type   = double;
 using index_type  = size_t;
 
+/// Relative change of the BDF coefficient at which the Newton matrix is refreshed
+static constexpr real_type JACOBIAN_UPDATE_THRESHOLD = 0.1;
+
 int runApplication(int argc, const char* argv[])
 {
   Log::raiseVerbosity(Log::SUMMARY);
@@ -38,6 +41,7 @@ int runApplication(int argc, const char* argv[])
   ida.setMaxSteps(solver_data.max_steps);
   ida.setMaxOrder(solver_data.max_order);
   ida.setSuppressAlgebraicErrors(solver_data.suppress_algebraic_errors);
+  ida.setJacobianUpdateThreshold(JACOBIAN_UPDATE_THRESHOLD);
   ida.setConsistentICType(solver_data.consistent_ic_type);
   // The state is consistent, so the integration starts from it as given
   if (ida.configureSimulation() != 0 || ida.initializeSimulation(0.0, false) != 0)
@@ -75,8 +79,10 @@ int runApplication(int argc, const char* argv[])
 
   sys.stopMonitor();
 
+  GridKit::Testing::TestStatus status = checkErrors(solver_data);
+
   Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
-  return 0;
+  return status.get();
 }
 
 int main(int argc, const char* argv[])

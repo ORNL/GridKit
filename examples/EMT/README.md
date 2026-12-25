@@ -7,7 +7,7 @@
 | Example | Description |
 | --- | --- |
 | [ThreeBusBasic](Toy/ThreeBusBasic/README.md) | Line energization. |
-| [TransientSimulation](TransientSimulation/README.md) | Faults on the ACTIVSg200 case. |
+| [TransientSimulation](TransientSimulation/README.md) | Faults, a generator trip and reference steps on the ACTIVSg200, Hawaii and WECC240 cases. |
 
 ## LineDistributed
 
