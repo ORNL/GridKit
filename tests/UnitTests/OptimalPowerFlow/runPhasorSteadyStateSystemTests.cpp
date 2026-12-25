@@ -9,6 +9,8 @@ int main()
   result += test.outOfService();
   result += test.signals();
   result += test.unsupported();
+  result += test.controllers();
+  result += test.renewablePlant();
   result += test.jacobian();
   result += test.hessian();
   result += test.atRest();

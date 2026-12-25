@@ -12,6 +12,9 @@ $V^{\max}$     | [p.u.] | `Vmax`      | Voltage magnitude upper limit           
 $G$            | [p.u.] | `G`         | Shunt conductance to ground                  |               | Default 0
 $B$            | [p.u.] | `B`         | Shunt susceptance to ground                  |               | Default 0
 $\mathrm{ref}$ | [-]    | `reference` | Angle reference, with zero imaginary voltage |               | Default false
+$\mathrm{inf}$ | [-] | `infinite` | Unrestricted active and reactive power exchange | | Default false
+
+When `infinite` is true, the caller fixes both voltage coordinates.
 
 ### Parameter Validation
 

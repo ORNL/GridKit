@@ -21,6 +21,7 @@ $u$               | [-]    | `in_service` | Service status                      
 
 - $S^\mathrm{base} > 0$
 - $X_d \ne X_\ell$
+- $X''_d = X''_q$
 
 ### Model Derived Parameters
 

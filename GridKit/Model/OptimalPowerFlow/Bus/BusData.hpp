@@ -21,6 +21,7 @@ namespace GridKit
       G,         ///< \f$G\f$ Shunt conductance to ground [p.u.]
       B,         ///< \f$B\f$ Shunt susceptance to ground [p.u.]
       reference, ///< Angle reference, with zero imaginary voltage
+      infinite,  ///< Fixed voltage with unrestricted active and reactive exchange
     };
 
     /// Data of a `Bus`, identified by its number

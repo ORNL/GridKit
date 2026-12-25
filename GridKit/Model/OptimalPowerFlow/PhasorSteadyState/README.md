@@ -7,25 +7,49 @@ exchange the solution through a [state file](../../PhasorDynamics/STATE.md).
 
 ## Models
 
-The buses, branches, and loads are the [`Bus`](../Bus/README.md),
-[`Branch`](../Branch/README.md), and [`Load`](../Load/README.md) of
-`OptimalPowerFlow`. A `LoadZIP` uses its initial voltage as its nominal voltage,
-so its specified power is constant in the steady-state problem.
+Each island needs a specified voltage. An ordinary [bus](../Bus/README.md)
+balances active and reactive power. A `BusInfinite` exchanges power freely at
+its specified voltage. [Branches](../Branch/README.md) retain their tap and
+phase shift. A `LoadZ` uses the impedance terms of [Load](../Load/README.md).
+A `LoadZIP` takes its initial voltage as nominal, so its specified initial
+power is constant in this problem.
 
-Model                                | Constraints     | Buses | Signal inputs  | Signal outputs
--------------------------------------|-----------------|-------|----------------|---------------
-[`Genrou`](Machine/GENROU/README.md) | Machine at rest | `bus` | `pmech`, `efd` | `speed`
+The objective sums the squared terminal current of each machine and converter
+on its own base, weighted by its rating on the system base. Controllers add
+constraints only. A case cannot mix this objective with `Generator` costs.
 
-Other classes and subsystems are unsupported.
+Model | Steady-state constraints
+------|-------------------------
+[`Genrou`](Machine/GENROU/README.md) | Round-rotor machine at synchronous speed with saturation
+[`Gensal`](../../PhasorDynamics/SynchronousMachine/GENSAL/README.md) | Salient-pole machine at synchronous speed with direct-axis saturation
+[`GenClassical`](../../PhasorDynamics/SynchronousMachine/GenClassical/README.md) | Mechanical power including winding losses and field voltage behind transient reactance
+[`Tgov1`](../../PhasorDynamics/Governor/Tgov1/README.md) | Droop reference and valve limits
+[`GastPti`](../../PhasorDynamics/Governor/GASTPTI/README.md) | Load and temperature selector with fuel-flow limits
+[`Hygov`](../../PhasorDynamics/Governor/HYGOV/README.md) | Bounded gate, gate-power curve, head, no-load flow and permanent droop at zero speed deviation
+[`SexsPti`](../../PhasorDynamics/Exciter/SEXS-PTI/README.md) | Voltage reference and field-voltage limits
+[`Ieeet1`](../../PhasorDynamics/Exciter/IEEET1/README.md) | Voltage reference, field saturation, speed multiplier and regulator limits
+[`Esdc1a`](../../PhasorDynamics/Exciter/ESDC1A/README.md) | Saturated field, speed multiplier, regulator limits, optional zero field limit and UEL routing
+[`Scrx`](../../PhasorDynamics/Exciter/SCRX/README.md) | Source multiplier, regulator limits and lag bypass
+[`Ieeest`](../../PhasorDynamics/Stabilizer/IEEEST/README.md) | Limited washout output, including the zero-time-constant bypass
+[`Regca`](../../PhasorDynamics/Converter/REGCA/README.md) | Terminal power and current commands with low-voltage gain, optional active-current ceiling and high-voltage reactive-current management
+[`Reecb`](../../PhasorDynamics/Controller/REECB/README.md) | Active order, reactive or voltage control, voltage support and current priority
+[`Repca`](../../PhasorDynamics/Controller/REPCA/README.md) | Compensated voltage, power and frequency references at zero control error, with bounded plant commands
 
 ## Ports
 
-A model has the ports of its PhasorDynamics model. Each signal has one source,
-and an open signal input is an unknown of the problem.
+A model uses the ports of its PhasorDynamics counterpart. A connected input
+and its source share one variable. Power and current signals use the system
+base. In direct voltage control, `Reecb.qext` carries a voltage.
+
+Open references and commands are unknowns. Open speed, stabilizer, limiter
+and auxiliary inputs default to zero, and open frequency defaults to 1 p.u.
+`Scrx` requires a bus and uses its voltage for open `ec` and `et` inputs.
+`Reecb` infers missing power feedback from its current commands.
 
 ## State
 
-The example fixes the supplied bus voltages and signal inputs. Each load's
+The example fixes the supplied bus voltages and independent control inputs.
+It checks all specified signals against the solution. Each `LoadZIP`'s
 `p` and `q` are injections into its bus, so OPF uses `-p` and `-q` as the demand.
 
 `Bus::current(P, Q)` returns the real and imaginary parts of the current of a

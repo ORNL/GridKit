@@ -1,12 +1,14 @@
 # Initialization
 
-`Initialization` writes the complete initial state of a PhasorDynamics case from
-its slack voltage and load power. It fixes the supplied voltages and signal
-inputs of the
-[steady-state model](../../../GridKit/Model/OptimalPowerFlow/PhasorSteadyState/README.md),
-solves for the others, and checks the supplied signals against the solution.
-The input requires `Vr` and `Vi` for at least one bus and `p` and `q` for each
-`LoadZIP`. The output gives each load's terminal current as `ir` and `ii`.
+`Initialization` solves the [steady-state model](../../../GridKit/Model/OptimalPowerFlow/PhasorSteadyState/README.md)
+of a PhasorDynamics case and writes bus voltages, terminal currents, branch
+settings and signal values for `DynamicSimulation`.
+
+Supply `Vr` and `Vi` for at least one bus per island and every `BusInfinite`.
+Give `p` and `q` for each `LoadZIP`. A `LoadZ` uses its case impedance.
+Optional control inputs such as `pref` and `vref` constrain the dispatch.
+The example checks all supplied signals against the solution, including
+redundant specifications. Subsystems and out-of-service branches are unsupported.
 
 `--voltage-min` and `--voltage-max` limit the voltage of each bus not in the
 input state, 0.9 and 1.1 p.u. by default.

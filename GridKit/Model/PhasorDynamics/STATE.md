@@ -60,8 +60,10 @@ EMT bus entries give instantaneous phase voltages. Device entries give currents.
 PhasorDynamics device entries accept signal inputs and outputs by port name.
 For example, `pmech` is an output of `Tgov1` and an input of `Genrou`.
 
-For the time being, controller entries are optional in `*.state.json`. PhasorDynamics derives
-controller initial values from the operating point and connected signals. Until GridKit's native `OptimalPowerFlow` has controller-inclusive solution capabilities, these are not required for `PhasorDynamics` to be initiaized.
+Controller entries are optional. PhasorDynamics derives their initial values
+from the operating point and connected signals. The
+[`Initialization` example](../../../examples/OptimalPowerFlow/Initialization/README.md)
+can solve for these signals and include them in the state file.
 
 `in_service` is an optional Boolean operating setting for branches and
 injection devices. It defaults to `true`. An out-of-service device

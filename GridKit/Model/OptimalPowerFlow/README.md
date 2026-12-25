@@ -40,7 +40,8 @@ $\sigma f + \lambda^T g$ at the multipliers `lambda()`.
 `parseSystemModelData` reads a JSON case in the
 [case format](../PhasorDynamics/INPUT_FORMAT.md) with the classes
 [`Bus`](Bus/README.md), [`Branch`](Branch/README.md),
-[`Generator`](Generator/README.md), and [`Load`](Load/README.md), in per unit
+[`Generator`](Generator/README.md), [`Load`](Load/README.md), and the
+[steady-state devices](PhasorSteadyState/README.md), in per unit
 on the system base `va_base`. It reads the `number` and `params` of each bus and
 the `class`, `id`, `ports`, and `params` of each device, and ignores other keys.
 An unknown class, parameter, or port is an error. Real parameters are finite

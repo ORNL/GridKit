@@ -36,6 +36,7 @@ namespace GridKit
         Model::ConfigurationChecks checks("Genrou");
         checks.check(std::isfinite(this->va_component_base_) && this->va_component_base_ > ZERO<RealT>, "mva must be finite and positive");
         checks.check(Xd_ != Xl_, "Xd must differ from Xl");
+        checks.check(Xdpp_ == Xqpp_, "Xdpp and Xqpp must be equal");
         checks.check((S10_ == ZERO<RealT> && S12_ == ZERO<RealT>) || (S10_ >= ZERO<RealT> && S10_ < S12_),
                      "S10 and S12 must both be zero or satisfy 0 <= S10 < S12");
         return checks;

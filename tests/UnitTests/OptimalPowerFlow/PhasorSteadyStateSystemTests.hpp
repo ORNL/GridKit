@@ -36,7 +36,6 @@ namespace GridKit
       using TrackedT  = OPF::SystemModel<VariableT, IdxT>;
 
     public:
-      // The Jacobian entries reach 7.7 eps against dependency tracking for the saturated machine.
       static constexpr RealT kTol = static_cast<RealT>(32.0) * std::numeric_limits<RealT>::epsilon();
 
       /// An open signal input is a variable of the system
@@ -224,6 +223,118 @@ namespace GridKit
         invalid.genrou[0].parameters[GenrouParameters::S10]  = -0.1;
         success                                             *= !SystemT(invalid).verify().passed();
 
+        invalid.genrou[0].parameters[GenrouParameters::S10]   = 0.0;
+        invalid.genrou[0].parameters[GenrouParameters::Xqpp]  = 0.2;
+        success                                              *= !SystemT(invalid).verify().passed();
+
+        return success.report(__func__);
+      }
+
+      /// Machine power and field voltage are the controller outputs, on a 200 MVA base.
+      TestOutcome controllers()
+      {
+        using namespace OPF::PhasorSteadyState;
+        TestStatus success = true;
+        auto       data    = controlledCaseData();
+        data.va_base       = 200.0e6;
+
+        SystemT system(data);
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        auto* gen = system.getGenrou("machine");
+        auto* gov = system.getTgov1("governor");
+        auto* exc = system.getSexsPti("exciter");
+
+        const auto pm   = gov->signal(Tgov1SignalOutputs::pmech).variableIndex();
+        const auto efd  = exc->signal(SexsPtiSignalOutputs::efd).variableIndex();
+        success        *= pm == gen->signal(GenrouSignalInputs::pmech).variableIndex();
+        success        *= efd == gen->signal(GenrouSignalInputs::efd).variableIndex();
+        success        *= isEqual(system.xLower().getData()[efd], -2.0) && isEqual(system.xUpper().getData()[efd], 3.0);
+
+        const auto vs  = exc->signal(SexsPtiSignalInputs::vs).variableIndex();
+        success       *= isEqual(system.xLower().getData()[vs], 0.0) && isEqual(system.xUpper().getData()[vs], 0.0);
+
+        auto* x = system.x().getData();
+
+        x[pm]                                                     = 0.4;
+        x[efd]                                                    = 2.0;
+        x[gov->signal(Tgov1SignalInputs::pref).variableIndex()]   = 0.02;
+        x[exc->signal(SexsPtiSignalInputs::vref).variableIndex()] = 1.04;
+        system.x().setDataUpdated();
+        success *= system.evaluateConstraints() == 0;
+        success *= isEqual(gov->g().getData()[static_cast<IdxT>(Tgov1InternalConstraints::REFERENCE)], 0.0, kTol);
+        success *= isEqual(gov->g().getData()[static_cast<IdxT>(Tgov1InternalConstraints::VALVE)], 0.8, kTol);
+        success *= isEqual(exc->g().getData()[static_cast<IdxT>(SexsPtiInternalConstraints::REFERENCE)], 0.0, kTol);
+        return success.report(__func__);
+      }
+
+      /// The 75 MVA plant delivers 0.3 + j0.15 on the 100 MVA system base.
+      TestOutcome renewablePlant()
+      {
+        using namespace OPF::PhasorSteadyState;
+        TestStatus success = true;
+        SystemT    system(derivativeCaseData());
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        auto* converter = system.getRegca("converter");
+
+        auto* electrical = system.getReecb("electrical");
+
+        auto* plant = system.getRepca("plant");
+
+        auto* x = system.x().getData();
+
+        x[converter->signal(RegcaSignalOutputs::ir).variableIndex()]      = 0.3;
+        x[converter->signal(RegcaSignalOutputs::ii).variableIndex()]      = -0.15;
+        x[converter->signal(RegcaSignalOutputs::pbranch).variableIndex()] = 0.3;
+        x[converter->signal(RegcaSignalOutputs::qbranch).variableIndex()] = 0.15;
+        x[electrical->signal(ReecbSignalOutputs::ipcmd).variableIndex()]  = 0.3;
+        x[electrical->signal(ReecbSignalOutputs::iqcmd).variableIndex()]  = 0.15;
+        x[plant->signal(RepcaSignalOutputs::pext).variableIndex()]        = 0.3;
+        x[plant->signal(RepcaSignalOutputs::qext).variableIndex()]        = 0.15;
+
+        // Reactive priority leaves the active axis the rest of the current circle.
+
+        auto* control                                               = electrical->x().getData();
+        control[static_cast<size_t>(ReecbInternalVariables::IQCTL)] = 0.2;
+        control[static_cast<size_t>(ReecbInternalVariables::QREF)]  = 0.2;
+        control[static_cast<size_t>(ReecbInternalVariables::ILCAP)] = 1.2845165001165062;
+
+        // Line-drop compensation uses the component-base current 0.4 - j0.2.
+        x[plant->signal(RepcaSignalInputs::vref).variableIndex()]    = std::hypot(0.99, 0.02);
+        x[plant->signal(RepcaSignalInputs::pref).variableIndex()]    = 0.3;
+        x[plant->signal(RepcaSignalInputs::qref).variableIndex()]    = 0.15;
+        x[plant->signal(RepcaSignalInputs::freqref).variableIndex()] = 1.0;
+        system.x().setDataUpdated();
+        success *= system.evaluateConstraints() == 0;
+        success *= isEqual(converter->P(), 0.3) && isEqual(converter->Q(), 0.15);
+
+        const auto at_rest = [&](const auto& device)
+        {
+          for (IdxT i = 0; i < device.sizeConstraints(); ++i)
+          {
+            const double value = device.g().getData()[i];
+            if (device.tag()[i])
+            {
+              success *= device.gLower().getData()[i] <= value && value <= device.gUpper().getData()[i];
+            }
+            else
+            {
+              success *= isEqual(value, 0.0, 1.0e-12);
+            }
+          }
+        };
+        at_rest(*converter);
+        at_rest(*electrical);
+        at_rest(*plant);
         return success.report(__func__);
       }
 
@@ -232,7 +343,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto data = saturatedCaseData();
+        const auto data = derivativeCaseData();
 
         SystemT system(data);
         success *= system.allocate() == 0;
@@ -252,7 +363,8 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        setVariables(system, SATURATED_POINT);
+        const auto point = derivativePoint(system.size());
+        setVariables(system, point);
         success *= system.evaluateJacobian() == 0;
         if (!success)
         {
@@ -266,7 +378,7 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        setVariables(tracked, SATURATED_POINT);
+        setVariables(tracked, point);
         success *= tracked.evaluateJacobian() == 0;
         if (!success)
         {
@@ -292,12 +404,12 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        /// Voltage and power step of the central differences [p.u.]
-        constexpr RealT STEP = 1.0e-4;
+        // Resolve the curvature of the ESDC1A high-value gate at equal inputs.
+        constexpr RealT STEP = 1.0e-6;
         constexpr RealT TOL  = 1.0e-6;
         constexpr RealT SIGMA{0.7};
 
-        const auto data = saturatedCaseData();
+        const auto data = derivativeCaseData();
 
         SystemT  system(data);
         TrackedT tracked(data);
@@ -334,7 +446,8 @@ namespace GridKit
           return result;
         };
 
-        setVariables(system, SATURATED_POINT);
+        const auto point = derivativePoint(system.size());
+        setVariables(system, point);
         setMultipliers(system, lambda);
         success *= system.evaluateGradient() == 0 && system.evaluateHessian(SIGMA) == 0;
         if (!success)
@@ -342,16 +455,16 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        const auto objective = gradient(SATURATED_POINT, 1.0, {});
+        const auto objective = gradient(point, 1.0, {});
         const auto hessian   = MapFromCsr(system.getCsrHessian());
         for (IdxT j = 0; j < system.size(); ++j)
         {
           success *= isEqual(system.gradient().getData()[j], objective[j], kTol);
 
-          auto x           = SATURATED_POINT;
-          x[j]             = SATURATED_POINT[j] + STEP;
+          auto x           = point;
+          x[j]             = point[j] + STEP;
           const auto upper = gradient(x, SIGMA, lambda);
-          x[j]             = SATURATED_POINT[j] - STEP;
+          x[j]             = point[j] - STEP;
           const auto lower = gradient(x, SIGMA, lambda);
 
           // Lower triangle
@@ -412,8 +525,131 @@ namespace GridKit
       }
 
     private:
-      /// Bus 1 Vr, Vi. Bus 2 Vr, Vi. Machine OMEGA, P, Q, KSAT. Inputs pmech, efd.
-      static constexpr std::array<RealT, 10> SATURATED_POINT{1.02, 0.05, 0.97, -0.07, 0.0, 0.4, -0.15, 0.2, 0.4, 1.5};
+      static OPF::SystemModelData<> controlledCaseData()
+      {
+        using namespace OPF::PhasorSteadyState;
+        auto data = saturatedCaseData();
+
+        auto& machine                                      = data.genrou.front();
+        machine.signal_outputs[GenrouSignalOutputs::speed] = 1;
+        machine.signal_inputs                              = {{GenrouSignalInputs::pmech, 2}, {GenrouSignalInputs::efd, 3}};
+
+        auto& governor                                     = data.tgov1.emplace_back();
+        governor.id                                        = "governor";
+        governor.signal_inputs[Tgov1SignalInputs::speed]   = 1;
+        governor.signal_outputs[Tgov1SignalOutputs::pmech] = 2;
+        governor.parameters[Tgov1Parameters::Trate]        = 100.0;
+
+        auto& exciter                                     = data.sexspti.emplace_back();
+        exciter.id                                        = "exciter";
+        exciter.buses[SexsPtiBuses::bus]                  = 1;
+        exciter.signal_outputs[SexsPtiSignalOutputs::efd] = 3;
+        exciter.parameters                                = {
+            {SexsPtiParameters::K, 50.0},
+            {SexsPtiParameters::Efdmin, -2.0},
+            {SexsPtiParameters::Efdmax, 3.0}};
+
+        return data;
+      }
+
+      /// Include every steady-state model in the two derivative comparisons.
+      static OPF::SystemModelData<> derivativeCaseData()
+      {
+        using namespace OPF::PhasorSteadyState;
+        auto data = controlledCaseData();
+
+        auto& salient                   = data.gensal.emplace_back();
+        salient.id                      = "salient";
+        salient.buses[GensalBuses::bus] = 1;
+        salient.signal_inputs           = {{GensalSignalInputs::pmech, 4}, {GensalSignalInputs::efd, 5}};
+        salient.parameters              = {{GensalParameters::S10, 0.1}, {GensalParameters::S12, 0.4}};
+
+        auto& classical                         = data.genclassical.emplace_back();
+        classical.id                            = "classical";
+        classical.buses[GenClassicalBuses::bus] = 1;
+        classical.signal_inputs                 = {{GenClassicalSignalInputs::pmech, 6}, {GenClassicalSignalInputs::efd, 7}};
+
+        auto& gas                                       = data.gastpti.emplace_back();
+        gas.id                                          = "gas";
+        gas.parameters[GastPtiParameters::Trate]        = 75.0;
+        gas.signal_outputs[GastPtiSignalOutputs::pmech] = 4;
+
+        auto& hydro                                     = data.hygov.emplace_back();
+        hydro.id                                        = "hydro";
+        hydro.parameters[HygovParameters::Trate]        = 75.0;
+        hydro.signal_outputs[HygovSignalOutputs::pmech] = 6;
+
+        auto& ieee                                    = data.ieeet1.emplace_back();
+        ieee.id                                       = "ieeet1";
+        ieee.buses[Ieeet1Buses::bus]                  = 1;
+        ieee.signal_outputs[Ieeet1SignalOutputs::efd] = 5;
+        ieee.signal_inputs[Ieeet1SignalInputs::vs]    = 8;
+
+        auto& esdc                                    = data.esdc1a.emplace_back();
+        esdc.id                                       = "esdc";
+        esdc.buses[Esdc1aBuses::bus]                  = 1;
+        esdc.signal_outputs[Esdc1aSignalOutputs::efd] = 7;
+
+        auto& scrx                 = data.scrx.emplace_back();
+        scrx.id                    = "scrx";
+        scrx.buses[ScrxBuses::bus] = 2;
+
+        auto& stabilizer                                       = data.ieeest.emplace_back();
+        stabilizer.id                                          = "ieeest";
+        stabilizer.signal_inputs[IeeestSignalInputs::input]    = 1;
+        stabilizer.signal_outputs[IeeestSignalOutputs::output] = 8;
+
+        auto& converter                  = data.regca.emplace_back();
+        converter.id                     = "converter";
+        converter.buses[RegcaBuses::bus] = 2;
+        converter.parameters             = {
+            {RegcaParameters::mva, 75.0},
+            {RegcaParameters::VA1, 0.9},
+            {RegcaParameters::VL1, 0.9},
+            {RegcaParameters::Vhvmax, 1.2},
+            {RegcaParameters::IL1, 1.1},
+            {RegcaParameters::sL, true}};
+        converter.signal_inputs  = {{RegcaSignalInputs::ipcmd, 9}, {RegcaSignalInputs::iqcmd, 10}};
+        converter.signal_outputs = {
+            {RegcaSignalOutputs::ir, 11},
+            {RegcaSignalOutputs::ii, 12},
+            {RegcaSignalOutputs::pbranch, 13},
+            {RegcaSignalOutputs::qbranch, 14}};
+
+        auto& electrical                  = data.reecb.emplace_back();
+        electrical.id                     = "electrical";
+        electrical.buses[ReecbBuses::bus] = 2;
+        electrical.parameters             = {{ReecbParameters::mva, 75.0}, {ReecbParameters::Vref0, 1.0}};
+        electrical.signal_inputs          = {
+            {ReecbSignalInputs::pe, 13},
+            {ReecbSignalInputs::qgen, 14},
+            {ReecbSignalInputs::qext, 15},
+            {ReecbSignalInputs::pref, 16}};
+        electrical.signal_outputs = {{ReecbSignalOutputs::ipcmd, 9}, {ReecbSignalOutputs::iqcmd, 10}};
+
+        auto& plant                  = data.repca.emplace_back();
+        plant.id                     = "plant";
+        plant.buses[RepcaBuses::bus] = 2;
+        plant.parameters             = {
+            {RepcaParameters::mva, 75.0},
+            {RepcaParameters::Freqflag, true},
+            {RepcaParameters::Xc, 0.05}};
+        plant.signal_inputs = {
+            {RepcaSignalInputs::ir, 11},
+            {RepcaSignalInputs::ii, 12},
+            {RepcaSignalInputs::p, 13},
+            {RepcaSignalInputs::q, 14}};
+        plant.signal_outputs = {{RepcaSignalOutputs::qext, 15}, {RepcaSignalOutputs::pext, 16}};
+        return data;
+      }
+
+      static std::vector<RealT> derivativePoint(IdxT size)
+      {
+        // Two buses, then the saturated GENROU. Exercise each other model away from its limits.
+        std::vector<RealT> point{1.02, 0.05, 0.97, -0.07, 0.0, 0.4, -0.15, 0.2};
+        point.resize(size, 0.27);
+        return point;
+      }
 
       static OPF::SystemModelData<> saturatedCaseData()
       {

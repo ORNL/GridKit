@@ -66,6 +66,12 @@ namespace GridKit
         return number_;
       }
 
+      /// An infinite bus exchanges power freely at a specified voltage.
+      bool infinite() const
+      {
+        return infinite_;
+      }
+
       /// Voltage, for the devices at the bus to read
       Model::Signal<IdxT> voltage() const
       {
@@ -126,6 +132,7 @@ namespace GridKit
       RealT G_{ZERO<RealT>};
       RealT B_{ZERO<RealT>};
       bool  reference_{false};
+      bool  infinite_{false};
     };
   } // namespace OptimalPowerFlow
 } // namespace GridKit

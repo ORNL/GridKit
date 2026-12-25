@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <set>
@@ -20,7 +21,6 @@
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
@@ -46,26 +46,53 @@ namespace GridKit
         addDevice<Branch<ScalarT, IdxT>>(branch);
       }
 
-      for (const auto& generator : data.generator)
+      const auto add = [this]<typename ModelT>(const auto& devices, std::map<std::string, ModelT*>& by_id)
       {
-        generators_.emplace(generator.id, addDevice<GeneratorT>(generator));
-      }
+        for (const auto& device : devices)
+        {
+          by_id.emplace(device.id, this->template addDevice<ModelT>(device));
+        }
+      };
+      add(data.generator, generators_);
+      add(data.load, loads_);
+      add(data.genrou, genrous_);
+      add(data.gensal, gensals_);
+      add(data.genclassical, genclassicals_);
+      add(data.tgov1, tgov1s_);
+      add(data.gastpti, gastptis_);
+      add(data.hygov, hygovs_);
+      add(data.sexspti, sexsptis_);
+      add(data.ieeet1, ieeet1s_);
+      add(data.esdc1a, esdc1as_);
+      add(data.scrx, scrxs_);
+      add(data.ieeest, ieeests_);
+      add(data.regca, regcas_);
+      add(data.reecb, reecbs_);
+      add(data.repca, repcas_);
 
-      for (const auto& load : data.load)
+      // The source of each signal is known once every device is added.
+      using namespace PhasorSteadyState;
+      const auto connect = [this]<typename DataT>(const std::vector<DataT>& devices, const auto& by_id, std::initializer_list<typename DataT::SignalInputs> fixed = {}, RealT value = ZERO<RealT>)
       {
-        loads_.emplace(load.id, addDevice<LoadT>(load));
-      }
-
-      for (const auto& machine : data.genrou)
-      {
-        genrous_.emplace(machine.id, addDevice<GenrouT>(machine));
-      }
-
-      // The source of each signal is known once every device is added
-      for (const auto& machine : data.genrou)
-      {
-        connectSignals(*genrous_.at(machine.id), machine);
-      }
+        for (const auto& device : devices)
+        {
+          this->connectSignals(*by_id.at(device.id), device, fixed, value);
+        }
+      };
+      connect(data.genrou, genrous_);
+      connect(data.gensal, gensals_);
+      connect(data.genclassical, genclassicals_);
+      connect(data.tgov1, tgov1s_, {Tgov1SignalInputs::speed});
+      connect(data.gastpti, gastptis_, {GastPtiSignalInputs::speed});
+      connect(data.hygov, hygovs_, {HygovSignalInputs::speed, HygovSignalInputs::paux});
+      connect(data.sexspti, sexsptis_, {SexsPtiSignalInputs::vs, SexsPtiSignalInputs::vuel, SexsPtiSignalInputs::voel});
+      connect(data.ieeet1, ieeet1s_, {Ieeet1SignalInputs::speed, Ieeet1SignalInputs::vs, Ieeet1SignalInputs::vuel, Ieeet1SignalInputs::voel});
+      connect(data.esdc1a, esdc1as_, {Esdc1aSignalInputs::speed, Esdc1aSignalInputs::vs, Esdc1aSignalInputs::vuel});
+      connect(data.scrx, scrxs_, {ScrxSignalInputs::vuel, ScrxSignalInputs::vs, ScrxSignalInputs::voel});
+      connect(data.ieeest, ieeests_);
+      connect(data.regca, regcas_);
+      connect(data.reecb, reecbs_);
+      connect(data.repca, repcas_, {RepcaSignalInputs::freq}, ONE<RealT>);
       setSystemBase(data.va_base);
     }
 
@@ -91,9 +118,61 @@ namespace GridKit
         {
           loads_.emplace(load->id(), load);
         }
-        else if (auto* machine = dynamic_cast<GenrouT*>(added))
+        else if (auto* device = dynamic_cast<GenrouT*>(added))
         {
-          genrous_.emplace(machine->id(), machine);
+          genrous_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<GensalT*>(added))
+        {
+          gensals_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<GenClassicalT*>(added))
+        {
+          genclassicals_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<Tgov1T*>(added))
+        {
+          tgov1s_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<GastPtiT*>(added))
+        {
+          gastptis_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<HygovT*>(added))
+        {
+          hygovs_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<SexsPtiT*>(added))
+        {
+          sexsptis_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<Ieeet1T*>(added))
+        {
+          ieeet1s_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<Esdc1aT*>(added))
+        {
+          esdc1as_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<ScrxT*>(added))
+        {
+          scrxs_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<IeeestT*>(added))
+        {
+          ieeests_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<RegcaT*>(added))
+        {
+          regcas_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<ReecbT*>(added))
+        {
+          reecbs_.emplace(device->id(), device);
+        }
+        else if (auto* device = dynamic_cast<RepcaT*>(added))
+        {
+          repcas_.emplace(device->id(), device);
         }
       }
       setSystemBase(this->va_system_base_);
@@ -116,7 +195,7 @@ namespace GridKit
       Model::ConfigurationChecks checks;
       checks.check(std::isfinite(this->va_system_base_) && this->va_system_base_ > ZERO<RealT>,
                    "va_base must be finite and positive");
-      checks.check(generators_.empty() || genrous_.empty(), "Cannot combine generation cost and machine current objectives");
+      checks.check(generators_.empty() || (genrous_.empty() && gensals_.empty() && genclassicals_.empty() && regcas_.empty()), "Cannot combine generation cost and machine current objectives");
 
       std::unordered_set<const ComponentT*> components;
       for (const auto& component : components_)
@@ -241,6 +320,12 @@ namespace GridKit
         }
       }
 
+      for (const auto& [index, value] : defaults_)
+      {
+        this->fixVariable(index, value);
+        x_.getData()[index] = value;
+      }
+
       // For DependencyTracking::Variable, set variable numbers
       if constexpr (std::is_same_v<ScalarT, DependencyTracking::Variable>)
       {
@@ -319,6 +404,97 @@ namespace GridKit
       return genrous_.at(id);
     }
 
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::GensalT*
+    SystemModel<scalar_type, index_type>::getGensal(const std::string& id)
+    {
+      return gensals_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::GenClassicalT*
+    SystemModel<scalar_type, index_type>::getGenClassical(const std::string& id)
+    {
+      return genclassicals_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::Tgov1T*
+    SystemModel<scalar_type, index_type>::getTgov1(const std::string& id)
+    {
+      return tgov1s_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::GastPtiT*
+    SystemModel<scalar_type, index_type>::getGastPti(const std::string& id)
+    {
+      return gastptis_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::HygovT*
+    SystemModel<scalar_type, index_type>::getHygov(const std::string& id)
+    {
+      return hygovs_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::SexsPtiT*
+    SystemModel<scalar_type, index_type>::getSexsPti(const std::string& id)
+    {
+      return sexsptis_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::Ieeet1T*
+    SystemModel<scalar_type, index_type>::getIeeet1(const std::string& id)
+    {
+      return ieeet1s_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::Esdc1aT*
+    SystemModel<scalar_type, index_type>::getEsdc1a(const std::string& id)
+    {
+      return esdc1as_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::ScrxT*
+    SystemModel<scalar_type, index_type>::getScrx(const std::string& id)
+    {
+      return scrxs_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::IeeestT*
+    SystemModel<scalar_type, index_type>::getIeeest(const std::string& id)
+    {
+      return ieeests_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::RegcaT*
+    SystemModel<scalar_type, index_type>::getRegca(const std::string& id)
+    {
+      return regcas_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::ReecbT*
+    SystemModel<scalar_type, index_type>::getReecb(const std::string& id)
+    {
+      return reecbs_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::RepcaT*
+    SystemModel<scalar_type, index_type>::getRepca(const std::string& id)
+    {
+      return repcas_.at(id);
+    }
+
     /// Add `component`, whose blocks follow those of the components before it
     template <typename scalar_type, typename index_type>
     template <typename ModelT>
@@ -381,7 +557,7 @@ namespace GridKit
     /// Connect each signal input of `device` to its source, or to a variable of its own when it is open
     template <typename scalar_type, typename index_type>
     template <typename ModelT, typename DataT>
-    void SystemModel<scalar_type, index_type>::connectSignals(ModelT& device, const DataT& data)
+    void SystemModel<scalar_type, index_type>::connectSignals(ModelT& device, const DataT& data, std::initializer_list<typename DataT::SignalInputs> fixed, RealT value)
     {
       using SignalInputs = typename DataT::SignalInputs;
 
@@ -390,7 +566,12 @@ namespace GridKit
         const auto number = data.signal_inputs.find(input);
         if (number == data.signal_inputs.end())
         {
-          device.connect(static_cast<IdxT>(input), SignalT::variable(this->size_.variables++));
+          const IdxT index = this->size_.variables++;
+          device.connect(static_cast<IdxT>(input), SignalT::variable(index));
+          if (std::ranges::find(fixed, input) != fixed.end())
+          {
+            defaults_.emplace_back(index, value);
+          }
         }
         else
         {

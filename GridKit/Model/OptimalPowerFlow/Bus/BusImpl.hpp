@@ -40,8 +40,8 @@ namespace GridKit
       const auto Q   = static_cast<size_t>(BusInternalConstraints::Q);
       const auto VM2 = static_cast<size_t>(BusInternalConstraints::VM2);
 
-      tag_[P]   = false;
-      tag_[Q]   = false;
+      tag_[P]   = infinite_;
+      tag_[Q]   = infinite_;
       tag_[VM2] = true;
       return 0;
     }
@@ -105,6 +105,7 @@ namespace GridKit
       G_         = reader.readReal(Params::G).value_or(G_);
       B_         = reader.readReal(Params::B).value_or(B_);
       reference_ = reader.readBool(Params::reference).value_or(reference_);
+      infinite_  = reader.readBool(Params::infinite).value_or(infinite_);
     }
   } // namespace OptimalPowerFlow
 } // namespace GridKit
