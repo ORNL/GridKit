@@ -1,33 +1,23 @@
 #pragma once
 
-#include <algorithm>
 #include <array>
-#include <cmath>
-#include <iomanip>
-#include <iostream>
-#include <limits>
 #include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
-#include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
-#include <GridKit/CommonMath.hpp>
-#include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/Hygov.hpp>
-#include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
-#include <GridKit/Utilities/MapFromCsr.hpp>
+
+#include "ComponentTests.hpp"
 
 namespace GridKit
 {
   namespace Testing
   {
-    using Log = ::GridKit::Utilities::Logger;
-
     template <typename scalar_type, typename index_type>
     class GovernorHygovTests
     {
@@ -39,1525 +29,407 @@ namespace GridKit
       GovernorHygovTests()  = default;
       ~GovernorHygovTests() = default;
 
-      static constexpr RealT kTol =
-          static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
+      /// The tests every component must pass.
+      TestingResults component()
+      {
+        return ComponentTests<PhasorDynamics::Governor::Hygov,
+                              PhasorDynamics::Governor::HygovData>(makeData())
+            .all();
+      }
 
-      /// Construction and every verify() error class, including parameter
-      /// types and finiteness, parameter relationships, power bases, curve
-      /// shape, gate-limit domain, the required pmech assignment, and signal
-      /// linkage, plus differentiability tagging.
+      /// Each documented condition on the parameters and ports is enforced.
       TestOutcome validation()
       {
         TestStatus success = true;
 
-        PhasorDynamics::Governor::Hygov<ScalarT, IdxT> empty(Data{});
-        success *= (empty.size() == static_cast<IdxT>(Utilities::enum_size<Internal>()));
-
-        Fixture<ScalarT> configured(makeData());
-        success *= (configured.hygov.size() == static_cast<IdxT>(Utilities::enum_size<Internal>()));
-        success *= (configured.hygov.getMonitor() != nullptr);
-        success *= (configured.hygov.verify().passed());
-
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors and warnings from the invalid cases below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-
-        Fixture<ScalarT> minimal(makeMinimalData());
-        success *= (minimal.hygov.verify().passed());
-        success *= defaultsMatchDocumentedValues();
-
-        auto missing_trate_data = makeMinimalData();
-        missing_trate_data.parameters.erase(Params::Trate);
-        Fixture<ScalarT> missing_trate(missing_trate_data);
-        success *= (!missing_trate.hygov.verify().passed());
-
-        success *= (!empty.verify().passed());
-
-        const RealT nan      = std::numeric_limits<RealT>::quiet_NaN();
-        const RealT infinity = std::numeric_limits<RealT>::infinity();
-
-        const std::array<Params, 30> real_parameters{{
-            Params::Trate,
-            Params::Rperm,
-            Params::Rtemp,
-            Params::Tr,
-            Params::Tf,
-            Params::Tg,
-            Params::Velm,
-            Params::Gmax,
-            Params::Gmin,
-            Params::Tw,
-            Params::At,
-            Params::Dturb,
-            Params::Qnl,
-            Params::Tn,
-            Params::Tnp,
-            Params::db1,
-            Params::db2,
-            Params::Hdam,
-            Params::Gv0,
-            Params::Gv1,
-            Params::Gv2,
-            Params::Gv3,
-            Params::Gv4,
-            Params::Gv5,
-            Params::Pgv0,
-            Params::Pgv1,
-            Params::Pgv2,
-            Params::Pgv3,
-            Params::Pgv4,
-            Params::Pgv5,
-        }};
-        const std::array<RealT, 3>   nonfinite_values{{nan, infinity, -infinity}};
-
-        for (const Params parameter : real_parameters)
-        {
-          for (const RealT value : nonfinite_values)
-          {
-            success *= configurationRejected(
-                [&]()
-                {
-                  Fixture<ScalarT> invalid_fixture(makeData(), {{parameter, value}});
-                  return invalid_fixture.hygov.verify();
-                });
-          }
-        }
-
-        // The pmech output is required, so a model without an assigned node
-        // is rejected even when every parameter is valid.
-        PhasorDynamics::Governor::Hygov<ScalarT, IdxT> unassigned(makeData());
-        success *= (!unassigned.verify().passed());
-
-        const std::array<std::pair<Params, RealT>, 19> invalid_parameter_values{{
+        const std::array<std::pair<Params, RealT>, 16> invalid_parameters{{
             {Params::Trate, 0.0},
-            {Params::Trate, -1.0},
             {Params::Rtemp, 0.0},
-            {Params::Tr, -0.1},
-            {Params::Tf, -0.1},
-            {Params::Tg, -0.1},
-            {Params::Tw, -0.1},
-            {Params::Tn, -0.1},
-            {Params::Tnp, -0.1},
-            {Params::Velm, -0.1},
-            {Params::Gmin, 1.1},
+            {Params::Tr, -1.0},
+            {Params::Tf, -1.0},
+            {Params::Tg, -1.0},
+            {Params::Tw, -1.0},
+            {Params::Tn, -1.0},
+            {Params::Tnp, -1.0},
+            {Params::Velm, -1.0},
             {Params::At, 0.0},
-            {Params::Dturb, -0.1},
-            {Params::db1, -0.1},
+            {Params::Dturb, -1.0},
+            {Params::db1, -1.0},
             {Params::Hdam, 0.0},
-            {Params::Gv2, 0.1},
-            {Params::Pgv2, 0.1},
-            {Params::Gmin, -0.05},
-            {Params::Gmax, 1.05},
+            {Params::Gmin, 1.0},  // equal to Gmax
+            {Params::Gmin, -1.0}, // before the first gate point
+            {Params::Gmax, 2.0},  // past the last gate point
         }};
-
-        for (const auto& [parameter, value] : invalid_parameter_values)
+        for (const auto& [parameter, value] : invalid_parameters)
         {
-          success *= configurationRejected(
-              [&]()
-              {
-                Fixture<ScalarT> invalid_fixture(makeData(), {{parameter, value}});
-                return invalid_fixture.hygov.verify();
-              });
+          success *= rejects(makeData(), parameter, value);
         }
 
-        // A curve with no rise cannot yield a unique gate.
-        Fixture<ScalarT> flat_curve(makeData(),
-                                    {{Params::Pgv1, 0.0},
-                                     {Params::Pgv2, 0.0},
-                                     {Params::Pgv3, 0.0},
-                                     {Params::Pgv4, 0.0},
-                                     {Params::Pgv5, 0.0}});
-        success *= (!flat_curve.hygov.verify().passed());
+        success *= rejects(makeCurveData(), Params::Gv2, 1.0);  // gate points must increase
+        success *= rejects(makeCurveData(), Params::Pgv2, 0.5); // power points must not fall
 
-        // verify() requires the rise across the full gate curve, so a curve
-        // that rises only outside the configured response limits passes.
-        Fixture<ScalarT> flat_configured_range(
-            makeData(),
-            {{Params::Gmin, 0.0},
-             {Params::Gmax, 0.2},
-             {Params::Pgv0, 0.5},
-             {Params::Pgv1, 0.5},
-             {Params::Pgv2, 0.5},
-             {Params::Pgv3, 0.5},
-             {Params::Pgv4, 0.5},
-             {Params::Pgv5, 1.0}});
-        success *= (flat_configured_range.hygov.verify().passed());
-
-        // A requested backlash is accepted, warns, and remains inactive.
-        Fixture<ScalarT> backlash(makeData(), {{Params::db2, 0.5}});
-        success *= (backlash.hygov.verify().passed());
-
-        // Integer JSON values are accepted for real parameters; booleans are
-        // not numeric.
-        auto integer_real                   = makeData();
-        integer_real.parameters[Params::Tw] = static_cast<IdxT>(2);
-        Fixture<ScalarT> integer_model(integer_real);
-        success *= (integer_model.hygov.verify().passed());
-
-        auto bad_numeric_type                      = makeData();
-        bad_numeric_type.parameters[Params::Trate] = true;
-
-        success *= configurationRejected(
-            [&]()
-            {
-              Fixture<ScalarT> bad_numeric_model(bad_numeric_type);
-              return bad_numeric_model.hygov.verify();
-            });
-
-        Fixture<ScalarT> overflowing_component_base(
-            makeData(),
-            {{Params::Trate, std::numeric_limits<RealT>::max()}});
-        success *= (!overflowing_component_base.hygov.verify().passed());
-
-        Fixture<ScalarT> overflowing_base_ratio(
-            makeData(),
-            {{Params::Trate, std::numeric_limits<RealT>::min()}});
-        success *= (!overflowing_base_ratio.hygov.verify().passed());
-
-        const std::array<RealT, 6> invalid_system_bases{{
-            0.0,
-            -1.0,
-            nan,
-            infinity,
-            -infinity,
-            std::numeric_limits<RealT>::min(),
-        }};
-
-        for (const RealT system_base : invalid_system_bases)
+        // The curve must rise somewhere.
+        auto level = makeCurveData();
+        for (const auto point : {Params::Pgv1, Params::Pgv2, Params::Pgv3, Params::Pgv4})
         {
-          Fixture<ScalarT> invalid_base(makeData(), {}, system_base);
-          success *= (!invalid_base.hygov.verify().passed());
+          level.parameters[point] = 0.0;
+        }
+        success *= rejects(level, Params::Pgv5, 0.0);
+
+        Fixture no_system_base(makeData());
+        no_system_base.model().setSystemBase(60.0, 0.0);
+        success *= !no_system_base.model().verify().passed();
+
+        // The pmech output is required, and a connected input needs a source.
+        PhasorDynamics::Governor::Hygov<ScalarT, IdxT> unconnected(makeData());
+        success *= !unconnected.verify().passed();
+        for (const auto input : Utilities::enum_values<Inputs>())
+        {
+          PhasorDynamics::SignalNode<ScalarT, IdxT> no_source;
+          Fixture                                   governor(makeData(), {input});
+          governor.model().getPorts().in[input].connect(&no_source);
+          success *= !governor.model().verify().passed();
         }
 
-        success *= unlinkedSignalRejected<External::speed>();
-        success *= unlinkedSignalRejected<External::pref>();
-        success *= unlinkedSignalRejected<External::paux>();
-
-        // All five zero time constants use the documented numerical floor and
-        // still admit a consistent steady-state initialization.
-        Fixture<ScalarT> floors(makeData(),
-                                {{Params::Tr, 0.0},
-                                 {Params::Tf, 0.0},
-                                 {Params::Tg, 0.0},
-                                 {Params::Tw, 0.0},
-                                 {Params::Tnp, 0.0}});
-        success *= floors.initialize(0.4);
-        success *= (floors.evaluate() == 0);
-        success *= allResidualsZero(floors.hygov);
-
-        Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
       }
 
-      /// A nonidentity power-base initialization with every port attached.
-      /// The machine-provided pmech value must remain unchanged while HYGOV
-      /// initializes and publishes its resolved load reference.
-      TestOutcome initializationAndSignals()
+      /// Initialization finds the gate, flow and reference that deliver the
+      /// given mechanical power, and rejects a start it cannot reproduce.
+      TestOutcome operatingPoint()
       {
         TestStatus success = true;
 
-        Fixture<ScalarT> fixture(makeData(), {{Params::Trate, 50.0}});
-        fixture.attachAllInputs();
-        fixture.input(External::paux)  = 0.02;
-        fixture.input(External::pref)  = 99.0; // stale value the publication must replace
-        success                       *= fixture.initialize(0.4);
-        success                       *= (fixture.hygov.tagDifferentiable() == 0);
-        success                       *= (fixture.evaluate() == 0);
+        // Half gate gives half power. With a head of 4 the flow is 1, and the
+        // turbine delivers 0.5 * 4 * (1 - 0.25) = 1.5 on its own base.
+        Fixture governor(makeData());
+        success *= governor.startsAtRest();
+        success *= matches("C", governor.y(Internal::C), 0.5);
+        success *= matches("G", governor.y(Internal::G), 0.5);
+        success *= matches("PGV", governor.y(Internal::PGV), 0.5);
+        success *= matches("Q", governor.y(Internal::Q), 1.0);
+        success *= matches("H", governor.y(Internal::H), 4.0);
+        success *= matches("PMECH", governor.y(Internal::PMECH), 0.75);
 
-        const auto* y  = fixture.hygov.y().getData();
-        success       *= scalarMatches(y[static_cast<size_t>(Internal::XF)], 0.0, "XF at rest");
-        success       *= scalarMatches(y[static_cast<size_t>(Internal::C)],
-                                 0.9000000000001573,
-                                 "C on component base");
-        success       *= scalarMatches(y[static_cast<size_t>(Internal::G)],
-                                 0.9000000000001573,
-                                 "G on component base");
-        success       *= scalarMatches(y[static_cast<size_t>(Internal::Q)], 0.9, "Q on component base");
-        success       *= scalarMatches(y[static_cast<size_t>(Internal::PGV)],
-                                 0.9,
-                                 "PGV on component base");
-        success       *= scalarMatches(y[static_cast<size_t>(Internal::H)], 1.0, "H at the dam head");
-        success       *= scalarMatches(fixture.pmech(), 0.4, "preserved pmech value");
+        // The reference and auxiliary power cover the droop of 0.5 * 0.5.
+        success *= matches("pref", governor.signal(Inputs::pref), 0.1);
+        success *= matches("paux", governor.signal(Inputs::paux), 0.025);
 
-        success *= scalarMatches(fixture.input(External::speed), 0.0, "preserved omega input");
-        success *= scalarMatches(fixture.input(External::pref), 0.0025, "published pref");
-        success *= scalarMatches(fixture.input(External::paux), 0.02, "preserved paux input");
+        // The warning and errors below are expected.
+        const auto previous_verbosity = Utilities::Logger::verbosity();
+        Utilities::Logger::setVerbosity(Utilities::Logger::Verbosity::NONE);
 
-        // Verify the six documented outputs through the public monitor controller.
+        // Zero time constants are raised to a floor.
+        auto floored = makeData();
+        for (const auto parameter : {Params::Tr, Params::Tf, Params::Tg, Params::Tw, Params::Tnp})
+        {
+          floored.parameters[parameter] = 0.0;
+        }
+        success *= Fixture(floored).startsAtRest();
+
+        const std::array<std::pair<Initial, RealT>, 3> invalid_starts{{
+            {Initial::pmech, -1.0}, // less than the closed gate delivers
+            {Initial::pmech, 2.0},  // more than the open gate delivers
+            {Initial::speed, 1.0},  // a moving machine
+        }};
+        for (const auto& [signal, value] : invalid_starts)
+        {
+          auto data                    = makeData();
+          data.initial_values[signal]  = value;
+          success                     *= Fixture(data).initialize() != 0;
+        }
+
+        // The half gate lies outside these limits.
+        const std::array<std::pair<Params, RealT>, 2> invalid_limits{{
+            {Params::Gmax, 0.25},
+            {Params::Gmin, 0.75},
+        }};
+        for (const auto& [limit, value] : invalid_limits)
+        {
+          auto data               = makeData();
+          data.parameters[limit]  = value;
+          success                *= Fixture(data).initialize() != 0;
+        }
+
+        Utilities::Logger::setVerbosity(previous_verbosity);
+        return success.report(__func__);
+      }
+
+      /// Every documented equation, evaluated by hand at one state.
+      TestOutcome equations()
+      {
+        TestStatus success = true;
+
+        Fixture governor(makeData());
+        success *= governor.initialize() == 0;
+
+        governor.signal(Inputs::speed) = 1.0;
+        governor.signal(Inputs::pref)  = 1.5;
+        governor.signal(Inputs::paux)  = 0.5;
+
+        governor.y(Internal::XN)      = 1.0;
+        governor.y(Internal::XF)      = 2.0;
+        governor.y(Internal::C)       = 0.5;
+        governor.y(Internal::G)       = 0.25;
+        governor.y(Internal::Q)       = 3.0;
+        governor.y(Internal::OMEGADB) = 2.0;
+        governor.y(Internal::EF)      = 3.0;
+        governor.y(Internal::FC)      = 2.0;
+        governor.y(Internal::RC)      = 1.5;
+        governor.y(Internal::PGV)     = 2.0;
+        governor.y(Internal::H)       = 3.0;
+        governor.y(Internal::PMECH)   = 1.0;
+
+        governor.yp(Internal::XN) = 0.25;
+        governor.yp(Internal::XF) = 3.0;
+        governor.yp(Internal::C)  = 0.25;
+        governor.yp(Internal::G)  = 2.0;
+        governor.yp(Internal::Q)  = 3.0;
+
+        const std::array<std::pair<Internal, RealT>, 12> expected{{
+            {Internal::XN, 0.25},      // -0.25 + (2 - 1) / 2
+            {Internal::XF, 1.0},       // -3 + (3 - 2) / 0.25
+            {Internal::C, 1.25},       // -0.25 + 1.5
+            {Internal::G, -1.5},       // -2 + (0.5 - 0.25) / 0.5
+            {Internal::Q, -2.5},       // -3 + (4 - 3) / 2
+            {Internal::OMEGADB, -1.0}, // -2 + 1
+            {Internal::EF, -0.75},     // -3 + 2 * (1.5 + 0.5) - (1 + 0.5 * (2 - 1)) - 0.5 * 0.5
+            {Internal::FC, 3.5},       // -0.5 * 2 + 2 / 4 + (3 - 2) / 0.25
+            {Internal::RC, -1.25},     // -1.5 + 0.25
+            {Internal::PGV, -1.75},    // -2 + 0.25
+            {Internal::H, 3.0},        // -3^2 + 3 * 2^2
+            {Internal::PMECH, 2.0},    // -2 * 1 + 0.5 * 3 * (3 - 0.25) - 0.5 * 1 * 0.25
+        }};
+
+        success *= governor.evaluateResidual() == 0;
+        for (const auto& [row, value] : expected)
+        {
+          success *= matches(Utilities::enum_name(row), governor.f(row), value);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// The speed deadband, the gate rate limit, and the gate position limits.
+      TestOutcome limits()
+      {
+        TestStatus success = true;
+
+        auto data                     = makeData();
+        data.parameters[Params::db1]  = 1.0;
+        data.parameters[Params::Velm] = 1.0;
+        Fixture governor(data);
+        success *= governor.initialize() == 0;
+
+        const std::array<Case, 3> deadband{{
+            {"speed below the deadband", -2.0, -2.0},
+            {"speed inside the deadband", 0.5, 0.0},
+            {"speed above the deadband", 2.0, 2.0},
+        }};
+        for (const auto& [label, speed, expected] : deadband)
+        {
+          governor.signal(Inputs::speed)  = speed;
+          success                        *= governor.evaluateResidual() == 0;
+          success                        *= matches(label, governor.f(Internal::OMEGADB), expected);
+        }
+
+        const std::array<Case, 3> rate_limit{{
+            {"rate below the limit", -2.0, -1.0},
+            {"rate inside the limit", 0.5, 0.5},
+            {"rate above the limit", 2.0, 1.0},
+        }};
+        for (const auto& [label, rate, expected] : rate_limit)
+        {
+          governor.y(Internal::FC)  = rate;
+          success                  *= governor.evaluateResidual() == 0;
+          success                  *= matches(label, governor.f(Internal::RC), expected);
+        }
+
+        governor.y(Internal::C) = 2.0;
+        const std::array<Case, 2> above_gmax{{
+            {"opening past Gmax", 1.0, 0.0},
+            {"closing from above Gmax", -1.0, -1.0},
+        }};
+        for (const auto& [label, rate, expected] : above_gmax)
+        {
+          governor.y(Internal::RC)  = rate;
+          success                  *= governor.evaluateResidual() == 0;
+          success                  *= matches(label, governor.f(Internal::C), expected);
+        }
+
+        governor.y(Internal::C) = -1.0;
+        const std::array<Case, 2> below_gmin{{
+            {"closing past Gmin", -1.0, 0.0},
+            {"opening from below Gmin", 1.0, 1.0},
+        }};
+        for (const auto& [label, rate, expected] : below_gmin)
+        {
+          governor.y(Internal::RC)  = rate;
+          success                  *= governor.evaluateResidual() == 0;
+          success                  *= matches(label, governor.f(Internal::C), expected);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Gate power follows the given curve, and initialization inverts it.
+      TestOutcome gateCurve()
+      {
+        TestStatus success = true;
+
+        Fixture governor(makeCurveData());
+        success *= governor.initialize() == 0;
+
+        // Halfway between two gate points the power is their average.
+        governor.y(Internal::PGV) = 0.0;
+        const std::array<Case, 5> midpoints{{
+            {"segment 1", 0.5, 0.5},
+            {"segment 2", 1.5, 2.0},
+            {"segment 3", 2.5, 3.0},
+            {"segment 4", 3.5, 3.5},
+            {"segment 5", 4.5, 6.0},
+        }};
+        for (const auto& [label, gate, power] : midpoints)
+        {
+          governor.y(Internal::G)  = gate;
+          success                 *= governor.evaluateResidual() == 0;
+          success                 *= matches(label, governor.f(Internal::PGV), power);
+        }
+
+        // At the corners smoothing moves the curve the most. A power of 3 is
+        // the flat segment, where any gate on it is a solution.
+        for (const RealT power : {1.0, 3.0, 4.0})
+        {
+          auto data                            = makeCurveData();
+          data.initial_values[Initial::pmech]  = power;
+          success                             *= Fixture(data).startsAtRest();
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Each monitor reports its own variable.
+      TestOutcome monitors()
+      {
+        TestStatus success = true;
+
+        auto data = makeData();
+        for (const auto variable : Utilities::enum_values<Monitors>())
+        {
+          data.monitored_variables.insert(variable);
+        }
+
+        Fixture governor(data);
+        success                     *= governor.initialize() == 0;
+        governor.y(Internal::PMECH)  = 1.0;
+        governor.y(Internal::XF)     = 2.0;
+        governor.y(Internal::C)      = 3.0;
+        governor.y(Internal::G)      = 4.0;
+        governor.y(Internal::Q)      = 5.0;
+        governor.y(Internal::H)      = 6.0;
+
         RealT                                     time = 0.0;
+        std::stringstream                         output;
         Model::VariableMonitorController<ScalarT> monitor(time);
-        monitor.addMonitor(fixture.hygov.getMonitor());
-        std::stringstream monitor_output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, monitor_output);
+        monitor.addMonitor(governor.model().getMonitor());
+        monitor.addSink({Model::VariableMonitorFormat::CSV}, output);
         monitor.start();
         monitor.print();
         monitor.stop();
 
-        std::string monitor_header;
-        std::string monitor_values;
-        std::getline(monitor_output, monitor_header);
-        std::getline(monitor_output, monitor_values);
-        success              *= (monitor_header == "t,Hygov_hygov_test_pmech,Hygov_hygov_test_filter,"
-                                                   "Hygov_hygov_test_desiredgate,Hygov_hygov_test_gate,"
-                                                   "Hygov_hygov_test_flow,Hygov_hygov_test_head");
-        const auto monitored  = Tokenizer<RealT>(monitor_values, ',')();
-        if (monitored.size() == 7)
-        {
-          success *= scalarMatches(monitored[1], 0.4, "monitored pmech");
-          success *= scalarMatches(monitored[2], 0.0, "monitored filter");
-          success *= scalarMatches(monitored[3], 0.9000000000001573, "monitored desiredgate");
-          success *= scalarMatches(monitored[4], 0.9000000000001573, "monitored gate");
-          success *= scalarMatches(monitored[5], 0.9, "monitored flow");
-          success *= scalarMatches(monitored[6], 1.0, "monitored head");
-        }
-        else
-        {
-          std::cout << "HYGOV monitor emitted " << monitored.size()
-                    << " values instead of 7\n";
-          success = false;
-        }
-
-        // The five governor states carry derivatives; the rest is algebraic.
-        for (size_t i = 0; i < static_cast<size_t>(fixture.hygov.size()); ++i)
-        {
-          const bool differential = i <= static_cast<size_t>(Internal::Q);
-          if (fixture.hygov.tag()[i] != differential)
-          {
-            std::cout << "HYGOV differentiability tag " << i << " mismatch\n";
-            success = false;
-          }
-        }
-
-        success *= allResidualsZero(fixture.hygov);
-
-        // A system-base reference step lands on the governor error scaled by
-        // the base ratio.
-        fixture.input(External::pref)  = 0.1025; // the published 0.0025 plus a 0.1 step
-        success                       *= (fixture.evaluate() == 0);
-        success                       *= residualsMatch(fixture.hygov,
-                                                        {{Internal::EF, 0.2}},
-                                  "reference step on the component base");
-
-        // Unattached ports fall back to the references latched by
-        // initialize(), so the same steady state holds without a controller.
-        Fixture<ScalarT> fallback(makeData(), {{Params::Trate, 50.0}});
-        success *= fallback.initialize(0.4);
-        success *= (fallback.evaluate() == 0);
-        success *= allResidualsZero(fallback.hygov);
+        std::string header;
+        std::string values;
+        std::getline(output, header);
+        std::getline(output, values);
+        success *= Tokenizer<RealT>(values, ',')() == std::vector<RealT>{time, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
 
         return success.report(__func__);
       }
-
-      /// Mechanical-power, gate-limit, speed-deviation, and finite-input
-      /// initialization domains. Every rejected initialization is atomic.
-      TestOutcome initializationDomain()
-      {
-        TestStatus success = true;
-
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors from the cases below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-
-        const ExternalRows inputs{{External::speed, 0.0}, {External::pref, 77.0}, {External::paux, 0.02}};
-
-        success *= initializationRejectedAtomically(
-            makeResidualData(),
-            -0.3,
-            inputs,
-            "mechanical power below the gate curve");
-
-        const auto negative_power_curve = withParameters(
-            makeData(),
-            {{Params::Pgv0, -1.0},
-             {Params::Pgv1, -0.8},
-             {Params::Pgv2, -0.6},
-             {Params::Pgv3, -0.4},
-             {Params::Pgv4, -0.2},
-             {Params::Pgv5, 0.0}});
-        success *= initializationRejectedAtomically(
-            negative_power_curve,
-            0.0,
-            inputs,
-            "mechanical power above the gate curve");
-
-        // 4.5 MW on the system base is 2.5 pu on a 1.8 MW turbine base, above
-        // the power at Gmax and the configured dam head.
-        success *= initializationRejectedAtomically(
-            withParameters(makeData(), {{Params::Trate, 1.8}, {Params::At, 1.25}, {Params::Qnl, 0.07}}),
-            0.045,
-            inputs,
-            "mechanical power above the gate limit at Hdam");
-
-        struct GateLimitCase
-        {
-          const char* label;
-          Params      limit_parameter;
-          RealT       limit;
-        };
-
-        // A 0.4 seed needs a gate near 0.57, outside each interval below.
-        const std::array<GateLimitCase, 2> gate_limit_cases{{
-            {"gate above Gmax", Params::Gmax, 0.5},
-            {"gate below Gmin", Params::Gmin, 0.7},
-        }};
-
-        for (const auto& test_case : gate_limit_cases)
-        {
-          success *= initializationRejectedAtomically(
-              withParameters(makeResidualData(), {{test_case.limit_parameter, test_case.limit}}),
-              0.4,
-              inputs,
-              test_case.label);
-        }
-
-        // Initialization supports only a zero speed deviation; a moving
-        // machine would need a multi-root gate search.
-        success *= initializationRejectedAtomically(makeResidualData(),
-                                                    0.4,
-                                                    {{External::speed, 0.03},
-                                                     {External::pref, 77.0},
-                                                     {External::paux, 0.02}},
-                                                    "nonzero initial speed deviation");
-
-        // An invalid configuration is rejected before any state is written.
-        Fixture<ScalarT> invalid_fixture(makeResidualData(), {{Params::Rtemp, 0.0}});
-        invalid_fixture.attachAllInputs();
-        success *= (invalid_fixture.hygov.allocate() == 0);
-        poisonState(invalid_fixture, 0.4);
-        const auto invalid_y  = copyVector(invalid_fixture.hygov.y());
-        const auto invalid_yp = copyVector(invalid_fixture.hygov.yp());
-        if (invalid_fixture.hygov.initialize() == 0)
-        {
-          std::cout << "Expected initialization rejection: invalid configuration\n";
-          success = false;
-        }
-        success *= vectorUnchanged(invalid_fixture.hygov.y(), invalid_y, "state");
-        success *= vectorUnchanged(invalid_fixture.hygov.yp(), invalid_yp, "derivative");
-
-        // Zero mechanical power lands on an in-range root and initializes at rest.
-        Fixture<ScalarT> zero_power_fixture(makeData());
-        success *= zero_power_fixture.initialize(0.0);
-        success *= stateMatches(
-            zero_power_fixture.hygov,
-            {{Internal::C, 0.09999999999984271}, {Internal::G, 0.09999999999984271}},
-            "zero mechanical power");
-        success *= (zero_power_fixture.evaluate() == 0);
-        success *= allResidualsZero(zero_power_fixture.hygov);
-
-        // The smooth identity curve leaves a ln(2)/MU knee at each end, so
-        // makeData()'s achievable component-base power range is
-        // [knee - 0.1, 0.9 - knee].
-        const RealT knee  = std::log(static_cast<RealT>(2.0)) / Math::MU<RealT>;
-        const RealT p_max = static_cast<RealT>(0.9) - knee;
-        const RealT p_min = knee - static_cast<RealT>(0.1);
-
-        Fixture<ScalarT> lower_edge(makeData());
-        success *= lower_edge.initialize(p_min - 0.5 * kTol);
-        success *= stateMatches(lower_edge.hygov,
-                                {{Internal::C, 0.0}, {Internal::G, 0.0}},
-                                "half the tolerance below the achievable minimum");
-        success *= scalarMatches(lower_edge.pmech(),
-                                 p_min - 0.5 * kTol,
-                                 "clipped pmech value");
-        success *= (lower_edge.evaluate() == 0);
-        success *= allResidualsZero(lower_edge.hygov);
-
-        Fixture<ScalarT> upper_edge(makeData());
-        success *= upper_edge.initialize(p_max + 0.5 * kTol);
-        success *= stateMatches(upper_edge.hygov,
-                                {{Internal::C, 1.0}, {Internal::G, 1.0}, {Internal::H, 1.0}},
-                                "half the tolerance above the achievable maximum");
-        success *= scalarMatches(upper_edge.pmech(),
-                                 p_max + 0.5 * kTol,
-                                 "clipped pmech value");
-        success *= (upper_edge.evaluate() == 0);
-        success *= allResidualsZero(upper_edge.hygov);
-
-        success *= initializationRejectedAtomically(
-            makeData(),
-            p_min - 2.0 * kTol,
-            inputs,
-            "twice the tolerance below the achievable minimum");
-        success *= initializationRejectedAtomically(
-            makeData(),
-            p_max + 2.0 * kTol,
-            inputs,
-            "twice the tolerance above the achievable maximum");
-
-        const RealT nan      = std::numeric_limits<RealT>::quiet_NaN();
-        const RealT infinity = std::numeric_limits<RealT>::infinity();
-
-        // A non-finite input is rejected atomically, NaN included: the
-        // exact-preservation check states what a tolerance comparison of a
-        // NaN input never could.
-        const std::array<RealT, 3> nonfinite_inputs{{nan, infinity, -infinity}};
-
-        for (const RealT value : nonfinite_inputs)
-        {
-          success *= initializationRejectedAtomically(makeData(),
-                                                      0.4,
-                                                      {{External::speed, value},
-                                                       {External::pref, 77.0},
-                                                       {External::paux, 0.02}},
-                                                      "non-finite speed input");
-          success *= initializationRejectedAtomically(makeData(),
-                                                      0.4,
-                                                      {{External::speed, 0.0},
-                                                       {External::pref, 77.0},
-                                                       {External::paux, value}},
-                                                      "non-finite auxiliary-power input");
-
-          // A non-finite seed lands in the aliased pmech state itself, so the
-          // poisoned-state comparison cannot express its preservation. The
-          // inputs still must survive untouched.
-          Fixture<ScalarT> pmech_fixture(makeData());
-          pmech_fixture.attachAllInputs();
-          pmech_fixture.input(External::pref)  = 77.0;
-          pmech_fixture.input(External::paux)  = 0.02;
-          success                             *= pmech_fixture.prepare(value);
-          success                             *= (pmech_fixture.hygov.initialize() != 0);
-          success                             *= scalarPreserved(
-              static_cast<RealT>(pmech_fixture.input(External::pref)),
-              77.0,
-              "external input",
-              static_cast<size_t>(External::pref));
-          success *= scalarPreserved(static_cast<RealT>(pmech_fixture.input(External::paux)),
-                                     0.02,
-                                     "external input",
-                                     static_cast<size_t>(External::paux));
-        }
-
-        Log::setVerbosity(previous_verbosity);
-        return success.report(__func__);
-      }
-
-      /// Initialization solves the smooth gate curve the residual evaluates,
-      /// so every steady residual rests at machine rounding even where the
-      /// smoothing bends the curve away from its piecewise-linear points.
-      TestOutcome initializationExactness()
-      {
-        TestStatus success = true;
-
-        // Values landing mid-segment and within the smoothing knee of every
-        // interior curve breakpoint, where a piecewise-linear inversion
-        // misses the implemented curve by up to O(1e-3). The gate literal
-        // proves where each value lands.
-        struct ExactnessCase
-        {
-          const char* label;
-          RealT       pmech;
-          RealT       gate;
-        };
-
-        const std::array<ExactnessCase, 5> exactness_cases{{
-            {"gate inside the Gv1 knee", 0.0556, 0.1982318164100278},
-            {"gate inside the Gv2 knee", 0.2509, 0.4003865335541374},
-            {"gate mid-segment", 0.4, 0.5719050089028755},
-            {"gate inside the Gv3 knee", 0.4244, 0.6007061471851347},
-            {"gate inside the Gv4 knee", 0.5617, 0.8006094230811988},
-        }};
-
-        for (const auto& seed : exactness_cases)
-        {
-          Fixture<ScalarT> fixture(makeResidualData());
-          success *= fixture.initialize(seed.pmech);
-          success *= stateMatches(fixture.hygov, {{Internal::G, seed.gate}}, seed.label);
-          success *= (fixture.evaluate() == 0);
-          success *= allResidualsZero(fixture.hygov);
-        }
-
-        return success.report(__func__);
-      }
-
-      /// A fixed numerical answer key for all 12 HYGOV residual rows. The
-      /// expected values are literals, not a second implementation of HYGOV.
-      TestOutcome residualEquations()
-      {
-        TestStatus success = true;
-
-        Fixture<ScalarT> fixture(makeResidualData());
-        fixture.attachAllInputs();
-        success *= fixture.initialize(0.4);
-        setAnswerKeyInputs(fixture);
-        setAnswerKeyState(fixture.hygov);
-        success *= (fixture.evaluate() == 0);
-
-        const std::array<InternalRow, Utilities::enum_size<Internal>()> expected{{
-            {Internal::XN, -0.07785714285714286},
-            {Internal::XF, -0.7300000000000001},
-            {Internal::C, 0.06},
-            {Internal::G, 0.1233333333333334},
-            {Internal::Q, 0.011538461538461414},
-            {Internal::OMEGADB, 0.0033514666467982894},
-            {Internal::EF, 0.5863},
-            {Internal::FC, -0.7405000000000002},
-            {Internal::RC, 0.029996890386450745},
-            {Internal::PGV, -0.04600000003160343},
-            {Internal::H, -0.033299999999999885},
-            {Internal::PMECH, -0.012679999999999934},
-        }};
-
-        success *= (static_cast<size_t>(fixture.hygov.getResidual().getSize()) == expected.size());
-        success *= residualsMatch(fixture.hygov, expected, "answer key");
-
-        return success.report(__func__);
-      }
-
-      /// Speed deadband, desired-gate velocity limiting, and gate-position
-      /// anti-windup.
-      TestOutcome governorControl()
-      {
-        TestStatus success = true;
-        const auto data    = makeResidualData();
-
-        // Exercise both sides and the interior of the type-1 +/-0.01 deadband.
-        const std::array<ResidualCase, 3> deadband_cases{{
-            {"speed deadband below the band",
-             {{External::speed, -0.05}},
-             {{Internal::OMEGADB, 0.0}},
-             {},
-             {{Internal::OMEGADB, -0.049996641662021946}}},
-            {"speed deadband inside the band",
-             {{External::speed, 0.004}},
-             {{Internal::OMEGADB, 0.0}},
-             {},
-             {{Internal::OMEGADB, 0.0009004582873718001}}},
-            {"speed deadband above the band",
-             {{External::speed, 0.05}},
-             {{Internal::OMEGADB, 0.0}},
-             {},
-             {{Internal::OMEGADB, 0.049996641662021946}}},
-        }};
-        success *= runResidualCases(data, 0.4, deadband_cases);
-
-        const std::array<ResidualCase, 3> gate_velocity_cases{{
-            {"gate velocity below the rate limit",
-             {},
-             {{Internal::FC, -0.6}, {Internal::RC, 0.0}},
-             {},
-             {{Internal::RC, -0.15}}},
-            {"gate velocity inside the rate limit",
-             {},
-             {{Internal::FC, 0.05}, {Internal::RC, 0.0}},
-             {},
-             {{Internal::RC, 0.04999999999984272}}},
-            {"gate velocity above the rate limit",
-             {},
-             {{Internal::FC, 0.6}, {Internal::RC, 0.0}},
-             {},
-             {{Internal::RC, 0.15000000000000002}}},
-        }};
-        success *= runResidualCases(data, 0.4, gate_velocity_cases);
-
-        const std::array<ResidualCase, 4> gate_antiwindup_cases{{
-            {"Gmax blocks an outward desired-gate rate",
-             {},
-             {{Internal::C, 1.2}, {Internal::RC, 0.2}},
-             {{Internal::C, 0.0}},
-             {{Internal::C, 0.0}}},
-            {"Gmin blocks an outward desired-gate rate",
-             {},
-             {{Internal::C, -0.2}, {Internal::RC, -0.2}},
-             {{Internal::C, 0.0}},
-             {{Internal::C, 0.0}}},
-            {"Gmax admits a restoring desired-gate rate",
-             {},
-             {{Internal::C, 1.2}, {Internal::RC, -0.2}},
-             {{Internal::C, 0.0}},
-             {{Internal::C, -0.2}}},
-            {"Gmin admits a restoring desired-gate rate",
-             {},
-             {{Internal::C, -0.2}, {Internal::RC, 0.2}},
-             {{Internal::C, 0.0}},
-             {{Internal::C, 0.2}}},
-        }};
-        success *= runResidualCases(data, 0.4, gate_antiwindup_cases);
-
-        // At alpha = 1, a blocked desired-gate row has derivative coefficient
-        // -1 and no RC dependence, independently of either Jacobian backend.
-        {
-          using DepVar = DependencyTracking::Variable;
-
-          Fixture<DepVar> blocked(data);
-          blocked.attachAllInputs();
-          success *= blocked.initialize(0.4);
-          setState(blocked.hygov, {{Internal::C, 1.2}, {Internal::RC, 0.2}});
-          setDerivative(blocked.hygov, {{Internal::C, 0.0}});
-          numberVariables(blocked);
-          success *= (blocked.evaluate() == 0);
-
-          const auto& dependencies =
-              blocked.hygov.getResidual().getData()[static_cast<size_t>(Internal::C)].getDependencies();
-          const DepVar::DependencyMap expected{{
-              {2 * static_cast<size_t>(Internal::C), 0.0},      // @todo Remove these
-              {2 * static_cast<size_t>(Internal::C) + 1, -1.0}, // @todo Remove these
-              {2 * static_cast<size_t>(Internal::RC), 0.0},     // @todo Remove these
-          }};
-          success *= isEqual(dependencies, expected, kTol);
-        }
-
-        return success.report(__func__);
-      }
-
-      /// Gate-power, water-column, damping, and curve-inversion behavior,
-      /// including a flat segment.
-      TestOutcome turbineDynamics()
-      {
-        TestStatus success = true;
-        const auto data    = makeResidualData();
-
-        const std::array<ResidualCase, 5> gate_power_cases{{
-            {"gate-power curve segment 1",
-             {},
-             {{Internal::G, 0.1}, {Internal::PGV, 0.0}},
-             {},
-             {{Internal::PGV, 0.07500000000021236}}},
-            {"gate-power curve segment 2",
-             {},
-             {{Internal::G, 0.3}, {Internal::PGV, 0.0}},
-             {},
-             {{Internal::PGV, 0.28500000000007075}}},
-            {"gate-power curve segment 3",
-             {},
-             {{Internal::G, 0.5}, {Internal::PGV, 0.0}},
-             {},
-             {{Internal::PGV, 0.5399999999999371}}},
-            {"gate-power curve segment 4",
-             {},
-             {{Internal::G, 0.7}, {Internal::PGV, 0.0}},
-             {},
-             {{Internal::PGV, 0.7549999999999292}}},
-            {"gate-power curve segment 5",
-             {},
-             {{Internal::G, 0.9}, {Internal::PGV, 0.0}},
-             {},
-             {{Internal::PGV, 0.9249999999998506}}},
-        }};
-        success *= runResidualCases(data, 0.4, gate_power_cases);
-
-        // A head away from the dam head drives the flow and head rows, and
-        // turbine damping scales with speed deviation and gate.
-        const std::array<ResidualCase, 2> turbine_cases{{
-            {"water column",
-             {},
-             {{Internal::Q, 0.61}, {Internal::H, 0.9}, {Internal::PGV, 0.55}},
-             {{Internal::Q, 0.05}},
-             {{Internal::Q, 0.18076923076923068}, {Internal::H, -0.09984999999999994}}},
-            {"turbine damping",
-             {{External::speed, 0.05}},
-             {{Internal::G, 0.6},
-              {Internal::Q, 0.7},
-              {Internal::H, 1.1},
-              {Internal::PMECH, 0.5}},
-             {},
-             {{Internal::PMECH, -0.2677999999999999}}},
-        }};
-        success *= runResidualCases(data, 0.4, turbine_cases);
-
-        Fixture<ScalarT> curve_fixture(data);
-        curve_fixture.attachAllInputs();
-        success *= curve_fixture.initialize(0.33761676);
-        success *= stateMatches(
-            curve_fixture.hygov,
-            {{Internal::C, 0.5000001394783365}, {Internal::G, 0.5000001394783365}},
-            "nonidentity curve inversion");
-        success *= scalarMatches(curve_fixture.input(External::pref),
-                                 0.015000004184348527,
-                                 "nonidentity-curve published pref");
-        success *= scalarMatches(curve_fixture.pmech(), 0.33761676, "preserved pmech value");
-        success *= (curve_fixture.evaluate() == 0);
-        success *= allResidualsZero(curve_fixture.hygov);
-
-        // A flat source-curve segment must initialize to a gate on that segment.
-        // makeData() uses equal power bases, At = Hdam = 1, and Qnl = 0.1,
-        // so a 0.5 plateau maps to pmech = 0.4 without encoding Math::MU.
-        const RealT      flat_gate_minimum = static_cast<RealT>(0.4);
-        const RealT      flat_gate_maximum = static_cast<RealT>(0.6);
-        const RealT      plateau_power     = static_cast<RealT>(0.5);
-        const RealT      plateau_pmech     = static_cast<RealT>(0.4);
-        Fixture<ScalarT> flat_fixture(makeData(),
-                                      {{Params::Pgv2, plateau_power},
-                                       {Params::Pgv3, plateau_power}});
-        success *= flat_fixture.initialize(plateau_pmech);
-        const RealT flat_gate =
-            flat_fixture.hygov.y().getData()[static_cast<size_t>(Internal::G)];
-        if (flat_gate < flat_gate_minimum || flat_gate > flat_gate_maximum)
-        {
-          std::cout << "flat-segment plateau gate "
-                    << std::setprecision(std::numeric_limits<RealT>::max_digits10)
-                    << flat_gate << " is outside [" << flat_gate_minimum
-                    << ", " << flat_gate_maximum << "]\n";
-          success = false;
-        }
-        success *= (flat_fixture.evaluate() == 0);
-        success *= allResidualsZero(flat_fixture.hygov);
-
-        return success.report(__func__);
-      }
-
-#ifdef GRIDKIT_ENABLE_ENZYME
-      /// Every Enzyme CSR row must match dependency tracking at gates inside
-      /// each curve segment and at each breakpoint, and both paths must
-      /// carry the PGV row's gate dependence.
-      TestOutcome jacobian()
-      {
-        TestStatus success = true;
-
-        const auto                 data = makeResidualData();
-        const std::array<RealT, 9> gate_points{{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9}};
-
-        for (const RealT gate : gate_points)
-        {
-          const auto dependency_jacobian = dependencyTrackingJacobian(data, gate, success);
-          const auto enzyme_jacobian     = enzymeJacobian(data, gate, success);
-
-          success         *= (dependency_jacobian.size() == enzyme_jacobian.size());
-          const auto rows  = std::min(dependency_jacobian.size(), enzyme_jacobian.size());
-          for (size_t row = 0; row < rows; ++row)
-          {
-            if (!isEqual(dependency_jacobian[row], enzyme_jacobian[row], kTol))
-            {
-              std::cout << "HYGOV Jacobian row " << row << " at gate " << gate
-                        << " mismatch between dependency tracking and Enzyme\n";
-              success = false;
-            }
-          }
-
-          // Guard the required PGV/G dependency even if both paths agree.
-          success *= jacobianContains(
-              dependency_jacobian, Internal::PGV, Internal::G, "dependency-tracking");
-          success *= jacobianContains(enzyme_jacobian, Internal::PGV, Internal::G, "Enzyme");
-        }
-
-        return success.report(__func__);
-      }
-#endif
 
     private:
       using Params   = PhasorDynamics::Governor::HygovParameters;
+      using Initial  = PhasorDynamics::Governor::HygovInitialValues;
+      using Inputs   = PhasorDynamics::Governor::HygovSignalInputs;
       using Internal = PhasorDynamics::Governor::HygovInternalVariables;
-      using External = PhasorDynamics::Governor::HygovSignalInputs;
-      using Mon      = PhasorDynamics::Governor::HygovMonitorableVariables;
+      using Monitors = PhasorDynamics::Governor::HygovMonitorableVariables;
       using Data     = PhasorDynamics::Governor::HygovData<RealT, IdxT>;
-      using HygovT   = PhasorDynamics::Governor::Hygov<ScalarT, IdxT>;
+      using Fixture  = ComponentFixture<PhasorDynamics::Governor::Hygov,
+                                        PhasorDynamics::Governor::HygovData,
+                                        ScalarT>;
 
-      using InternalRow  = std::pair<Internal, RealT>;
-      using InternalRows = std::vector<InternalRow>;
-      using ExternalRow  = std::pair<External, RealT>;
-      using ExternalRows = std::vector<ExternalRow>;
-
-      /// Failure-report names for the internal rows, ordered as `Internal`.
-      static constexpr std::array<const char*, Utilities::enum_size<Internal>()> kRowNames{
-          {"XN", "XF", "C", "G", "Q", "OMEGADB", "EF", "FC", "RC", "PGV", "H", "PMECH"}};
-
-      struct ResidualCase
+      /// One input value and the result it must give
+      struct Case
       {
-        const char*  label;
-        ExternalRows inputs;
-        InternalRows state;
-        InternalRows derivative;
-        InternalRows expected;
+        const char* label;
+        RealT       value;
+        RealT       expected;
       };
 
-      static Data withParameters(Data                                            data,
-                                 std::initializer_list<std::pair<Params, RealT>> overrides)
-      {
-        for (const auto& [parameter, value] : overrides)
-        {
-          data.parameters[parameter] = value;
-        }
-        return data;
-      }
-
-      /// Owns the HYGOV model, the assigned mechanical-power node, and the
-      /// attached input nodes. Signal storage is declared before the model so
-      /// every referenced node outlives HYGOV. Copying would invalidate the
-      /// model and signal-node pointers.
-      template <typename T>
-      class Fixture
-      {
-      private:
-        std::array<T, Utilities::enum_size<External>()>    input_values_{};
-        std::array<IdxT, Utilities::enum_size<External>()> input_indices_{};
-        std::array<PhasorDynamics::SignalNode<T, IdxT>,
-                   Utilities::enum_size<External>()>
-            input_nodes_{};
-
-        PhasorDynamics::SignalNode<T, IdxT> pmech_node_;
-
-      public:
-        explicit Fixture(const Data&                                     data,
-                         std::initializer_list<std::pair<Params, RealT>> overrides      = {},
-                         RealT                                           system_va_base = 100.0e6)
-          : hygov(withParameters(data, overrides))
-        {
-          hygov.setSystemBase(60.0, system_va_base);
-          hygov.getPorts().out.template get<Data::SignalOutputs::pmech>().connect(&pmech_node_);
-        }
-
-        Fixture(const Fixture&)            = delete;
-        Fixture& operator=(const Fixture&) = delete;
-
-        void attachAllInputs(RealT initial_value = 0.0)
-        {
-          const IdxT external_index_base = hygov.size();
-
-          for (size_t port = 0; port < input_values_.size(); ++port)
-          {
-            input_values_[port]  = static_cast<T>(initial_value);
-            input_indices_[port] = external_index_base + static_cast<IdxT>(port);
-            input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
-          }
-
-          hygov.getPorts().in.template get<Data::SignalInputs::speed>().connect(
-              &input_nodes_[static_cast<size_t>(External::speed)]);
-          hygov.getPorts().in.template get<Data::SignalInputs::pref>().connect(
-              &input_nodes_[static_cast<size_t>(External::pref)]);
-          hygov.getPorts().in.template get<Data::SignalInputs::paux>().connect(
-              &input_nodes_[static_cast<size_t>(External::paux)]);
-        }
-
-        /// Set the assigned mechanical-power node on the system base.
-        void setPmech(RealT pmech)
-        {
-          pmech_node_.init(static_cast<T>(pmech));
-        }
-
-        /// Everything HYGOV initialization requires: allocation,
-        /// verification, and a machine-provided mechanical-power value.
-        bool prepare(RealT pmech)
-        {
-          const bool success = (hygov.allocate() == 0) && (hygov.verify().passed());
-          if (!success)
-          {
-            std::cout << "HYGOV fixture preparation failed\n";
-            return false;
-          }
-
-          setPmech(pmech);
-          return true;
-        }
-
-        bool initialize(RealT pmech)
-        {
-          if (!prepare(pmech))
-          {
-            return false;
-          }
-          if (hygov.initialize() != 0)
-          {
-            std::cout << "HYGOV initialization failed\n";
-            return false;
-          }
-          return true;
-        }
-
-        int evaluate()
-        {
-          return hygov.evaluateResidual();
-        }
-
-        T pmech() const
-        {
-          return pmech_node_.read();
-        }
-
-        T& input(External port)
-        {
-          return input_values_[static_cast<size_t>(port)];
-        }
-
-        IdxT inputIndex(External port) const
-        {
-          return input_indices_[static_cast<size_t>(port)];
-        }
-
-        PhasorDynamics::Governor::Hygov<T, IdxT> hygov;
-      };
-
-      Data makeMinimalData() const
+      /// Round values that make every equation easy to evaluate by hand. The
+      /// turbine base is half the system base.
+      static Data makeData()
       {
         Data data;
-        data.device_class              = "Hygov";
-        data.disambiguation_string     = "hygov_test";
-        data.parameters[Params::Trate] = 100.0;
-        data.monitored_variables.insert(Mon::pmech);
-        data.monitored_variables.insert(Mon::filter);
-        data.monitored_variables.insert(Mon::desiredgate);
-        data.monitored_variables.insert(Mon::gate);
-        data.monitored_variables.insert(Mon::flow);
-        data.monitored_variables.insert(Mon::head);
+        data.parameters = {
+            {Params::Trate, 50.0},
+            {Params::Rperm, 0.5},
+            {Params::Rtemp, 0.5},
+            {Params::Tr, 4.0},
+            {Params::Tf, 0.25},
+            {Params::Tg, 0.5},
+            {Params::Velm, 0.25},
+            {Params::Gmax, 1.0},
+            {Params::Gmin, 0.0},
+            {Params::Tw, 2.0},
+            {Params::At, 0.5},
+            {Params::Dturb, 0.5},
+            {Params::Qnl, 0.25},
+            {Params::Tn, 1.0},
+            {Params::Tnp, 2.0},
+            {Params::db1, 0.01},
+            {Params::Hdam, 4.0},
+        };
+        data.initial_values = {{Initial::pmech, 0.75}, {Initial::paux, 0.025}};
         return data;
       }
 
-      Data makeExplicitDefaultData() const
+      /// A gate curve with a flat segment. Its points are 1 apart, so that the
+      /// smoothing at one does not reach the middle of a segment. Unit gain,
+      /// head and base with no no-load flow make pmech equal to gate power.
+      static Data makeCurveData()
       {
-        // These are the documented defaults. The all-zero source curve
-        // selects the identity curve, spelled out here point by point.
-        return withParameters(makeMinimalData(),
-                              {{Params::Rperm, 0.04},
-                               {Params::Rtemp, 0.3},
-                               {Params::Tr, 5.0},
-                               {Params::Tf, 0.05},
-                               {Params::Tg, 0.5},
-                               {Params::Velm, 0.2},
-                               {Params::Gmax, 1.0},
-                               {Params::Gmin, 0.0},
-                               {Params::Tw, 1.0},
-                               {Params::At, 1.2},
-                               {Params::Dturb, 0.5},
-                               {Params::Qnl, 0.05},
-                               {Params::Tn, 0.0},
-                               {Params::Tnp, 0.0},
-                               {Params::db1, 0.0},
-                               {Params::db2, 0.0},
-                               {Params::Hdam, 1.0},
-                               {Params::Gv0, 0.0},
-                               {Params::Gv1, 0.2},
-                               {Params::Gv2, 0.4},
-                               {Params::Gv3, 0.6},
-                               {Params::Gv4, 0.8},
-                               {Params::Gv5, 1.0},
-                               {Params::Pgv0, 0.0},
-                               {Params::Pgv1, 0.2},
-                               {Params::Pgv2, 0.4},
-                               {Params::Pgv3, 0.6},
-                               {Params::Pgv4, 0.8},
-                               {Params::Pgv5, 1.0}});
+        Data data;
+        data.parameters = {
+            {Params::Trate, 100.0},
+            {Params::Tnp, 1.0},
+            {Params::At, 1.0},
+            {Params::Hdam, 1.0},
+            {Params::Qnl, 0.0},
+            {Params::Gmax, 5.0},
+            {Params::Gv0, 0.0},
+            {Params::Gv1, 1.0},
+            {Params::Gv2, 2.0},
+            {Params::Gv3, 3.0},
+            {Params::Gv4, 4.0},
+            {Params::Gv5, 5.0},
+            {Params::Pgv0, 0.0},
+            {Params::Pgv1, 1.0},
+            {Params::Pgv2, 3.0},
+            {Params::Pgv3, 3.0},
+            {Params::Pgv4, 4.0},
+            {Params::Pgv5, 8.0},
+        };
+        data.initial_values = {{Initial::pmech, 2.0}};
+        return data;
       }
 
-      Data makeData() const
+      /// The model does not accept the data with this parameter value.
+      static bool rejects(Data data, Params parameter, RealT value)
       {
-        // The documented typical values with the floored time constants
-        // raised above the floor, so routine fixtures log no warnings.
-        return withParameters(makeMinimalData(),
-                              {{Params::Trate, 100.0},
-                               {Params::Rperm, 0.05},
-                               {Params::Rtemp, 0.4},
-                               {Params::Tr, 5.0},
-                               {Params::Tf, 0.2},
-                               {Params::Tg, 0.5},
-                               {Params::Velm, 0.5},
-                               {Params::Gmax, 1.0},
-                               {Params::Gmin, 0.0},
-                               {Params::Tw, 1.0},
-                               {Params::At, 1.0},
-                               {Params::Dturb, 0.0},
-                               {Params::Qnl, 0.1},
-                               {Params::Tn, 0.0},
-                               {Params::Tnp, 1.0},
-                               {Params::db1, 0.0},
-                               {Params::db2, 0.0},
-                               {Params::Hdam, 1.0},
-                               {Params::Gv0, 0.0},
-                               {Params::Gv1, 0.2},
-                               {Params::Gv2, 0.4},
-                               {Params::Gv3, 0.6},
-                               {Params::Gv4, 0.8},
-                               {Params::Gv5, 1.0},
-                               {Params::Pgv0, 0.0},
-                               {Params::Pgv1, 0.2},
-                               {Params::Pgv2, 0.4},
-                               {Params::Pgv3, 0.6},
-                               {Params::Pgv4, 0.8},
-                               {Params::Pgv5, 1.0}});
+        data.parameters[parameter] = value;
+        return configurationRejected([&]()
+                                     { return Fixture(data).model().verify(); });
       }
-
-      Data makeResidualData() const
-      {
-        return withParameters(makeData(),
-                              {{Params::Trate, 50.0},
-                               {Params::Rperm, 0.06},
-                               {Params::Rtemp, 0.4},
-                               {Params::Tr, 4.0},
-                               {Params::Tf, 0.2},
-                               {Params::Tg, 0.6},
-                               {Params::Velm, 0.15},
-                               {Params::Gmax, 0.95},
-                               {Params::Gmin, 0.05},
-                               {Params::Tw, 1.3},
-                               {Params::At, 1.1},
-                               {Params::Dturb, 0.6},
-                               {Params::Qnl, 0.08},
-                               {Params::Tn, 0.7},
-                               {Params::Tnp, 1.4},
-                               {Params::db1, 0.01},
-                               {Params::Hdam, 1.2},
-                               {Params::Pgv1, 0.15},
-                               {Params::Pgv2, 0.42},
-                               {Params::Pgv3, 0.66},
-                               {Params::Pgv4, 0.85}});
-      }
-
-      template <typename T>
-      void setAnswerKeyInputs(Fixture<T>& fixture) const
-      {
-        fixture.input(External::speed) = static_cast<T>(0.02);
-        fixture.input(External::pref)  = static_cast<T>(0.31);
-        fixture.input(External::paux)  = static_cast<T>(0.07);
-      }
-
-      /// The rich state shared by the residual answer key and the Jacobian
-      /// comparison. Every row is distinct so a swapped index cannot pass.
-      template <typename T>
-      void setAnswerKeyState(PhasorDynamics::Governor::Hygov<T, IdxT>& hygov) const
-      {
-        setState(hygov,
-                 {{Internal::XN, 0.11},
-                  {Internal::XF, 0.23},
-                  {Internal::C, 0.52},
-                  {Internal::G, 0.47},
-                  {Internal::Q, 0.61},
-                  {Internal::OMEGADB, 0.015},
-                  {Internal::EF, 0.08},
-                  {Internal::FC, 0.12},
-                  {Internal::RC, 0.09},
-                  {Internal::PGV, 0.55},
-                  {Internal::H, 1.12},
-                  {Internal::PMECH, 0.33}});
-        setDerivative(hygov,
-                      {{Internal::XN, 0.01},
-                       {Internal::XF, -0.02},
-                       {Internal::C, 0.03},
-                       {Internal::G, -0.04},
-                       {Internal::Q, 0.05}});
-      }
-
-      /// Omitting every optional parameter must give exactly the model built
-      /// from the defaults the README documents, at rest and under load.
-      bool defaultsMatchDocumentedValues() const
-      {
-        Fixture<ScalarT> implicit_defaults(makeMinimalData(), {}, 200.0e6);
-        Fixture<ScalarT> explicit_defaults(makeExplicitDefaultData(), {}, 200.0e6);
-        implicit_defaults.attachAllInputs();
-        explicit_defaults.attachAllInputs();
-
-        bool success = implicit_defaults.initialize(0.3)
-                       && explicit_defaults.initialize(0.3);
-        if (!success)
-        {
-          std::cout << "HYGOV documented-default comparison failed to initialize\n";
-          return false;
-        }
-
-        if (implicit_defaults.evaluate() != 0)
-        {
-          success = false;
-        }
-        if (explicit_defaults.evaluate() != 0)
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(implicit_defaults.hygov.y(),
-                             copyVector(explicit_defaults.hygov.y()),
-                             "documented-default state"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(implicit_defaults.hygov.yp(),
-                             copyVector(explicit_defaults.hygov.yp()),
-                             "documented-default derivative"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(implicit_defaults.hygov.getResidual(),
-                             copyVector(explicit_defaults.hygov.getResidual()),
-                             "documented-default residual"))
-        {
-          success = false;
-        }
-
-        setAnswerKeyInputs(implicit_defaults);
-        setAnswerKeyInputs(explicit_defaults);
-        setAnswerKeyState(implicit_defaults.hygov);
-        setAnswerKeyState(explicit_defaults.hygov);
-        if (implicit_defaults.evaluate() != 0)
-        {
-          success = false;
-        }
-        if (explicit_defaults.evaluate() != 0)
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(implicit_defaults.hygov.getResidual(),
-                             copyVector(explicit_defaults.hygov.getResidual()),
-                             "documented-default dynamic residual"))
-        {
-          success = false;
-        }
-        return success;
-      }
-
-      template <External variable>
-      bool unlinkedSignalRejected() const
-      {
-        PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
-        Fixture<ScalarT>                          fixture(makeData());
-        fixture.hygov.getPorts().in.template get<variable>().connect(&unlinked_node);
-        return !fixture.hygov.verify().passed();
-      }
-
-      template <typename VectorT>
-      std::vector<RealT> copyVector(const VectorT& vector) const
-      {
-        const auto* values = vector.getData();
-        return std::vector<RealT>(values,
-                                  values + static_cast<size_t>(vector.getSize()));
-      }
-
-      template <typename VectorT>
-      bool vectorUnchanged(const VectorT&            vector,
-                           const std::vector<RealT>& snapshot,
-                           const char*               what) const
-      {
-        bool        success = true;
-        const auto* values  = vector.getData();
-        for (size_t i = 0; i < snapshot.size(); ++i)
-        {
-          if (!rowMatches(static_cast<RealT>(values[i]), snapshot[i], what, i, "changed"))
-          {
-            success = false;
-          }
-        }
-        return success;
-      }
-
-      /// An initialization input retains exactly the value supplied by its
-      /// owner, including signed infinities and NaN.
-      bool scalarPreserved(RealT       actual,
-                           RealT       expected,
-                           const char* what,
-                           size_t      row) const
-      {
-        bool ret = actual == expected;
-        if (std::isnan(expected))
-        {
-          ret = std::isnan(actual);
-        }
-        if (!ret)
-        {
-          std::cout << "HYGOV " << what << " row " << row
-                    << " changed mismatch: " << actual << " != " << expected << "\n";
-        }
-        return ret;
-      }
-
-      /// Fill the state and derivative with a recognizable ramp, then restore
-      /// the aliased pmech entry, so any write by a rejected initialization
-      /// is visible.
-      void poisonState(Fixture<ScalarT>& fixture, RealT pmech) const
-      {
-        auto* y  = fixture.hygov.y().getData();
-        auto* yp = fixture.hygov.yp().getData();
-        for (size_t i = 0; i < static_cast<size_t>(fixture.hygov.y().getSize()); ++i)
-        {
-          y[i]  = 0.125 + 0.01 * static_cast<RealT>(i);
-          yp[i] = -0.25 - 0.01 * static_cast<RealT>(i);
-        }
-        fixture.setPmech(pmech);
-        fixture.hygov.y().setDataUpdated();
-        fixture.hygov.yp().setDataUpdated();
-      }
-
-      /// Initialization must fail and leave the poisoned state, the seeded
-      /// pmech value, and every supplied input untouched.
-      bool initializationRejectedAtomically(const Data&         data,
-                                            RealT               pmech,
-                                            const ExternalRows& inputs,
-                                            const char*         label) const
-      {
-        Fixture<ScalarT> fixture(data);
-        fixture.attachAllInputs();
-        for (const auto& [port, value] : inputs)
-        {
-          fixture.input(port) = static_cast<ScalarT>(value);
-        }
-        if (!fixture.prepare(pmech))
-        {
-          return false;
-        }
-
-        poisonState(fixture, pmech);
-        const auto y_before  = copyVector(fixture.hygov.y());
-        const auto yp_before = copyVector(fixture.hygov.yp());
-
-        bool success = true;
-        if (fixture.hygov.initialize() == 0)
-        {
-          std::cout << "Expected initialization rejection: " << label << "\n";
-          success = false;
-        }
-
-        if (!scalarMatches(fixture.pmech(), pmech, "rejected pmech preservation"))
-        {
-          success = false;
-        }
-        for (const auto& [port, value] : inputs)
-        {
-          if (!scalarPreserved(static_cast<RealT>(fixture.input(port)),
-                               value,
-                               "external input",
-                               static_cast<size_t>(port)))
-          {
-            success = false;
-          }
-        }
-        if (!vectorUnchanged(fixture.hygov.y(), y_before, "state"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.hygov.yp(), yp_before, "derivative"))
-        {
-          success = false;
-        }
-        return success;
-      }
-
-      /// Write state rows and publish the update, folding in the
-      /// setDataUpdated() that a hand-written write block has to remember.
-      template <typename T>
-      void setState(PhasorDynamics::Governor::Hygov<T, IdxT>& hygov,
-                    const InternalRows&                       rows) const
-      {
-        auto* y = hygov.y().getData();
-        for (const auto& [variable, value] : rows)
-        {
-          y[static_cast<size_t>(variable)] = static_cast<T>(value);
-        }
-        hygov.y().setDataUpdated();
-      }
-
-      template <typename T>
-      void setDerivative(PhasorDynamics::Governor::Hygov<T, IdxT>& hygov,
-                         const InternalRows&                       rows) const
-      {
-        auto* yp = hygov.yp().getData();
-        for (const auto& [variable, value] : rows)
-        {
-          yp[static_cast<size_t>(variable)] = static_cast<T>(value);
-        }
-        hygov.yp().setDataUpdated();
-      }
-
-      /// Evaluate each scenario on a fresh fixture to prevent state leakage.
-      template <size_t size>
-      bool runResidualCases(const Data&                           data,
-                            RealT                                 pmech,
-                            const std::array<ResidualCase, size>& cases) const
-      {
-        bool success = true;
-        for (const auto& test_case : cases)
-        {
-          Fixture<ScalarT> fixture(data);
-          fixture.attachAllInputs();
-          if (!fixture.initialize(pmech))
-          {
-            success = false;
-            continue;
-          }
-          for (const auto& [port, value] : test_case.inputs)
-          {
-            fixture.input(port) = static_cast<ScalarT>(value);
-          }
-          setState(fixture.hygov, test_case.state);
-          setDerivative(fixture.hygov, test_case.derivative);
-          if (fixture.evaluate() != 0)
-          {
-            success = false;
-          }
-          if (!residualsMatch(fixture.hygov, test_case.expected, test_case.label))
-          {
-            success = false;
-          }
-        }
-        return success;
-      }
-
-      /// Compare one named row and report mismatches consistently.
-      bool rowMatches(RealT       actual,
-                      RealT       expected,
-                      const char* what,
-                      size_t      row,
-                      const char* context) const
-      {
-        if (isEqual(actual, expected, kTol))
-        {
-          return true;
-        }
-        std::cout << "HYGOV " << what << " row ";
-        if (row < kRowNames.size())
-        {
-          std::cout << kRowNames[row];
-        }
-        else
-        {
-          std::cout << row;
-        }
-        std::cout << ' ' << context << " mismatch: "
-                  << std::setprecision(std::numeric_limits<RealT>::max_digits10)
-                  << actual << " != " << expected << '\n';
-        return false;
-      }
-
-      template <typename VectorT, typename RowsT>
-      bool rowsMatch(const VectorT& vector,
-                     const RowsT&   rows,
-                     const char*    what,
-                     const char*    context) const
-      {
-        bool        success = true;
-        const auto* values  = vector.getData();
-        for (const auto& [variable, expected] : rows)
-        {
-          const auto row = static_cast<size_t>(variable);
-          if (!rowMatches(static_cast<RealT>(values[row]), expected, what, row, context))
-          {
-            success = false;
-          }
-        }
-        return success;
-      }
-
-      bool residualsMatch(const HygovT&       hygov,
-                          const InternalRows& rows,
-                          const char*         context = "") const
-      {
-        return rowsMatch(hygov.getResidual(), rows, "residual", context);
-      }
-
-      template <size_t size>
-      bool residualsMatch(const HygovT&                        hygov,
-                          const std::array<InternalRow, size>& rows,
-                          const char*                          context = "") const
-      {
-        return rowsMatch(hygov.getResidual(), rows, "residual", context);
-      }
-
-      bool stateMatches(const HygovT&       hygov,
-                        const InternalRows& rows,
-                        const char*         context = "") const
-      {
-        return rowsMatch(hygov.y(), rows, "state", context);
-      }
-
-      /// The model sits at a steady state: every residual and every
-      /// derivative is zero.
-      bool allResidualsZero(const HygovT& hygov) const
-      {
-        bool        success = true;
-        const auto* f       = hygov.getResidual().getData();
-        const auto* yp      = hygov.yp().getData();
-        for (size_t row = 0; row < static_cast<size_t>(hygov.getResidual().getSize()); ++row)
-        {
-          if (!rowMatches(static_cast<RealT>(f[row]), 0.0, "residual", row, "at rest"))
-          {
-            success = false;
-          }
-          if (!rowMatches(static_cast<RealT>(yp[row]), 0.0, "derivative", row, "at rest"))
-          {
-            success = false;
-          }
-        }
-        return success;
-      }
-
-      bool scalarMatches(ScalarT     actual,
-                         ScalarT     expected,
-                         const char* label,
-                         ScalarT     tolerance = kTol) const
-      {
-        if (isEqual(actual, expected, tolerance))
-        {
-          return true;
-        }
-        std::cout << label << " mismatch: "
-                  << std::setprecision(std::numeric_limits<RealT>::max_digits10)
-                  << actual << " != " << expected << "\n";
-        return false;
-      }
-
-      /// @todo Remove and setup the test to not rely on explicit variable numbering
-      void numberVariables(Fixture<DependencyTracking::Variable>& fixture) const
-      {
-        auto* y  = fixture.hygov.y().getData();
-        auto* yp = fixture.hygov.yp().getData();
-
-        const auto model_size = static_cast<size_t>(fixture.hygov.size());
-        for (size_t i = 0; i < model_size; ++i)
-        {
-          y[i].setVariableNumber(2 * i);
-          yp[i].setVariableNumber(2 * i + 1);
-        }
-        for (auto port : Utilities::enum_values<External>())
-        {
-          fixture.input(port).setVariableNumber(2 * fixture.inputIndex(port));
-        }
-
-        fixture.hygov.y().setDataUpdated();
-        fixture.hygov.yp().setDataUpdated();
-      }
-
-#ifdef GRIDKIT_ENABLE_ENZYME
-      template <typename JacobianRowsT>
-      bool jacobianContains(const JacobianRowsT& rows,
-                            Internal             row_variable,
-                            Internal             column_variable,
-                            const char*          what) const
-      {
-        const auto row    = static_cast<size_t>(row_variable);
-        const auto column = static_cast<size_t>(column_variable);
-        if (row < rows.size() && rows[row].count(column) == 1)
-        {
-          return true;
-        }
-        std::cout << "HYGOV " << what << " Jacobian row " << row
-                  << " is missing column " << column << "\n";
-        return false;
-      }
-
-      std::vector<DependencyTracking::Variable::DependencyMap> dependencyTrackingJacobian(
-          const Data& data,
-          RealT       gate,
-          TestStatus& success) const
-      {
-        using DepVar = DependencyTracking::Variable;
-
-        Fixture<DepVar> fixture(data);
-        fixture.attachAllInputs();
-        success *= fixture.initialize(0.4);
-        setAnswerKeyInputs(fixture);
-        setAnswerKeyState(fixture.hygov);
-        setState(fixture.hygov, {{Internal::G, gate}});
-        numberVariables(fixture);
-        fixture.hygov.updateTime(0.0, 1.0);
-        success *= (fixture.evaluate() == 0);
-        success *= (fixture.hygov.evaluateJacobian() == 0);
-
-        return MapFromCsr(fixture.hygov.getCsrJacobian());
-      }
-
-      std::vector<DependencyTracking::Variable::DependencyMap> enzymeJacobian(
-          const Data& data,
-          RealT       gate,
-          TestStatus& success) const
-      {
-        Fixture<ScalarT> fixture(data);
-        fixture.attachAllInputs();
-        success *= fixture.initialize(0.4);
-        setAnswerKeyInputs(fixture);
-        setAnswerKeyState(fixture.hygov);
-        setState(fixture.hygov, {{Internal::G, gate}});
-        fixture.hygov.updateTime(0.0, 1.0);
-        success *= (fixture.evaluate() == 0);
-        success *= (fixture.hygov.setSignalIndices() == 0);
-        success *= (fixture.hygov.evaluateJacobian() == 0);
-        success *= (fixture.hygov.constructCsr() == 0);
-
-        return MapFromCsr(fixture.hygov.getCsrJacobian());
-      }
-#endif
     };
   } // namespace Testing
 } // namespace GridKit

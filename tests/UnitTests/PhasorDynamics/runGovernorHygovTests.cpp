@@ -6,16 +6,13 @@ int main()
 
   GridKit::Testing::GovernorHygovTests<double, size_t> test;
 
+  result += test.component();
   result += test.validation();
-  result += test.initializationAndSignals();
-  result += test.initializationDomain();
-  result += test.initializationExactness();
-  result += test.residualEquations();
-  result += test.governorControl();
-  result += test.turbineDynamics();
-#ifdef GRIDKIT_ENABLE_ENZYME
-  result += test.jacobian();
-#endif
+  result += test.operatingPoint();
+  result += test.equations();
+  result += test.limits();
+  result += test.gateCurve();
+  result += test.monitors();
 
   return result.summary();
 }
