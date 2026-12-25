@@ -241,7 +241,7 @@ namespace GridKit
 
     void CliArgsImpl::parseArgs(int argc, const char* argv[])
     {
-      app_name_   = std::filesystem::path(argv[0]).filename();
+      app_name_   = std::filesystem::path(argv[0]).filename().string();
       bool status = true;
 
       // Current argument (may involve multiple tokens)

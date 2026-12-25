@@ -1,0 +1,27 @@
+diff --git a/enzyme/Enzyme/FunctionUtils.cpp b/enzyme/Enzyme/FunctionUtils.cpp
+--- a/enzyme/Enzyme/FunctionUtils.cpp
++++ b/enzyme/Enzyme/FunctionUtils.cpp
+@@ -8475,6 +8475,23 @@
+         if (!isConditionalBranch(br)) {
+           continue;
+         }
++        // A sparse store can turn a select into a triangle in either
++        // direction. Recover its condition when both values are already
++        // available at the branch, without speculating any instructions.
++        auto *arm = PN->getIncomingBlock(1 - i);
++        auto *merge = PN->getParent();
++        if (prev != merge && arm->getSinglePredecessor() == prev &&
++            arm->getSingleSuccessor() == merge &&
++            DT.dominates(PN->getIncomingValue(1 - i), br)) {
++          auto *onTrue = PN->getIncomingValue(i);
++          auto *onFalse = PN->getIncomingValue(1 - i);
++          if (br->getSuccessor(0) == arm)
++            std::swap(onTrue, onFalse);
++          auto *sel = pushcse(B.CreateSelect(getBranchCondition(br), onTrue,
++                                             onFalse, "tphisel." + cur->getName()));
++          replaceAndErase(cur, sel);
++          return "TPhiSel";
++        }
+         if (br->getSuccessor(0) != PN->getParent()) {
+           continue;
+         }

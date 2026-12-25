@@ -327,7 +327,7 @@ namespace GridKit
         if (!data.output_file.empty())
         {
           // Add study output file to model if one did not already exist
-          data.model_data.monitor_sink.emplace_back(csv, data.output_file, ",", data.output_layout);
+          data.model_data.monitor_sink.emplace_back(csv, data.output_file.string(), ",", data.output_layout);
         }
       }
       else
@@ -336,20 +336,29 @@ namespace GridKit
         {
           data.output_file = model_output_file;
         }
-        else
+        else if (data.output_file != model_output_file)
         {
-          // If model file already specifies a CSV output file, then the study
-          // output file must be a symlink to the model output file
-          if (exists(data.output_file))
+          // The model and study names must refer to the same CSV file.
+          if (fs::exists(data.output_file))
           {
-            if ((!is_symlink(data.output_file)) || (read_symlink(data.output_file) != model_output_file))
+            if (!fs::equivalent(data.output_file, model_output_file))
             {
               Log::error() << "Study output file not usable" << std::endl;
             }
           }
           else
           {
+#ifdef _WIN32
+            // Windows symlinks can require elevated privileges. A hard link
+            // needs an existing file, which the monitor normally opens later.
+            if (!fs::exists(model_output_file))
+            {
+              std::ofstream{model_output_file, std::ios::app};
+            }
+            fs::create_hard_link(model_output_file, data.output_file);
+#else
             fs::create_symlink(model_output_file, data.output_file);
+#endif
           }
         }
       }
@@ -437,8 +446,8 @@ namespace GridKit
       const auto& ref_file = study_data.reference_file;
       if (!out_file.empty() && !ref_file.empty())
       {
-        auto errorSet = Testing::compareCSV(out_file,
-                                            ref_file,
+        auto errorSet = Testing::compareCSV(out_file.string(),
+                                            ref_file.string(),
                                             study_data.error_type,
                                             study_data.abs_err_threshold);
 

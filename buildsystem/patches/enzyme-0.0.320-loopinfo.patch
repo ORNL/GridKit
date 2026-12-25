@@ -1,0 +1,15 @@
+diff --git a/enzyme/Enzyme/FunctionUtils.cpp b/enzyme/Enzyme/FunctionUtils.cpp
+index c0996db..0292c3a 100644
+--- a/enzyme/Enzyme/FunctionUtils.cpp
++++ b/enzyme/Enzyme/FunctionUtils.cpp
+@@ -10116,7 +10116,9 @@ void fixSparseIndices(llvm::Function &F, llvm::FunctionAnalysisManager &FAM,
+     assert(induct_idx != -1);
+     assert(off_idx != -1);
+ 
+-    auto L2 = LI.getLoopFor(F2->getEntryBlock().getSingleSuccessor());
++    DominatorTree DT2(*F2);
++    LoopInfo LI2(DT2);
++    auto L2 = LI2.getLoopFor(F2->getEntryBlock().getSingleSuccessor());
+     auto new_idx = F2->getArg(induct_idx);
+     auto L2Header = L2->getHeader();
+     auto new_lidx = L2->getCanonicalInductionVariable();
