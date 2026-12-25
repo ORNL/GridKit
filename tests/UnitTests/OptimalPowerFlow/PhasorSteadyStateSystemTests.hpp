@@ -7,6 +7,8 @@
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
+#include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
@@ -92,8 +94,8 @@ namespace GridKit
           success *= !tag[i] && isEqual(g_lower[i], 0.0) && isEqual(g_upper[i], 0.0);
         }
 
-        auto*       machine = system.getGenrou("machine");
-        const auto* load    = system.getLoad("load");
+        auto*       machine = system.getDevice<OPF::PhasorSteadyState::Genrou>("machine");
+        const auto* load    = system.getDevice<OPF::Load>("load");
         system.getBus(1)->fixVariable(static_cast<IdxT>(OPF::BusInternalVariables::VR), 1.0);
         system.getBus(1)->fixVariable(static_cast<IdxT>(OPF::BusInternalVariables::VI), 0.0);
         success *= machine->signal(GenrouSignalOutputs::speed).variableIndex() == 4;
@@ -165,12 +167,12 @@ namespace GridKit
           success *= isEqual(system.g().getData()[i], 0.0, kTol);
         }
 
-        const auto* machine  = system.getGenrou("machine");
+        const auto* machine  = system.getDevice<OPF::PhasorSteadyState::Genrou>("machine");
         const auto [ir, ii]  = system.getBus(1)->current(machine->P(), machine->Q());
         success             *= isEqual(ir, 0.0, kTol) && isEqual(ii, 0.0, kTol);
         success             *= system.evaluateObjective() == 0 && isEqual(system.f(), 0.0);
         success             *= throws<std::invalid_argument>([&]()
-                                                 { system.getGenrou("machine")->fixVariable(static_cast<IdxT>(GenrouInternalVariables::P), 0.5); });
+                                                 { system.getDevice<OPF::PhasorSteadyState::Genrou>("machine")->fixVariable(static_cast<IdxT>(GenrouInternalVariables::P), 0.5); });
 
         return success.report(__func__);
       }
@@ -194,8 +196,8 @@ namespace GridKit
         data.genrou[1].signal_outputs[GenrouSignalOutputs::speed] = NUMBER;
 
         SystemT     system(data);
-        const auto* reader  = system.getGenrou("machine");
-        const auto* source  = system.getGenrou("second machine");
+        const auto* reader  = system.getDevice<OPF::PhasorSteadyState::Genrou>("machine");
+        const auto* source  = system.getDevice<OPF::PhasorSteadyState::Genrou>("second machine");
         success            *= system.verify().passed();
         success            *= reader->signal(GenrouSignalInputs::pmech).variableIndex()
                    == source->signal(GenrouSignalOutputs::speed).variableIndex();
@@ -400,8 +402,8 @@ namespace GridKit
           success *= system.tag()[i] || isEqual(system.g().getData()[i], 0.0, kTol);
         }
 
-        const auto* load                     = system.getLoad("load");
-        const auto* machine                  = system.getGenrou("machine");
+        const auto* load                     = system.getDevice<OPF::Load>("load");
+        const auto* machine                  = system.getDevice<OPF::PhasorSteadyState::Genrou>("machine");
         const auto [load_ir, load_ii]        = system.getBus(2)->current(load->P(), load->Q());
         const auto [machine_ir, machine_ii]  = system.getBus(1)->current(machine->P(), machine->Q());
         success                             *= isEqual(load_ir, -0.7, kTol) && isEqual(load_ii, 0.1, kTol);

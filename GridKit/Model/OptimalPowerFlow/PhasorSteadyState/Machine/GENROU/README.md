@@ -21,6 +21,8 @@ $u$               | [-]    | `in_service` | Service status                      
 
 - $S^\mathrm{base} > 0$
 - $X_d \ne X_\ell$
+- $X''_d = X''_q$
+- $S_{10} = S_{12} = 0$ or $0 \le S_{10} < S_{12}$
 
 ### Model Derived Parameters
 
@@ -102,8 +104,7 @@ f &\mathrel{+}= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \dfrac{P^2 + Q^2}{|V|^2}
 \end{aligned}
 ```
 
-The state has no machine power, so the objective selects the dispatch, which is
-zero out of service.
+The objective selects the dispatch.
 
 ### Internal Constraints
 
@@ -118,13 +119,22 @@ zero out of service.
 \end{aligned}
 ```
 
+Out of service:
+
+```math
+\begin{aligned}
+0 &= P \\
+0 &= Q
+\end{aligned}
+```
+
 #### Inequality
 
 None.
 
 ### External Constraints
 
-Power into the bus, added to its balance:
+Power injection terms that enter the power balance of the bus:
 
 ```math
 \begin{aligned}

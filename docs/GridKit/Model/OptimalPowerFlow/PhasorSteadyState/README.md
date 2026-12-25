@@ -1,4 +1,4 @@
-# Steady State of a PhasorDynamics Case
+# Phasor Steady State
 
 ```{toctree}
 :maxdepth: 1
