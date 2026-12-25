@@ -5,10 +5,8 @@
 
 #pragma once
 
-#include <array>
 #include <cstddef>
 
-#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/LoadData.hpp>
 
@@ -42,18 +40,14 @@ namespace GridKit
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
       using ModelDataT = LoadData<RealT, IdxT>;
-      using BusT       = Bus<scalar_type, index_type>;
 
     public:
       using InternalVariablesT   = Utilities::EmptyEnum;
       using ExternalVariablesT   = LoadExternalVariables;
       using InternalConstraintsT = Utilities::EmptyEnum;
       using ExternalConstraintsT = LoadExternalConstraints;
-
-      static constexpr std::array<IdxT, Utilities::enum_size<LoadPorts>()> NUM_PORT_VARIABLES{
-          BusT::NUM_SHARED_VARIABLES};
-      static constexpr std::array<IdxT, Utilities::enum_size<LoadPorts>()> NUM_PORT_CONSTRAINTS{
-          BusT::NUM_SHARED_CONSTRAINTS};
+      using BusesT               = LoadBuses;
+      using SignalInputsT        = LoadSignalInputs;
 
       explicit Load(const ModelDataT& data);
 

@@ -290,7 +290,7 @@ namespace GridKit
                                          { return SystemT(invalid).verify(); });
 
         auto missing = SystemTestData::data();
-        missing.generator[0].ports.clear();
+        missing.generator[0].buses.clear();
         success *= configurationRejected([&]()
                                          { return SystemT(missing).verify(); });
 
@@ -300,7 +300,7 @@ namespace GridKit
                                          { return SystemT(duplicate).verify(); });
 
         auto unknown                                = SystemTestData::data();
-        unknown.load[0].ports[OPF::LoadPorts::bus]  = 99;
+        unknown.load[0].buses[OPF::LoadBuses::bus]  = 99;
         success                                    *= configurationRejected([&]()
                                          { return SystemT(unknown).verify(); });
 
@@ -320,7 +320,7 @@ namespace GridKit
         success *= isEqual(std::get<RealT>(data.bus[1].parameters.at(OPF::BusParameters::Vmin)), 0.95);
         success *= isEqual(std::get<RealT>(data.bus[1].parameters.at(OPF::BusParameters::B)), 0.1);
 
-        success *= data.branch.size() == 1 && data.branch[0].ports.at(OPF::BranchPorts::bus2) == 2;
+        success *= data.branch.size() == 1 && data.branch[0].buses.at(OPF::BranchBuses::bus2) == 2;
         success *= isEqual(std::get<RealT>(data.branch[0].parameters.at(OPF::BranchParameters::Smax)), 0.6);
         success *= !data.branch[0].parameters.contains(OPF::BranchParameters::tap);
 
@@ -341,33 +341,25 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// A component has one bus port and one signal input, and connects before allocation
       TestOutcome connections()
       {
-        TestStatus success        = true;
-        auto       owner_ptr      = std::make_unique<EqualityOwner>();
-        auto       component_ptr  = std::make_unique<CoupledComponent>();
-        auto&      owner          = *owner_ptr;
-        auto&      component      = *component_ptr;
-        success                  *= component.connect(0, owner, {1, 1}) == 0;
-        success                  *= component.connect(1, owner) == 0;
-        success                  *= component.connect(2, owner) == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success     *= component.connect(3, owner) != 0;
-        success     *= component.connect(0, owner, {2, 0}) != 0;
-        success     *= component.connect(0, owner, {0, 2}) != 0;
-        success     *= component.connect(0, owner, {INVALID_INDEX<IdxT>, 0}) != 0;
-        success     *= component.ports()[0].offset.variables == 1;
-        success     *= component.ports()[0].offset.constraints == 1;
-        auto system  = makeSystem<RealT>(std::move(owner_ptr), std::move(component_ptr));
-        success     *= system.allocate() == 0 && system.initialize() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= component.connect(1, owner, {1, 0}) != 0;
+        TestStatus success = true;
+
+        auto  bus_owner        = std::make_unique<OPF::Bus<RealT, IdxT>>(OPF::BusData<RealT, IdxT>{});
+        auto  component_owner  = std::make_unique<CoupledComponent>();
+        auto& bus              = *bus_owner;
+        auto& component        = *component_owner;
+        success               *= component.connect(0, bus) == 0;
+        success               *= component.connect(1, bus) != 0;
+        success               *= component.connect(0, SignalT::variable(1)) == 0;
+        success               *= component.connect(1, SignalT::variable(1)) != 0;
+        success               *= component.connect(0, SignalT::variable(0, 2)) != 0;
+
+        auto system  = makeSystem<RealT>(std::move(bus_owner), std::move(component_owner));
+        success     *= system.allocate() == 0;
+        success     *= component.connect(0, bus) != 0;
+        success     *= component.connect(0, SignalT::variable(1)) != 0;
         return success.report(__func__);
       }
 
@@ -389,9 +381,9 @@ namespace GridKit
         }
         success               *= isEqual(system.f(), 18.5);
         const RealT* gradient  = system.gradient().getData();
-        success               *= isEqual(gradient[0], 3.0);
-        success               *= isEqual(gradient[1], 2.0);
-        success               *= isEqual(gradient[2], 5.0);
+        success               *= isEqual(gradient[0], 3.0) && isEqual(gradient[1], 0.0);
+        success               *= isEqual(gradient[2], 2.0) && isEqual(gradient[3], 0.0);
+        success               *= isEqual(gradient[4], 5.0);
         return success.report(__func__);
       }
 
@@ -406,12 +398,12 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        success *= system.tag() == std::vector<bool>{false, false, false, true};
-        for (IdxT i = 0; i < 3; ++i)
+        success *= system.tag() == std::vector<bool>{false, false, true, false, false, true, false, true};
+        for (const IdxT i : std::array<IdxT, 5>{0, 1, 3, 4, 6})
         {
           success *= isEqual(system.gLower().getData()[i], ZERO<RealT>) && isEqual(system.gUpper().getData()[i], ZERO<RealT>);
         }
-        success *= std::isinf(system.gLower().getData()[3]) && std::isinf(system.gUpper().getData()[3]);
+        success *= std::isinf(system.gLower().getData()[7]) && std::isinf(system.gUpper().getData()[7]);
 
         setVariables(system, COUPLED_X);
         success *= system.evaluateConstraints() == 0;
@@ -420,16 +412,16 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        const RealT* g     = system.g().getData();
-        success           *= isEqual(g[0], 20.0);
-        success           *= isEqual(g[1], -4.0);
-        success           *= isEqual(g[2], 15.0);
-        success           *= isEqual(g[3], 31.0);
+        constexpr std::array<RealT, 8> G{16.0, 5.0, 5.0, 0.0, 0.0, 10.0, 10.0, 31.0};
+        for (IdxT i = 0; i < G.size(); ++i)
+        {
+          success *= isEqual(system.g().getData()[i], G[i]);
+        }
         const auto actual  = MapFromCsr(system.getCsrJacobian());
-        success           *= isEqual(actual.at(0), DependencyMap{{0, 5.0}, {2, 2.0}}, kTol);
-        success           *= isEqual(actual.at(1), DependencyMap{{0, 3.0}, {1, 2.0}}, kTol);
-        success           *= isEqual(actual.at(2), DependencyMap{{1, 5.0}, {2, 3.0}}, kTol);
-        success           *= isEqual(actual.at(3), DependencyMap{{0, 3.0}, {1, 2.0}, {2, 10.0}}, kTol);
+        success           *= isEqual(actual.at(0), DependencyMap{{0, 11.0}, {1, 4.0}, {2, 2.0}}, kTol);
+        success           *= isEqual(actual.at(1), DependencyMap{{0, -8.0}, {1, -4.0}, {2, 5.0}, {4, 3.0}}, kTol);
+        success           *= isEqual(actual.at(6), DependencyMap{{0, 5.0}, {4, 2.0}}, kTol);
+        success           *= isEqual(actual.at(7), DependencyMap{{0, 3.0}, {2, 2.0}, {4, 10.0}}, kTol);
         return success.report(__func__);
       }
 
@@ -450,12 +442,15 @@ namespace GridKit
           return success.report(__func__);
         }
         const auto actual  = MapFromCsr(system.getCsrHessian());
-        success           *= actual.at(0).empty();
-        success           *= isEqual(actual.at(1), DependencyMap{{0, 18.0}}, kTol);
-        success           *= isEqual(actual.at(2), DependencyMap{{0, 3.0}, {1, 7.0}, {2, 24.0}}, kTol);
+        success           *= isEqual(actual.at(0), DependencyMap{{0, -6.0}}, kTol);
+        success           *= isEqual(actual.at(1), DependencyMap{{1, -6.0}}, kTol);
+        success           *= isEqual(actual.at(2), DependencyMap{{0, 16.0}, {2, 2.0}}, kTol);
+        success           *= isEqual(actual.at(3), DependencyMap{{3, 2.0}}, kTol);
+        success           *= isEqual(actual.at(4), DependencyMap{{0, 7.0}, {2, 5.0}, {4, 24.0}}, kTol);
         return success.report(__func__);
       }
 
+      /// The signal is the bus voltage that the component also reads at its bus port
       TestOutcome repeatedVariables()
       {
         TestStatus success  = true;
@@ -474,55 +469,80 @@ namespace GridKit
           return success.report(__func__);
         }
         const RealT* gradient  = system.gradient().getData();
-        success               *= isEqual(gradient[0], 0.0);
-        success               *= isEqual(gradient[1], 6.0);
-        success               *= isEqual(gradient[2], 5.0);
+        success               *= isEqual(gradient[0], 4.0) && isEqual(gradient[1], 0.0);
+        success               *= isEqual(gradient[2], 0.0) && isEqual(gradient[3], 0.0);
+        success               *= isEqual(gradient[4], 5.0);
         const auto actual      = MapFromCsr(system.getCsrHessian());
-        success               *= actual.at(0).empty();
-        success               *= isEqual(actual.at(1), DependencyMap{{1, 36.0}}, kTol);
-        success               *= isEqual(actual.at(2), DependencyMap{{1, 10.0}, {2, 24.0}}, kTol);
+        success               *= isEqual(actual.at(0), DependencyMap{{0, 26.0}}, kTol);
+        success               *= isEqual(actual.at(2), DependencyMap{{2, 2.0}}, kTol);
+        success               *= isEqual(actual.at(4), DependencyMap{{0, 12.0}, {4, 24.0}}, kTol);
         return success.report(__func__);
       }
 
+      /// The bus and the signal must belong to the system
       TestOutcome connectionOwnership()
       {
-        TestStatus    success = true;
-        EqualityOwner owner;
-        auto          component = std::make_unique<CoupledComponent>();
-        for (IdxT port = 0; port < CoupledComponent::NUM_PORT_VARIABLES.size(); ++port)
+        TestStatus success = true;
+
+        const OPF::Bus<RealT, IdxT> other(OPF::BusData<RealT, IdxT>{});
+
+        const auto verified = [&](bool own_bus, const SignalT& signal)
         {
-          success *= component->connect(port, owner) == 0;
-          if (!success)
+          auto bus       = std::make_unique<OPF::Bus<RealT, IdxT>>(OPF::BusData<RealT, IdxT>{});
+          auto component = std::make_unique<CoupledComponent>();
+          component->connect(0, other);
+          if (own_bus)
           {
-            return success.report(__func__);
+            component->connect(0, *bus);
           }
-        }
-        auto system  = makeSystem<RealT>(std::move(component));
-        success     *= !system.verify().passed();
-        success     *= system.allocate() != 0;
+          component->connect(0, signal);
+          return makeSystem<RealT>(std::move(bus), std::move(component)).verify().passed();
+        };
+
+        // Two bus variables and one of the component
+        success *= verified(true, SignalT::variable(2));
+        success *= !verified(false, SignalT::variable(2));
+        success *= !verified(true, SignalT::variable(3));
+        success *= !verified(true, SignalT::input(0));
+
+        auto unconnected  = makeSystem<RealT>(std::make_unique<CoupledComponent>());
+        success          *= !unconnected.verify().passed();
+        success          *= unconnected.allocate() != 0;
         return success.report(__func__);
       }
 
     private:
-      static constexpr std::array<RealT, 3> COUPLED_X{2.0, 3.0, 5.0};
-      static constexpr std::array<RealT, 4> COUPLED_LAMBDA{3.0, 5.0, 7.0, 11.0};
+      // Bus 1 Vr, Vi. Bus 2 Vr, Vi. Component X.
+      static constexpr std::array<RealT, 5> COUPLED_X{2.0, 1.0, 3.0, 1.0, 5.0};
 
+      // Bus 1 P, Q, VM2. Bus 2 P, Q, VM2. Component C, D.
+      static constexpr std::array<RealT, 8> COUPLED_LAMBDA{3.0, 5.0, 1.0, 1.0, 1.0, 1.0, 7.0, 11.0};
+
+      /// Component at bus 1, a shunt, that reads the real voltage of bus 2, or of bus 1 if `repeated`
       static SystemT coupledSystem(bool repeated = false)
       {
-        auto owner           = std::make_unique<EqualityOwner>();
-        auto component       = std::make_unique<CoupledComponent>();
-        IdxT variable_offset = 0;
+        OPF::BusData<RealT, IdxT> shunt;
+        shunt.number                            = 1;
+        shunt.parameters[OPF::BusParameters::G] = -2.0;
+        shunt.parameters[OPF::BusParameters::B] = -2.0;
+
+        OPF::BusData<RealT, IdxT> remote;
+        remote.number = 2;
+
+        auto bus1      = std::make_unique<OPF::Bus<RealT, IdxT>>(shunt);
+        auto bus2      = std::make_unique<OPF::Bus<RealT, IdxT>>(remote);
+        auto component = std::make_unique<CoupledComponent>();
+        IdxT variable  = 2;
         if (repeated)
         {
-          variable_offset = 1;
+          variable = 0;
         }
-        if (component->connect(0, *owner, {1, 1}) != 0
-            || component->connect(1, *owner, {variable_offset, 0}) != 0
-            || component->connect(2, *owner) != 0)
+        if (component->connect(0, *bus1) != 0
+            || component->connect(0, SignalT::variable(variable)) != 0)
         {
           throw std::invalid_argument("Invalid component test connections");
         }
-        return makeSystem<RealT>(std::move(owner), std::move(component));
+        return makeSystem<RealT>(std::move(bus1), std::move(bus2), std::move(component));
       }
 
       static constexpr RealT SIGMA        = 0.7;

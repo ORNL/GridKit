@@ -68,15 +68,35 @@ namespace GridKit
       bus.parameters = readParameters<BusParameters, RealT, IdxT>(j.at("params"), std::format("bus {}", bus.number));
     }
 
-    template <typename RealT, typename IdxT, typename Parameters, typename Ports>
-    void from_json(const json& j, ComponentData<RealT, IdxT, Parameters, Ports>& device)
+    /// Bus or signal number at each port of `device`
+    template <typename RealT, typename IdxT, typename... EnumsT>
+    void readPorts(const json& ports, ComponentData<RealT, IdxT, EnumsT...>& device)
+    {
+      using DataT = ComponentData<RealT, IdxT, EnumsT...>;
+
+      for (const auto& [key, value] : ports.items())
+      {
+        if (const auto input = Utilities::enum_cast<typename DataT::SignalInputs>(key))
+        {
+          value.get_to(device.signal_inputs[*input]);
+        }
+        else if (const auto output = Utilities::enum_cast<typename DataT::SignalOutputs>(key))
+        {
+          value.get_to(device.signal_outputs[*output]);
+        }
+        else
+        {
+          value.get_to(device.buses[enumKey<typename DataT::Buses>(key, "port", device.id)]);
+        }
+      }
+    }
+
+    template <typename RealT, typename IdxT, typename Parameters, typename... PortsT>
+    void from_json(const json& j, ComponentData<RealT, IdxT, Parameters, PortsT...>& device)
     {
       j.at("id").get_to(device.id);
       device.parameters = readParameters<Parameters, RealT, IdxT>(j.at("params"), device.id);
-      for (const auto& [key, value] : j.at("ports").items())
-      {
-        value.get_to(device.ports[enumKey<Ports>(key, "port", device.id)]);
-      }
+      readPorts(j.at("ports"), device);
     }
 
     /// See the `README.md` in `GridKit/Model/OptimalPowerFlow`

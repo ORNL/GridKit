@@ -6,7 +6,6 @@
 #pragma once
 
 #include <cstddef>
-#include <map>
 
 #include <GridKit/Model/OptimalPowerFlow/ComponentData.hpp>
 
@@ -14,7 +13,7 @@ namespace GridKit
 {
   namespace OptimalPowerFlow
   {
-    namespace PhasorDynamics
+    namespace PhasorSteadyState
     {
       enum class GenrouParameters : size_t
       {
@@ -30,25 +29,33 @@ namespace GridKit
         in_service, ///< Service status
       };
 
-      enum class GenrouPorts : size_t
+      /// Buses of a round-rotor machine
+      enum class GenrouBuses : size_t
       {
-        bus,
+        bus, ///< Terminal bus
       };
 
-      enum class GenrouSignals : size_t
+      /// Signal inputs of a round-rotor machine
+      enum class GenrouSignalInputs : size_t
       {
         pmech, ///< Mechanical power on the system base [p.u.]
         efd,   ///< Field voltage [p.u.]
+      };
+
+      /// Signal outputs of a round-rotor machine
+      enum class GenrouSignalOutputs : size_t
+      {
         speed, ///< Speed deviation [p.u.]
       };
 
+      /// Data of a `Genrou`
       template <typename real_type, typename index_type>
-      struct GenrouData : ComponentData<real_type, index_type, GenrouParameters, GenrouPorts>
-      {
-        using Signals = GenrouSignals;
-
-        std::map<Signals, index_type> signals;
-      };
-    } // namespace PhasorDynamics
+      using GenrouData = ComponentData<real_type,
+                                       index_type,
+                                       GenrouParameters,
+                                       GenrouBuses,
+                                       GenrouSignalInputs,
+                                       GenrouSignalOutputs>;
+    } // namespace PhasorSteadyState
   } // namespace OptimalPowerFlow
 } // namespace GridKit

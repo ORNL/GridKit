@@ -12,25 +12,24 @@ The buses, branches, and loads are the [`Bus`](../Bus/README.md),
 `OptimalPowerFlow`. A `LoadZIP` uses its initial voltage as its nominal voltage,
 so its specified power is constant in the steady-state problem.
 
-Model                                           | Constraints     | Adds to signals
-------------------------------------------------|-----------------|----------------
-[`Genrou`](SynchronousMachine/GENROU/README.md) | Machine at rest | `pmech`, `efd`
+Model                                | Constraints     | Buses | Signal inputs  | Signal outputs
+-------------------------------------|-----------------|-------|----------------|---------------
+[`Genrou`](Machine/GENROU/README.md) | Machine at rest | `bus` | `pmech`, `efd` | `speed`
 
 Other classes and subsystems are unsupported.
 
 ## Ports
 
-Each signal port connects to a [`Signal`](Signal/README.md) by number. An
-unconnected port gets its own signal. At most one model can set a signal.
-A signal with no contribution is zero.
+A model has the ports of its PhasorDynamics model. Each signal has one source,
+and an open signal input is an unknown of the problem.
 
 ## State
 
-The example fixes the supplied bus voltages and machine signals. Each load's
+The example fixes the supplied bus voltages and signal inputs. Each load's
 `p` and `q` are injections into its bus, so OPF uses `-p` and `-q` as the demand.
 
-After `evaluateConstraints()`, `SystemModel::current(id)` returns the real and
-imaginary parts of the load or machine current into its bus on the system base.
+`Bus::current(P, Q)` returns the real and imaginary parts of the current of a
+load or machine into its bus on the system base.
 
 ```math
 i_\mathrm{r} = \frac{P V_\mathrm{r} + Q V_\mathrm{i}}{V_\mathrm{r}^2 + V_\mathrm{i}^2},

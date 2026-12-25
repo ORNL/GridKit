@@ -10,14 +10,14 @@
 
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/QuadraticRamp.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/Genrou.hpp>
+#include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/QuadraticRamp.hpp>
 
 namespace GridKit
 {
   namespace OptimalPowerFlow
   {
-    namespace PhasorDynamics
+    namespace PhasorSteadyState
     {
       template <typename scalar_type, typename index_type>
       Genrou<scalar_type, index_type>::Genrou(const ModelDataT& data)
@@ -69,46 +69,25 @@ namespace GridKit
         return this->toSystemBase((p * p + q * q) / v2);
       }
 
+      /// Machine at rest, in the frame of the terminal voltage
       template <typename scalar_type, typename index_type>
       [[gnu::always_inline]] void
       Genrou<scalar_type, index_type>::internalConstraints(const ScalarT* x,
                                                            const ScalarT* external,
                                                            ScalarT*       g) const
       {
-        const auto P          = static_cast<size_t>(GenrouInternalVariables::P);
-        const auto Q          = static_cast<size_t>(GenrouInternalVariables::Q);
-        const auto KSAT       = static_cast<size_t>(GenrouInternalVariables::KSAT);
-        const auto VR         = static_cast<size_t>(GenrouExternalVariables::VR);
-        const auto VI         = static_cast<size_t>(GenrouExternalVariables::VI);
-        const auto SATURATION = static_cast<size_t>(GenrouInternalConstraints::SATURATION);
-
-        const ScalarT p  = this->toComponentBase(u_ * x[P]);
-        const ScalarT q  = this->toComponentBase(u_ * x[Q]);
-        const ScalarT v2 = external[VR] * external[VR] + external[VI] * external[VI];
-
-        // Sub-transient flux in the frame of the terminal voltage, times its magnitude
-        const ScalarT psir = v2 + Ra_ * p + Xqpp_ * q;
-        const ScalarT psii = Xqpp_ * p - Ra_ * q;
-
-        g[SATURATION] = -x[KSAT] + SB_ * qramp(std::sqrt((psir * psir + psii * psii) / v2) - SA_);
-      }
-
-      /// Power into the bus, and the mechanical power and field voltage of the terminal current
-      template <typename scalar_type, typename index_type>
-      [[gnu::always_inline]] void
-      Genrou<scalar_type, index_type>::externalConstraints(const ScalarT* x,
-                                                           const ScalarT* external,
-                                                           ScalarT*       g) const
-      {
-        const auto P     = static_cast<size_t>(GenrouInternalVariables::P);
-        const auto Q     = static_cast<size_t>(GenrouInternalVariables::Q);
-        const auto KSAT  = static_cast<size_t>(GenrouInternalVariables::KSAT);
-        const auto VR    = static_cast<size_t>(GenrouExternalVariables::VR);
-        const auto VI    = static_cast<size_t>(GenrouExternalVariables::VI);
-        const auto DP    = static_cast<size_t>(GenrouExternalConstraints::DP);
-        const auto DQ    = static_cast<size_t>(GenrouExternalConstraints::DQ);
-        const auto PMECH = static_cast<size_t>(GenrouExternalConstraints::PMECH);
-        const auto EFD   = static_cast<size_t>(GenrouExternalConstraints::EFD);
+        const auto OMEGA       = static_cast<size_t>(GenrouInternalVariables::OMEGA);
+        const auto P           = static_cast<size_t>(GenrouInternalVariables::P);
+        const auto Q           = static_cast<size_t>(GenrouInternalVariables::Q);
+        const auto KSAT        = static_cast<size_t>(GenrouInternalVariables::KSAT);
+        const auto VR          = static_cast<size_t>(GenrouExternalVariables::VR);
+        const auto VI          = static_cast<size_t>(GenrouExternalVariables::VI);
+        const auto PM          = static_cast<size_t>(GenrouExternalVariables::PM);
+        const auto EFD         = static_cast<size_t>(GenrouExternalVariables::EFD);
+        const auto SYNCHRONOUS = static_cast<size_t>(GenrouInternalConstraints::SYNCHRONOUS);
+        const auto MECHANICAL  = static_cast<size_t>(GenrouInternalConstraints::MECHANICAL);
+        const auto FIELD       = static_cast<size_t>(GenrouInternalConstraints::FIELD);
+        const auto SATURATION  = static_cast<size_t>(GenrouInternalConstraints::SATURATION);
 
         const ScalarT p    = this->toComponentBase(u_ * x[P]);
         const ScalarT q    = this->toComponentBase(u_ * x[Q]);
@@ -123,11 +102,28 @@ namespace GridKit
         const ScalarT er   = kq * (v2 + Ra_ * p) + xe * q;
         const ScalarT ei   = xe * p - kq * Ra_ * q;
 
-        g[DP]    = u_ * x[P];
-        g[DQ]    = u_ * x[Q];
-        g[PMECH] = this->toSystemBase(p + Ra_ * (p * p + q * q) / v2);
-        g[EFD]   = ((ONE<RealT> + ksat) * (psir * er + psii * ei) + (Xd_ - Xdpp_) * (p * ei + q * er))
-                 / std::sqrt((er * er + ei * ei) * v2);
+        g[SYNCHRONOUS] = -x[OMEGA];
+        g[MECHANICAL]  = -external[PM] + this->toSystemBase(p + Ra_ * (p * p + q * q) / v2);
+        g[FIELD]       = -external[EFD]
+                   + ((ONE<RealT> + ksat) * (psir * er + psii * ei) + (Xd_ - Xdpp_) * (p * ei + q * er))
+                         / std::sqrt((er * er + ei * ei) * v2);
+        g[SATURATION] = -ksat + SB_ * qramp(std::sqrt((psir * psir + psii * psii) / v2) - SA_);
+      }
+
+      /// Power into the bus
+      template <typename scalar_type, typename index_type>
+      [[gnu::always_inline]] void
+      Genrou<scalar_type, index_type>::externalConstraints(const ScalarT*                  x,
+                                                           [[maybe_unused]] const ScalarT* external,
+                                                           ScalarT*                        g) const
+      {
+        const auto P  = static_cast<size_t>(GenrouInternalVariables::P);
+        const auto Q  = static_cast<size_t>(GenrouInternalVariables::Q);
+        const auto DP = static_cast<size_t>(GenrouExternalConstraints::DP);
+        const auto DQ = static_cast<size_t>(GenrouExternalConstraints::DQ);
+
+        g[DP] = u_ * x[P];
+        g[DQ] = u_ * x[Q];
       }
 
       template <typename scalar_type, typename index_type>
@@ -169,6 +165,6 @@ namespace GridKit
         }
         Xqd_ = (Xq_ - Xl_) / (Xd_ - Xl_);
       }
-    } // namespace PhasorDynamics
+    } // namespace PhasorSteadyState
   } // namespace OptimalPowerFlow
 } // namespace GridKit

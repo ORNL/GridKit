@@ -12,6 +12,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -34,9 +35,10 @@ using Log = GridKit::Utilities::Logger;
 
 namespace
 {
-  using OPF::PhasorDynamics::GenrouParameters;
-  using OPF::PhasorDynamics::GenrouPorts;
-  using OPF::PhasorDynamics::GenrouSignals;
+  using OPF::PhasorSteadyState::GenrouBuses;
+  using OPF::PhasorSteadyState::GenrouParameters;
+  using OPF::PhasorSteadyState::GenrouSignalInputs;
+  using OPF::PhasorSteadyState::GenrouSignalOutputs;
   using SystemT = OPF::SystemModel<double, size_t>;
   using json    = nlohmann::json;
 
@@ -46,12 +48,18 @@ namespace
     double Vi;
   };
 
-  /// The case and the variables fixed by the input state
+  struct Signals
+  {
+    std::map<GenrouSignalInputs, double>  inputs;
+    std::map<GenrouSignalOutputs, double> outputs;
+  };
+
+  /// The case and the values that the input state gives
   struct InitializationData
   {
-    OPF::SystemModelData<>                                 system;
-    std::map<size_t, Voltage>                              voltage;
-    std::map<std::string, std::map<GenrouSignals, double>> signals;
+    OPF::SystemModelData<>         system;
+    std::map<size_t, Voltage>      voltage;
+    std::map<std::string, Signals> signals;
   };
 
   InitializationData readCase(std::istream& case_file, std::istream& state_file)
@@ -95,14 +103,6 @@ namespace
       throw std::invalid_argument("The state needs the voltage of at least one bus");
     }
 
-    if (network.contains("signals"))
-    {
-      for (const auto& signal : network.at("signals"))
-      {
-        system.signal.push_back(signal.at("signal_id").get<size_t>());
-      }
-    }
-
     const auto& devices = state.at("devices");
     for (const auto& entry : network.at("devices"))
     {
@@ -132,7 +132,7 @@ namespace
         }
         auto& load = system.load.emplace_back();
         load.id    = id;
-        entry.at("ports").at("bus").get_to(load.ports[OPF::LoadPorts::bus]);
+        entry.at("ports").at("bus").get_to(load.buses[OPF::LoadBuses::bus]);
         load.parameters[OPF::LoadParameters::P]          = -values.at("p").get<double>();
         load.parameters[OPF::LoadParameters::Q]          = -values.at("q").get<double>();
         load.parameters[OPF::LoadParameters::in_service] = in_service;
@@ -152,22 +152,16 @@ namespace
         }
         machine.parameters[GenrouParameters::in_service] = in_service;
 
-        for (const auto& [key, value] : entry.at("ports").items())
-        {
-          if (key == "bus")
-          {
-            value.get_to(machine.ports[GenrouPorts::bus]);
-          }
-          else
-          {
-            value.get_to(machine.signals[OPF::enumKey<GenrouSignals>(key, "port", id)]);
-          }
-        }
+        OPF::readPorts(entry.at("ports"), machine);
         for (const auto& [key, value] : values.items())
         {
-          if (key != "in_service")
+          if (const auto output = GridKit::Utilities::enum_cast<GenrouSignalOutputs>(key))
           {
-            value.get_to(data.signals[id][OPF::enumKey<GenrouSignals>(key, "signal", id)]);
+            value.get_to(data.signals[id].outputs[*output]);
+          }
+          else if (key != "in_service")
+          {
+            value.get_to(data.signals[id].inputs[OPF::enumKey<GenrouSignalInputs>(key, "signal", id)]);
           }
         }
       }
@@ -184,8 +178,8 @@ namespace
     std::map<size_t, std::vector<size_t>> neighbors;
     for (const auto& branch : data.system.branch)
     {
-      const auto a = branch.ports.at(OPF::BranchPorts::bus1);
-      const auto b = branch.ports.at(OPF::BranchPorts::bus2);
+      const auto a = branch.buses.at(OPF::BranchBuses::bus1);
+      const auto b = branch.buses.at(OPF::BranchBuses::bus2);
       neighbors[a].push_back(b);
       neighbors[b].push_back(a);
     }
@@ -196,7 +190,7 @@ namespace
       const GridKit::Model::ParameterReader settings(machine, "Genrou");
       if (settings.readBool(GenrouParameters::in_service).value_or(true))
       {
-        machines[machine.ports.at(GenrouPorts::bus)].push_back(machine.id);
+        machines[machine.buses.at(GenrouBuses::bus)].push_back(machine.id);
       }
     }
 
@@ -235,18 +229,22 @@ namespace
 
       // Each online machine adds P and Q. Each fixed voltage determines two of these unknowns.
       // Check any remaining specifications against the solution instead of adding redundant equations.
-      size_t free = generators > references ? 2 * (generators - references) : 0;
+      size_t free = 0;
+      if (generators > references)
+      {
+        free = 2 * (generators - references);
+      }
       for (const auto number : island)
       {
         for (const auto& id : machines[number])
         {
           if (const auto known = data.signals.find(id); known != data.signals.end())
           {
-            for (const auto& [port, value] : known->second)
+            for (const auto& [input, value] : known->second.inputs)
             {
-              if (port != GenrouSignals::speed && free > 0)
+              if (free > 0)
               {
-                model.getGenrou(id)->getSignal(port)->fixVariable(0, value);
+                model.fixVariable(model.getGenrou(id)->signal(input).variableIndex(), value);
                 --free;
               }
             }
@@ -258,11 +256,13 @@ namespace
 
   void checkSignals(const InitializationData& data, SystemT& model, double tolerance)
   {
-    for (const auto& [id, ports] : data.signals)
+    const std::span<const double> x(model.x().getData(), model.size());
+
+    const auto check = [&](const std::string& id, const auto& ports)
     {
       for (const auto& [port, value] : ports)
       {
-        const auto actual = model.getGenrou(id)->getSignal(port)->value();
+        const auto actual = model.getGenrou(id)->signal(port).read(x, {});
         if (!std::isfinite(actual) || std::abs(actual - value) > tolerance)
         {
           throw std::invalid_argument(std::format("{}: specified {} is {}, steady state requires {}",
@@ -272,6 +272,11 @@ namespace
                                                   actual));
         }
       }
+    };
+    for (const auto& [id, signals] : data.signals)
+    {
+      check(id, signals.inputs);
+      check(id, signals.outputs);
     }
   }
 
@@ -304,7 +309,7 @@ namespace
     {
       using Parameters = typename DataT::Parameters;
       const GridKit::Model::ParameterReader settings(device, device.id.c_str());
-      const auto*                           bus = model.getBus(device.ports.at(DataT::Ports::bus));
+      const auto*                           bus = model.getBus(device.buses.at(DataT::Buses::bus));
       const auto [ir, ii]                       = bus->current(solution->P(), solution->Q());
       devices[device.id]                        = {{"ir", ir}, {"ii", ii}, {"in_service", settings.readBool(Parameters::in_service).value_or(true)}};
     };
@@ -312,13 +317,20 @@ namespace
     {
       write_current(load, model.getLoad(load.id));
     }
+    const std::span<const double> x(model.x().getData(), model.size());
     for (const auto& machine : data.genrou)
     {
       const auto* solution = model.getGenrou(machine.id);
       write_current(machine, solution);
-      for (const auto port : GridKit::Utilities::enum_values<GenrouSignals>())
+
+      auto& entry = devices[machine.id];
+      for (const auto input : GridKit::Utilities::enum_values<GenrouSignalInputs>())
       {
-        devices[machine.id][std::string(GridKit::Utilities::enum_name(port))] = solution->getSignal(port)->value();
+        entry[std::string(GridKit::Utilities::enum_name(input))] = solution->signal(input).read(x, {});
+      }
+      for (const auto output : GridKit::Utilities::enum_values<GenrouSignalOutputs>())
+      {
+        entry[std::string(GridKit::Utilities::enum_name(output))] = solution->signal(output).read(x, {});
       }
     }
 

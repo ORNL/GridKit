@@ -28,15 +28,30 @@ namespace GridKit
       in_service, ///< \f$u\f$ Service status
     };
 
-    /// Ports of a branch
-    enum class BranchPorts : size_t
+    /// Buses of a branch
+    enum class BranchBuses : size_t
     {
       bus1, ///< Bus-1 port, the tapped side
       bus2, ///< Bus-2 port
     };
 
+    /// Signal inputs of a branch
+    enum class BranchSignalInputs : size_t
+    {
+    };
+
+    /// Signal outputs of a branch
+    enum class BranchSignalOutputs : size_t
+    {
+    };
+
     /// Data of a `Branch`
     template <typename real_type, typename index_type>
-    using BranchData = ComponentData<real_type, index_type, BranchParameters, BranchPorts>;
+    using BranchData = ComponentData<real_type,
+                                     index_type,
+                                     BranchParameters,
+                                     BranchBuses,
+                                     BranchSignalInputs,
+                                     BranchSignalOutputs>;
   } // namespace OptimalPowerFlow
 } // namespace GridKit
