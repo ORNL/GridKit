@@ -24,8 +24,9 @@
  *   residuals. `externalResidual`, of a model with buses, writes what the
  *   model adds at its buses, indexed by `busOffset(p) + k`.
  *
- * A parameter-sized model stores its offsets after `setLayout`. Fixed-layout
- * kernels use compile-time offsets.
+ * A parameter-sized model stores its offsets after `setLayout`. A
+ * fixed-layout model declares its sizes as constants, and its kernels use
+ * compile-time offsets.
  *
  * A model forwards `allocate`, and `evaluateResidual` and `evaluateJacobian`
  * if it is not linear, to this class from the file that instantiates it. A
@@ -33,8 +34,11 @@
  * partials that `allocate` stores. A model that is linear but for a term in
  * time or a signal input forwards `evaluateResidual` only.
  *
- * The scalar type `T` of a kernel is `ScalarT` for the residual and a
- * dependency-tracking variable for the partials.
+ * A fixed-layout model forwards `evaluateResidual` and `evaluateJacobian`,
+ * whose entries come from Enzyme.
+ *
+ * The scalar type `T` of a kernel is `ScalarT` for the residual and for
+ * Enzyme, and a dependency-tracking variable for the partials.
  *
  * A component adds to the system residual, so the system zeroes the residual
  * before evaluating its components.
@@ -69,6 +73,32 @@ namespace GridKit
     {
       // Sized even when empty, since an unsized vector reports stale data
       if (jacobian_entries_.resize(0) != 0 || dfdy_.resize(0) != 0 || dfdyp_.resize(0) != 0)
+      {
+        Log::error() << "EMT::Component: failed to allocate the derivative entries\n";
+        throw std::bad_alloc{};
+      }
+    }
+
+    /**
+     * @brief Construct a component with the constant layout of `ModelT`.
+     *
+     * The derivative entries are allocated for a dense local Jacobian.
+     *
+     * @tparam ModelT Final model with constant `NUM_INTERNAL_VARIABLES`,
+     *         `NUM_BUS_VARIABLES` and `NUM_INPUT_VARIABLES`.
+     *
+     * @throws std::bad_alloc if the derivative entries cannot be allocated.
+     */
+    template <typename scalar_type, typename index_type>
+    template <FixedLayout ModelT>
+    Component<scalar_type, index_type>::Component(std::type_identity<ModelT>)
+      : Component()
+    {
+      setLayout({ModelT::NUM_INTERNAL_VARIABLES.begin(), ModelT::NUM_INTERNAL_VARIABLES.end()},
+                {ModelT::NUM_BUS_VARIABLES.begin(), ModelT::NUM_BUS_VARIABLES.end()},
+                {ModelT::NUM_INPUT_VARIABLES.begin(), ModelT::NUM_INPUT_VARIABLES.end()});
+
+      if (jacobian_entries_.resize(residualSize<ModelT>() * valueSize<ModelT>()) != 0)
       {
         Log::error() << "EMT::Component: failed to allocate the derivative entries\n";
         throw std::bad_alloc{};

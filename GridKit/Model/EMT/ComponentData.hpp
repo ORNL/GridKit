@@ -144,5 +144,24 @@ namespace GridKit
     {
       return requireInitialValue(data.initial_values, key, size);
     }
+
+    /// Require one real entry.
+    template <typename KeyT, typename RealT>
+    RealT requireInitialScalar(const std::map<KeyT, InitialValue<RealT>>& values, KeyT key)
+    {
+      const auto& value = requireInitialValue(values, key, 1);
+      if (value.omega != ZERO<RealT>)
+      {
+        throw std::invalid_argument(std::format("Initial value '{}' requires a number", Utilities::enum_name(key)));
+      }
+      return value.values.front().real();
+    }
+
+    /// Read a number from the state installed on a model.
+    template <typename DataT>
+    auto requireInitialScalar(const DataT& data, typename DataT::InitialValues key)
+    {
+      return requireInitialScalar(data.initial_values, key);
+    }
   } // namespace EMT
 } // namespace GridKit

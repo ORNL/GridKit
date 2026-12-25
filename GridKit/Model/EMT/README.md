@@ -82,11 +82,15 @@ Each model is implemented in four files:
   tolerances and kernels.
 - `MyModelDependencyTracking.cpp`: forwards `allocate`, and
   `evaluateResidual` and `evaluateJacobian` where they apply, to `Component`.
+  A fixed-layout model has `MyModelEnzyme.cpp` instead, which forwards
+  `evaluateResidual` and `evaluateJacobian`.
 
 To add a model:
 1. Write its README in the PhasorDynamics section order.
 2. In the constructor, read the parameters, call `setLayout` once, then store
-   each offset the kernels use.
+   each offset the kernels use. A fixed-layout model instead declares
+   `NUM_INTERNAL_VARIABLES`, `NUM_BUS_VARIABLES` and `NUM_INPUT_VARIABLES`,
+   and constructs `Component` from `std::type_identity<MyModel>`.
 3. Write `internalResidual`, and `externalResidual` for a model with buses,
    with the arguments defined in `ComponentImpl.hpp`. Kernels index only with
    the stored offsets.

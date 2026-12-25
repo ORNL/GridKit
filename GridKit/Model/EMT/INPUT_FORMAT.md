@@ -47,13 +47,15 @@ Model | Required initial values
 `Bus` | `v`, phase voltages [V]
 `LineLumped` | `i12`, conductor currents from bus 1 to bus 2 [A]
 `LoadZ` | `i`, phase currents injected into the bus [A]. Supply `q`, their integrals [C], only for [zero poles at DC](Component/Load/LoadZ/README.md#initialization)
+`Pll` | `theta`, angle [rad], and `omega`, frequency [rad/s]
+`Pmu` | `i`, phase currents [A], `vrms`, line-to-line RMS voltage [V], `theta`, angle [rad], `omega`, frequency [rad/s], `p`, active power [W], and `q`, reactive power [var]
 `VoltageSource` | `i`, phase currents injected into the bus [A]
 
 Supply each signal input and output under its port name, even when the case
 leaves the port open. Real values are constants unless the model specifies
-an instantaneous output whose derivative follows from its equations. Open
-inputs are constant. Connected ports must agree on the supplied values,
-including the imaginary part of each phasor.
+an instantaneous output whose derivative follows from its equations, such as
+the angle of a `Pll`. Open inputs are constant. Connected ports must agree on
+the supplied values, including the imaginary part of each phasor.
 
 For an inductive and a capacitive load with reactances of 1 ohm at 60 Hz at
 the same bus, a consistent state is

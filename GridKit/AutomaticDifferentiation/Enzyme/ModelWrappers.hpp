@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include <numeric>
 #include <vector>
 
 #include <GridKit/Model/EvaluatorTraits.hpp>
@@ -32,7 +33,8 @@ namespace GridKit
         BusResidual21, //< Special case for branches that are connected to two buses
         BusResidual22, //< Special case for branches that are connected to two buses
         Objective,     //< Optimization objective
-        Constraints    //< Optimization internal constraints and contributions at the ports
+        Constraints,   //< Optimization internal constraints and contributions at the ports
+        Residual       //< EMT internal residual, then that of the buses
       };
 
       /**
@@ -281,6 +283,49 @@ namespace GridKit
         {
           model->internalConstraints(x, x + NUM_INTERNAL_INPUTS, g);
           model->externalConstraints(x, x + NUM_INTERNAL_INPUTS, g + NUM_INTERNAL_OUTPUTS);
+        }
+      };
+
+      /**
+       * @brief Wrapper for the residual of a fixed-layout EMT model
+       *
+       * The residual has the internal residuals, then those at the buses.
+       */
+      template <typename ModelT>
+      struct ModelWrapper<ModelT, MemberFunctions::Residual>
+      {
+        /// Number of internal variables
+        static constexpr std::size_t NUM_INTERNAL =
+            std::accumulate(ModelT::NUM_INTERNAL_VARIABLES.begin(), ModelT::NUM_INTERNAL_VARIABLES.end(), std::size_t{0});
+
+        /// Number of external variables at the buses
+        static constexpr std::size_t NUM_BUS =
+            std::accumulate(ModelT::NUM_BUS_VARIABLES.begin(), ModelT::NUM_BUS_VARIABLES.end(), std::size_t{0});
+
+        /// Number of external values, those of the buses and of the signal inputs
+        static constexpr std::size_t NUM_EXTERNAL =
+            NUM_BUS + std::accumulate(ModelT::NUM_INPUT_VARIABLES.begin(), ModelT::NUM_INPUT_VARIABLES.end(), std::size_t{0});
+
+        /// Number of residuals: internal, then those of the buses
+        static constexpr std::size_t NUM_RESIDUALS = NUM_INTERNAL + NUM_BUS;
+
+        /**
+         * @param[in] model - Model to differentiate
+         * @param[in] y - Internal values
+         * @param[in] yp - Internal derivatives
+         * @param[in] w - External values
+         * @param[in] wp - Derivatives of the bus voltages
+         * @param[out] f - Internal residuals, then those of the buses
+         */
+        template <typename ScalarT>
+        [[gnu::always_inline]] inline static void
+        eval(const ModelT* model, const ScalarT* y, const ScalarT* yp, const ScalarT* w, const ScalarT* wp, ScalarT* f)
+        {
+          model->internalResidual(y, yp, w, wp, f);
+          if constexpr (NUM_BUS > 0)
+          {
+            model->externalResidual(y, yp, w, wp, f + NUM_INTERNAL);
+          }
         }
       };
     } // namespace Sparse

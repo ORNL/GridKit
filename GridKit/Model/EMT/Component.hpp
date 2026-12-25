@@ -10,6 +10,7 @@
 #include <complex>
 #include <cstddef>
 #include <functional>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -39,6 +40,14 @@ namespace GridKit
 
     template <typename scalar_type, typename index_type>
     class SystemModel;
+
+    /// Constant sizes and a final type, so Enzyme sees the layout and calls the kernels directly
+    template <typename ModelT>
+    concept FixedLayout =
+        std::is_final_v<ModelT>
+        && ModelT::NUM_INTERNAL_VARIABLES.size() == Utilities::enum_size<typename ModelT::InternalVariablesT>()
+        && ModelT::NUM_BUS_VARIABLES.size() == Utilities::enum_size<typename ModelT::BusesT>()
+        && ModelT::NUM_INPUT_VARIABLES.size() == Utilities::enum_size<typename ModelT::SignalInputsT>();
 
     /**
      * @brief EMT component, which views its blocks of the system vectors
@@ -439,6 +448,9 @@ namespace GridKit
 
       Component();
 
+      template <FixedLayout ModelT>
+      explicit Component(std::type_identity<ModelT>);
+
       void setLayout(const std::vector<IdxT>& variables,
                      const std::vector<IdxT>& buses,
                      const std::vector<IdxT>& signal_inputs);
@@ -515,6 +527,10 @@ namespace GridKit
       template <typename ModelT>
       int evaluateJacobian(const ModelT& model);
 
+      /// Enzyme dF/dy + alpha dF/dy' of a fixed-layout model
+      template <FixedLayout ModelT>
+      int evaluateJacobian(const ModelT& model);
+
       /// Simulation time [s], shared with the monitor and time-dependent models.
       const RealT& time() const
       {
@@ -545,6 +561,22 @@ namespace GridKit
 
       template <typename ModelT>
       int evaluatePartials(const ModelT& model);
+
+      /// Number of local residuals of a fixed layout: internal, then buses
+      template <FixedLayout ModelT>
+      static constexpr IdxT residualSize()
+      {
+        return std::accumulate(ModelT::NUM_INTERNAL_VARIABLES.begin(), ModelT::NUM_INTERNAL_VARIABLES.end(), IdxT{0})
+               + std::accumulate(ModelT::NUM_BUS_VARIABLES.begin(), ModelT::NUM_BUS_VARIABLES.end(), IdxT{0});
+      }
+
+      /// Number of local values of a fixed layout: internal, buses, then signal inputs
+      template <FixedLayout ModelT>
+      static constexpr IdxT valueSize()
+      {
+        return residualSize<ModelT>()
+               + std::accumulate(ModelT::NUM_INPUT_VARIABLES.begin(), ModelT::NUM_INPUT_VARIABLES.end(), IdxT{0});
+      }
 
       std::pair<const ScalarT*, const ScalarT*> gather();
       void                                      scatter(const ScalarT* f);

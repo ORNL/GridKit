@@ -11,10 +11,15 @@
 #include <type_traits>
 #include <variant>
 
+#include <GridKit/Definitions.hpp>
 #include <GridKit/Model/EMT/Bus/Bus.hpp>
 #include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
+#ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
+#include <GridKit/Model/EMT/Operators/Reference/Pmu/Pmu.hpp>
+#endif
 
 namespace GridKit
 {
@@ -39,6 +44,10 @@ namespace GridKit
     struct ComponentLibrary : ModelList<Bus<ScalarT, IdxT>,
                                         LineLumped<ScalarT, IdxT>,
                                         LoadZ<ScalarT, IdxT>,
+#ifdef GRIDKIT_ENABLE_ENZYME
+                                        Pll<ScalarT, IdxT>,
+                                        Pmu<ScalarT, IdxT>,
+#endif
                                         VoltageSource<ScalarT, IdxT>>
     {
       /// Calls `visitor` with `component` as its library model
