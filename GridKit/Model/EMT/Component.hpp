@@ -41,6 +41,17 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class SystemModel;
 
+    /// Signal input whose entries change where the same entries of `variable` are zero
+    template <Utilities::SizedEnum InputT, Utilities::SizedEnum VariableT>
+    struct ZeroCrossing
+    {
+      InputT    input;
+      VariableT variable;
+    };
+
+    template <Utilities::SizedEnum InputT, Utilities::SizedEnum VariableT>
+    ZeroCrossing(InputT, VariableT) -> ZeroCrossing<InputT, VariableT>;
+
     /// Constant sizes and a final type, so Enzyme sees the layout and calls the kernels directly
     template <typename ModelT>
     concept FixedLayout =

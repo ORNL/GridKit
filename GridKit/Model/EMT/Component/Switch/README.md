@@ -2,9 +2,11 @@
 
 `Switch` represents an ideal $N$-phase EMT switch between two buses. Series
 current $\mathbf{i}_{12}$ is directed from terminal 1 to terminal 2. The
-required Boolean input `open` operates all phases: `true` is open and
-`false` is closed. The switch contains no energy storage; switching
-transients arise from the connected EMT network.
+input `open` operates each phase: 1 is open and 0 is closed. A phase told to
+open does so at the next zero of its current, or at once if its current is
+zero, and a phase told to close does so at once. A phase that waits for its
+zero stops waiting when it is told to close. The switch contains no energy
+storage; switching transients arise from the connected EMT network.
 
 ## Block Diagram
 
@@ -32,11 +34,9 @@ None.
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}_1$ | `v1` | Input | [V] | Terminal 1 bus voltage | $\mathbf{v}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$ | `v2` | Input | [V] | Terminal 2 bus voltage | $\mathbf{v}_2 \in \mathbb{R}^N$
-$\mathrm{open}$ | `open` | Input | [-] | Ganged switch command | Required Boolean; `true` open, `false` closed
-$\mathbf{i}_1$ | `i1` | Output | [A] | Current injection at terminal 1 | $\mathbf{i}_1 \in \mathbb{R}^N$
-$\mathbf{i}_2$ | `i2` | Output | [A] | Current injection at terminal 2 | $\mathbf{i}_2 \in \mathbb{R}^N$
+$\mathbf{v}_1$, $\mathbf{i}_1$ | `bus1` | Bus | [V], [A] | Terminal 1 bus voltage and current injection | $\mathbf{v}_1, \mathbf{i}_1 \in \mathbb{R}^N$
+$\mathbf{v}_2$, $\mathbf{i}_2$ | `bus2` | Bus | [V], [A] | Terminal 2 bus voltage and current injection | $\mathbf{v}_2, \mathbf{i}_2 \in \mathbb{R}^N$
+$\mathrm{open}$ | `open` | Input | [-] | Command by phase, 1 open and 0 closed | System input, which a case cannot connect to a signal, $\mathrm{open} \in \{0, 1\}^N$
 
 ## Submodels
 
@@ -70,12 +70,16 @@ $\mathbf{i}_{12}$ | [A] | Series current from terminal 1 to terminal 2 | $\mathb
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}_1$ | [V] | Terminal 1 voltage owned by EMT bus | $\mathbf{v}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$ | [V] | Terminal 2 voltage owned by EMT bus | $\mathbf{v}_2 \in \mathbb{R}^N$
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | A residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | A residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | No residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | No residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
+$\mathrm{open}_n$ | [-] | Phase command | System input
 
 ## Model Equations
 
@@ -87,11 +91,10 @@ None.
 
 #### Algebraic
 
+An open phase carries no current and a closed phase no voltage.
+
 ```math
-\begin{cases}
-\mathbf{i}_{12} = \mathbf{0}, & \text{open}\\
-\mathbf{v}_2-\mathbf{v}_1 = \mathbf{0}, & \text{closed}
-\end{cases}
+0 = \mathrm{open}_n\,i_{12,n} + (1-\mathrm{open}_n)(v_{2,n}-v_{1,n})
 ```
 
 ### External Equations
@@ -105,12 +108,12 @@ None.
 
 ## Initialization
 
-The `open` command is applied at $t_0$ before enforcing the algebraic
-equations. The switch has no additional model-specific initialization.
+Supply the series current `i12` of each phase in amperes and `open`, constants
+of 1 (open) or 0 (closed). An open phase has no current, and a closed phase
+has the same voltage at both terminals.
 
 ## Monitors
 
 Monitor | Units | Description | Note
 ------- | ----- | ----------- | ----
-`open` | [-] | Switch command | Boolean; `true` open, `false` closed
 `i12` | [A] | Series current from terminal 1 to terminal 2 | $\mathbf{i}_{12} \in \mathbb{R}^N$

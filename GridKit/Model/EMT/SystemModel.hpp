@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <format>
 #include <map>
 #include <memory>
@@ -82,6 +83,10 @@ namespace GridKit
       void startMonitor() override;
       void stopMonitor() override;
 
+      IdxT sizeRoots() override;
+      int  evaluateRoots(const ScalarT* y, RealT* roots) override;
+      void applyRoots(const std::vector<bool>& crossed) override;
+
       BusT&       bus(const std::string& number) const;
       ComponentT& device(const std::string& id) const;
 
@@ -110,6 +115,52 @@ namespace GridKit
           }
         }
         throw std::invalid_argument(std::format("{}: signal input '{}' is connected", component.id(), Utilities::enum_name(input)));
+      }
+
+      /**
+       * @brief Set signal input `input` of `model`, which the case leaves out.
+       *
+       * An input with a `ZERO_CROSSING` in the model is set entry by entry,
+       * each when the same entry of that variable is zero: now if it is, and
+       * otherwise when it crosses zero, which `applyRoots` reports.
+       *
+       * @return Whether the change requires consistent initial conditions.
+       *
+       * @post The integration restarts, since the number of roots can change.
+       *
+       * @throws std::invalid_argument if the input is connected, `values` does
+       *         not have its size, or an input with a `ZERO_CROSSING` would
+       *         take a value other than 0 and 1. No value is set then.
+       */
+      template <typename ModelT>
+      bool set(const ModelT& model, typename ModelT::SignalInputsT input, const std::vector<RealT>& values)
+      {
+        const ComponentT&        component = model;
+        const std::span<ScalarT> entries   = this->input(component, input);
+        if (values.size() != entries.size())
+        {
+          throw std::invalid_argument(std::format("{}: '{}' needs {} values", model.id(), Utilities::enum_name(input), entries.size()));
+        }
+        if constexpr (requires { ModelT::ZERO_CROSSING; })
+        {
+          if (input == ModelT::ZERO_CROSSING.input)
+          {
+            if (!std::ranges::all_of(values, [](RealT value)
+                                     { return value == ZERO<RealT> || value == ONE<RealT>; }))
+            {
+              throw std::invalid_argument(std::format("{}: '{}' takes 0 or 1", model.id(), Utilities::enum_name(input)));
+            }
+            const IdxT variable = component.residualIndex(ModelT::ZERO_CROSSING.variable);
+            bool       closed   = false;
+            for (IdxT entry = 0; entry < values.size(); ++entry)
+            {
+              closed |= setAtZero(entries[entry], values[entry], variable + entry);
+            }
+            return closed;
+          }
+        }
+        std::ranges::copy(values, entries.begin());
+        return true;
       }
 
     protected:
@@ -147,6 +198,16 @@ namespace GridKit
         InitialDerivative   derivative;
       };
 
+      /// Entry of a system input that waits for a variable to cross zero
+      struct Waiting
+      {
+        ScalarT* entry;    ///< System input that takes the value
+        RealT    value;    ///< Value to take
+        IdxT     variable; ///< System variable that crosses zero
+      };
+
+      bool setAtZero(ScalarT& entry, RealT value, IdxT variable);
+
       ComponentT& add(const DeviceDataT& device);
 
       template <typename ModelT>
@@ -171,6 +232,7 @@ namespace GridKit
       std::vector<SignalInput>     inputs_;        ///< Signal inputs of every device
       VectorT                      u_;             ///< System inputs, the signal inputs that the case leaves out
       IdxT                         num_inputs_{0}; ///< Number of system inputs
+      std::vector<Waiting>         waiting_;       ///< System inputs that wait for a zero crossing
 
       bool                   has_state_{false};
       Monitor<ScalarT, IdxT> monitored_;

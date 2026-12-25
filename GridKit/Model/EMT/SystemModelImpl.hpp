@@ -211,6 +211,13 @@ namespace GridKit
         SignalInput       entry{.component = &component, .input = static_cast<IdxT>(input), .name = Utilities::enum_name(input), .size = component.inputSize(input)};
         if (const auto port = device.ports.find(name); port != device.ports.end())
         {
+          if constexpr (requires { ModelT::ZERO_CROSSING; })
+          {
+            if (input == ModelT::ZERO_CROSSING.input)
+            {
+              throw std::invalid_argument(std::format("{}: signal input '{}' cannot be connected, since it changes at a zero crossing", device.id, name));
+            }
+          }
           entry.source = port->second;
         }
         if (has_state_)
@@ -335,6 +342,7 @@ namespace GridKit
         return 1;
       }
       this->updateTime(ZERO<RealT>, ZERO<RealT>);
+      waiting_.clear();
       if (y_.setToZero() != 0 || yp_.setToZero() != 0 || initializeInputs() != 0)
       {
         return 1;
@@ -494,6 +502,77 @@ namespace GridKit
       }
       f_.setDataUpdated();
       return 0;
+    }
+
+    /**
+     * @brief Set `entry` to `value` when system variable `variable` is zero:
+     *        now if it is, and otherwise when it crosses zero.
+     *
+     * The model keeps the variable at zero where the entry is one, so the
+     * solution there is zero only to round-off and is not compared.
+     *
+     * @param[in,out] entry System input, zero or one.
+     * @param[in] value Zero or one.
+     * @param[in] variable System variable.
+     * @return Whether the entry changes from one to zero, which requires
+     *         consistent initial conditions.
+     */
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::setAtZero(ScalarT& entry, RealT value, IdxT variable)
+    {
+      std::erase_if(waiting_, [&](const Waiting& waiting)
+                    { return waiting.entry == &entry; });
+
+      const bool was_open = entry != ZERO<RealT>;
+      if (was_open || y_.getData()[variable] == ZERO<RealT>)
+      {
+        entry = value;
+        return was_open && value == ZERO<RealT>;
+      }
+      if (value != ZERO<RealT>)
+      {
+        waiting_.push_back({&entry, value, variable});
+      }
+      return false;
+    }
+
+    /// Number of variables that the waiting system inputs wait for
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::IdxT SystemModel<scalar_type, index_type>::sizeRoots()
+    {
+      return waiting_.size();
+    }
+
+    /// Write the variables that the waiting system inputs wait for to `roots`
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateRoots(const ScalarT* y, RealT* roots)
+    {
+      for (IdxT root = 0; root < waiting_.size(); ++root)
+      {
+        roots[root] = y[waiting_[root].variable];
+      }
+      return 0;
+    }
+
+    /// Set the waiting system inputs whose variables crossed zero. Such a variable is at its root, so it is zero.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::applyRoots(const std::vector<bool>& crossed)
+    {
+      std::vector<Waiting> remaining;
+      for (IdxT root = 0; root < waiting_.size(); ++root)
+      {
+        const Waiting& waiting = waiting_[root];
+        if (crossed[root])
+        {
+          *waiting.entry                 = waiting.value;
+          y_.getData()[waiting.variable] = ZERO<RealT>;
+        }
+        else
+        {
+          remaining.push_back(waiting);
+        }
+      }
+      waiting_ = std::move(remaining);
     }
 
     /**

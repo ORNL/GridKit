@@ -49,6 +49,7 @@ Model | Required initial values
 `LoadZ` | `i`, phase currents injected into the bus [A]. Supply `q`, their integrals [C], only for [zero poles at DC](Component/Load/LoadZ/README.md#initialization)
 `Pll` | `theta`, angle [rad], and `omega`, frequency [rad/s]
 `Pmu` | `i`, phase currents [A], `vrms`, line-to-line RMS voltage [V], `theta`, angle [rad], `omega`, frequency [rad/s], `p`, active power [W], and `q`, reactive power [var]
+`Switch` | `i12`, phase currents from bus 1 to bus 2 [A], and `open`, 1 open or 0 closed for each phase
 `VoltageSource` | `i`, phase currents injected into the bus [A]
 
 Supply each signal input and output under its port name, even when the case
