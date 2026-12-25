@@ -27,7 +27,7 @@ and reusable operators in instantaneous phase coordinates.
 - A signal output is an internal variable of the model. A signal input reads
   its value and never its derivative.
 - A signal input that the case leaves out is a system input, not a solver
-  variable. The state file gives its value.
+  variable. The state file gives its value, and an event changes it.
 - A monitor is an internal variable, or a value that the model computes from
   the variables it reads. A computed monitor adds no variable.
 - The system tags a variable as differential if any residual uses its

@@ -1,0 +1,31 @@
+# Input file for GridKit EMT application
+
+## Root elements
+
+   Name                | Value
+ ----------------------|-------------------------------------------------------
+  `system_model_file`  | Path to the system model file[^1]
+  `state_file`         | Path to the state file[^1]
+  `dt_monitor`         | Monitor output time interval (default: 0)
+  `tmax`               | Final time
+  `rel_tol`            | Relative solver tolerance (default: 1.0e-5)
+  `abs_tol`            | Absolute solver tolerance override (default: 0, model tolerances)
+  `dt_fixed`           | Fixed solver time step size (default: 0, adaptive)
+  `max_steps`          | Maximum solver steps per output interval (default: unlimited)
+  `max_order`          | Maximum IDA integration method order (default: 5)
+  `events`             | Array of [events](#events)
+  `output_file`        | Path to output (CSV) file (optional)
+  `output_layout`      | One of { "wide", "long" } (default: "wide")
+
+[^1]: See [EMT input format](../../GridKit/Model/EMT/INPUT_FORMAT.md)
+
+## Events
+
+An event sets signal inputs that the case leaves out, by device id.
+List events in chronological order. Events at the same time take effect
+together, in file order. Each switch phase opens at its current zero.
+
+   Name              | Value
+ --------------------|-------------------------------------------------------
+  `time`             | Event time, after the initial time and before `tmax`
+  `devices`          | Signal input values by device id, each an array of numbers

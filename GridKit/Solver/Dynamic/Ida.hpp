@@ -68,6 +68,7 @@ namespace AnalysisManager
       int  configureLinearSolverDense();
       int  getDefaultInitialCondition();
       int  initializeSimulation(RealT t0, bool findConsistent = true);
+      int  restartSimulation(RealT t0, bool findConsistent);
       void setStopTime(RealT time);
 
       int getStepCount(RealT tf, RealT dt) const;
