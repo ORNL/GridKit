@@ -35,6 +35,12 @@ namespace GridKit
       Yp,         ///< Shunt admittance per unit length per conductor pair
     };
 
+    /// Signal outputs of a `LineLumped`
+    enum class LineLumpedSignalOutputs : size_t
+    {
+      i12, ///< Series current from terminal 1 to terminal 2 [A]
+    };
+
     /// Monitorable variables of a `LineLumped`
     enum class LineLumpedMonitorableVariables : size_t
     {
@@ -77,7 +83,7 @@ namespace GridKit
     };
 
     /// Type of the manifest of a `LineLumped`
-    using LineLumpedManifest = ComponentManifest<LineLumpedParameters, LineLumpedBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, LineLumpedMonitorableVariables, LineLumpedInitialValues>;
+    using LineLumpedManifest = ComponentManifest<LineLumpedParameters, LineLumpedBuses, Utilities::EmptyEnum, LineLumpedSignalOutputs, LineLumpedMonitorableVariables, LineLumpedInitialValues>;
 
     /// Units, symbols and descriptions of a `LineLumped`
     inline constexpr LineLumpedManifest LINELUMPED_MANIFEST{
@@ -96,7 +102,9 @@ namespace GridKit
             {LineLumpedBuses::bus2, "Bus at terminal 2"},
         }},
         .inputs         = {},
-        .outputs        = {},
+        .outputs        = {{
+            {LineLumpedSignalOutputs::i12, "Series current from terminal 1 to terminal 2"},
+        }},
         .monitors       = {{
             {LineLumpedMonitorableVariables::i12, "A", "Series current from terminal 1 to terminal 2"},
         }},

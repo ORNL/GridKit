@@ -6,7 +6,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <numbers>
 #include <sstream>
@@ -123,6 +125,190 @@ namespace GridKit
         success *= system.sizeRoots() == 0;
 
         return success.report(__func__);
+      }
+
+      /// A matched source feeds a load of three times the surge impedance, which returns half of the wave
+      TestOutcome distributedReflections()
+      {
+        TestStatus success = true;
+
+        const auto data  = switchedLine(nlohmann::json::parse(SWITCHED_LINE));
+        long       steps = 0;
+        for (const RealT dt : {0.0, 0.0007, 0.0037})
+        {
+          SystemT system(data);
+          success *= system.allocate() == 0;
+          if (!success)
+          {
+            return success.report(__func__);
+          }
+
+          AnalysisManager::Sundials::Ida<RealT, IdxT> ida(&system);
+          ida.setTolerance(REL_TOL);
+          success *= closeSwitch(system, ida, dt);
+          success *= isEqual(system.nextArrival(), 0.105);
+
+          // The reflected wave travels both modes a second time
+          const auto check = [&](RealT t)
+          {
+            const auto after = [t](RealT arrival)
+            {
+              return static_cast<RealT>(t > arrival);
+            };
+            const RealT receive  = 1.5 * (0.25 * after(0.105) + 0.75 * after(0.11));
+            const RealT send     = 1.0 + 0.5 * (0.0625 * after(0.11) + 0.375 * after(0.115) + 0.5625 * after(0.12));
+            success             *= isEqual(system.bus("2").y(EMT::BusInternalVariables::v)[0], send, REL_TOL);
+            success             *= isEqual(system.bus("3").y(EMT::BusInternalVariables::v)[0], receive, REL_TOL);
+          };
+          success *= ida.runSimulation(0.14, dt, check) == 0;
+
+          // The outputs do not change the steps
+          if (dt == 0.0)
+          {
+            steps = ida.getStats().num_steps_;
+          }
+          success *= ida.getStats().num_steps_ == steps;
+        }
+
+        return success.report(__func__);
+      }
+
+      /// A pulse that ends long before it arrives keeps its peak
+      TestOutcome distributedPulse()
+      {
+        TestStatus success = true;
+
+        auto circuit                              = nlohmann::json::parse(SWITCHED_LINE);
+        circuit["devices"][2]["params"]["H"]      = nlohmann::json::parse(R"([
+          {"tau": 0.1, "H": {"poles": [[-1000.0, 0.0], [-2000.0, 0.0]], "residues": [[[[1000.0, 0.0], [-2000.0, 0.0]]]]}}
+        ])");
+        circuit["devices"][3]["params"]["Z"]["D"] = {{1.0}};
+        SystemT system(switchedLine(circuit));
+        success *= system.allocate() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        AnalysisManager::Sundials::Ida<RealT, IdxT> ida(&system);
+        ida.setMaxOrder(2);
+        ida.setMaxSteps(5000);
+        ida.setTolerance(REL_TOL);
+        success *= closeSwitch(system, ida, 0.0);
+
+        RealT      error = 0.0;
+        const auto check = [&](RealT t)
+        {
+          const RealT x = std::exp(-1000.0 * std::max(0.0, t - 0.2));
+          error         = std::max(error, std::abs(system.bus("3").y(EMT::BusInternalVariables::v)[0] - (x * x - x)));
+        };
+        success *= ida.runSimulation(0.5, 0.0001, check) == 0;
+        success *= error < 1.0e-5;
+
+        return success.report(__func__);
+      }
+
+      /// A matched line follows its transfer function, with steps longer than its shorter travel time
+      TestOutcome distributedSinusoid()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 0.001}},
+                    {"number": 2, "class": "Bus", "params": {"N": 1, "kv": 0.001}}],
+          "devices": [{"class": "VoltageSource", "id": "V", "ports": {"bus": 1},
+                       "params": {"N": 1, "E": [1.4142135623730951], "omega": 4.0, "Y": {"D": [[1.0]]}}},
+                      {"class": "LineDistributed", "id": "L", "ports": {"bus1": 1, "bus2": 2},
+                       "params": {"N": 1, "K": 1, "conductors": [1], "Yc": {"D": [[1.0]]},
+                                  "H": [{"tau": 0.00001, "H": {"D": [[0.5]]}},
+                                        {"tau": 0.0125, "H": {"poles": [[-2.0, 0.0]], "residues": [[[[1.0, 0.0]]]]}}]}},
+                      {"class": "LoadZ", "id": "R", "ports": {"bus": 2}, "params": {"N": 1, "Z": {"D": [[1.0]]}}}]
+        })";
+
+        const std::complex<RealT> s{0.0, 4.0};
+        const auto                H = 0.5 * std::exp(-1.0e-5 * s) + std::exp(-0.0125 * s) / (s + 2.0);
+
+        nlohmann::json state;
+        state["frequency"]                 = 2.0 / std::numbers::pi_v<RealT>;
+        state["buses"]["1"]["v"][0]        = {1.0, 0.0};
+        state["buses"]["2"]["v"][0]        = {H.real(), H.imag()};
+        state["devices"]["V"]["i"][0]      = {1.0, 0.0};
+        state["devices"]["L"]["i_ref1"][0] = {2.0, 0.0};
+        state["devices"]["L"]["i_ref2"][0] = {0.0, 0.0};
+        state["devices"]["R"]["i"][0]      = {-H.real(), -H.imag()};
+
+        std::istringstream input(CASE);
+        auto               data = EMT::parseSystemModelData(input);
+        EMT::applyState(state, data);
+        SystemT system(data);
+        success *= system.allocate() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        AnalysisManager::Sundials::Ida<RealT, IdxT> ida(&system);
+        ida.setTolerance(REL_TOL);
+        ida.setMaxSteps(5000);
+        success *= ida.configureSimulation() == 0;
+        success *= ida.initializeSimulation(0.0, false) == 0;
+
+        RealT      error = 0.0;
+        const auto check = [&](RealT t)
+        {
+          error = std::max(error, std::abs(system.bus("2").y(EMT::BusInternalVariables::v)[0] - (H * std::exp(s * t)).real()));
+        };
+        success *= ida.runSimulation(2.0, 0.001, check) == 0;
+        success *= error < 1.0e-5;
+        success *= ida.getStats().num_steps_ < 2000;
+
+        return success.report(__func__);
+      }
+
+    private:
+      static constexpr RealT REL_TOL = 1.0e-7;
+
+      /// A source behind a switch that feeds a line with two modes
+      static constexpr const char* SWITCHED_LINE = R"({
+        "params": {"freq_base": 60.0, "va_base": 1.0},
+        "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 0.001}},
+                  {"number": 2, "class": "Bus", "params": {"N": 1, "kv": 0.001}},
+                  {"number": 3, "class": "Bus", "params": {"N": 1, "kv": 0.001}}],
+        "devices": [{"class": "VoltageSource", "id": "V", "ports": {"bus": 1},
+                     "params": {"N": 1, "E": [1.4142135623730951], "omega": 0.0, "Y": {"D": [[1.0]]}}},
+                    {"class": "Switch", "id": "S", "ports": {"bus1": 1, "bus2": 2}, "params": {"N": 1}},
+                    {"class": "LineDistributed", "id": "L", "ports": {"bus1": 2, "bus2": 3},
+                     "params": {"N": 1, "K": 1, "conductors": [1], "Yc": {"D": [[1.0]]},
+                                "H": [{"tau": 0.005, "H": {"D": [[0.25]]}}, {"tau": 0.01, "H": {"D": [[0.75]]}}]}},
+                    {"class": "LoadZ", "id": "R", "ports": {"bus": 3}, "params": {"N": 1, "Z": {"D": [[3.0]]}}}]
+      })";
+
+      /// The case `circuit` with its switch open and its line at rest
+      static EMT::SystemModelData<RealT, IdxT> switchedLine(const nlohmann::json& circuit)
+      {
+        std::istringstream input(circuit.dump());
+        auto               data = EMT::parseSystemModelData(input);
+        EMT::applyState(nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [2.0]}, "2": {"v": [0.0]}, "3": {"v": [0.0]}},
+          "devices": {"V": {"i": [0.0]}, "S": {"i12": [0.0], "open": [1.0]},
+                      "L": {"i_ref1": [0.0], "i_ref2": [0.0]}, "R": {"i": [0.0]}}
+        })"),
+                        data);
+        return data;
+      }
+
+      /// Integrate to 0.1 s, and close the switch there
+      static bool closeSwitch(SystemT& system, AnalysisManager::Sundials::Ida<RealT, IdxT>& ida, RealT dt)
+      {
+        if (ida.configureSimulation() != 0 || ida.initializeSimulation(0.0, false) != 0)
+        {
+          return false;
+        }
+        ida.setStopTime(0.1);
+        const bool ran  = ida.runSimulation(0.1, dt) == 0;
+        const bool jump = system.set(system.device<SwitchT>("S"), EMT::SwitchSignalInputs::open, {0.0});
+        return ran && jump && ida.restartSimulation(0.1, jump) == 0;
       }
     };
   } // namespace Testing

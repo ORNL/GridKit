@@ -44,13 +44,21 @@ $\operatorname{Re}\hat{x}$ and its derivative is $-2\pi f\operatorname{Im}\hat{x
 
 Model | Required initial values
 ----- | -----------------------
+`Battery` | `i`, current out of the positive terminal [A]
+`Bridge` | `theta`, angle of the d axis [rad], `mdq`, modulation signals, d then q, `i`, converter-side currents [A], `vo`, capacitor voltages [V], `ig`, grid-side currents of one converter [A], and `idq` and `vodq`, the currents `i` [A] and voltages `vo` [V], d then q
 `Bus` | `v`, phase voltages [V]
+`DcDc` | `duty`, duty ratio of the upper switch, and `i`, inductor current toward the switches [A]
+`LineDistributed` | `i_ref1` and `i_ref2`, reflected currents at each terminal [A]
 `LineLumped` | `i12`, conductor currents from bus 1 to bus 2 [A]
+`LoadPQ` | `i`, phase currents injected into the bus [A]
 `LoadRLC` | `i`, phase currents injected into the bus [A]
 `LoadZ` | `i`, phase currents injected into the bus [A]. Supply `q`, their integrals [C], only for [zero poles at DC](Component/Load/LoadZ/README.md#initialization)
 `Machine` | `theta`, rotor angle [rad], `omega`, rotor speed [p.u.], `pm`, mechanical power on the system base [p.u.], `efd` and `ifd`, field voltage and current on the exciter base [p.u.], and `i`, phase currents injected into the bus [A]
+`Mmc` | `theta`, angle of the d axis [rad], `mdq`, modulation signals, d then q, `ppv` and `pess`, photovoltaic and storage power into the cells on the system base [p.u.], `i`, phase currents injected into the bus [A], and `idq` and `vdq`, those currents [A] and the bus voltages [V], d then q
+`MmcAverage` | The values of `Mmc`
 `Pll` | `theta`, angle [rad], and `omega`, frequency [rad/s]
 `Pmu` | `i`, phase currents [A], `vrms`, line-to-line RMS voltage [V], `theta`, angle [rad], `omega`, frequency [rad/s], `p`, active power [W], and `q`, reactive power [var]
+`PvArray` | `irradiance`, relative to that of the curve, and `i`, current out of the positive terminal [A]
 `Regca` | `vt`, line-to-line RMS terminal voltage [V], `theta`, its angle [rad], `ipcmd` and `iqcmd`, active- and reactive-current commands on the system base [p.u.], and `i`, phase currents injected into the bus [A]
 `Switch` | `i12`, phase currents from bus 1 to bus 2 [A], and `open`, 1 open or 0 closed for each phase
 `Transformer` | `i12`, series currents from node 1 to node 2 [p.u. on the transformer rating]

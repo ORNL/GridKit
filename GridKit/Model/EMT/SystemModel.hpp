@@ -83,6 +83,11 @@ namespace GridKit
       void startMonitor() override;
       void stopMonitor() override;
 
+      bool  hasHistory() const override;
+      void  acceptStep(RealT t, bool restart) override;
+      RealT nextArrival() const override;
+      bool  applyArrival(RealT t) override;
+
       IdxT sizeRoots() override;
       int  evaluateRoots(const ScalarT* y, RealT* roots) override;
       void applyRoots(const std::vector<bool>& crossed) override;
@@ -224,6 +229,7 @@ namespace GridKit
       int                         refill(CsrMatrixT& matrix, const Assembly& assembly) const;
 
       std::vector<std::unique_ptr<ComponentT>> components_; ///< Buses, then devices
+      std::vector<ComponentT*>                 histories_;  ///< Components with delays
       std::map<std::string, BusT*>             system_buses_;
       std::map<std::string, ComponentT*>       devices_;
 

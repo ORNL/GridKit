@@ -5,7 +5,9 @@
 :titlesonly:
 :hidden:
 
+Battery <Battery/README>
 Machine <Machine/README>
+PvArray <PvArray/README>
 VoltageSource <VoltageSource/README>
 ```
 

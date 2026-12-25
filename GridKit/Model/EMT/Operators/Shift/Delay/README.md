@@ -1,11 +1,13 @@
 # Delay Model
 
-`Delay` applies a constant transport delay to each of $M$ input channels:
+`Delay` applies one transport delay to the $M$ entries of a vector:
 
 ```math
-\mathbf{D}_{\boldsymbol{\tau}}(s)
-  = \mathrm{diag}(\exp(-s\tau_1),\ldots,\exp(-s\tau_M))
+\mathbf{y}(t) = \mathbf{u}(t - \tau)
 ```
+
+It has no variables. The model that owns it gives its input at every accepted
+step and reads its output in the residual.
 
 ## Block Diagram
 
@@ -17,34 +19,21 @@ Figure 1: Delay model
 
 Symbol | Units | JSON | Description | Note
 ------ | ----- | ---- | ----------- | ----
-$M$ | [-] | `M` | Channel count | Required, positive integer
-$\boldsymbol{\tau}$ | [s] | `tau` | Channel delays | Required, each positive
+$\tau$ | [s] | `tau` | Delay | Required, positive
 
 ### Parameter Validation
 
 ```math
-\begin{aligned}
-M &\in \mathbb{Z}_{>0} \\
-\tau_m &> 0
-\end{aligned}
+\tau > 0
 ```
 
 ### Model Derived Parameters
 
-```math
-\tau_{\min} = \min(\boldsymbol{\tau}),
-\qquad
-\tau_{\max} = \max(\boldsymbol{\tau})
-```
+None.
 
 ## Model Ports
 
-Symbol | Port | Type | Units | Description | Note
------- | ---- | ---- | ----- | ----------- | ----
-$\mathbf{u}$ | `input` | Input | $[u]$ | Input vector port | $\mathbf{u} \in \mathbb{R}^M$
-$\mathbf{y}$ | `out` | Output | $[u]$ | Delayed output port | $\mathbf{y} \in \mathbb{R}^M$
-
-The output provides both value and time derivative.
+None.
 
 ## Submodels
 
@@ -59,8 +48,6 @@ None.
 None.
 
 ## Model Variables
-
-History samples are implementation data, not DAE variables or residual rows.
 
 ### Internal Variables
 
@@ -80,9 +67,7 @@ None.
 
 #### Algebraic
 
-Symbol | Units | Description | Note
------- | ----- | ----------- | ----
-$\mathbf{u}$ | $[u]$ | Input vector | $\mathbf{u} \in \mathbb{R}^M$
+None.
 
 ## Model Equations
 
@@ -98,83 +83,58 @@ None.
 
 ### External Equations
 
-Each channel satisfies $y_m(t)=u_m(t-\tau_m)$.
-
 ```math
-\mathbf{y} \leftarrow \mathbf{u}(t-\boldsymbol{\tau})
+\mathbf{y} \leftarrow \mathbf{u}(t - \tau)
 ```
 
-## History Realization
+## History
 
-### History Record
-
-Accepted input history is stored as the knot sequence
+The operator keeps the input and its derivative at the accepted steps
 
 ```math
-(t_j,\ \mathbf{u}_j,\ \mathbf{u}'_j),
-\qquad 0 = t_0 < t_1 < \cdots < t_n
+(t_j,\ \mathbf{u}_j,\ \mathbf{u}'_j), \qquad 0 = t_0 < t_1 < \cdots < t_n
 ```
 
-where $\mathbf{u}_j$ and $\mathbf{u}'_j$ are the input value and derivative at
-$t_j$. The first knot holds the initialized values. Channels share knot times
-and read the record at $t-\tau_m$ independently.
+back to the oldest value that a later step can read.
 
-![Delay history record and per-channel taps](../../../../../../docs/Figures/EMT/DelayHistory/diagram.png)
+![Delay history record](../../../../../../docs/Figures/EMT/DelayHistory/diagram.png)
 
-Figure 2: Delay history record and channel taps
+Figure 2: Delay history
 
-> [!WARNING]
-> Later knots are appended only at accepted steps, and the solver step size
-> must not exceed $\tau_{\min}$. These constraints keep every lookup at or
-> behind the accepted frontier; the realization must not extrapolate beyond
-> it.
-
-### Interpolation
-
-Suppressing the channel index, a lookup at $\xi \le 0$ uses the analytic
-prehistory. For $\xi \in (t_j,t_{j+1}]$, the bracketing knots define the cubic
-Hermite interpolant
+Between two steps no longer than the delay, with $h = t_{j+1} - t_j$ and
+$r = (t - \tau - t_j)/h$, the output is the cubic through both values and
+slopes:
 
 ```math
 \begin{aligned}
-h_j &= t_{j+1}-t_j,
-\qquad
-\theta = \dfrac{\xi-t_j}{h_j} \\
-u(\xi)
-  &= (1-\theta)^2(1+2\theta)\,u_j
-   + \theta(1-\theta)^2\,h_j\,u'_j \\
-  &\quad
-   + \theta^2(3-2\theta)\,u_{j+1}
-   - \theta^2(1-\theta)\,h_j\,u'_{j+1}
+\mathbf{y} ={}& (1 - r)^2(1 + 2r)\,\mathbf{u}_j + r(1 - r)^2 h\,\mathbf{u}'_j \\
+  &+ r^2(3 - 2r)\,\mathbf{u}_{j+1} - r^2(1 - r)h\,\mathbf{u}'_{j+1}
 \end{aligned}
 ```
 
-Its derivative comes from the same polynomial. For smooth input and exact
-knot data, the interpolant is $C^1$ with nominal fourth-order value accuracy
-and third-order derivative accuracy in the knot spacing.
+### Steps Longer than the Delay
+
+A step to $t$ longer than the delay reads the input inside itself. With
+$h = t - t_n$ and $r = 1 - \tau/h$, the output is the parabola through the
+last value and slope and the value at $t$:
+
+```math
+\mathbf{y} = (1 - r^2)\,\mathbf{u}_n + r(1 - r)h\,\mathbf{u}'_n + r^2\,\mathbf{u}(t)
+```
+
+The weight $r^2$ of the present input enters the residual and the Jacobian, so
+the delay does not limit the step.
+
+### Arrivals
+
+The integrator restarts at the arrival of a jump, a delay after the restart
+that caused it. It also stops at the arrival of a turn of the input narrower
+than the delay, since a later step could pass over the whole pulse.
 
 ## Initialization
 
-A prehistory for $\mathbf{u}(t)$ and
-$\mathrm{d}\mathbf{u}/\mathrm{d}t$ must be specified over
-
-```math
-t \in [t_0-\tau_{\max},t_0]
-```
-
-Its endpoint value and derivative must match the initialized input at $t_0$.
-The delay does not synthesize prehistory. At $t_0$,
-
-```math
-\begin{aligned}
-\mathbf{y}
-  &\leftarrow \mathbf{u}(t_0-\boldsymbol{\tau}) \\
-\dfrac{\mathrm{d}\mathbf{y}}{\mathrm{d}t}
-  &\leftarrow
-  \left.\dfrac{\mathrm{d}\mathbf{u}}{\mathrm{d}t}
-  \right|_{t_0-\boldsymbol{\tau}}
-\end{aligned}
-```
+Supply the input as a phasor or a constant, which is also its value before $t = 0$. The
+output at $t = 0$ is the input shifted by $\tau$.
 
 ## Monitors
 

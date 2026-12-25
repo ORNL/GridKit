@@ -12,6 +12,9 @@ int main()
   GridKit::Testing::EMTIntegrationTests test;
 
   result += test.switchOpensAtCurrentZero();
+  result += test.distributedReflections();
+  result += test.distributedPulse();
+  result += test.distributedSinusoid();
 
   return result.summary();
 }

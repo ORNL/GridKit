@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <string_view>
 #include <vector>
@@ -42,11 +43,12 @@ namespace GridKit
       using InternalVariablesT    = LineLumpedInternalVariables;
       using BusesT                = LineLumpedBuses;
       using SignalInputsT         = Utilities::EmptyEnum;
-      using SignalOutputsT        = Utilities::EmptyEnum;
+      using SignalOutputsT        = LineLumpedSignalOutputs;
       using MonitorableVariablesT = LineLumpedMonitorableVariables;
 
       static constexpr const auto&      MANIFEST   = LINELUMPED_MANIFEST;
       static constexpr std::string_view CLASS_NAME = MANIFEST.class_name;
+      static constexpr std::array       SIGNAL_OUTPUTS{InternalVariablesT::i12};
 
       explicit LineLumped(const ModelDataT& data);
 

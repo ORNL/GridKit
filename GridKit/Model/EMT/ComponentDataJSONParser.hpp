@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <concepts>
 #include <format>
 #include <stdexcept>
@@ -72,6 +73,17 @@ namespace GridKit
       {
         indices.push_back(readIndex<IdxT>(index, name));
       }
+    }
+
+    /// Read exactly `SIZE` entries.
+    template <typename T, size_t SIZE>
+    void readParameterValue(const json& value, std::string_view name, std::array<T, SIZE>& entries)
+    {
+      if (!value.is_array() || value.size() != SIZE)
+      {
+        throw std::invalid_argument(std::format("{} must be an array of {} values", name, SIZE));
+      }
+      value.get_to(entries);
     }
 
     /// True if `parameter` is named `name`, and then its member of `data` is read from `value`

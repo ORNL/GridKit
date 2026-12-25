@@ -59,6 +59,7 @@ Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
 $\mathbf{v}_1$, $\mathbf{i}_1$ | `bus1` | Bus | [V], [A] | Terminal 1 bus voltage and current injection | $\mathbf{v}_1, \mathbf{i}_1 \in \mathbb{R}^N$
 $\mathbf{v}_2$, $\mathbf{i}_2$ | `bus2` | Bus | [V], [A] | Terminal 2 bus voltage and current injection | $\mathbf{v}_2, \mathbf{i}_2 \in \mathbb{R}^N$
+$\mathbf{i}_{12}$ | `i12` | Output | [A] | Series current from terminal 1 to terminal 2 | Optional connection, $\mathbf{i}_{12} \in \mathbb{R}^K$
 
 ## Submodels
 

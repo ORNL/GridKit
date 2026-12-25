@@ -1,4 +1,6 @@
 if(GRIDKIT_ENABLE_ENZYME)
+  add_subdirectory(Battery)
   add_subdirectory(Machine)
+  add_subdirectory(PvArray)
 endif()
 add_subdirectory(VoltageSource)

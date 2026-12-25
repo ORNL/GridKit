@@ -15,20 +15,13 @@
 ```text
 LineDistributed
   parameters: N, K, conductors
-  submodels
-    Yc[1]: VectorFit
-    Yc[2]: VectorFit
-    H21: Propagation
-      input: VectorFit
-      delays[M]: Delay
-      output: VectorFit
-    H12: Propagation
-      input: VectorFit
-      delays[M]: Delay
-      output: VectorFit
+  Yc: VectorFit
+  H[M]
+    tau: travel time
+    H: VectorFit
 ```
 
-Yc represents characteristic admittance. H21 and H12 represent directional
-propagation. The rational factors have no term linear in $s$. Pole-free
+Yc represents characteristic admittance at each terminal. H lists the modes of
+the propagation in each direction. The rational factors have no term linear in $s$. Pole-free
 factors give the Bergeron form, while fitted poles and residues give the
 frequency-dependent form.

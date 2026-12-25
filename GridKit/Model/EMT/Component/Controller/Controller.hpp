@@ -44,6 +44,34 @@ namespace GridKit
       return sizes;
     }
 
+    /// Sizes of the internal variables of `ModelDataT`, its `NUM_INTERNAL_VARIABLES` or 1 for each
+    template <typename ModelDataT, typename IdxT>
+    constexpr auto internalSizes()
+    {
+      if constexpr (requires { ModelDataT::NUM_INTERNAL_VARIABLES; })
+      {
+        return ModelDataT::NUM_INTERNAL_VARIABLES;
+      }
+      else
+      {
+        return equalSizes<IdxT, Utilities::enum_size<typename ModelDataT::InternalVariables>()>(1);
+      }
+    }
+
+    /// Phases of the buses of `ModelDataT`, its `NUM_BUS_VARIABLES` or 3 for each
+    template <typename ModelDataT, typename IdxT>
+    constexpr auto busSizes()
+    {
+      if constexpr (requires { ModelDataT::NUM_BUS_VARIABLES; })
+      {
+        return ModelDataT::NUM_BUS_VARIABLES;
+      }
+      else
+      {
+        return equalSizes<IdxT, Utilities::enum_size<typename ModelDataT::Buses>()>(3);
+      }
+    }
+
     /// Sizes of the signal inputs of `ModelDataT`, its `NUM_INPUT_VARIABLES` or 1 for each
     template <typename ModelDataT, typename IdxT>
     constexpr auto inputSizes()
@@ -59,17 +87,18 @@ namespace GridKit
     }
 
     /**
-     * @brief Controller of `GridKit/Model/Controller` as an EMT component.
+     * @brief Controller as an EMT component.
      *
-     * Every internal variable is of size 1, and so is every signal input
-     * unless the data gives `NUM_INPUT_VARIABLES`. A bus is three-phase, and
-     * a controller reads its voltage and adds no current.
+     * Every internal variable and signal input is of size 1 and every bus is
+     * three-phase, unless the data gives `NUM_INTERNAL_VARIABLES`,
+     * `NUM_INPUT_VARIABLES` or `NUM_BUS_VARIABLES`. A controller reads the
+     * voltage of a bus and adds no current.
      *
      * @tparam DataT Controller with its EMT units: the parameters, the ports,
      *         `MANIFEST`, `SIGNAL_OUTPUTS`, `validateInitialValues`,
-     *         `initialize`, `tagDifferentiable`
-     *         and `internalResidual`, which reads the bus voltages and the
-     *         signal inputs in their EMT units and the system bases.
+     *         `initialize`, `tagDifferentiable`, `internalResidual`, which
+     *         reads the bus voltages and the signal inputs in their EMT units
+     *         and the system bases, and optionally `setAbsoluteTolerance`.
      */
     template <template <typename, typename> class DataT, typename scalar_type, typename index_type>
     class Controller final : public Component<scalar_type, index_type>
@@ -90,10 +119,8 @@ namespace GridKit
       static constexpr std::string_view CLASS_NAME     = MANIFEST.class_name;
       static constexpr auto             SIGNAL_OUTPUTS = ModelDataT::SIGNAL_OUTPUTS;
 
-      static constexpr IdxT PHASES{3};
-
-      static constexpr auto NUM_INTERNAL_VARIABLES = equalSizes<IdxT, Utilities::enum_size<InternalVariablesT>()>(1);
-      static constexpr auto NUM_BUS_VARIABLES      = equalSizes<IdxT, Utilities::enum_size<BusesT>()>(PHASES);
+      static constexpr auto NUM_INTERNAL_VARIABLES = internalSizes<ModelDataT, IdxT>();
+      static constexpr auto NUM_BUS_VARIABLES      = busSizes<ModelDataT, IdxT>();
       static constexpr auto NUM_INPUT_VARIABLES    = inputSizes<ModelDataT, IdxT>();
 
       explicit Controller(const ModelDataT& data);
@@ -101,6 +128,7 @@ namespace GridKit
       Model::ConfigurationChecks verify() const override;
       int                        initialize() override;
       int                        tagDifferentiable() override;
+      int                        setAbsoluteTolerance(RealT rel_tol) override;
 
       int evaluateResidual() override;
       int evaluateJacobian() override;

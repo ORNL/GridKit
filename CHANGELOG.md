@@ -51,6 +51,9 @@
 - Added shared controller equations and EMT components for synchronous machine governors, exciters and stabilizers.
 - Added the EMT `Regca` converter and `Reecb`, `Reeca` and `Repca` controllers.
 - Added EMT benchmark cases, fault, trip and reference step examples, Hawaii PSCAD references and system response plots.
+- Added the EMT `Bridge`, `DcDc`, `Mmc` and `MmcAverage` converters with pulse-width modulation, and their controls.
+- Added the EMT `Battery` and `PvArray` sources and the `LoadPQ` load.
+- Added the EMT `LineDistributed` model and its transport delays, whose jumps restart the IDA integration.
 
 ## v0.2
 

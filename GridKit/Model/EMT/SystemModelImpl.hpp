@@ -110,6 +110,11 @@ namespace GridKit
       added.offset_      = this->size_;
       this->size_       += added.size_;
 
+      if (added.hasHistory())
+      {
+        histories_.push_back(&added);
+      }
+
       ModelT& model = *component;
       components_.push_back(std::move(component));
       return model;
@@ -534,6 +539,47 @@ namespace GridKit
         waiting_.push_back({&entry, value, variable});
       }
       return false;
+    }
+
+    /// Whether a component has delays
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::hasHistory() const
+    {
+      return !histories_.empty();
+    }
+
+    /// Add the current solution to the delays
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::acceptStep(RealT t, bool restart)
+    {
+      for (ComponentT* component : histories_)
+      {
+        component->acceptStep(t, restart);
+      }
+    }
+
+    /// Next time at which a delayed value jumps or turns
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::RealT SystemModel<scalar_type, index_type>::nextArrival() const
+    {
+      RealT t = std::numeric_limits<RealT>::infinity();
+      for (const ComponentT* component : histories_)
+      {
+        t = std::min(t, component->nextArrival());
+      }
+      return t;
+    }
+
+    /// Move every delay past its arrivals at `t`, and return whether a value jumps
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::applyArrival(RealT t)
+    {
+      bool jump = false;
+      for (ComponentT* component : histories_)
+      {
+        jump = component->applyArrival(t) || jump;
+      }
+      return jump;
     }
 
     /// Number of variables that the waiting system inputs wait for

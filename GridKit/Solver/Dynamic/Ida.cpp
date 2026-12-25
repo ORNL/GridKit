@@ -189,6 +189,8 @@ namespace AnalysisManager
     {
       int retval = 0;
 
+      has_history_ = model_->hasHistory();
+
       // Allocate solution vectors
       yy_ = N_VNew_Serial(static_cast<sunindextype>(model_->size()), context_);
       checkAllocation((void*) yy_, "N_VNew_Serial");
@@ -382,7 +384,12 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::initializeSimulation(RealT t0, bool findConsistent)
     {
-      t_init_ = t0;
+      if (has_history_ && t0 != 0)
+      {
+        throw std::invalid_argument("A model with delays starts at time zero");
+      }
+      previous_stats_ = {};
+      t_init_         = t0;
       return restart(t0, findConsistent);
     }
 
@@ -392,6 +399,18 @@ namespace AnalysisManager
     {
       copyVec(model_->y(), yy_);
       copyVec(model_->yp(), yp_);
+      if (has_history_)
+      {
+        if (t0 != time_)
+        {
+          throw std::invalid_argument("A model with delays restarts at the last accepted time");
+        }
+        previous_stats_ = getStats();
+        if (model_->nextArrival() <= t0 + arrivalTolerance(t0))
+        {
+          findConsistent |= model_->applyArrival(t0);
+        }
+      }
       t_init_    = t0;
       RealT step = 0;
       if (!findConsistent)
@@ -442,6 +461,12 @@ namespace AnalysisManager
 
         copyVec(yy_, model_->y());
         copyVec(yp_, model_->yp());
+      }
+
+      if (has_history_ && (findConsistent || t0 > 0))
+      {
+        updateModelState(t0);
+        model_->acceptStep(t0, true);
       }
 
       if (model_->monitoring())
@@ -539,6 +564,10 @@ namespace AnalysisManager
     {
       int retval = 0;
       int nsteps = getStepCount(tf, dt_monitor);
+      if (has_history_)
+      {
+        return runWithHistory(tf, dt_monitor, nsteps, step_callback);
+      }
 
       for (int i = 1; i <= nsteps; i++)
       {
@@ -578,8 +607,12 @@ namespace AnalysisManager
         RealT tf, RealT dt_monitor, int step, int nsteps, const std::optional<StepCallback> callback)
     {
       const RealT tout = getMonitorTime(tf, dt_monitor, step, nsteps);
-      RealT       tret;
-      auto        retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+      if (has_history_)
+      {
+        return runWithHistory(tout, 0, 1, callback);
+      }
+      RealT tret;
+      auto  retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
       checkOutput(retval, "IDASolve");
       time_ = tret;
 
@@ -601,6 +634,145 @@ namespace AnalysisManager
       }
 
       return retval;
+    }
+
+    /**
+     * @brief Integrate to `tf` one step at a time, for a model with delays.
+     *
+     * The model keeps the solution at every accepted step. A step ends where
+     * a delayed value jumps, and the integration restarts there. A step also
+     * ends where a delayed value turns, so that no step passes over a pulse.
+     * The outputs are interpolated within each step, and are not kept.
+     *
+     * @param[in] tf Final time.
+     * @param[in] dt Time between outputs, or zero.
+     * @param[in] nsteps Number of outputs.
+     * @param[in] callback Called at each output.
+     * @return 0.
+     *
+     * @throws std::invalid_argument if `tf` is before the last accepted time.
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::runWithHistory(RealT tf, RealT dt, int nsteps, const std::optional<StepCallback>& callback)
+    {
+      if (tf < time_)
+      {
+        throw std::invalid_argument("A model with delays requires increasing time");
+      }
+
+      const RealT caller_stop = newton_solver_.stop_time;
+      const auto  nextStop    = [&]
+      {
+        const RealT arrival = model_->nextArrival();
+        if (arrival < tf - arrivalTolerance(tf))
+        {
+          return arrival;
+        }
+        return tf;
+      };
+
+      constexpr long DEFAULT_MAX_STEPS = 500; // That of IDA
+
+      long max_steps = static_cast<long>(max_steps_);
+      if (max_steps == 0)
+      {
+        max_steps = DEFAULT_MAX_STEPS;
+      }
+
+      int output = 1;
+      while (output < nsteps && getMonitorTime(tf, dt, output, nsteps) <= time_)
+      {
+        ++output;
+      }
+
+      long  steps = 0;
+      RealT stop  = nextStop();
+      if (time_ < tf)
+      {
+        setStopTime(stop);
+      }
+      while (time_ < tf)
+      {
+        if (max_steps > 0 && steps >= max_steps)
+        {
+          checkOutput(IDA_TOO_MUCH_WORK, "IDASolve");
+        }
+        RealT     t;
+        const int status = IDASolve(solver_, stop, &t, yy_, yp_, IDA_ONE_STEP);
+        checkOutput(status, "IDASolve");
+        ++steps;
+
+        // The outputs within the step, while IDA has its interpolant
+        for (; output <= nsteps && getMonitorTime(tf, dt, output, nsteps) <= t; ++output)
+        {
+          steps = 0;
+          if (callback || model_->monitoring())
+          {
+            const RealT tout = getMonitorTime(tf, dt, output, nsteps);
+            interpolate(tout);
+            updateModelState(tout);
+            if (model_->monitoring())
+            {
+              model_->printMonitoredVariables();
+            }
+            if (callback)
+            {
+              (*callback)(tout);
+            }
+          }
+        }
+
+        interpolate(t);
+        updateModelState(t);
+        time_ = t;
+        model_->acceptStep(t, false);
+
+        const bool root = status == IDA_ROOT_RETURN;
+        if (root)
+        {
+          std::vector<int> found(static_cast<size_t>(model_->sizeRoots()));
+          checkOutput(IDAGetRootInfo(solver_, found.data()), "IDAGetRootInfo");
+          model_->applyRoots({found.begin(), found.end()});
+        }
+        if (t == tf && caller_stop == tf)
+        {
+          // The caller restarts here, once for its events and the arrivals
+          break;
+        }
+
+        // The solution continues through a zero crossing, but not through a jump
+        const bool jump = model_->nextArrival() <= t + arrivalTolerance(t) && model_->applyArrival(t);
+        if (root || jump)
+        {
+          RealT step = 0;
+          if (!jump)
+          {
+            checkOutput(IDAGetLastStep(solver_, &step), "IDAGetLastStep");
+          }
+          copyVec(model_->y(), yy_);
+          copyVec(model_->yp(), yp_);
+          previous_stats_ = getStats();
+          restart(t, jump, step);
+        }
+
+        // The accepted step can add an earlier arrival
+        const RealT next = nextStop();
+        if (t < tf && (root || jump || next != stop))
+        {
+          stop = next;
+          setStopTime(stop);
+        }
+      }
+      newton_solver_.stop_time = caller_stop;
+      return 0;
+    }
+
+    /// Set the solution vectors to those at `t`, within the last step
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::interpolate(RealT t)
+    {
+      checkOutput(IDAGetDky(solver_, t, 0, yy_), "IDAGetDky");
+      checkOutput(IDAGetDky(solver_, t, 1, yp_), "IDAGetDky");
     }
 
     /**
@@ -633,6 +805,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::configureQuadrature()
     {
+      if (model_->hasHistory())
+      {
+        throw std::logic_error("A model with delays supports forward simulation only");
+      }
       int retval = 0;
 
       // Create and initialize quadratures
@@ -732,6 +908,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::configureAdjoint()
     {
+      if (model_->hasHistory())
+      {
+        throw std::logic_error("A model with delays supports forward simulation only");
+      }
       // Allocate adjoint vector, derivatives and quadrature
       yyB_ = N_VNew_Serial(static_cast<sunindextype>(model_->size()), context_);
       checkAllocation((void*) yyB_, "N_VNew_Serial");
@@ -1290,6 +1470,7 @@ namespace AnalysisManager
       retval = IDAGetNonlinSolvStats(solver_, &stats.num_nonlinear_iters_, &stats.num_nonlinear_convergence_fails_);
       checkOutput(retval, "IDAGetNonlinSolvStats");
 
+      stats += previous_stats_;
       return stats;
     }
 

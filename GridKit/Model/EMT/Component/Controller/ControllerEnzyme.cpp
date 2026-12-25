@@ -22,6 +22,9 @@
 #include <GridKit/Model/EMT/ComponentEnzyme.hpp>
 
 #include "ControllerImpl.hpp"
+#include "CurrentControl/CurrentControl.hpp"
+#include "DcLinkControl/DcLinkControl.hpp"
+#include "DcPowerControl/DcPowerControl.hpp"
 #include "Esdc1a.hpp"
 #include "Esst1a.hpp"
 #include "Esst4b.hpp"
@@ -32,6 +35,8 @@
 #include "Ieeeg1.hpp"
 #include "Ieeest.hpp"
 #include "Ieeet1.hpp"
+#include "MmcControl/MmcControl.hpp"
+#include "Mppt/Mppt.hpp"
 #include "Reeca.hpp"
 #include "Reecb.hpp"
 #include "Repca.hpp"
@@ -65,6 +70,9 @@ namespace GridKit
     }
 
     // Available template instantiations
+    template class Controller<CurrentControlData, double, size_t>;
+    template class Controller<DcLinkControlData, double, size_t>;
+    template class Controller<DcPowerControlData, double, size_t>;
     template class Controller<Esdc1aData, double, size_t>;
     template class Controller<Esst1aData, double, size_t>;
     template class Controller<Esst4bData, double, size_t>;
@@ -75,6 +83,8 @@ namespace GridKit
     template class Controller<Ieeeg1Data, double, size_t>;
     template class Controller<IeeestData, double, size_t>;
     template class Controller<Ieeet1Data, double, size_t>;
+    template class Controller<MmcControlData, double, size_t>;
+    template class Controller<MpptData, double, size_t>;
     template class Controller<ReecaData, double, size_t>;
     template class Controller<ReecbData, double, size_t>;
     template class Controller<RepcaData, double, size_t>;

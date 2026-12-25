@@ -1,2 +1,5 @@
+if(GRIDKIT_ENABLE_ENZYME)
+  add_subdirectory(LoadPQ)
+endif()
 add_subdirectory(LoadRLC)
 add_subdirectory(LoadZ)

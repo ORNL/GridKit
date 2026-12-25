@@ -2,6 +2,9 @@ gridkit_add_library(
   emt_controllers
   SOURCES ControllerEnzyme.cpp
   HEADERS Controller.hpp
+          CurrentControl/CurrentControl.hpp
+          DcLinkControl/DcLinkControl.hpp
+          DcPowerControl/DcPowerControl.hpp
           Esdc1a.hpp
           Esst1a.hpp
           Esst4b.hpp
@@ -12,6 +15,8 @@ gridkit_add_library(
           Ieeeg1.hpp
           Ieeest.hpp
           Ieeet1.hpp
+          MmcControl/MmcControl.hpp
+          Mppt/Mppt.hpp
           Reeca.hpp
           Reecb.hpp
           Repca.hpp

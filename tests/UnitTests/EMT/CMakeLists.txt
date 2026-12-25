@@ -26,6 +26,13 @@ target_include_directories(
   test_emt_line_lumped
   PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+add_executable(test_emt_line_distributed runLineDistributedTests.cpp)
+target_link_libraries(
+  test_emt_line_distributed GridKit::emt_systemmodel GridKit::testing)
+target_include_directories(
+  test_emt_line_distributed
+  PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
 add_executable(test_emt_voltage_source runVoltageSourceTests.cpp)
 target_link_libraries(
   test_emt_voltage_source GridKit::emt_systemmodel GridKit::testing)
@@ -51,6 +58,7 @@ add_test(NAME EMTLoadZTest COMMAND test_emt_loadz)
 add_test(NAME EMTLoadRLCTest COMMAND test_emt_loadrlc)
 add_test(NAME EMTVectorFitTest COMMAND test_emt_vectorfit)
 add_test(NAME EMTLineLumpedTest COMMAND test_emt_line_lumped)
+add_test(NAME EMTLineDistributedTest COMMAND test_emt_line_distributed)
 add_test(NAME EMTVoltageSourceTest COMMAND test_emt_voltage_source)
 add_test(NAME EMTSwitchTest COMMAND test_emt_switch)
 add_test(NAME EMTSystemTest COMMAND test_emt_system)
@@ -60,6 +68,7 @@ install(
           test_emt_loadrlc
           test_emt_vectorfit
           test_emt_line_lumped
+          test_emt_line_distributed
           test_emt_voltage_source
           test_emt_switch
           test_emt_system
@@ -114,6 +123,39 @@ if(GRIDKIT_ENABLE_ENZYME)
   target_include_directories(test_emt_controller_system
                              PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+  add_executable(test_emt_bridge runBridgeTests.cpp)
+  target_link_libraries(test_emt_bridge GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_bridge
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_dcdc runDcDcTests.cpp)
+  target_link_libraries(test_emt_dcdc GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_dcdc PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_dc_source runDcSourceTests.cpp)
+  target_link_libraries(test_emt_dc_source GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_dc_source
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_loadpq runLoadPQTests.cpp)
+  target_link_libraries(test_emt_loadpq GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_loadpq
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_mmc_average runMmcAverageTests.cpp)
+  target_link_libraries(test_emt_mmc_average GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_mmc_average
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_mmc runMmcTests.cpp)
+  target_link_libraries(test_emt_mmc GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_mmc PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_converter_control runConverterControlTests.cpp)
+  target_link_libraries(test_emt_converter_control GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_converter_control
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
   add_test(NAME EMTPllTest COMMAND test_emt_pll)
   add_test(NAME EMTPmuTest COMMAND test_emt_pmu)
   add_test(NAME EMTTransformerTest COMMAND test_emt_transformer)
@@ -124,6 +166,13 @@ if(GRIDKIT_ENABLE_ENZYME)
   add_test(NAME EMTStabilizerTest COMMAND test_emt_stabilizer)
   add_test(NAME EMTRenewableControlTest COMMAND test_emt_renewable_control)
   add_test(NAME EMTControllerSystemTest COMMAND test_emt_controller_system)
+  add_test(NAME EMTBridgeTest COMMAND test_emt_bridge)
+  add_test(NAME EMTDcDcTest COMMAND test_emt_dcdc)
+  add_test(NAME EMTDcSourceTest COMMAND test_emt_dc_source)
+  add_test(NAME EMTLoadPQTest COMMAND test_emt_loadpq)
+  add_test(NAME EMTMmcAverageTest COMMAND test_emt_mmc_average)
+  add_test(NAME EMTMmcTest COMMAND test_emt_mmc)
+  add_test(NAME EMTConverterControlTest COMMAND test_emt_converter_control)
 
   install(
     TARGETS test_emt_pll
@@ -136,5 +185,12 @@ if(GRIDKIT_ENABLE_ENZYME)
             test_emt_stabilizer
             test_emt_renewable_control
             test_emt_controller_system
+            test_emt_bridge
+            test_emt_dcdc
+            test_emt_dc_source
+            test_emt_loadpq
+            test_emt_mmc_average
+            test_emt_mmc
+            test_emt_converter_control
     RUNTIME DESTINATION bin)
 endif()

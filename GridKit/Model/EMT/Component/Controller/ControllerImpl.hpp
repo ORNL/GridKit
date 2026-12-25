@@ -78,7 +78,12 @@ namespace GridKit
       }
       for (const auto output : Utilities::enum_values<SignalOutputsT>())
       {
-        this->y(SIGNAL_OUTPUTS[static_cast<size_t>(output)])[0] = initialValue(output).values.front().real();
+        const auto& values = initialValue(output).values;
+        const auto  y      = this->y(SIGNAL_OUTPUTS[static_cast<size_t>(output)]);
+        for (size_t entry = 0; entry < y.size(); ++entry)
+        {
+          y[entry] = values[entry].real();
+        }
       }
 
       if (model_.initialize(this->y_.getData(), w.data(), this->va_system_base_, this->freq_system_base_) != 0)
@@ -94,7 +99,12 @@ namespace GridKit
     {
       for (const auto variable : Utilities::enum_values<InternalVariablesT>())
       {
-        state[this->residualIndex(variable)].scale = std::abs(this->y(variable)[0]);
+        const auto y     = this->y(variable);
+        const IdxT first = this->residualIndex(variable);
+        for (size_t entry = 0; entry < y.size(); ++entry)
+        {
+          state[first + entry].scale = std::abs(y[entry]);
+        }
       }
       return 0;
     }
@@ -122,6 +132,24 @@ namespace GridKit
     {
       model_.tagDifferentiable(this->tag_);
       return 0;
+    }
+
+    /**
+     * @brief Set the tolerances to `rel_tol`, but for those that the
+     *        controller sets for its variables that are not in per unit.
+     *
+     * @param[in] rel_tol Relative tolerance of the integrator.
+     * @return 0 on success, or the status of the vector.
+     */
+    template <template <typename, typename> class DataT, typename scalar_type, typename index_type>
+    int Controller<DataT, scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    {
+      const int status = ComponentT::setAbsoluteTolerance(rel_tol);
+      if constexpr (requires { model_.setAbsoluteTolerance(rel_tol, this->abs_tol_.getData()); })
+      {
+        model_.setAbsoluteTolerance(rel_tol, this->abs_tol_.getData());
+      }
+      return status;
     }
 
     /**

@@ -119,6 +119,8 @@ To add a model:
    Use parameters and system bases directly so the result is independent
    of the order in which other components set their tolerances. An integrator
    at a limit remains differential when its derivative appears in the residual.
+   A model with a [Delay](Operators/Shift/Delay/README.md) also overrides
+   `hasHistory`, `acceptStep`, `nextArrival` and `applyArrival`.
 6. Associate the model with its `MANIFEST` and add it to the model list in
    `ComponentLibrary.hpp`. Guard an Enzyme-only model, its registration and
    its tests together.
