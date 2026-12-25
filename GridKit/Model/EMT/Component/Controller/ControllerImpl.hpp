@@ -68,6 +68,10 @@ namespace GridKit
           w.push_back(value.real());
         }
       };
+      for (const auto port : Utilities::enum_values<BusesT>())
+      {
+        append(this->connectedBus(port).initialVoltage());
+      }
       for (const auto input : Utilities::enum_values<SignalInputsT>())
       {
         append(initialValue(input));
@@ -127,7 +131,7 @@ namespace GridKit
      *
      * @tparam T Scalar type of the kernel.
      * @param[in] y,yp Internal values and derivatives, in enumeration order.
-     * @param[in] w Signal inputs, in enumeration order.
+     * @param[in] w Bus voltages, then the signal inputs.
      * @param[in] wp Unused.
      * @param[out] f Internal residuals, at the indices of `y`.
      */

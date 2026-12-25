@@ -142,6 +142,103 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// The state of `reecb` at speed 1.125, which raises the active-power command, under a reactive-current limit of the voltage
+      TestOutcome reeca()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 2.0},
+          "buses": [],
+          "devices": [{"class": "Reeca", "id": "REEC",
+                       "params": {"V": 1.0, "mva": 1.0e-6, "Vref0": 1.0, "Trv": 0.5, "Tp": 0.5, "Tiq": 0.5, "Tpord": 0.5,
+                                  "Imax": 1.0, "Pflag": true, "Vq1": 0.5, "Iq1": 0.25, "Vq2": 1.0, "Iq2": 0.75,
+                                  "Vq3": 1.5, "Iq3": 0.75, "Vq4": 2.0, "Iq4": 0.75}}]
+        })";
+
+        const auto setVariables = [](SystemT& model)
+        {
+          auto& device                                    = model.device("REEC");
+          device.y(EMT::ReecaInternalVariables::vmeas)[0] = 0.75;
+          device.y(EMT::ReecaInternalVariables::pmeas)[0] = 0.25;
+          device.y(EMT::ReecaInternalVariables::qv)[0]    = 0.25;
+          device.y(EMT::ReecaInternalVariables::pord)[0]  = 0.5;
+          device.y(EMT::ReecaInternalVariables::vsafe)[0] = 0.75;
+          device.y(EMT::ReecaInternalVariables::sdip)[0]  = 1.0;
+          device.y(EMT::ReecaInternalVariables::iqv)[0]   = 0.125;
+          device.y(EMT::ReecaInternalVariables::qref)[0]  = 0.125;
+          device.y(EMT::ReecaInternalVariables::eq)[0]    = 0.125;
+          device.y(EMT::ReecaInternalVariables::vpiq)[0]  = 1.0;
+          device.y(EMT::ReecaInternalVariables::rpord)[0] = 0.25;
+          device.y(EMT::ReecaInternalVariables::ilcap)[0] = 0.75;
+          device.y(EMT::ReecaInternalVariables::iqmax)[0] = -0.25;
+          device.y(EMT::ReecaInternalVariables::ipmax)[0] = -0.5;
+          device.y(EMT::ReecaInternalVariables::iqraw)[0] = 0.75;
+          device.y(EMT::ReecaInternalVariables::iqcmd)[0] = 0.25;
+          device.y(EMT::ReecaInternalVariables::ipcmd)[0] = 0.25;
+          model.input(device, EMT::ReecaInputs::vt)[0]    = 1.0;
+          model.input(device, EMT::ReecaInputs::p)[0]     = 0.5625;
+          model.input(device, EMT::ReecaInputs::q)[0]     = -0.28125;
+          model.input(device, EMT::ReecaInputs::qext)[0]  = 0.125;
+          model.input(device, EMT::ReecaInputs::pref)[0]  = 0.375;
+          model.input(device, EMT::ReecaInputs::omega)[0] = 1.125;
+        };
+
+        const auto system = makeSystem(CASE);
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        setVariables(*system);
+
+        using Variables = EMT::ReecaInternalVariables;
+
+        auto& control = system->device("REEC");
+
+        success *= system->tagDifferentiable() == 0;
+        success *= control.tag() == controllerTags({Variables::vmeas, Variables::pmeas, Variables::xpiq, Variables::xpiv, Variables::qv, Variables::pord});
+
+        const auto near = [&control](Variables variable, RealT value)
+        { return isEqual(control.getResidual(variable)[0], value, kTol); };
+
+        // At 0.75 pu the voltage curve limits reactive current to 0.5 pu despite negative trial limits.
+        success *= system->evaluateResidual() == 0;
+        success *= near(Variables::rpord, 0.4375);
+        success *= near(Variables::iqmax, 0.75);
+        success *= near(Variables::iqcmd, 0.0);
+        success *= near(Variables::ipcmd, 0.5 / 0.75 - 0.5);
+        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, PLANT_TOL);
+
+        // Active current at its rating and a zero voltage limit leave no reactive capacity.
+        auto limited                               = nlohmann::json::parse(CASE);
+        limited["devices"][0]["params"]["Pqflag"]  = true;
+        limited["devices"][0]["params"]["Iq1"]     = 0.0;
+        const auto active                          = makeSystem(limited.dump().c_str());
+        success                                   *= active != nullptr;
+        if (success)
+        {
+          setVariables(*active);
+          auto& controlled                   = active->device("REEC");
+          controlled.y(Variables::vmeas)[0]  = 0.25;
+          controlled.y(Variables::ipcmd)[0]  = 0.5;
+          success                           *= active->evaluateResidual() == 0;
+          success                           *= isEqual(controlled.getResidual(Variables::iqmax)[0], 0.25, kTol);
+          success                           *= isEqual(controlled.getResidual(Variables::iqcmd)[0], -0.5, kTol);
+        }
+
+        auto invalid                              = nlohmann::json::parse(CASE);
+        invalid["devices"][0]["params"]["Thld2"]  = 0.5;
+        success                                  *= makeSystem(invalid.dump().c_str()) == nullptr;
+
+        const auto rest  = makeSystem(CASE, nlohmann::json::parse(R"({"buses": {}, "devices": {"REEC": {"vt": [1.0], "p": [0.5], "q": [0.25], "qext": [0.125], "pfaref": [0.0], "pref": [0.25], "omega": [1.0], "ipcmd": [0.25], "iqcmd": [0.125]}}})"));
+        success         *= rest && rest->evaluateResidual() == 0 && atRest<EMT::ReecaInternalVariables>(rest->device("REEC"), kTol);
+
+        return success.report(__func__);
+      }
+
       /// A line drop of 1.28 + j 0.96 turns a unit voltage with powers (0.5, -0.25) into a compensated voltage of magnitude 1
       TestOutcome repca()
       {

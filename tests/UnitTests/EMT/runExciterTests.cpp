@@ -14,6 +14,9 @@ int main()
   result += test.sexsPti();
   result += test.ieeet1();
   result += test.esdc1a();
+  result += test.exst1Pti();
+  result += test.esst1a();
+  result += test.esst4b();
 
   return result.summary();
 }

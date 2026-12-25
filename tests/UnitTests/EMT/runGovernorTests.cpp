@@ -14,6 +14,8 @@ int main()
   result += test.tgov1();
   result += test.gastPti();
   result += test.hygov();
+  result += test.ieeeg1();
+  result += test.ggov1();
 
   return result.summary();
 }

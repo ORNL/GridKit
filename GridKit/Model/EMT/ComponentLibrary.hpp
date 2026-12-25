@@ -20,10 +20,16 @@
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 #ifdef GRIDKIT_ENABLE_ENZYME
 #include <GridKit/Model/EMT/Component/Controller/Esdc1a.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Esst1a.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Esst4b.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Exst1Pti.hpp>
 #include <GridKit/Model/EMT/Component/Controller/GastPti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ggov1.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Hygov.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeeg1.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeest.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeet1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Reeca.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Reecb.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Repca.hpp>
 #include <GridKit/Model/EMT/Component/Controller/SexsPti.hpp>
@@ -61,13 +67,19 @@ namespace GridKit
                                         LoadZ<ScalarT, IdxT>,
 #ifdef GRIDKIT_ENABLE_ENZYME
                                         Esdc1a<ScalarT, IdxT>,
+                                        Esst1a<ScalarT, IdxT>,
+                                        Esst4b<ScalarT, IdxT>,
+                                        Exst1Pti<ScalarT, IdxT>,
                                         GastPti<ScalarT, IdxT>,
+                                        Ggov1<ScalarT, IdxT>,
                                         Hygov<ScalarT, IdxT>,
+                                        Ieeeg1<ScalarT, IdxT>,
                                         Ieeest<ScalarT, IdxT>,
                                         Ieeet1<ScalarT, IdxT>,
                                         Machine<ScalarT, IdxT>,
                                         Pll<ScalarT, IdxT>,
                                         Pmu<ScalarT, IdxT>,
+                                        Reeca<ScalarT, IdxT>,
                                         Reecb<ScalarT, IdxT>,
                                         Regca<ScalarT, IdxT>,
                                         Repca<ScalarT, IdxT>,

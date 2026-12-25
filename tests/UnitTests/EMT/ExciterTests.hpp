@@ -221,6 +221,194 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// A terminal voltage of 1.25 against a reference of 1.5 and three added signals, with a rectifier drop of 0.25
+      TestOutcome exst1Pti()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [],
+          "devices": [{"class": "Exst1Pti", "id": "EX",
+                       "params": {"V": 2.0, "Tr": 0.5, "Vimax": 1.0, "Vimin": -1.0, "Tc": 1.0, "Tb": 2.0, "Ka": 8.0,
+                                  "Ta": 0.5, "Vrmax": 4.0, "Vrmin": -4.0, "Kc": 0.25, "Kf": 0.5, "Tf": 2.0}}]
+        })";
+
+        const auto system = makeSystem(CASE);
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        auto& exciter                                        = system->device("EX");
+        exciter.y(EMT::Exst1PtiInternalVariables::vc)[0]     = 1.0;
+        exciter.y(EMT::Exst1PtiInternalVariables::xll)[0]    = 0.125;
+        exciter.y(EMT::Exst1PtiInternalVariables::va)[0]     = 1.0;
+        exciter.y(EMT::Exst1PtiInternalVariables::xf)[0]     = 0.5;
+        exciter.y(EMT::Exst1PtiInternalVariables::vi)[0]     = 0.25;
+        exciter.y(EMT::Exst1PtiInternalVariables::efd)[0]    = 1.25;
+        system->input(exciter, EMT::Exst1PtiInputs::vt)[0]   = 2.5;
+        system->input(exciter, EMT::Exst1PtiInputs::ifd)[0]  = 1.0;
+        system->input(exciter, EMT::Exst1PtiInputs::vref)[0] = 1.5;
+        system->input(exciter, EMT::Exst1PtiInputs::vs)[0]   = 0.0625;
+        system->input(exciter, EMT::Exst1PtiInputs::vuel)[0] = 0.03125;
+        system->input(exciter, EMT::Exst1PtiInputs::voel)[0] = -0.015625;
+
+        using Variables = EMT::Exst1PtiInternalVariables;
+
+        success *= system->tagDifferentiable() == 0;
+        success *= exciter.tag() == controllerTags({Variables::vc, Variables::xll, Variables::va, Variables::xf});
+        success *= system->evaluateResidual() == 0;
+        success *= rowsEqual(exciter.getResidual(Variables::vc), {0.5});
+        success *= rowsEqual(exciter.getResidual(Variables::xll), {0.0625});
+        success *= rowsEqual(exciter.getResidual(Variables::va), {1.0});
+        success *= rowsEqual(exciter.getResidual(Variables::xf), {0.25});
+        success *= rowsEqual(exciter.getResidual(Variables::vi), {-0.25 + Math::clamp(0.453125, -1.0, 1.0)});
+        success *= rowsEqual(exciter.getResidual(Variables::efd), {-1.25 + Math::clamp(1.0, -5.25, 4.75)});
+        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, EXCITER_TOL);
+
+        auto invalid                           = nlohmann::json::parse(CASE);
+        invalid["devices"][0]["params"]["Ka"]  = 0.0;
+        success                               *= makeSystem(invalid.dump().c_str()) == nullptr;
+
+        const auto rest  = makeSystem(CASE, nlohmann::json::parse(R"({"buses": {}, "devices": {"EX": {"vt": [2.0], "ifd": [0.25], "vref": [1.125], "vs": [0.0], "vuel": [0.0], "voel": [0.0], "efd": [1.0]}}})"));
+        success         *= rest && rest->evaluateResidual() == 0 && atRest<EMT::Exst1PtiInternalVariables>(rest->device("EX"), kTol);
+
+        return success.report(__func__);
+      }
+
+      /// With `UEL` and `VOS` 1 the limiter and stabilizer signals add to the voltage error, and a field current of 1 exceeds its limit of 0.5
+      TestOutcome esst1a()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [],
+          "devices": [{"class": "Esst1a", "id": "EX",
+                       "params": {"V": 2.0, "Tr": 0.5, "Tc": 1.0, "Tb": 2.0, "Tc1": 1.0, "Tb1": 2.0, "Ka": 8.0, "Ta": 0.5, "Vamax": 4.0, "Vamin": -4.0, "Vrmax": 4.0,
+                                  "Vrmin": -4.0, "Kc": 0.25, "Kf": 0.5, "Tf": 2.0, "Klr": 0.5, "Ilr": 0.5}}]
+        })";
+
+        const auto system = makeSystem(CASE);
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        auto& exciter                                      = system->device("EX");
+        exciter.y(EMT::Esst1aInternalVariables::vc)[0]     = 1.0;
+        exciter.y(EMT::Esst1aInternalVariables::xll)[0]    = 0.125;
+        exciter.y(EMT::Esst1aInternalVariables::xll1)[0]   = 0.125;
+        exciter.y(EMT::Esst1aInternalVariables::va)[0]     = 1.0;
+        exciter.y(EMT::Esst1aInternalVariables::xf)[0]     = 0.5;
+        exciter.y(EMT::Esst1aInternalVariables::vi)[0]     = 0.25;
+        exciter.y(EMT::Esst1aInternalVariables::vll)[0]    = 0.1875;
+        exciter.y(EMT::Esst1aInternalVariables::vg)[0]     = 0.75;
+        exciter.y(EMT::Esst1aInternalVariables::efd)[0]    = 1.25;
+        system->input(exciter, EMT::Esst1aInputs::vt)[0]   = 2.5;
+        system->input(exciter, EMT::Esst1aInputs::ifd)[0]  = 1.0;
+        system->input(exciter, EMT::Esst1aInputs::vref)[0] = 1.5;
+        system->input(exciter, EMT::Esst1aInputs::vs)[0]   = 0.0625;
+        system->input(exciter, EMT::Esst1aInputs::vuel)[0] = 0.03125;
+        system->input(exciter, EMT::Esst1aInputs::voel)[0] = 2.0;
+
+        using Variables = EMT::Esst1aInternalVariables;
+
+        success *= system->tagDifferentiable() == 0;
+        success *= exciter.tag() == controllerTags({Variables::vc, Variables::xll, Variables::xll1, Variables::va, Variables::xf});
+        success *= system->evaluateResidual() == 0;
+        success *= rowsEqual(exciter.getResidual(Variables::vc), {0.5});
+        success *= rowsEqual(exciter.getResidual(Variables::xll), {0.0625});
+        success *= rowsEqual(exciter.getResidual(Variables::xll1), {0.03125});
+        success *= rowsEqual(exciter.getResidual(Variables::va), {Math::antiwindup(1.0, 0.25, -4.0, 4.0) / 0.5});
+        success *= rowsEqual(exciter.getResidual(Variables::xf), {0.125});
+        success *= rowsEqual(exciter.getResidual(Variables::vi), {-0.25 + Math::clamp(0.53125, -1.0, 1.0)});
+        success *= rowsEqual(exciter.getResidual(Variables::vll), {0.0});
+        success *= rowsEqual(exciter.getResidual(Variables::vg), {-0.75 + Math::min(1.0 - 0.5 * Math::ramp(0.5), 2.0)});
+        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+
+        auto invalid                            = nlohmann::json::parse(CASE);
+        invalid["devices"][0]["params"]["VOS"]  = 3;
+        success                                *= makeSystem(invalid.dump().c_str()) == nullptr;
+
+        const auto rest  = makeSystem(CASE, nlohmann::json::parse(R"({"buses": {}, "devices": {"EX": {"vt": [2.0], "ifd": [0.25], "vref": [1.125], "vs": [0.0], "vuel": [0.0], "voel": [4.0], "efd": [1.0]}}})"));
+        success         *= rest && rest->evaluateResidual() == 0 && atRest<EMT::Esst1aInternalVariables>(rest->device("EX"), kTol);
+
+        return success.report(__func__);
+      }
+
+      /// A voltage error of 0.25 through the voltage regulator, and a field regulator output of 0.75 on a source voltage of 2
+      TestOutcome esst4b()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 3, "kv": 0.002}}],
+          "devices": [{"class": "Esst4b", "id": "EX", "ports": {"bus": 1},
+                       "params": {"V": 2.0, "S": 2.0, "Tr": 0.5, "Kpr": 2.0, "Kir": 1.0, "Ta": 0.5, "Kim": 0.5,
+                                  "Kg": 0.5, "Ki": 1.5, "Kc": 0.25}}]
+        })";
+
+        const auto system = makeSystem(CASE);
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        auto& exciter                                            = system->device("EX");
+        exciter.y(EMT::Esst4bInternalVariables::vc)[0]           = 1.0;
+        exciter.y(EMT::Esst4bInternalVariables::xr)[0]           = 0.25;
+        exciter.y(EMT::Esst4bInternalVariables::va)[0]           = 1.0;
+        exciter.y(EMT::Esst4bInternalVariables::xm)[0]           = 0.25;
+        exciter.y(EMT::Esst4bInternalVariables::vb)[0]           = 2.0;
+        exciter.y(EMT::Esst4bInternalVariables::efd)[0]          = 1.0;
+        system->input(exciter, EMT::Esst4bSignalInputs::vt)[0]   = 2.5;
+        system->input(exciter, EMT::Esst4bSignalInputs::i)[1]    = -0.5;
+        system->input(exciter, EMT::Esst4bSignalInputs::i)[2]    = 0.5;
+        system->input(exciter, EMT::Esst4bSignalInputs::ifd)[0]  = 1.0;
+        system->input(exciter, EMT::Esst4bSignalInputs::vref)[0] = 1.25;
+        system->input(exciter, EMT::Esst4bSignalInputs::voel)[0] = 4.0;
+
+        auto v = system->bus("1").y(EMT::BusInternalVariables::v);
+        v[0]   = 1.0;
+        v[1]   = -0.5;
+        v[2]   = -0.5;
+
+        using Variables = EMT::Esst4bInternalVariables;
+
+        // The voltage is on the alpha axis and the current on the negative beta axis.
+        const RealT source = std::sqrt(3.0 / 8.0) + 1.5 / std::numbers::sqrt2_v<RealT>;
+
+        success *= system->tagDifferentiable() == 0;
+        success *= exciter.tag() == controllerTags({Variables::vc, Variables::xr, Variables::va, Variables::xm});
+        success *= system->evaluateResidual() == 0;
+        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {0.0, 0.0, 0.0});
+        success *= rowsEqual(exciter.getResidual(Variables::vc), {0.5});
+        success *= rowsEqual(exciter.getResidual(Variables::xr), {Math::antiwindup(0.75, 0.25, -1.0, 1.0)});
+        success *= rowsEqual(exciter.getResidual(Variables::va), {(Math::clamp(0.75, -1.0, 1.0) - 1.0) / 0.5});
+        success *= rowsEqual(exciter.getResidual(Variables::xm), {Math::antiwindup(0.75, 0.25, 0.0, 1.0)});
+        success *= rowsEqual(exciter.getResidual(Variables::vb), {-2.0 + source - 0.25 / std::numbers::sqrt3_v<RealT>});
+        success *= rowsEqual(exciter.getResidual(Variables::efd), {-1.0 + 2.0 * Math::min(Math::clamp(0.75, 0.0, 1.0), 4.0)});
+        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, EXCITER_TOL);
+
+        auto invalid = nlohmann::json::parse(CASE);
+        invalid["devices"][0]["params"].erase("S");
+        success *= makeSystem(invalid.dump().c_str()) == nullptr;
+
+        const auto rest  = makeSystem(CASE, nlohmann::json::parse(R"({"buses": {"1": {"v": [1.0, -0.5, -0.5]}}, "devices": {"EX": {"vt": [2.0], "i": [0.0, -0.5, 0.5], "ifd": [1.0], "vref": [1.0], "vs": [0.0], "vuel": [0.0], "voel": [4.0], "efd": [1.0]}}})"));
+        success         *= rest && rest->evaluateResidual() == 0 && atRest<EMT::Esst4bInternalVariables>(rest->device("EX"), kTol);
+
+        return success.report(__func__);
+      }
+
     private:
       /// The smooth limits of the field voltage raise the round-off of the difference, which passes at 1e-10 and not at 1e-11
       static constexpr RealT EXCITER_TOL = 1.0e-10;
