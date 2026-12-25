@@ -594,6 +594,31 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// With algebraic error suppression, Newton must still satisfy the constraint at each stop.
+      TestOutcome algebraicStateAtStop()
+      {
+        TestStatus success = true;
+
+        Model::AlgebraicErrorControlEvaluator<ScalarT, IdxT> model;
+        Ida<ScalarT, IdxT> ida(&model);
+        ida.setSuppressAlgebraicErrors(true);
+        ida.setTolerance(1.0e-6);
+        ida.setJacobianUpdateThreshold(0.1);
+        ida.configureSimulation();
+        ida.initializeSimulation(0.0, false);
+
+        ida.setStopTime(0.1);
+        ida.runSimulation(0.1);
+        success *= isEqual(model.y().getData()[1], std::sin(10.0), 1.0e-6);
+
+        success *= ida.restartSimulation(0.1, false) == 0;
+        ida.setStopTime(0.2);
+        ida.runSimulation(0.2);
+        success *= isEqual(model.y().getData()[1], std::sin(20.0), 1.0e-6);
+
+        return success.report(__func__);
+      }
+
       TestOutcome consistentICType()
       {
         TestStatus success = true;
