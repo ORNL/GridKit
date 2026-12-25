@@ -14,6 +14,9 @@
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
+#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/Signal/Signal.hpp>
+#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
 
@@ -46,6 +49,9 @@ namespace GridKit
       using CsrMatrixT   = typename EvaluatorT::CsrMatrixT;
       using BusT         = Bus<ScalarT, IdxT>;
       using GeneratorT   = Generator<ScalarT, IdxT>;
+      using LoadT        = Load<ScalarT, IdxT>;
+      using GenrouT      = PhasorDynamics::Genrou<ScalarT, IdxT>;
+      using SignalT      = PhasorDynamics::Signal<ScalarT, IdxT>;
       using Block        = typename ComponentT::Block;
       using CooBufferT   = typename ComponentT::CooBuffer;
 
@@ -68,6 +74,8 @@ namespace GridKit
       explicit SystemModel(const SystemModelData<RealT, IdxT>& data);
       explicit SystemModel(std::vector<std::unique_ptr<ComponentT>> components);
 
+      void setSystemBase(RealT va_system_base) override;
+
       Model::ConfigurationChecks verify() const override;
 
       int allocate() override;
@@ -86,6 +94,12 @@ namespace GridKit
       /// Generator by case-file `id`, which views its solution after `allocate()`
       GeneratorT* getGenerator(const std::string& id);
 
+      /// Load by case-file `id`
+      LoadT* getLoad(const std::string& id);
+
+      /// Round-rotor machine by case-file `id`
+      GenrouT* getGenrou(const std::string& id);
+
     private:
       /// Component entries of one derivative matrix and the CSR entry of each
       struct Assembly
@@ -94,7 +108,8 @@ namespace GridKit
         IndexVectorT                   map_to_csr;
       };
 
-      void addBus(const BusData<RealT, IdxT>& data);
+      void     addBus(const BusData<RealT, IdxT>& data);
+      SignalT* addSignal(const std::string& id);
 
       template <typename ModelT, typename DataT>
       ModelT* addDevice(const DataT& data);
@@ -112,8 +127,13 @@ namespace GridKit
       /// Buses by number
       std::map<IdxT, BusT*> buses_;
 
-      /// Generators by id
+      /// Devices by id
       std::map<std::string, GeneratorT*> generators_;
+      std::map<std::string, LoadT*>      loads_;
+      std::map<std::string, GenrouT*>    genrous_;
+
+      /// Signals by number
+      std::map<IdxT, SignalT*> signals_;
 
       Assembly jacobian_assembly_;
       Assembly hessian_assembly_;

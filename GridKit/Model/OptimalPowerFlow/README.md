@@ -41,3 +41,7 @@ An unknown class, parameter, or port is an error. Real parameters are finite
 and accept integers. `reference` and `in_service` are booleans, and $u$ is 1 in
 service and 0 out of service. `Bus` and `Branch` share their class names with
 PhasorDynamics but not their parameters, so a case file belongs to one family.
+
+The [`Initialization` example](../../../examples/OptimalPowerFlow/Initialization/README.md)
+builds a [steady-state model](PhasorDynamics/README.md) from a PhasorDynamics
+case and a partial state, then writes the solution for `DynamicSimulation`.

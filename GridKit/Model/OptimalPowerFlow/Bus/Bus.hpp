@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/BusData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
@@ -65,9 +66,20 @@ namespace GridKit
 
       explicit Bus(const ModelDataT& data);
 
+      IdxT number() const
+      {
+        return number_;
+      }
+
       Model::ConfigurationChecks verify() const override;
       int                        tagInequality() override;
       int                        initialize() override;
+
+      void setFlatStart()
+      {
+        x_.getData()[static_cast<IdxT>(BusInternalVariables::VR)] = ONE<RealT>;
+        x_.getData()[static_cast<IdxT>(BusInternalVariables::VI)] = ZERO<RealT>;
+      }
 
       int evaluateGradient() override;
       int evaluateJacobian() override;
@@ -87,9 +99,21 @@ namespace GridKit
         return x_.getData()[static_cast<size_t>(BusInternalVariables::VI)];
       }
 
+      /// Real and imaginary current into the bus for a power injection [p.u.]
+      std::pair<ScalarT, ScalarT> current(const ScalarT& P, const ScalarT& Q) const
+      {
+        const ScalarT v2 = Vr() * Vr() + Vi() * Vi();
+        if (v2 == ZERO<RealT>)
+        {
+          throw std::invalid_argument(this->id() + ": cannot compute current at zero voltage");
+        }
+        return {(P * Vr() + Q * Vi()) / v2, (P * Vi() - Q * Vr()) / v2};
+      }
+
     private:
       void initializeParameters(const ModelDataT& data);
 
+      IdxT  number_;
       RealT Vmin_{ZERO<RealT>};
       RealT Vmax_{UNBOUNDED<RealT>};
       RealT G_{ZERO<RealT>};

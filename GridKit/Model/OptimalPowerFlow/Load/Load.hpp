@@ -65,6 +65,18 @@ namespace GridKit
 
       [[gnu::always_inline]] void externalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const override;
 
+      /// Active power into the bus after evaluateConstraints() [p.u.]
+      const ScalarT& P() const
+      {
+        return this->externalConstraint(static_cast<IdxT>(LoadExternalConstraints::DP));
+      }
+
+      /// Reactive power into the bus after evaluateConstraints() [p.u.]
+      const ScalarT& Q() const
+      {
+        return this->externalConstraint(static_cast<IdxT>(LoadExternalConstraints::DQ));
+      }
+
     private:
       void initializeParameters(const ModelDataT& data);
       void setDerivedParameters();

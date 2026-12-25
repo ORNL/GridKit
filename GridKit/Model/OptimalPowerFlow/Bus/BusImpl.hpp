@@ -18,7 +18,8 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::Bus(const ModelDataT& data)
-      : ComponentT(std::type_identity<Bus>{}, std::format("bus {}", data.number))
+      : ComponentT(std::type_identity<Bus>{}, std::format("bus {}", data.number)),
+        number_(data.number)
     {
       initializeParameters(data);
     }
@@ -48,17 +49,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::initialize()
     {
-      const auto VR  = static_cast<size_t>(BusInternalVariables::VR);
       const auto VI  = static_cast<size_t>(BusInternalVariables::VI);
       const auto VM2 = static_cast<size_t>(BusInternalConstraints::VM2);
 
-      ScalarT* x       = x_.getData();
-      RealT*   x_lower = x_lower_.getData();
-      RealT*   x_upper = x_upper_.getData();
-      RealT*   g_lower = g_lower_.getData();
-      RealT*   g_upper = g_upper_.getData();
+      RealT* x_lower = x_lower_.getData();
+      RealT* x_upper = x_upper_.getData();
+      RealT* g_lower = g_lower_.getData();
+      RealT* g_upper = g_upper_.getData();
 
-      x[VR] = ONE<RealT>;
+      setFlatStart();
 
       if (reference_)
       {
