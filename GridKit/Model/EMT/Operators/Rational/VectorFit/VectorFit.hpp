@@ -68,13 +68,13 @@ namespace GridKit
       template <typename T>
       void evaluate(const T* w, const T* wp, const T* u, const T* up, T* f, T* y) const;
 
-    private:
       template <typename T>
       void stateResidual(const T* w, const T* wp, const T* u, T* f) const;
 
       template <typename T>
       void output(const T* w, const T* u, const T* up, T* y) const;
 
+    private:
       void initializeParameters(const ModelDataT& data);
 
       void coefficients(const Matrix<RealT>& matrix, RealVectorT& values) const;
