@@ -124,6 +124,12 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None.
+
+### Procedure
+
 The machine provides $P_\mathrm{m}$ on system base:
 
 ```math

@@ -121,6 +121,12 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None.
+
+### Procedure
+
 The generator initializes the EFD signal first. SEXS-PTI then reads that value
 and any attached $V_S$, $V_{\mathrm{oel}}$, and $V_{\mathrm{uel}}$ signals and assumes steady state:
 

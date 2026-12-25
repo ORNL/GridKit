@@ -246,6 +246,10 @@ None.
 
 REPCA reconstructs a steady operating point; arbitrary-state restart is unsupported.
 
+### Initial Values
+
+None.
+
 ### Input Initialization
 
 ```math

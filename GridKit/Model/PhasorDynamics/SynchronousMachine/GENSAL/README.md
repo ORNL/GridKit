@@ -163,6 +163,15 @@ I_i^{\mathrm{bus}}
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
+$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
+
+### Procedure
+
 The state gives $V_r$, $V_i$, $I_r$, and $I_i$, where `ir` and `ii` default to
 zero. The remaining variables are initialized from the steady-state GENSAL
 equations.
