@@ -29,10 +29,10 @@ namespace GridKit
       Z, ///< Impedance matrix with one row and column per phase
     };
 
-    /// Internal variables of a `LoadZ`
-    enum class LoadZInternalVariables : size_t
+    /// Monitorable variables of a `LoadZ`
+    enum class LoadZMonitorableVariables : size_t
     {
-      i, ///< Current injected into each bus phase [A]
+      i, ///< Current injection into the bus [A]
     };
 
     /// Initial values of a `LoadZ`
@@ -57,7 +57,7 @@ namespace GridKit
     };
 
     /// Type of the manifest of a `LoadZ`
-    using LoadZManifest = ComponentManifest<LoadZParameters, LoadZBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, LoadZInternalVariables, LoadZInitialValues>;
+    using LoadZManifest = ComponentManifest<LoadZParameters, LoadZBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, LoadZMonitorableVariables, LoadZInitialValues>;
 
     /// Units, symbols and descriptions of a `LoadZ`
     inline constexpr LoadZManifest LOADZ_MANIFEST{
@@ -72,8 +72,8 @@ namespace GridKit
         }},
         .inputs         = {},
         .outputs        = {},
-        .variables      = {{
-            {LoadZInternalVariables::i, "A", "Current injection into the bus"},
+        .monitors       = {{
+            {LoadZMonitorableVariables::i, "A", "Current injection into the bus"},
         }},
         .initial_values = {{
             {LoadZInitialValues::i, "A", "Current injection into the bus"},

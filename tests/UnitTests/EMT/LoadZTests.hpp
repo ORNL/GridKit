@@ -36,7 +36,7 @@ namespace GridKit
         success *= system->evaluateResidual() == 0;
         success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {-0.5});
         success *= rowsEqual(load.getResidual(EMT::LoadZInternalVariables::i), {2.0});
-        success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).getResidual(EMT::VectorFitInternalVariables::w), {-1.5});
+        success *= rowsEqual(load.getResidual(EMT::LoadZInternalVariables::z), {-1.5});
         success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
 
         return success.report(__func__);

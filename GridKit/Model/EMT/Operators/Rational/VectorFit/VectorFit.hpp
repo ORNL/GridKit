@@ -6,11 +6,10 @@
 
 #pragma once
 
-#include <cstddef>
-#include <string_view>
 #include <vector>
 
-#include <GridKit/Model/EMT/Component.hpp>
+#include <GridKit/LinearAlgebra/Vector/Vector.hpp>
+#include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFitData.hpp>
 
 namespace GridKit
@@ -25,25 +24,19 @@ namespace GridKit
      * weighted by their residues. For example, `LoadZ` applies a fitted
      * impedance to the phase currents to obtain a voltage.
      *
-     * Each input has one state `w` per real pole and two states `w` and `v`
-     * per complex conjugate pair.
+     * The model that evaluates the operator owns its memory states, `w` for
+     * each real pole and conjugate pair, then `v` for each conjugate pair,
+     * with one entry per input.
      */
-    template <typename scalar_type, typename index_type>
-    class VectorFit final : public Component<scalar_type, index_type>
+    template <typename real_type, typename index_type>
+    class VectorFit
     {
-      using ComponentT  = Component<scalar_type, index_type>;
+      using RealT       = real_type;
       using IdxT        = index_type;
-      using RealT       = typename ComponentT::RealT;
-      using RealVectorT = typename ComponentT::RealVectorT;
+      using RealVectorT = LinearAlgebra::Vector<RealT, IdxT>;
 
     public:
-      using ModelDataT         = VectorFitData<RealT, IdxT>;
-      using InternalVariablesT = VectorFitInternalVariables;
-      using BusesT             = Utilities::EmptyEnum;
-      using InputsT            = VectorFitInputs;
-      using OutputsT           = VectorFitOutputs;
-
-      static constexpr std::string_view CLASS_NAME = VECTORFIT_MANIFEST.class_name;
+      using ModelDataT = VectorFitData<RealT, IdxT>;
 
       explicit VectorFit(const ModelDataT& data);
 
@@ -59,33 +52,28 @@ namespace GridKit
         return num_inputs_;
       }
 
-      int initialize(const InitialValue<RealT>& u, InitialValue<RealT>& y);
+      /// Number of memory states
+      IdxT size() const
+      {
+        return num_inputs_ * (num_real_poles_ + TWO<IdxT> * num_conjugate_pairs_);
+      }
 
-      Model::ConfigurationChecks verify() const override;
-      int                        initialize() override;
-      int                        setAbsoluteTolerance(RealT rel_tol) override;
-      int                        allocate() override;
-      int                        tagDifferentiable() override;
+      Model::ConfigurationChecks verify() const;
 
-      int evaluateOutputs() override;
+      int                initialize(const InitialValue<RealT>& u, InitialValue<RealT>& states, InitialValue<RealT>& y) const;
+      std::vector<RealT> residualScale(const RealT* w, const RealT* wp, const InitialValue<RealT>& u) const;
+      void               setAbsoluteTolerance(const RealT* u_tol, RealT* tol) const;
+      bool               usesDerivative(IdxT input) const;
 
       template <typename T>
-      void internalResidual(const T* y, const T* yp, const T* u, const T* up, T* f) const;
-
-      template <typename T>
-      void output(OutputsT output, const T* y, const T* yp, const T* u, const T* up, T* f) const;
+      void evaluate(const T* w, const T* wp, const T* u, const T* up, T* f, T* y) const;
 
     private:
-      using InitialState = typename ComponentT::InitialState;
-      int initializeSignals(std::span<InitialState> state) override;
-      int checkInitialState(std::span<InitialState> state) override;
+      template <typename T>
+      void stateResidual(const T* w, const T* wp, const T* u, T* f) const;
 
-      void setInitialValues(const ModelDataT& data);
-
-      InitialValue<RealT> u_;
-      InitialValue<RealT> output_;
-
-      int response(const InitialValue<RealT>& u, InitialValue<RealT>& memory, InitialValue<RealT>& y) const;
+      template <typename T>
+      void output(const T* w, const T* u, const T* up, T* y) const;
 
       void initializeParameters(const ModelDataT& data);
 
@@ -95,9 +83,7 @@ namespace GridKit
       IdxT num_inputs_{0};          ///< Columns of the transfer matrix
       IdxT num_real_poles_{0};      ///< Real poles, each with one state per input
       IdxT num_conjugate_pairs_{0}; ///< Conjugate pairs, each with two states per input
-      IdxT w_offset_{0};            ///< First local index of `w`
-      IdxT v_offset_{0};            ///< First local index of `v`
-      IdxT u_offset_{0};            ///< First external value of `u`
+      IdxT v_offset_{0};            ///< First memory state `v`, after those of `w`
 
       RealVectorT D_; ///< Coefficients of the input, stored by row
       RealVectorT E_; ///< Coefficients of the input derivative, stored by row

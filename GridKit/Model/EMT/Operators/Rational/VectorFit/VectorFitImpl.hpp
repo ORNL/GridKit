@@ -3,9 +3,7 @@
  * @author Luke Lowery (lukel@tamu.edu)
  * @brief Definition of an EMT VectorFit operator.
  *
- * The model equations are in the `README.md` of this directory, and the
- * kernel arguments are defined in `ComponentImpl.hpp`. Its kernels name the
- * external values and derivatives `u` and `up`.
+ * The model equations are in the `README.md` of this directory.
  */
 
 #pragma once
@@ -16,8 +14,8 @@
 #include <new>
 #include <vector>
 
-#include <GridKit/Model/EMT/ComponentImpl.hpp>
 #include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFit.hpp>
+#include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
 {
@@ -33,63 +31,28 @@ namespace GridKit
      *
      * @throws std::bad_alloc if the parameters cannot be allocated.
      */
-    template <typename scalar_type, typename index_type>
-    VectorFit<scalar_type, index_type>::VectorFit(const ModelDataT& data)
+    template <typename real_type, typename index_type>
+    VectorFit<real_type, index_type>::VectorFit(const ModelDataT& data)
     {
       initializeParameters(data);
-      this->uses_input_tolerances_ = true;
-
-      this->setLayout({num_inputs_ * (num_real_poles_ + num_conjugate_pairs_), num_inputs_ * num_conjugate_pairs_}, {}, {num_inputs_}, {num_outputs_});
-      w_offset_ = this->offset(VectorFitInternalVariables::w);
-      v_offset_ = this->offset(VectorFitInternalVariables::v);
-      u_offset_ = this->inputOffset(VectorFitInputs::u);
-
-      if (!data.initial_values.empty())
-      {
-        setInitialValues(data);
-      }
+      v_offset_ = num_inputs_ * (num_real_poles_ + num_conjugate_pairs_);
     }
 
-    template <typename scalar_type, typename index_type>
-    void VectorFit<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
-    {
-      using InitialValues = typename ModelDataT::InitialValues;
-      u_                  = requireInitialValue(data, InitialValues::u, num_inputs_);
-      output_             = requireInitialValue(data, InitialValues::y, num_outputs_);
-    }
-
-    template <typename scalar_type, typename index_type>
-    int VectorFit<scalar_type, index_type>::initialize()
-    {
-      InitialValue<RealT> y;
-      if (initialize(u_, y) != 0)
-      {
-        return 1;
-      }
-      if (!y.matches(output_))
-      {
-        Log::error() << this->id() << ": output is inconsistent with the input and transfer matrix\n";
-        return 1;
-      }
-      return 0;
-    }
-
-    /// Recover the pole states for a constant input or a sinusoid, then evaluate the output.
-    template <typename scalar_type, typename index_type>
-    int VectorFit<scalar_type, index_type>::initialize(const InitialValue<RealT>& u, InitialValue<RealT>& y)
-    {
-      InitialValue<RealT> memory;
-      if (response(u, memory, y) != 0)
-      {
-        return 1;
-      }
-      return memory.initialize({this->y_.getData(), memory.values.size()}, {this->yp_.getData(), memory.values.size()});
-    }
-
-    template <typename scalar_type, typename index_type>
-    int VectorFit<scalar_type, index_type>::response(const InitialValue<RealT>& u, InitialValue<RealT>& memory, InitialValue<RealT>& y) const
+    /**
+     * @brief Memory states and output for a constant or sinusoidal input.
+     *
+     * @param[in] u Input.
+     * @param[out] states Memory states, `w` then `v`.
+     * @param[out] y Output.
+     * @return 0 on success, 1 if the input has the wrong size or its
+     *         frequency coincides with a pole.
+     */
+    template <typename real_type, typename index_type>
+    int VectorFit<real_type, index_type>::initialize(const InitialValue<RealT>& u, InitialValue<RealT>& states, InitialValue<RealT>& y) const
     {
       using ComplexT = std::complex<RealT>;
+      using Log      = ::GridKit::Utilities::Logger;
+
       if (u.values.size() != num_inputs_)
       {
         return 1;
@@ -99,19 +62,19 @@ namespace GridKit
       const RealT*   ar = ar_.getData();
       const RealT*   ac = ac_.getData();
       const RealT*   wc = wc_.getData();
-      memory.omega      = u.omega;
-      memory.values.resize(this->y_.getSize());
 
+      states.omega = u.omega;
+      states.values.resize(size());
       for (IdxT pole = 0; pole < num_real_poles_; ++pole)
       {
         if (s == ar[pole])
         {
-          Log::error() << this->id() << ": input frequency coincides with a pole\n";
+          Log::error() << "EMT::VectorFit: input frequency coincides with a pole\n";
           return 1;
         }
         for (IdxT input = 0; input < num_inputs_; ++input)
         {
-          memory.values[w_offset_ + pole * num_inputs_ + input] = u.values[input] / (s - ar[pole]);
+          states.values[pole * num_inputs_ + input] = u.values[input] / (s - ar[pole]);
         }
       }
       for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
@@ -120,17 +83,18 @@ namespace GridKit
         const ComplexT denominator = d * d + wc[pair] * wc[pair];
         if (denominator == ZERO<RealT>)
         {
-          Log::error() << this->id() << ": input frequency coincides with a pole\n";
+          Log::error() << "EMT::VectorFit: input frequency coincides with a pole\n";
           return 1;
         }
         for (IdxT input = 0; input < num_inputs_; ++input)
         {
-          const IdxT real     = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
+          const IdxT real     = (num_real_poles_ + pair) * num_inputs_ + input;
           const IdxT imag     = v_offset_ + pair * num_inputs_ + input;
-          memory.values[real] = d * u.values[input] / denominator;
-          memory.values[imag] = wc[pair] * u.values[input] / denominator;
+          states.values[real] = d * u.values[input] / denominator;
+          states.values[imag] = wc[pair] * u.values[input] / denominator;
         }
       }
+
       std::vector<ComplexT> up(num_inputs_);
       for (IdxT input = 0; input < num_inputs_; ++input)
       {
@@ -138,113 +102,42 @@ namespace GridKit
       }
       y.omega = u.omega;
       y.values.assign(num_outputs_, ComplexT{});
-      output<ComplexT>(OutputsT::y, memory.values.data(), nullptr, u.values.data(), up.data(), y.values.data());
+      output(states.values.data(), u.values.data(), up.data(), y.values.data());
       return 0;
     }
 
-    template <typename scalar_type, typename index_type>
-    int VectorFit<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
+    /**
+     * @brief Sum of the magnitudes of the terms in the residual of each memory state.
+     *
+     * @param[in] w Memory states.
+     * @param[in] wp Their derivatives.
+     * @param[in] u Input.
+     * @return One scale per memory state.
+     */
+    template <typename real_type, typename index_type>
+    std::vector<real_type> VectorFit<real_type, index_type>::residualScale(const RealT* w, const RealT* wp, const InitialValue<RealT>& u) const
     {
-      for (IdxT entry = 0; entry < num_inputs_; ++entry)
-      {
-        auto& row = state[this->variable_indices_[this->y_.getSize() + u_offset_ + entry]];
-        if (row.kind == InitialState::Kind::constant)
-        {
-          if (u_.omega != ZERO<RealT>)
-          {
-            Log::error() << this->id() << ": constant input 'u' requires numbers\n";
-            return 1;
-          }
-          row.value = u_.values[entry];
-        }
-      }
-      for (IdxT entry = 0; entry < num_outputs_; ++entry)
-      {
-        const auto index = this->residual_indices_[this->y_.getSize() + entry];
-        if (index != INVALID_INDEX<IdxT> && state[index].kind == InitialState::Kind::signal)
-        {
-          state[index].value = output_.values[entry];
-          state[index].omega = output_.omega;
-          state[index].scale = std::abs(state[index].value);
-        }
-      }
-      for (IdxT entry = 0; entry < this->y_.getSize(); ++entry)
-      {
-        auto& row = state[this->variable_indices_[entry]];
-        row.omega = u_.omega;
-        row.value = {this->y_.getData()[entry], row.omega == ZERO<RealT> ? ZERO<RealT> : -this->yp_.getData()[entry] / row.omega};
-      }
-      return 0;
-    }
-
-    /// Check the transfer matrix against the source the input actually reads.
-    template <typename scalar_type, typename index_type>
-    int VectorFit<scalar_type, index_type>::checkInitialState(std::span<InitialState> state)
-    {
-      InitialValue<RealT> u;
-      const auto          first = this->y_.getSize() + u_offset_;
-      for (IdxT entry = 0; entry < num_inputs_; ++entry)
-      {
-        const auto& source = state[this->variable_indices_[first + entry]];
-        if (entry == 0)
-        {
-          u.omega = source.omega;
-        }
-        if (source.omega != u.omega)
-        {
-          Log::error() << this->id() << ": input 'u' has inconsistent frequencies\n";
-          return 1;
-        }
-        u.values.push_back(source.value);
-      }
-      // Scale the pole equations by their terms, including those of an embedded operator.
-      const RealT* w  = this->y_.getData();
-      const RealT* wp = this->yp_.getData();
       const RealT* ar = ar_.getData();
       const RealT* ac = ac_.getData();
       const RealT* wc = wc_.getData();
+
+      std::vector<RealT> scale(size());
       for (IdxT input = 0; input < num_inputs_; ++input)
       {
         for (IdxT pole = 0; pole < num_real_poles_; ++pole)
         {
-          const IdxT real                            = w_offset_ + pole * num_inputs_ + input;
-          state[this->residual_indices_[real]].scale = std::abs(wp[real]) + std::abs(ar[pole] * w[real]) + std::abs(u.values[input]);
+          const IdxT real = pole * num_inputs_ + input;
+          scale[real]     = std::abs(wp[real]) + std::abs(ar[pole] * w[real]) + std::abs(u.values[input]);
         }
         for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
         {
-          const IdxT real                            = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
-          const IdxT imag                            = v_offset_ + pair * num_inputs_ + input;
-          state[this->residual_indices_[real]].scale = std::abs(wp[real]) + std::abs(ac[pair] * w[real]) + std::abs(wc[pair] * w[imag]) + std::abs(u.values[input]);
-          state[this->residual_indices_[imag]].scale = std::abs(wp[imag]) + std::abs(wc[pair] * w[real]) + std::abs(ac[pair] * w[imag]);
+          const IdxT real = (num_real_poles_ + pair) * num_inputs_ + input;
+          const IdxT imag = v_offset_ + pair * num_inputs_ + input;
+          scale[real]     = std::abs(wp[real]) + std::abs(ac[pair] * w[real]) + std::abs(wc[pair] * w[imag]) + std::abs(u.values[input]);
+          scale[imag]     = std::abs(wp[imag]) + std::abs(wc[pair] * w[real]) + std::abs(ac[pair] * w[imag]);
         }
       }
-
-      // The parent checks the response of an embedded operator.
-      if (u_.values.empty())
-      {
-        return 0;
-      }
-      if (!u.matches(u_))
-      {
-        Log::error() << this->id() << ": input 'u' disagrees with its source\n";
-        return 1;
-      }
-
-      InitialValue<RealT> memory, y;
-      if (response(u, memory, y) != 0 || !y.matches(output_))
-      {
-        Log::error() << this->id() << ": output 'y' disagrees with the connected input\n";
-        return 1;
-      }
-      for (IdxT entry = 0; entry < num_outputs_; ++entry)
-      {
-        const auto index = this->residual_indices_[this->y_.getSize() + entry];
-        if (index != INVALID_INDEX<IdxT>)
-        {
-          state[index].addCurrent(y.values[entry], y.omega);
-        }
-      }
-      return 0;
+      return scale;
     }
 
     /**
@@ -253,8 +146,8 @@ namespace GridKit
      *
      * @return The failed checks.
      */
-    template <typename scalar_type, typename index_type>
-    Model::ConfigurationChecks VectorFit<scalar_type, index_type>::verify() const
+    template <typename real_type, typename index_type>
+    Model::ConfigurationChecks VectorFit<real_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("VectorFit");
       checks.check(num_outputs_ > 0 && num_inputs_ > 0, "Number of inputs and outputs must be positive");
@@ -267,46 +160,33 @@ namespace GridKit
     }
 
     /**
-     * @brief Tag the pole states and each input whose derivative enters a connected output through E.
-     *
-     * @return 0.
-     *
-     * @pre The system has verified the dimensions of E and resolved the output connection.
+     * @brief Whether the output depends on the derivative of `input` through E.
      */
-    template <typename scalar_type, typename index_type>
-    int VectorFit<scalar_type, index_type>::tagDifferentiable()
+    template <typename real_type, typename index_type>
+    bool VectorFit<real_type, index_type>::usesDerivative(IdxT input) const
     {
-      std::fill(this->tag_.begin(), this->tag_.end(), true);
-      std::fill(this->external_tag_.begin(), this->external_tag_.end(), false);
-      if (this->outputConnected(VectorFitOutputs::y))
+      const RealT* E = E_.getData();
+      for (IdxT row = 0; row < num_outputs_; ++row)
       {
-        const RealT* E = E_.getData();
-        for (IdxT row = 0; row < num_outputs_; ++row)
+        if (E[row * num_inputs_ + input] != ZERO<RealT>)
         {
-          for (IdxT input = 0; input < num_inputs_; ++input)
-          {
-            if (E[row * num_inputs_ + input] != ZERO<RealT>)
-            {
-              this->external_tag_[u_offset_ + input] = true;
-            }
-          }
+          return true;
         }
       }
-      return 0;
+      return false;
     }
 
     /**
      * @brief Set the tolerance of each memory state to the tolerance of its
      *        input over the pole magnitude.
      *
-     * The argument is unused. A pole at zero keeps the input tolerance.
+     * A pole at zero keeps the input tolerance.
      *
-     * @return 0.
-     *
-     * @pre The component that owns the input has set its tolerances.
+     * @param[in] u_tol Tolerance of each input.
+     * @param[out] tol Tolerance of each memory state.
      */
-    template <typename scalar_type, typename index_type>
-    int VectorFit<scalar_type, index_type>::setAbsoluteTolerance(RealT)
+    template <typename real_type, typename index_type>
+    void VectorFit<real_type, index_type>::setAbsoluteTolerance(const RealT* u_tol, RealT* tol) const
     {
       const auto scale = [](RealT tolerance, RealT magnitude)
       {
@@ -317,40 +197,55 @@ namespace GridKit
         return tolerance;
       };
 
-      const auto   w  = this->absoluteTolerance(VectorFitInternalVariables::w);
-      const auto   v  = this->absoluteTolerance(VectorFitInternalVariables::v);
       const RealT* ar = ar_.getData();
       const RealT* ac = ac_.getData();
       const RealT* wc = wc_.getData();
       for (IdxT input = 0; input < num_inputs_; ++input)
       {
-        const RealT input_tol = this->externalTolerance(u_offset_ + input);
         for (IdxT pole = 0; pole < num_real_poles_; ++pole)
         {
-          w[pole * num_inputs_ + input] = scale(input_tol, std::abs(ar[pole]));
+          tol[pole * num_inputs_ + input] = scale(u_tol[input], std::abs(ar[pole]));
         }
         for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
         {
-          w[(num_real_poles_ + pair) * num_inputs_ + input] = scale(input_tol, std::hypot(ac[pair], wc[pair]));
-          v[pair * num_inputs_ + input]                     = scale(input_tol, std::hypot(ac[pair], wc[pair]));
+          const RealT magnitude                               = std::hypot(ac[pair], wc[pair]);
+          tol[(num_real_poles_ + pair) * num_inputs_ + input] = scale(u_tol[input], magnitude);
+          tol[v_offset_ + pair * num_inputs_ + input]         = scale(u_tol[input], magnitude);
         }
       }
-      return 0;
     }
 
     /**
-     * @brief Write the residuals of the memory states `w` and `v`.
+     * @brief Write the residuals of the memory states and add the output to `y`.
      *
      * @tparam T Scalar type of the kernel.
-     * @param[in] y Internal values, `w` from `w_offset_` and `v` from `v_offset_`.
-     * @param[in] yp Internal derivatives, at the same indices.
-     * @param[in] u External values, the input from `u_offset_`.
-     * @param[in] up Unused.
-     * @param[out] f Internal residuals, at the indices of `y`.
+     * @param[in] w Memory states.
+     * @param[in] wp Their derivatives.
+     * @param[in] u Input.
+     * @param[in] up Its derivative.
+     * @param[out] f Residuals of the memory states.
+     * @param[in,out] y Entries that the output is added to.
      */
-    template <typename scalar_type, typename index_type>
+    template <typename real_type, typename index_type>
     template <typename T>
-    void VectorFit<scalar_type, index_type>::internalResidual(const T* y, const T* yp, const T* u, const T*, T* f) const
+    void VectorFit<real_type, index_type>::evaluate(const T* w, const T* wp, const T* u, const T* up, T* f, T* y) const
+    {
+      stateResidual(w, wp, u, f);
+      output(w, u, up, y);
+    }
+
+    /**
+     * @brief Write the residuals of the memory states.
+     *
+     * @tparam T Scalar type of the kernel.
+     * @param[in] w Memory states.
+     * @param[in] wp Their derivatives.
+     * @param[in] u Input.
+     * @param[out] f Residuals, at the indices of `w`.
+     */
+    template <typename real_type, typename index_type>
+    template <typename T>
+    void VectorFit<real_type, index_type>::stateResidual(const T* w, const T* wp, const T* u, T* f) const
     {
       const RealT* ar = ar_.getData();
       const RealT* ac = ac_.getData();
@@ -360,8 +255,8 @@ namespace GridKit
       {
         for (IdxT input = 0; input < num_inputs_; ++input)
         {
-          const IdxT real = w_offset_ + pole * num_inputs_ + input;
-          f[real]         = -yp[real] + ar[pole] * y[real] + u[u_offset_ + input];
+          const IdxT real = pole * num_inputs_ + input;
+          f[real]         = -wp[real] + ar[pole] * w[real] + u[input];
         }
       }
 
@@ -369,29 +264,26 @@ namespace GridKit
       {
         for (IdxT input = 0; input < num_inputs_; ++input)
         {
-          const IdxT real = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
+          const IdxT real = (num_real_poles_ + pair) * num_inputs_ + input;
           const IdxT imag = v_offset_ + pair * num_inputs_ + input;
-          f[real]         = -yp[real] + ac[pair] * y[real] - wc[pair] * y[imag] + u[u_offset_ + input];
-          f[imag]         = -yp[imag] + wc[pair] * y[real] + ac[pair] * y[imag];
+          f[real]         = -wp[real] + ac[pair] * w[real] - wc[pair] * w[imag] + u[input];
+          f[imag]         = -wp[imag] + wc[pair] * w[real] + ac[pair] * w[imag];
         }
       }
     }
 
     /**
-     * @brief Write the output `y`.
+     * @brief Add the output to `y`.
      *
      * @tparam T Scalar type of the kernel.
-     * @param[in] output,yp Unused.
-     * @param[in] y Internal values, `w` from `w_offset_` and `v` from `v_offset_`.
-     * @param[in] u External values, the input from `u_offset_`.
-     * @param[in] up External derivatives, at the same indices.
-     * @param[in,out] f Entries of the output.
-     *
-     * @pre The entries of `f` are zero on entry.
+     * @param[in] w Memory states.
+     * @param[in] u Input.
+     * @param[in] up Its derivative.
+     * @param[in,out] y Entries that the output is added to.
      */
-    template <typename scalar_type, typename index_type>
+    template <typename real_type, typename index_type>
     template <typename T>
-    void VectorFit<scalar_type, index_type>::output(OutputsT, const T* y, const T*, const T* u, const T* up, T* f) const
+    void VectorFit<real_type, index_type>::output(const T* w, const T* u, const T* up, T* y) const
     {
       const RealT* D           = D_.getData();
       const RealT* E           = E_.getData();
@@ -405,16 +297,16 @@ namespace GridKit
         for (IdxT input = 0; input < num_inputs_; ++input)
         {
           const IdxT entry  = row * num_inputs_ + input;
-          f[row]           += D[entry] * u[u_offset_ + input] + E[entry] * up[u_offset_ + input];
+          y[row]           += D[entry] * u[input] + E[entry] * up[input];
           for (IdxT pole = 0; pole < num_real_poles_; ++pole)
           {
-            f[row] += Ar[pole * num_entries + entry] * y[w_offset_ + pole * num_inputs_ + input];
+            y[row] += Ar[pole * num_entries + entry] * w[pole * num_inputs_ + input];
           }
           for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
           {
-            const IdxT real  = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
+            const IdxT real  = (num_real_poles_ + pair) * num_inputs_ + input;
             const IdxT imag  = v_offset_ + pair * num_inputs_ + input;
-            f[row]          += TWO<RealT> * (Ac[pair * num_entries + entry] * y[real] - Bc[pair * num_entries + entry] * y[imag]);
+            y[row]          += TWO<RealT> * (Ac[pair * num_entries + entry] * w[real] - Bc[pair * num_entries + entry] * w[imag]);
           }
         }
       }
@@ -430,8 +322,8 @@ namespace GridKit
      *
      * @pre `num_outputs_` and `num_inputs_` are set.
      */
-    template <typename scalar_type, typename index_type>
-    void VectorFit<scalar_type, index_type>::coefficients(const Matrix<RealT>& matrix, RealVectorT& values) const
+    template <typename real_type, typename index_type>
+    void VectorFit<real_type, index_type>::coefficients(const Matrix<RealT>& matrix, RealVectorT& values) const
     {
       const bool shaped = matrix.size() == num_outputs_ && std::ranges::all_of(matrix, [this](const auto& row)
                                                                                { return row.size() == num_inputs_; });
@@ -443,7 +335,7 @@ namespace GridKit
       }
       if (values.resize(size) != 0 || values.setToZero() != 0)
       {
-        Log::error() << "EMT::VectorFit: failed to allocate the coefficients\n";
+        ::GridKit::Utilities::Logger::error() << "EMT::VectorFit: failed to allocate the coefficients\n";
         throw std::bad_alloc{};
       }
 
@@ -469,8 +361,8 @@ namespace GridKit
      * @post The flags that `verify` reports are set. Misshaped residues store
      *       no poles.
      */
-    template <typename scalar_type, typename index_type>
-    void VectorFit<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
+    template <typename real_type, typename index_type>
+    void VectorFit<real_type, index_type>::initializeParameters(const ModelDataT& data)
     {
       const auto shape = [this](const auto& matrix)
       {
@@ -534,7 +426,7 @@ namespace GridKit
           || Ac_.resize(num_conjugate_pairs_ * num_entries) != 0
           || Bc_.resize(num_conjugate_pairs_ * num_entries) != 0)
       {
-        Log::error() << "EMT::VectorFit: failed to allocate the poles and residues\n";
+        ::GridKit::Utilities::Logger::error() << "EMT::VectorFit: failed to allocate the poles and residues\n";
         throw std::bad_alloc{};
       }
 

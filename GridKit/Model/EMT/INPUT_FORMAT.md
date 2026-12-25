@@ -26,15 +26,12 @@ complex values are `[re, im]`, and matrices are arrays of rows.
   ------------|-------------------------------------------------------
   `class`     | Model class
   `id`        | Device id
-  `buses`     | Number of each bus
-  `inputs`    | What each input reads: a bus number for its voltage, or `"owner.name"` for a variable or an output of device or bus `owner`. An input left out reads a constant signal (optional)
-  `outputs`   | Bus number whose current balance each output is added to (optional)
+  `ports`     | Bus number at each bus port and signal number at each signal port. A signal input left out is a system input
   `params`    | Model parameters by README `JSON` name
-  `mon`       | Monitors by README name, with those of a submodel as `symbol.name` (optional)
+  `mon`       | Monitors by README name (optional)
 
-A reference `"owner.name"` names device `owner`, or bus number `owner` when
-no device has that id. A variable is read in place, and an output through a
-signal that the system adds.
+A signal number has one source, the output that names it, and any number of
+readers. The `signals` list of the root layout is optional.
 
 ## State File
 
@@ -48,20 +45,18 @@ Model | Required initial values
 ----- | -----------------------
 `Bus` | `v`, phase voltages [V]
 `LoadZ` | `i`, phase currents injected into the bus [A]
-`Signal` | `s`, signal values
-`VectorFit` | `u` and `y`, input and output vectors, including unconnected ports
 
-An input left out of the case requires constants. The parent device
-initializes its submodels. For a 2 Ω load and an operator of gain 0.5 S
-injecting at the same bus, a consistent state is
+A model with signal inputs also requires a value for each of them, which is
+constant for an input left out of the case. For an inductive and a capacitive
+load with reactances of 1 ohm at 60 Hz at the same bus, a consistent state is
 
 ```json
 {
   "frequency": 60.0,
-  "buses": {"1": {"v": [[2.0, -1.0]]}},
+  "buses": {"1": {"v": [[1.0, -1.0]]}},
   "devices": {
-    "LD1": {"i": [[-1.0, 0.5]]},
-    "Y1": {"u": [[2.0, -1.0]], "y": [[1.0, -0.5]]}
+    "L1": {"i": [[1.0, 1.0]]},
+    "C1": {"i": [[-1.0, -1.0]]}
   }
 }
 ```

@@ -36,18 +36,11 @@ namespace GridKit
       using IdxT    = size_t;
       using SystemT = EMT::SystemModel<RealT, IdxT>;
 
-      /// Operator of gain 0.5 that reads the voltage of a single-phase bus and adds its output to the current balance
-      static constexpr const char* ADMITTANCE_CASE = R"({
-        "params": {"freq_base": 60.0, "va_base": 1.0e6},
-        "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-        "devices": [{"class": "VectorFit", "id": "Y1", "inputs": {"u": 1}, "outputs": {"y": 1}, "params": {"D": [[0.5]]}}]
-      })";
-
       /// Load of impedance 2 + 8/(s + 4) on a single-phase bus of base voltage 1 kV, with a power base of 1 MVA
       static constexpr const char* LOAD_CASE = R"({
         "params": {"freq_base": 60.0, "va_base": 1.0e6},
         "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-        "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
+        "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1},
                      "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}}]
       })";
 
@@ -97,13 +90,13 @@ namespace GridKit
         return system.allocate() == 0 && system.initialize() != 0;
       }
 
-      /// Nonzero residuals for the load, its impedance operator and the bus.
+      /// Nonzero residuals for the load, the memory state of its impedance and the bus.
       static void setLoadVariables(SystemT& system)
       {
-        auto& load                                                                     = system.device<EMT::LoadZ<RealT, IdxT>>("LD1");
-        system.bus("1").y(EMT::BusInternalVariables::v)[0]                             = 1.0;
-        load.y(EMT::LoadZInternalVariables::i)[0]                                      = -0.5;
-        load.submodel(EMT::LoadZSubmodels::z).y(EMT::VectorFitInternalVariables::w)[0] = 0.25;
+        auto& load                                         = system.device<EMT::LoadZ<RealT, IdxT>>("LD1");
+        system.bus("1").y(EMT::BusInternalVariables::v)[0] = 1.0;
+        load.y(EMT::LoadZInternalVariables::i)[0]          = -0.5;
+        load.y(EMT::LoadZInternalVariables::z)[0]          = 0.25;
       }
 
       static bool rowsEqual(std::span<const RealT> rows, std::initializer_list<RealT> expected)

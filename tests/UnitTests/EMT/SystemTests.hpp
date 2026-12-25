@@ -7,18 +7,21 @@
 #pragma once
 
 #include <limits>
+#include <map>
 #include <span>
+#include <sstream>
 #include <stdexcept>
-#include <string_view>
-#include <utility>
+#include <string>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
-#include <GridKit/Model/EMT/ComponentImpl.hpp>
 #include <GridKit/Model/EMT/ComponentLibrary.hpp>
+#include <GridKit/Model/EMT/SystemModelImpl.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 
 #include "SystemCases.hpp"
+#include "VariableCapacitor.hpp"
 
 namespace GridKit
 {
@@ -27,7 +30,68 @@ namespace GridKit
     class SystemTests : private SystemCases
     {
       using LoadZT     = EMT::LoadZ<RealT, IdxT>;
-      using VectorFitT = EMT::VectorFit<RealT, IdxT>;
+      using CapacitorT = EMT::VariableCapacitor<RealT, IdxT>;
+      using ValueT     = EMT::InitialValue<RealT>;
+      using DeviceT    = EMT::DeviceData<RealT, IdxT>;
+      using DataT      = EMT::SystemModelData<RealT, IdxT>;
+
+      /// Buses of a case with variable capacitors, which the library does not have
+      class CapacitorSystem : public SystemT
+      {
+      public:
+        CapacitorSystem(const DataT& data, const std::vector<DeviceT>& capacitors)
+          : SystemT(data)
+        {
+          for (const DeviceT& capacitor : capacitors)
+          {
+            capacitors_.push_back(&this->addDevice<CapacitorT>(capacitor));
+          }
+          for (size_t device = 0; device < capacitors.size(); ++device)
+          {
+            this->connectSignals(*capacitors_[device], capacitors[device]);
+          }
+        }
+
+        CapacitorT& capacitor(size_t device)
+        {
+          return *capacitors_[device];
+        }
+
+      private:
+        std::vector<CapacitorT*> capacitors_;
+      };
+
+      /// Two-phase bus at a constant voltage
+      static DataT capacitorBus()
+      {
+        std::istringstream input(R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 2, "kv": 1.0}}],
+          "devices": []
+        })");
+        auto               data = EMT::parseSystemModelData(input);
+        EMT::applyState(nlohmann::json::parse(R"({"buses": {"1": {"v": [1.0, 2.0]}}, "devices": {}})"), data);
+        return data;
+      }
+
+      /// Two-phase variable capacitor at bus 1 with signal ports `signals`, whose input is `u` and whose capacitance is `c`
+      static DeviceT capacitorDevice(const char* id, const std::map<std::string, IdxT>& signals, const ValueT& u, const ValueT& c)
+      {
+        DeviceT device;
+        device.device_class   = CapacitorT::CLASS_NAME;
+        device.id             = id;
+        device.params["N"]    = 2;
+        device.ports          = signals;
+        device.ports["bus"]   = 1;
+        device.initial_values = {{"u", u}, {"c", c}};
+        return device;
+      }
+
+      static bool rejectsCapacitors(const std::vector<DeviceT>& capacitors)
+      {
+        return throws<std::invalid_argument>([&]
+                                             { CapacitorSystem system(capacitorBus(), capacitors); });
+      }
 
     public:
       /// Loads of impedance 0.25 s and 4/s on a single-phase bus, which resonate at 4 rad/s
@@ -38,8 +102,8 @@ namespace GridKit
         constexpr const char* CASE = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "L1", "buses": {"bus": 1}, "params": {"N": 1, "Z": {"E": [[0.25]]}}},
-                      {"class": "LoadZ", "id": "C1", "buses": {"bus": 1},
+          "devices": [{"class": "LoadZ", "id": "L1", "ports": {"bus": 1}, "params": {"N": 1, "Z": {"E": [[0.25]]}}},
+                      {"class": "LoadZ", "id": "C1", "ports": {"bus": 1},
                        "params": {"N": 1, "Z": {"poles": [[0.0, 0.0]], "residues": [[[[4.0, 0.0]]]]}}}]
         })";
 
@@ -61,36 +125,35 @@ namespace GridKit
         auto& bus         = system->bus("1");
         auto& inductance  = system->device<LoadZT>("L1");
         auto& capacitance = system->device<LoadZT>("C1");
-        auto& memory      = capacitance.submodel(EMT::LoadZSubmodels::z);
 
         // The value is the real part, and the derivative is minus the angular frequency times the imaginary part
         success *= rowsEqual(bus.y(EMT::BusInternalVariables::v), {1.0});
         success *= rowsEqual(bus.yp(EMT::BusInternalVariables::v), {4.0});
         success *= rowsEqual(inductance.y(EMT::LoadZInternalVariables::i), {1.0});
         success *= rowsEqual(inductance.yp(EMT::LoadZInternalVariables::i), {-4.0});
-        success *= rowsEqual(memory.y(EMT::VectorFitInternalVariables::w), {-0.25});
-        success *= rowsEqual(memory.yp(EMT::VectorFitInternalVariables::w), {-1.0});
+        success *= rowsEqual(capacitance.y(EMT::LoadZInternalVariables::z), {-0.25});
+        success *= rowsEqual(capacitance.yp(EMT::LoadZInternalVariables::z), {-1.0});
 
         // The state is the steady state of the case
         success *= system->evaluateResidual() == 0;
         success *= rowsEqual(bus.getResidual(EMT::BusInternalVariables::v), {0.0});
         success *= rowsEqual(inductance.getResidual(EMT::LoadZInternalVariables::i), {0.0});
         success *= rowsEqual(capacitance.getResidual(EMT::LoadZInternalVariables::i), {0.0});
-        success *= rowsEqual(memory.getResidual(EMT::VectorFitInternalVariables::w), {0.0});
+        success *= rowsEqual(capacitance.getResidual(EMT::LoadZInternalVariables::z), {0.0});
 
-        memory.y(EMT::VectorFitInternalVariables::w)[0]  = 12.0;
-        success                                         *= system->initialize() == 0;
-        success                                         *= rowsEqual(memory.y(EMT::VectorFitInternalVariables::w), {-0.25});
+        capacitance.y(EMT::LoadZInternalVariables::z)[0]  = 12.0;
+        success                                          *= system->initialize() == 0;
+        success                                          *= rowsEqual(capacitance.y(EMT::LoadZInternalVariables::z), {-0.25});
 
-        auto invalid                        = state;
-        invalid["devices"]["C1"]["z"]["w"]  = {{-0.25, 0.25}};
-        success                            *= rejectedState(CASE, invalid);
-        invalid                             = state;
-        invalid["buses"]["1"]["v"][0]       = {1.0, -1.0, 0.0};
-        success                            *= rejectedState(CASE, invalid);
-        invalid                             = state;
-        invalid["buses"]["1"]["v"][0][1]    = 1.0;
-        success                            *= failsInitialization(CASE, invalid);
+        auto invalid                      = state;
+        invalid["devices"]["C1"]["z"]     = {{-0.25, 0.25}};
+        success                          *= rejectedState(CASE, invalid);
+        invalid                           = state;
+        invalid["buses"]["1"]["v"][0]     = {1.0, -1.0, 0.0};
+        success                          *= rejectedState(CASE, invalid);
+        invalid                           = state;
+        invalid["buses"]["1"]["v"][0][1]  = 1.0;
+        success                          *= failsInitialization(CASE, invalid);
         state.erase("frequency");
         success *= rejectedState(CASE, state);
         for (const RealT frequency : {0.0, -FREQUENCY, std::numeric_limits<RealT>::infinity()})
@@ -107,64 +170,39 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto system  = makeSystem(ADMITTANCE_CASE);
+        const auto system  = makeSystem(LOAD_CASE);
         success           *= system && system->initialize() != 0;
 
-        const auto state  = nlohmann::json::parse(R"({
-          "buses": {"1": {"v": [0.0]}},
-          "devices": {"Y1": {"u": [0.0], "y": [0.0]}}
-        })");
-        success          *= makeSystem(ADMITTANCE_CASE, state) != nullptr;
-        for (const auto* name : {"u", "y"})
-        {
-          auto missing = state;
-          missing["devices"]["Y1"].erase(name);
-          success *= rejectedState(ADMITTANCE_CASE, missing);
-        }
-        auto invalid                   = state;
-        invalid["devices"]["Y1"]["w"]  = {0.0};
-        success                       *= rejectedState(ADMITTANCE_CASE, invalid);
-        invalid                        = state;
-        invalid["devices"]["Y2"]       = invalid["devices"]["Y1"];
-        success                       *= rejectedState(ADMITTANCE_CASE, invalid);
-        invalid["devices"].erase("Y1");
-        success *= rejectedState(ADMITTANCE_CASE, invalid);
+        const auto state  = nlohmann::json::parse(R"({"buses": {"1": {"v": [0.0]}}, "devices": {"LD1": {"i": [0.0]}}})");
+        success          *= makeSystem(LOAD_CASE, state) != nullptr;
+
+        auto invalid = state;
+        invalid["devices"]["LD1"].erase("i");
+        success                        *= rejectedState(LOAD_CASE, invalid);
+        invalid                         = state;
+        invalid["devices"]["LD1"]["z"]  = {0.0};
+        success                        *= rejectedState(LOAD_CASE, invalid);
+        invalid                         = state;
+        invalid["devices"]["LD2"]       = invalid["devices"]["LD1"];
+        success                        *= rejectedState(LOAD_CASE, invalid);
+        invalid["devices"].erase("LD1");
+        success *= rejectedState(LOAD_CASE, invalid);
         invalid  = state;
         invalid["buses"]["1"].erase("v");
-        success                    *= rejectedState(ADMITTANCE_CASE, invalid);
-        invalid                     = state;
-        invalid["buses"]["1"]["v"]  = {0.0, 0.0};
-        std::istringstream input(ADMITTANCE_CASE);
+        success                        *= rejectedState(LOAD_CASE, invalid);
+        invalid                         = state;
+        invalid["devices"]["LD1"]["i"]  = {std::numeric_limits<RealT>::quiet_NaN()};
+        success                        *= rejectedState(LOAD_CASE, invalid);
+        invalid["devices"]["LD1"]["i"]  = {false};
+        success                        *= rejectedState(LOAD_CASE, invalid);
+
+        invalid                    = state;
+        invalid["buses"]["1"]["v"] = {0.0, 0.0};
+        std::istringstream input(LOAD_CASE);
         auto               data = EMT::parseSystemModelData(input);
         EMT::applyState(invalid, data);
         success *= throws<std::invalid_argument>([&]
                                                  { SystemT system(data); });
-
-        invalid                        = state;
-        invalid["devices"]["Y1"]["u"]  = {std::numeric_limits<RealT>::quiet_NaN()};
-        success                       *= rejectedState(ADMITTANCE_CASE, invalid);
-        invalid["devices"]["Y1"]["u"]  = {false};
-        success                       *= rejectedState(ADMITTANCE_CASE, invalid);
-
-        // The operator is consistent, but its imaginary current has no return path.
-        invalid                        = state;
-        invalid["frequency"]           = FREQUENCY;
-        invalid["buses"]["1"]["v"]     = {{0.0, 2.0}};
-        invalid["devices"]["Y1"]["u"]  = {{0.0, 2.0}};
-        invalid["devices"]["Y1"]["y"]  = {{0.0, 1.0}};
-        success                       *= failsInitialization(ADMITTANCE_CASE, invalid);
-
-        auto reader = nlohmann::json::parse(ADMITTANCE_CASE);
-        reader["devices"][0].erase("outputs");
-        success                       *= makeSystem(reader.dump().c_str(), invalid) != nullptr;
-        invalid["devices"]["Y1"]["y"]  = {{0.0, -1.0}};
-        success                       *= failsInitialization(reader.dump().c_str(), invalid);
-
-        // The voltage and input agree at the initial instant but have different frequencies.
-        invalid["buses"]["1"]["v"]     = {{2.0, 0.0}};
-        invalid["devices"]["Y1"]["u"]  = {2.0};
-        invalid["devices"]["Y1"]["y"]  = {1.0};
-        success                       *= failsInitialization(reader.dump().c_str(), invalid);
 
         return success.report(__func__);
       }
@@ -173,17 +211,14 @@ namespace GridKit
       TestOutcome replaceState()
       {
         TestStatus         success = true;
-        std::istringstream input(ADMITTANCE_CASE);
+        std::istringstream input(LOAD_CASE);
         auto               data = EMT::parseSystemModelData(input);
 
-        auto state = nlohmann::json::parse(R"({
-          "buses": {"1": {"v": [0.0]}},
-          "devices": {"Y1": {"u": [0.0], "y": [0.0]}}
-        })");
+        const auto state = nlohmann::json::parse(R"({"buses": {"1": {"v": [0.0]}}, "devices": {"LD1": {"i": [0.0]}}})");
 
         auto invalid               = state;
         invalid["buses"]["1"]["v"] = {2.0};
-        invalid["devices"]["Y1"].erase("y");
+        invalid["devices"]["LD1"].erase("i");
         success *= throws<std::invalid_argument>([&]
                                                  { EMT::applyState(invalid, data); });
         success *= !data.has_state && data.buses.front().initial_values.empty();
@@ -196,57 +231,56 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Use the final connections, including their phase order, to evaluate the current.
-      TestOutcome connectedState()
+      /// The currents of the devices at a bus sum to zero in each phase, for all time.
+      TestOutcome currentBalance()
       {
         TestStatus success = true;
 
+        // Loads of opposite impedance with coupled phases
         constexpr const char* CASE = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
-          "buses": [{"number": 1, "class": "Bus", "params": {"N": 2, "kv": 115.0}}],
-          "devices": [{"class": "VectorFit", "id": "Y1", "inputs": {"u": 1}, "outputs": {"y": 1},
-                       "params": {"D": [[100.0, -100.0], [-100.0, 100.0]]}},
-                      {"class": "VectorFit", "id": "Y2", "inputs": {"u": 1}, "outputs": {"y": 1},
-                       "params": {"D": [[-100.0, 100.0], [100.0, -100.0]]}}]
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 2, "kv": 1.0}}],
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1}, "params": {"N": 2, "Z": {"D": [[2.0, 1.0], [0.0, 2.0]]}}},
+                      {"class": "LoadZ", "id": "LD2", "ports": {"bus": 1}, "params": {"N": 2, "Z": {"D": [[-2.0, -1.0], [0.0, -2.0]]}}}]
         })";
 
-        auto state = nlohmann::json::parse(R"({
+        const auto state  = nlohmann::json::parse(R"({
           "frequency": 60.0,
-          "buses": {"1": {"v": [[0.0, 2.0], [0.0, 1.0]]}},
-          "devices": {"Y1": {"u": [[0.0, 1.0], [0.0, 2.0]], "y": [[0.0, -100.0], [0.0, 100.0]]},
-                      "Y2": {"u": [[0.0, 2.0], [0.0, 1.0]], "y": [[0.0, -100.0], [0.0, 100.0]]}}
+          "buses": {"1": {"v": [[0.0, -4.0], [0.0, -4.0]]}},
+          "devices": {"LD1": {"i": [[0.0, 1.0], [0.0, 2.0]]}, "LD2": {"i": [[0.0, -1.0], [0.0, -2.0]]}}
         })");
+        success          *= makeSystem(CASE, state) != nullptr;
 
-        std::istringstream input(CASE);
-        auto               data = EMT::parseSystemModelData(input);
-        EMT::applyState(state, data);
-        SystemT system(data);
-        auto&   fit  = system.device("Y1");
-        success     *= fit.connectInput(EMT::VectorFitInputs::u, system.bus("1"), {1, 0}) == 0;
-        success     *= fit.connectOutput(EMT::VectorFitOutputs::y, system.bus("1"), {1, 0}) == 0;
-        success     *= system.allocate() == 0 && system.initialize() == 0;
+        // The current is zero at the initial time but has no return path.
+        auto unbalanced          = nlohmann::json::parse(R"({
+          "frequency": 60.0,
+          "buses": {"1": {"v": [[-1.0, -3.0]]}},
+          "devices": {"LD1": {"i": [[0.0, 1.0]]}}
+        })");
+        unbalanced["frequency"]  = FREQUENCY;
+        success                 *= failsInitialization(LOAD_CASE, unbalanced);
 
-        // The voltage discrepancy is within tolerance, but the imaginary current is 5 mA.
-        auto single = nlohmann::json::parse(CASE);
-        single["devices"].erase(1);
-        state["devices"].erase("Y2");
-        state["buses"]["1"]["v"]     = {{0.0, 100000.0}, {0.0, 100000.00005}};
-        state["devices"]["Y1"]["u"]  = {{0.0, 100000.0}, {0.0, 100000.0}};
-        state["devices"]["Y1"]["y"]  = {{0.0, 0.0}, {0.0, 0.0}};
-        success                     *= failsInitialization(single.dump().c_str(), state);
+        // The voltage and the current agree at the initial time but have different frequencies.
+        unbalanced["buses"]["1"]["v"]      = {{0.0, 1.0}};
+        unbalanced["devices"]["LD1"]["i"]  = {0.0};
+        success                           *= failsInitialization(LOAD_CASE, unbalanced);
 
         // Each imaginary current is below the absolute tolerance. Their sum exceeds it.
-        auto parallel = nlohmann::json::parse(ADMITTANCE_CASE);
-        auto second   = parallel["devices"][0];
-        second["id"]  = "Y2";
-        parallel["devices"].push_back(second);
-        state    = nlohmann::json::parse(R"({
-          "frequency": 60.0,
-          "buses": {"1": {"v": [[0.0, 1.5e-9]]}},
-          "devices": {"Y1": {"u": [[0.0, 1.5e-9]], "y": [[0.0, 0.0]]},
-                      "Y2": {"u": [[0.0, 1.5e-9]], "y": [[0.0, 0.0]]}}
+        auto parallel  = nlohmann::json::parse(R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1}, "params": {"N": 1, "Z": {"D": [[2.0]]}}}]
         })");
-        success *= failsInitialization(parallel.dump().c_str(), state);
+        auto small     = nlohmann::json::parse(R"({
+          "frequency": 60.0,
+          "buses": {"1": {"v": [[0.0, -1.5e-9]]}},
+          "devices": {"LD1": {"i": [[0.0, 0.75e-9]]}}
+        })");
+        success       *= makeSystem(parallel.dump().c_str(), small) != nullptr;
+        parallel["devices"].push_back(parallel["devices"][0]);
+        parallel["devices"][1]["id"]  = "LD2";
+        small["devices"]["LD2"]       = small["devices"]["LD1"];
+        success                      *= failsInitialization(parallel.dump().c_str(), small);
 
         return success.report(__func__);
       }
@@ -259,40 +293,37 @@ namespace GridKit
         constexpr const char* CASE = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "VectorFit", "id": "G",
-                       "params": {"poles": [[-7.0, 0.0]], "residues": [[[[7.0, 0.0]]]]}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1},
+                       "params": {"N": 1, "Z": {"poles": [[-7.0, 0.0]], "residues": [[[[7.0, 0.0]]]]}}},
+                      {"class": "LoadZ", "id": "LD2", "ports": {"bus": 1}, "params": {"N": 1, "Z": {"D": [[-1.0]]}}}]
         })";
 
         const auto state  = nlohmann::json::parse(R"({
-          "buses": {"1": {"v": [0.0]}},
-          "devices": {"G": {"u": [1000000000.01], "y": [1000000000.01]}}
+          "buses": {"1": {"v": [-1000000000.01]}},
+          "devices": {"LD1": {"i": [1000000000.01]}, "LD2": {"i": [-1000000000.01]}}
         })");
         success          *= makeSystem(CASE, state) != nullptr;
 
         return success.report(__func__);
       }
 
-      /// A constant signal drives an operator whose memory is read by a second operator.
+      /// A constant current sets the memory states of a conjugate pair, whose derivatives are zero.
       TestOutcome constantState()
       {
         TestStatus success = true;
 
-        // "1.v" names the memory of device 1. A bare 1 names the bus.
         constexpr const char* CASE = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "VectorFit", "id": "Y2", "inputs": {"u": "1.v"}, "params": {"D": [[2.0]]}},
-                      {"class": "VectorFit", "id": "1", "inputs": {"u": "S.s"}, "outputs": {"y": 1},
-                       "params": {"D": [[1.0]], "poles": [[-1.0, 2.0], [-1.0, -2.0]],
-                                  "residues": [[[[1.0, 0.5], [1.0, -0.5]]]]}},
-                      {"class": "Signal", "id": "S", "params": {"N": 1, "constant": true}},
-                      {"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1, "Z": {"D": [[2.0]]}}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1},
+                       "params": {"N": 1, "Z": {"D": [[1.0]], "poles": [[-1.0, 2.0], [-1.0, -2.0]],
+                                                "residues": [[[[1.0, 0.5], [1.0, -0.5]]]]}}},
+                      {"class": "LoadZ", "id": "LD2", "ports": {"bus": 1}, "params": {"N": 1, "Z": {"D": [[-1.0]]}}}]
         })";
 
-        auto state = nlohmann::json::parse(R"({
-          "buses": {"1": {"v": [1.0]}},
-          "devices": {"S": {"s": [0.5]}, "LD1": {"i": [-0.5]},
-                      "1": {"u": [0.5], "y": [0.5]}, "Y2": {"u": [0.2], "y": [0.4]}}
+        const auto state = nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [-0.5]}},
+          "devices": {"LD1": {"i": [0.5]}, "LD2": {"i": [-0.5]}}
         })");
 
         const auto system  = makeSystem(CASE, state);
@@ -301,18 +332,9 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        auto& fit  = system->device<VectorFitT>("1");
-        success   *= rowsEqual(fit.y(EMT::VectorFitInternalVariables::w), {0.1});
-        success   *= rowsEqual(fit.y(EMT::VectorFitInternalVariables::v), {0.2});
-        success   *= rowsEqual(fit.yp(EMT::VectorFitInternalVariables::w), {0.0});
-        success   *= rowsEqual(fit.yp(EMT::VectorFitInternalVariables::v), {0.0});
-
-        state["devices"]["Y2"]      = {{"u", {0.3}}, {"y", {0.6}}};
-        success                    *= failsInitialization(CASE, state);
-        state["devices"]["Y2"]      = {{"u", {0.2}}, {"y", {0.4}}};
-        state["frequency"]          = FREQUENCY;
-        state["devices"]["S"]["s"]  = {{0.5, 0.0}};
-        success                    *= failsInitialization(CASE, state);
+        auto& load  = system->device<LoadZT>("LD1");
+        success    *= rowsEqual(load.y(EMT::LoadZInternalVariables::z), {0.1, 0.2});
+        success    *= rowsEqual(load.yp(EMT::LoadZInternalVariables::z), {0.0, 0.0});
 
         return success.report(__func__);
       }
@@ -325,38 +347,49 @@ namespace GridKit
         constexpr const char* UNKNOWN_PARAMETER = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1, "R": 1.0}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1}, "params": {"N": 1, "R": 1.0}}]
         })";
 
-        constexpr const char* UNKNOWN_BUS = R"({
+        constexpr const char* UNKNOWN_PORT = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1, "bus2": 1}, "params": {"N": 1}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1, "bus2": 1}, "params": {"N": 1}}]
         })";
 
         constexpr const char* MISSING_BUS = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {}, "params": {"N": 1}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {}, "params": {"N": 1}}]
         })";
 
         constexpr const char* UNKNOWN_MONITOR = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1}, "mon": ["v"]}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1}, "params": {"N": 1}, "mon": ["v"]}]
         })";
 
         success *= rejected(UNKNOWN_PARAMETER);
-        success *= rejected(UNKNOWN_BUS);
+        success *= rejected(UNKNOWN_PORT);
         success *= rejected(MISSING_BUS);
         success *= rejected(UNKNOWN_MONITOR);
 
-        for (const auto* path : {"/buses/0/number", "/devices/0/buses/bus", "/devices/0/params/N"})
+        // Whether the load case is rejected with `value` at `path`
+        const auto rejects = [](const char* path, const nlohmann::json& value)
         {
-          auto invalid                                 = nlohmann::json::parse(LOAD_CASE);
-          invalid[nlohmann::json::json_pointer{path}]  = 1.9;
-          success                                     *= rejected(invalid.dump().c_str());
-        }
+          auto invalid                                = nlohmann::json::parse(LOAD_CASE);
+          invalid[nlohmann::json::json_pointer{path}] = value;
+          return rejected(invalid.dump().c_str());
+        };
+        success *= rejects("/buses/0/number", 1.9);
+        success *= rejects("/devices/0/params/N", 1.9);
+        success *= rejects("/devices/0/ports/bus", 1.9);
+        success *= rejects("/devices/0/ports/bus", "1");
+
+        // A bus port names a bus of the case with as many phases, and a bus entry is a bus
+        success *= rejects("/devices/0/ports/bus", 2);
+        success *= rejects("/devices/0/params/N", 2);
+        success *= rejects("/buses/0/class", "LoadZ");
+
         for (const auto* base : {"freq_base", "va_base"})
         {
           auto invalid             = nlohmann::json::parse(LOAD_CASE);
@@ -387,53 +420,7 @@ namespace GridKit
         success *= system->setAbsoluteTolerance(REL_TOL) == 0;
         success *= rowsEqual(system->bus("1").absoluteTolerance(EMT::BusInternalVariables::v), {1.0});
         success *= rowsEqual(load.absoluteTolerance(EMT::LoadZInternalVariables::i), {1.0});
-        success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).absoluteTolerance(EMT::VectorFitInternalVariables::w), {0.25});
-
-        // An input that the case leaves out reads a signal at the relative tolerance, whose block follows the operator
-        constexpr const char* OPERATOR_CASE = R"({
-          "params": {"freq_base": 60.0, "va_base": 1.0e6},
-          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "VectorFit", "id": "Y1", "outputs": {"y": 1},
-                       "params": {"D": [[0.5]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}]
-        })";
-
-        const auto operators = makeSystem(OPERATOR_CASE);
-
-        success *= operators != nullptr;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-
-        success *= operators->setAbsoluteTolerance(REL_TOL) == 0;
-        success *= rowsEqual(operators->device<VectorFitT>("Y1").absoluteTolerance(EMT::VectorFitInternalVariables::w), {2.5e-4});
-
-        // LD1.i drives Y1, whose memory state drives Y2, in either device order.
-        auto  data                = nlohmann::json::parse(OPERATOR_CASE);
-        auto& devices             = data["devices"];
-        devices[0]["inputs"]["u"] = "LD1.i";
-        devices.push_back(nlohmann::json::parse(LOAD_CASE)["devices"][0]);
-        auto second           = devices[0];
-        second["id"]          = "Y2";
-        second["inputs"]["u"] = "Y1.w";
-        devices.push_back(second);
-
-        constexpr auto MEMORY = EMT::VectorFitInternalVariables::w;
-        for (int order = 0; order < 2; ++order)
-        {
-          const auto chain  = makeSystem(data.dump().c_str());
-          success          *= chain && chain->setAbsoluteTolerance(REL_TOL) == 0
-                     && rowsEqual(chain->device<VectorFitT>("Y1").absoluteTolerance(MEMORY), {0.25})
-                     && rowsEqual(chain->device<VectorFitT>("Y2").absoluteTolerance(MEMORY), {0.0625});
-          std::swap(devices[0], devices[2]);
-        }
-
-        // A cycle has no independent scale.
-        devices[0]["inputs"]["u"]  = "Y2.w";
-        const auto cycle           = makeSystem(data.dump().c_str());
-        success                   *= cycle && cycle->setAbsoluteTolerance(REL_TOL) == 0
-                   && rowsEqual(cycle->device<VectorFitT>("Y1").absoluteTolerance(MEMORY), {REL_TOL})
-                   && rowsEqual(cycle->device<VectorFitT>("Y2").absoluteTolerance(MEMORY), {REL_TOL});
+        success *= rowsEqual(load.absoluteTolerance(EMT::LoadZInternalVariables::z), {0.25});
 
         return success.report(__func__);
       }
@@ -443,292 +430,189 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        // Load with a capacitor of 0.25 F at its bus, an operator of the bus voltage
-        constexpr const char* CASE = R"({
-          "params": {"freq_base": 60.0, "va_base": 1.0e6},
-          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
-                       "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}},
-                      {"class": "VectorFit", "id": "C1", "inputs": {"u": 1}, "outputs": {"y": 1}, "params": {"E": [[0.25]]}}]
-        })";
+        const auto load  = makeSystem(LOAD_CASE);
+        success         *= load && load->tagDifferentiable() == 0;
+        success         *= load && load->tag() == std::vector<bool>{false, false, true};
 
-        const auto system = makeSystem(CASE);
-
-        success *= system != nullptr;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-
-        // Tag of the first entry of a variable, at its index in the system vector
-        const auto tagged = [&system](std::span<RealT> values) -> bool
-        {
-          return system->tag()[static_cast<size_t>(values.data() - system->y().getData())];
-        };
-
-        auto& load = system->device<LoadZT>("LD1");
-
-        success *= system->tagDifferentiable() == 0;
-        success *= tagged(system->bus("1").y(EMT::BusInternalVariables::v));
-        success *= !tagged(load.y(EMT::LoadZInternalVariables::i));
-        success *= tagged(load.submodel(EMT::LoadZSubmodels::z).y(EMT::VectorFitInternalVariables::w));
-
-        // C1 injects the first voltage derivative into the second bus row.
-        // M1 reads the second voltage derivative only for a monitor.
-        constexpr const char* PHASE_CASE  = R"({
+        // The voltage of the second phase depends on the derivative of the first current only.
+        constexpr const char* INDUCTANCE  = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 2, "kv": 1.0}}],
-          "devices": [{"class": "VectorFit", "id": "C1", "inputs": {"u": 1}, "outputs": {"y": 1},
-                       "params": {"E": [[0.0, 0.0], [0.25, 0.0]]}},
-                      {"class": "VectorFit", "id": "M1", "inputs": {"u": 1}, "mon": ["y"],
-                       "params": {"E": [[0.0, 0.5]]}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1}, "params": {"N": 2, "Z": {"E": [[0.0, 0.0], [0.25, 0.0]]}}}]
         })";
-        const auto            phases      = makeSystem(PHASE_CASE);
-        success                          *= phases != nullptr;
-        if (phases)
-        {
-          success *= phases->tagDifferentiable() == 0;
-          success *= phases->tag() == std::vector<bool>{true, false};
-        }
+        const auto            inductance  = makeSystem(INDUCTANCE);
+        success                          *= inductance && inductance->tagDifferentiable() == 0;
+        success                          *= inductance && inductance->tag() == std::vector<bool>{false, false, true, false};
+
+        // A capacitor uses the derivative of the bus voltage.
+        CapacitorSystem capacitor(capacitorBus(), {capacitorDevice("C1", {}, {}, {.values = {0.0, 0.0}})});
+        success *= capacitor.allocate() == 0 && capacitor.tagDifferentiable() == 0;
+        success *= capacitor.tag() == std::vector<bool>{true, true, false, false};
 
         return success.report(__func__);
       }
 
-      /// A monitor is an internal variable or an output, of a device or of one of its submodels
+      /// A monitor is a monitorable variable of a bus or a device
       TestOutcome monitors()
       {
         TestStatus success = true;
 
-        auto monitored                 = nlohmann::json::parse(LOAD_CASE);
-        monitored["devices"][0]["mon"] = {"i", "z.w", "z.y"};
-        const auto system              = makeSystem(monitored.dump().c_str());
+        auto monitored                  = nlohmann::json::parse(LOAD_CASE);
+        monitored["buses"][0]["mon"]    = {"v"};
+        monitored["devices"][0]["mon"]  = {"i"};
+        const auto system               = makeSystem(monitored.dump().c_str());
+        success                        *= system && system->monitoring();
 
-        success *= system != nullptr;
-        if (!success)
+        // The bus voltage, the memory states and their members are not monitors of the load
+        for (const auto* name : {"v", "z", "z.w"})
         {
-          return success.report(__func__);
+          monitored["devices"][0]["mon"]  = {name};
+          success                        *= rejected(monitored.dump().c_str());
         }
-
-        setLoadVariables(*system);
-        // The output of the impedance is 2 i + 8 w
-        auto& z  = system->device<LoadZT>("LD1").submodel(EMT::LoadZSubmodels::z);
-        success *= z.outputSize(EMT::VectorFitOutputs::y) == 1;
-        success *= z.evaluateOutputs() == 0;
-        success *= rowsEqual(z.getOutput(EMT::VectorFitOutputs::y), {1.0});
-        success *= system->monitoring();
-
-        // A name that the model or its submodel does not have is rejected
-        const auto rejects = [](const char* section, const char* name)
-        {
-          auto unknown = nlohmann::json::parse(LOAD_CASE);
-          if (std::string_view{section} == "mon")
-          {
-            unknown["devices"][0][section] = {name};
-          }
-          else
-          {
-            unknown["devices"][0][section][name] = 1;
-          }
-          return rejected(unknown.dump().c_str());
-        };
-        success *= rejects("mon", "y");
-        success *= rejects("mon", "z.i");
-        success *= rejects("mon", "q.y");
-        success *= rejects("inputs", "u");
-        success *= rejects("outputs", "y");
 
         return success.report(__func__);
       }
 
-      /// An input that the case leaves out reads a constant signal that the state gives
-      TestOutcome unconnectedInput()
+      /// A monitor is an internal variable, or computed from the internal and external ones without adding a variable
+      TestOutcome computedMonitor()
       {
         TestStatus success = true;
 
-        auto unconnected = nlohmann::json::parse(ADMITTANCE_CASE);
-        unconnected["devices"][0].erase("inputs");
-        const auto system = makeSystem(unconnected.dump().c_str());
-
-        success *= system != nullptr;
+        const ValueT    u{.values = {0.5, 1.5}};
+        const ValueT    c{.values = {0.25, 2.25}};
+        CapacitorSystem system(capacitorBus(), {capacitorDevice("C1", {}, u, c)});
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        success *= system.size() == 4;
         if (!success)
         {
           return success.report(__func__);
         }
 
-        // The bus voltage and the signal of the input
-        constexpr IdxT SIGNAL = 1;
+        EMT::Monitor<RealT, IdxT> monitored;
+        monitored.add(system.capacitor(0), EMT::VariableCapacitorMonitorableVariables::c);
+        monitored.add(system.capacitor(0), EMT::VariableCapacitorMonitorableVariables::i);
 
-        auto& admittance                                       = system->device<VectorFitT>("Y1");
-        system->input(admittance, EMT::VectorFitInputs::u)[0]  = 0.25;
-        success                                               *= system->size() == 2;
-        success                                               *= rowsEqual(system->input(admittance, EMT::VectorFitInputs::u), {0.25});
-        success                                               *= system->tagDifferentiable() == 0;
-        success                                               *= system->tag()[SIGNAL];
+        const RealT                             time{0.5};
+        std::ostringstream                      output;
+        Model::VariableMonitorController<RealT> monitor(time);
+        monitor.addMonitor(&monitored);
+        monitor.addSink({Model::VariableMonitorFormat::CSV}, output);
+        monitor.start();
 
-        // The residual of a constant signal is minus its derivative
-        system->yp().getData()[SIGNAL]  = 0.5;
-        success                        *= system->evaluateResidual() == 0;
-        success                        *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {0.125});
-        success                        *= isEqual(system->getResidual().getData()[SIGNAL], -0.5);
-        success                        *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+        // The current is minus the capacitance times the derivative of the bus voltage at the time of the output
+        std::ranges::copy(std::vector<RealT>{2.0, -4.0}, system.bus("1").yp(EMT::BusInternalVariables::v).begin());
+        monitor.print();
 
-        unconnected["devices"][0].erase("outputs");
-        auto       state        = nlohmann::json::parse(R"({"buses": {"1": {"v": [0.0]}}, "devices": {"Y1": {"u": [0.25], "y": [0.125]}}})");
-        const auto initialized  = makeSystem(unconnected.dump().c_str(), state);
-        success                *= initialized && rowsEqual(initialized->input(initialized->device("Y1"), EMT::VectorFitInputs::u), {0.25});
-
-        state["frequency"]      = FREQUENCY;
-        state["devices"]["Y1"]  = {{"u", {{0.25, 0.0}}}, {"y", {{0.125, 0.0}}}};
-        success                *= failsInitialization(unconnected.dump().c_str(), state);
+        std::istringstream lines(output.str());
+        std::string        line;
+        std::getline(lines, line);
+        success *= line == "t,VariableCapacitor_C1_c[1],VariableCapacitor_C1_c[2],VariableCapacitor_C1_i[1],VariableCapacitor_C1_i[2]";
+        std::vector<RealT> row;
+        while (std::getline(lines, line, ','))
+        {
+          row.push_back(std::stod(line));
+        }
+        success *= rowsEqual(row, {0.5, 0.25, 2.25, -0.5, 9.0});
 
         return success.report(__func__);
       }
 
-      /// An input reads a variable of a device that the case lists after it, in place
-      TestOutcome variableReference()
+      /// A signal input that the case leaves out is a system input, which the state gives and which is not a variable
+      TestOutcome openInput()
       {
         TestStatus success = true;
 
-        static constexpr const char* READER = R"({"class": "VectorFit", "id": "Y1", "inputs": {"u": "LD1.i"}, "outputs": {"y": 1},
-                                                  "params": {"D": [[0.5]]}})";
+        const ValueT u{.values = {0.5, 1.5}};
+        const ValueT c{.values = {0.25, 2.25}};
 
-        auto read = nlohmann::json::parse(LOAD_CASE);
-        read["devices"].insert(read["devices"].begin(), nlohmann::json::parse(READER));
-
-        const auto system = makeSystem(read.dump().c_str());
-
-        success *= system != nullptr;
+        CapacitorSystem system(capacitorBus(), {capacitorDevice("C1", {}, u, c)});
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
         }
 
-        setLoadVariables(*system);
-        // The bus voltage, the load current and its memory state: the reader adds no variable.
-        // The bus collects the load current and half of it again from the reader.
-        success *= system->size() == 3;
-        success *= system->evaluateResidual() == 0;
-        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {-0.75});
-        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+        // The bus voltage and the capacitance of two phases
+        auto&      capacitor  = system.capacitor(0);
+        const auto input      = system.input(capacitor, EMT::VariableCapacitorSignalInputs::u);
+        success              *= system.size() == 4;
+        success              *= rowsEqual(input, {0.5, 1.5});
 
-        // An input reads a device or a bus that the case has, and a variable or an output that it has
-        const auto rejects = [&read](const char* reference)
+        // A new input changes the residual, and it adds no column to the Jacobian
+        input[0] = 2.0;
+        std::ranges::copy(std::vector<RealT>{0.5, -0.25}, system.bus("1").yp(EMT::BusInternalVariables::v).begin());
+        success *= system.evaluateResidual() == 0;
+        success *= rowsEqual(capacitor.getResidual(EMT::VariableCapacitorInternalVariables::c), {3.75, 0.0});
+        success *= rowsEqual(system.bus("1").getResidual(EMT::BusInternalVariables::v), {-0.125, 0.5625});
+        success *= jacobianMatchesResidual(system, ZERO<RealT>, ALPHA, kTol);
+
+        // The state gives an open input one constant per entry
+        for (const ValueT& value : {ValueT{.omega = 1.0, .values = {0.5, 1.5}}, ValueT{.values = {0.5}}})
         {
-          auto unknown                         = read;
-          unknown["devices"][0]["inputs"]["u"] = reference;
-          return rejected(unknown.dump().c_str());
-        };
-        success *= rejects("LD2.i");
-        success *= rejects("LD1.q");
-        success *= rejects("2");
-
-        // Only an input reads an output
-        auto bus                           = read;
-        bus["devices"][1]["buses"]["bus"]  = "Y1.y";
-        success                           *= rejected(bus.dump().c_str());
-
-        // A bus and an output name a bus
-        bus["devices"][1]["buses"]["bus"]     = "LD1.i";
-        success                              *= rejected(bus.dump().c_str());
-        auto output                           = read;
-        output["devices"][0]["outputs"]["y"]  = "LD1.i";
-        success                              *= rejected(output.dump().c_str());
+          CapacitorSystem invalid(capacitorBus(), {capacitorDevice("C1", {}, value, c)});
+          success *= invalid.allocate() == 0 && invalid.initialize() != 0;
+        }
 
         return success.report(__func__);
       }
 
-      /// Two inputs read the output of an operator through the one signal that follows it
-      TestOutcome outputReference()
+      /// A signal input reads the output of a device that the case lists after it, in place
+      TestOutcome signals()
       {
         TestStatus success = true;
 
-        static constexpr const char* CASE = R"({
-          "params": {"freq_base": 60.0, "va_base": 1.0e6},
-          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "VectorFit", "id": "Y2", "inputs": {"u": "Y1.y"}, "outputs": {"y": 1}, "params": {"D": [[4.0]]}},
-                      {"class": "VectorFit", "id": "Y3", "inputs": {"u": "Y1.y"}, "outputs": {"y": 1}, "params": {"D": [[1.0]]}},
-                      {"class": "VectorFit", "id": "Y1", "inputs": {"u": 1}, "params": {"D": [[0.5]]}}]
-        })";
+        constexpr IdxT SIGNAL = 7;
 
-        const auto system = makeSystem(CASE);
+        // C2 squares its input, and C1 squares the capacitance of C2
+        const auto reader = capacitorDevice("C1", {{"u", SIGNAL}}, {.values = {0.25, 2.25}}, {.values = {0.0625, 5.0625}});
+        const auto source = capacitorDevice("C2", {{"c", SIGNAL}}, {.values = {0.5, 1.5}}, {.values = {0.25, 2.25}});
 
-        success *= system != nullptr;
+        CapacitorSystem system(capacitorBus(), {reader, source});
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
         }
 
-        constexpr RealT REL_TOL = 1.0e-3;
+        // The bus voltage and both capacitances: the signal adds no variable
+        success *= system.size() == 6;
+        success *= throws<std::invalid_argument>([&]
+                                                 { system.input(system.capacitor(0), EMT::VariableCapacitorSignalInputs::u); });
 
-        // The bus voltage and the signal of `Y1.y`, which both readers share
-        constexpr IdxT SIGNAL  = 1;
-        success               *= system->size() == 2;
+        system.capacitor(1).y(EMT::VariableCapacitorInternalVariables::c)[0]  = 0.5;
+        success                                                              *= system.evaluateResidual() == 0;
+        success                                                              *= rowsEqual(system.capacitor(0).getResidual(EMT::VariableCapacitorInternalVariables::c), {0.1875, 0.0});
+        success                                                              *= rowsEqual(system.capacitor(1).getResidual(EMT::VariableCapacitorInternalVariables::c), {-0.25, 0.0});
+        success                                                              *= jacobianMatchesResidual(system, ZERO<RealT>, ALPHA, kTol);
 
-        auto& followed                                                   = system->device<VectorFitT>("Y1");
-        system->bus("1").y(EMT::BusInternalVariables::v)[0]              = 2.0;
-        system->output(followed, EMT::VectorFitOutputs::y)[0]            = 0.5;
-        system->outputDerivative(followed, EMT::VectorFitOutputs::y)[0]  = -1.0;
-        success                                                         *= rowsEqual(system->output(followed, EMT::VectorFitOutputs::y), {0.5});
-        success                                                         *= rowsEqual(system->outputDerivative(followed, EMT::VectorFitOutputs::y), {-1.0});
-        success                                                         *= system->tagDifferentiable() == 0;
-        success                                                         *= !system->tag()[SIGNAL];
+        // The state gives both ends of a signal the same value
+        auto inconsistent                = reader;
+        inconsistent.initial_values["u"] = {.values = {0.25, 2.0}};
+        CapacitorSystem disagreeing(capacitorBus(), {inconsistent, source});
+        success *= disagreeing.allocate() == 0 && disagreeing.initialize() != 0;
 
-        // The signal is 0.5 and the output it follows is 1, and the readers add 4 + 1 times the signal to the bus
-        success *= system->evaluateResidual() == 0;
-        success *= isEqual(system->getResidual().getData()[SIGNAL], 0.5);
-        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {2.5});
-        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+        // A signal has one source, of the size that its readers expect
+        auto second  = source;
+        second.id    = "C3";
+        success     *= rejectsCapacitors({reader});
+        success     *= rejectsCapacitors({reader, source, second});
 
-        // A signal takes the tolerance of the output it follows, here the relative tolerance
-        success *= system->setAbsoluteTolerance(REL_TOL) == 0;
-        success *= isEqual(system->absoluteTolerance().getData()[SIGNAL], REL_TOL);
-
-        // A reader with nonzero E uses the derivative of the shared signal.
-        auto derivative                          = nlohmann::json::parse(CASE);
-        derivative["devices"][0]["params"]["E"]  = {{0.25}};
-        const auto differentiated                = makeSystem(derivative.dump().c_str());
-        success                                 *= differentiated && differentiated->tagDifferentiable() == 0
-                   && differentiated->tag()[SIGNAL]
-                   && jacobianMatchesResidual(*differentiated, ZERO<RealT>, ALPHA, kTol);
-
-        // Both readers supply the same input as their producer, in either device order.
-        auto balanced                         = nlohmann::json::parse(CASE);
-        balanced["devices"][1]["params"]["D"] = {{-4.0}};
-        auto state                            = nlohmann::json::parse(R"({
-          "buses": {"1": {"v": [[1.0, 0.5]]}},
-          "devices": {"Y1": {"u": [[1.0, 0.5]], "y": [[0.5, 0.25]]},
-                      "Y2": {"u": [[0.5, 0.25]], "y": [[2.0, 1.0]]},
-                      "Y3": {"u": [[0.5, 0.25]], "y": [[-2.0, -1.0]]}}
-        })");
-        state["frequency"]                    = FREQUENCY;
-        for (int order = 0; order < 2; ++order)
-        {
-          const auto initialized  = makeSystem(balanced.dump().c_str(), state);
-          success                *= initialized && rowsEqual(initialized->output(initialized->device("Y1"), EMT::VectorFitOutputs::y), {0.5})
-                     && rowsEqual(initialized->outputDerivative(initialized->device("Y1"), EMT::VectorFitOutputs::y), {-1.0});
-          std::swap(balanced["devices"][0], balanced["devices"][2]);
-        }
-        state["devices"]["Y1"]["u"]  = {{2.0, 0.5}};
-        state["devices"]["Y1"]["y"]  = {{1.0, 0.25}};
-        state["buses"]["1"]["v"]     = {{2.0, 0.5}};
-        success                     *= failsInitialization(balanced.dump().c_str(), state);
-
-        // An input fits the output it reads
-        auto misfit                          = nlohmann::json::parse(CASE);
-        misfit["devices"][0]["params"]["D"]  = {{4.0, 4.0}};
-        success                             *= rejected(misfit.dump().c_str());
-
-        // An output is added to one residual, whichever device the case lists first
-        auto twice                           = nlohmann::json::parse(CASE);
-        twice["devices"][2]["outputs"]["y"]  = 1;
-        success                             *= rejected(twice.dump().c_str());
-        std::swap(twice["devices"][0], twice["devices"][2]);
-        success *= rejected(twice.dump().c_str());
+        auto data = capacitorBus();
+        data.buses.push_back(data.buses.front());
+        data.buses.back().id          = "2";
+        data.buses.back().params["N"] = 1;
+        data.buses.back().initial_values["v"].values.resize(1);
+        auto narrow            = reader;
+        narrow.params["N"]     = 1;
+        narrow.ports["bus"]    = 2;
+        narrow.initial_values  = {{"u", {.values = {0.25}}}, {"c", {.values = {0.0625}}}};
+        success               *= throws<std::invalid_argument>([&]
+                                                 { CapacitorSystem narrowed(data, {narrow, source}); });
 
         return success.report(__func__);
       }
 
-      /// A layout is set once, and an absent submodel is an error
+      /// A layout is set once, and `visit` requires a library model
       TestOutcome layout()
       {
         TestStatus success = true;
@@ -742,20 +626,13 @@ namespace GridKit
 
           void setLayoutTwice()
           {
-            this->setLayout({1}, {}, {}, {});
-            this->setLayout({1}, {}, {}, {});
-          }
-
-          void absentSubmodel()
-          {
-            this->submodel<Probe>(EMT::LoadZSubmodels::z);
+            this->setLayout({1}, {}, {});
+            this->setLayout({1}, {}, {});
           }
         };
 
         success *= throws<std::logic_error>([]
                                             { Probe{}.setLayoutTwice(); });
-        success *= throws<std::invalid_argument>([]
-                                                 { Probe{}.absentSubmodel(); });
         success *= throws<std::logic_error>([]
                                             {
                                               Probe probe;

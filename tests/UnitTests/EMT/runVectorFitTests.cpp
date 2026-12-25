@@ -13,7 +13,7 @@ int main()
 
   result += test.conjugatePoles();
   result += test.invalidData();
-  result += test.operatorDevice();
+  result += test.evaluate();
 
   return result.summary();
 }

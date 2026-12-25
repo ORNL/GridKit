@@ -27,7 +27,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateJacobian()
     {
-      for (ComponentT* component : blocks_)
+      for (const auto& component : components_)
       {
         const int status = component->evaluateJacobian();
         if (status != 0)
@@ -42,8 +42,8 @@ namespace GridKit
     /**
      * @brief Tag each system variable whose derivative a residual uses.
      *
-     * Each component tags its internal variables and the external values
-     * whose derivatives it reads.
+     * Each component tags its internal variables and the bus voltages whose
+     * derivatives it reads.
      *
      * @return 0 on success, or the status of the first component that fails.
      *
@@ -53,7 +53,7 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::tagDifferentiable()
     {
       tag_.assign(y_.getSize(), false);
-      for (ComponentT* component : blocks_)
+      for (const auto& component : components_)
       {
         const int status = component->tagDifferentiable();
         if (status != 0)
@@ -64,14 +64,14 @@ namespace GridKit
         {
           if (component->tag_[local])
           {
-            tag_[component->variable_indices_[local]] = true;
+            tag_[component->offset_ + local] = true;
           }
         }
-        for (IdxT external = 0; external < component->external_tag_.size(); ++external)
+        for (IdxT voltage = 0; voltage < component->buses_size_; ++voltage)
         {
-          if (component->external_tag_[external])
+          if (component->external_tag_[voltage])
           {
-            tag_[component->variable_indices_[component->size_ + external]] = true;
+            tag_[component->variable_indices_[component->size_ + voltage]] = true;
           }
         }
       }
@@ -92,7 +92,7 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::allocateDerivatives()
     {
       jacobian_assembly_.entries.clear();
-      for (ComponentT* component : blocks_)
+      for (const auto& component : components_)
       {
         if (component->allocate() != 0 || component->evaluateJacobian() != 0)
         {

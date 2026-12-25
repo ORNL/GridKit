@@ -41,7 +41,7 @@
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
 - Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
 - Added the SCRX exciter model.
-- Added the EMT model family with `Bus`, `LoadZ` and the `VectorFit` and `Signal` operators, and `Testing::jacobianMatchesResidual`.
+- Added the EMT model family with `Bus`, `LoadZ` and the `VectorFit` operator, and `Testing::jacobianMatchesResidual`.
 - EMT models initialize their internal variables from bus voltages, current injections and signal values in a state file.
 
 ## v0.2

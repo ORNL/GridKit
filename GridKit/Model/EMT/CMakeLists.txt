@@ -14,6 +14,8 @@ gridkit_add_library(
     INTERFACE
     GridKit::sparse_matrix
     INTERFACE
+    GridKit::signal
+    INTERFACE
     GridKit::utilities_logger)
 
 target_link_libraries(

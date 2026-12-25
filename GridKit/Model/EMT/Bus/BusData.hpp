@@ -22,10 +22,10 @@ namespace GridKit
       kv, ///< Base voltage [kV]
     };
 
-    /// Internal variables of a `Bus`
-    enum class BusInternalVariables : size_t
+    /// Monitorable variables of a `Bus`
+    enum class BusMonitorableVariables : size_t
     {
-      v, ///< Voltage of each phase [V]
+      v, ///< Bus voltage [V]
     };
 
     /// Initial values of a `Bus`
@@ -50,7 +50,7 @@ namespace GridKit
     };
 
     /// Type of the manifest of a `Bus`
-    using BusManifest = ComponentManifest<BusParameters, Utilities::EmptyEnum, Utilities::EmptyEnum, Utilities::EmptyEnum, BusInternalVariables, BusInitialValues>;
+    using BusManifest = ComponentManifest<BusParameters, Utilities::EmptyEnum, Utilities::EmptyEnum, Utilities::EmptyEnum, BusMonitorableVariables, BusInitialValues>;
 
     /// Units, symbols and descriptions of a `Bus`
     inline constexpr BusManifest BUS_MANIFEST{
@@ -63,8 +63,8 @@ namespace GridKit
         .buses          = {},
         .inputs         = {},
         .outputs        = {},
-        .variables      = {{
-            {BusInternalVariables::v, "V", "Bus voltage"},
+        .monitors       = {{
+            {BusMonitorableVariables::v, "V", "Bus voltage"},
         }},
         .initial_values = {{
             {BusInitialValues::v, "V", "Bus voltage"},

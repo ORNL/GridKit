@@ -111,7 +111,7 @@ namespace GridKit
               Utilities::SizedEnum buses_type,
               Utilities::SizedEnum inputs_type,
               Utilities::SizedEnum outputs_type,
-              Utilities::SizedEnum variables_type,
+              Utilities::SizedEnum monitors_type,
               Utilities::SizedEnum initial_values_type>
     struct ComponentManifest
     {
@@ -120,7 +120,7 @@ namespace GridKit
       using BusesT         = buses_type;
       using InputsT        = inputs_type;
       using OutputsT       = outputs_type;
-      using VariablesT     = variables_type;
+      using MonitorsT      = monitors_type;
       using InitialValuesT = initial_values_type;
 
       template <typename entry_type, typename enum_type>
@@ -133,7 +133,7 @@ namespace GridKit
       TableT<Model::PortEntry<BusesT>, BusesT>                         buses;
       TableT<Model::PortEntry<InputsT>, InputsT>                       inputs;
       TableT<Model::PortEntry<OutputsT>, OutputsT>                     outputs;
-      TableT<Model::MonitorEntry<VariablesT>, VariablesT>              variables;
+      TableT<Model::MonitorEntry<MonitorsT>, MonitorsT>                monitors;
       TableT<Model::InitialValueEntry<InitialValuesT>, InitialValuesT> initial_values;
 
       /// True when the class and description are set and every table is complete, false otherwise
@@ -141,7 +141,7 @@ namespace GridKit
       {
         return !class_name.empty() && !description.empty() && Model::entriesComplete(parameters)
                && Model::entriesComplete(buses) && Model::entriesComplete(inputs)
-               && Model::entriesComplete(outputs) && Model::entriesComplete(variables)
+               && Model::entriesComplete(outputs) && Model::entriesComplete(monitors)
                && Model::entriesComplete(initial_values);
       }
     };

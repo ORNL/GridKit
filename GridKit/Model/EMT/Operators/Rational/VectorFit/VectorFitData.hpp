@@ -16,18 +16,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Inputs of a `VectorFit`
-    enum class VectorFitInputs : size_t
-    {
-      u, ///< Input vector
-    };
-
-    /// Outputs of a `VectorFit`
-    enum class VectorFitOutputs : size_t
-    {
-      y, ///< Output vector
-    };
-
     /// Parameters of a `VectorFit`
     enum class VectorFitParameters : size_t
     {
@@ -37,70 +25,21 @@ namespace GridKit
       residues, ///< Complex residues indexed by output, input and pole
     };
 
-    /// Internal variables of a `VectorFit`
-    enum class VectorFitInternalVariables : size_t
-    {
-      w, ///< Real memory states for real poles followed by conjugate pairs
-      v, ///< Imaginary memory states for conjugate pairs
-    };
-
-    /// Initial values of a `VectorFit`
-    enum class VectorFitInitialValues : size_t
-    {
-      u, ///< Input vector
-      y, ///< Output vector
-    };
-
     /// Data of a `VectorFit`
     template <typename RealT, typename IdxT>
     struct VectorFitData
     {
-      using Parameters    = VectorFitParameters;
-      using InitialValues = VectorFitInitialValues;
+      using Parameters = VectorFitParameters;
 
       Matrix<RealT>                    D;
       Matrix<RealT>                    E;
       std::vector<Pair<RealT>>         poles;
       Matrix<std::vector<Pair<RealT>>> residues;
 
-      std::map<InitialValues, InitialValue<RealT>> initial_values;
-
       static constexpr std::tuple PARAMETERS{Parameter{Parameters::D, &VectorFitData::D},
                                              Parameter{Parameters::E, &VectorFitData::E},
                                              Parameter{Parameters::poles, &VectorFitData::poles},
                                              Parameter{Parameters::residues, &VectorFitData::residues}};
     };
-
-    /// Type of the manifest of a `VectorFit`
-    using VectorFitManifest = ComponentManifest<VectorFitParameters, Utilities::EmptyEnum, VectorFitInputs, VectorFitOutputs, VectorFitInternalVariables, VectorFitInitialValues>;
-
-    /// Units, symbols and descriptions of a `VectorFit`
-    inline constexpr VectorFitManifest VECTORFIT_MANIFEST{
-        .class_name     = "VectorFit",
-        .description    = "Vector-fitted rational operator",
-        .parameters     = {{
-            {VectorFitParameters::D, "[y]/[u]", "\\mathbf{D}", "Input coefficients by output and input"},
-            {VectorFitParameters::E, "\\mathrm{s}[y]/[u]", "\\mathbf{E}", "Input derivative coefficients by output and input"},
-            {VectorFitParameters::poles, "\\mathrm{s}^{-1}", "\\mathbf{p}", "Poles"},
-            {VectorFitParameters::residues, "[y]/(\\mathrm{s}[u])", "\\mathbf{R}", "Residues by output, input and pole"},
-        }},
-        .buses          = {},
-        .inputs         = {{
-            {VectorFitInputs::u, "Input vector"},
-        }},
-        .outputs        = {{
-            {VectorFitOutputs::y, "Output vector"},
-        }},
-        .variables      = {{
-            {VectorFitInternalVariables::w, "\\mathrm{s}[u]", "Real memory states"},
-            {VectorFitInternalVariables::v, "\\mathrm{s}[u]", "Imaginary memory states"},
-        }},
-        .initial_values = {{
-            {VectorFitInitialValues::u, "[u]", "Input vector"},
-            {VectorFitInitialValues::y, "[y]", "Output vector"},
-        }},
-    };
-
-    static_assert(VECTORFIT_MANIFEST.complete());
   } // namespace EMT
 } // namespace GridKit

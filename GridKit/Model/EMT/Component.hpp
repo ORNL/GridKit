@@ -9,7 +9,8 @@
 #include <cassert>
 #include <complex>
 #include <cstddef>
-#include <memory>
+#include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -22,6 +23,7 @@
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/EMT/ComponentData.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Model/Signal/Signal.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -33,20 +35,20 @@ namespace GridKit
     using Log = ::GridKit::Utilities::Logger;
 
     template <typename scalar_type, typename index_type>
+    class Bus;
+
+    template <typename scalar_type, typename index_type>
     class SystemModel;
 
     /**
      * @brief EMT component, which views its blocks of the system vectors
      *
-     * At a bus, a model reads the variables it is connected to and adds to
-     * their residuals. An input reads the variables it is connected to. An output
-     * is a value that the model computes, added to the residuals of the
-     * variables it is connected to. Each output is evaluated with the
-     * residual only when it is connected, and otherwise only for a monitor.
+     * A component owns its variables. At a bus it reads the voltage and adds to
+     * the current balance. A signal output is one of its variables, and a
+     * signal input reads a variable of another component or a system input.
      *
      * Values, tolerances and parameters are `LinearAlgebra::Vector`, read
-     * through `getData()`. Indices and connections are `std::vector`, as in
-     * PhasorDynamics.
+     * through `getData()`. Indices are `std::vector`, as in PhasorDynamics.
      */
     template <typename scalar_type, typename index_type>
     class Component : public Model::Evaluator<scalar_type, index_type>
@@ -63,6 +65,8 @@ namespace GridKit
       using CsrMatrixT   = typename EvaluatorT::CsrMatrixT;
       using RealVectorT  = LinearAlgebra::Vector<RealT, IdxT>;
       using IndexVectorT = LinearAlgebra::Vector<IdxT, IdxT>;
+      using BusT         = Bus<ScalarT, IdxT>;
+      using SignalT      = Model::Signal<IdxT>;
 
     private:
       struct Time
@@ -75,13 +79,6 @@ namespace GridKit
       Time* clock_{&local_time_}; ///< Bound components share the system time and Jacobian coefficient.
 
     public:
-      /// Local variables of `component`, at `indices`, that a bus, an input or an output is connected to
-      struct Connection
-      {
-        Component*        component{nullptr};
-        std::vector<IdxT> indices;
-      };
-
       /// Derivative entries in global indices
       struct CooBuffer
       {
@@ -100,23 +97,38 @@ namespace GridKit
         IdxT         nnz{0};
       };
 
+      /// Number of entries of a monitor and the value of each, once the system is allocated
+      struct Monitored
+      {
+        IdxT                         size{0};
+        std::function<ScalarT(IdxT)> value;
+      };
+
       virtual ~Component() = default;
 
       virtual Model::ConfigurationChecks verify() const = 0;
 
-      template <Utilities::SizedEnum InputT>
-      int connectInput(InputT input, Component& component, std::vector<IdxT> indices);
+      /// Connect `bus` to a bus port
+      int connect(IdxT port, const BusT& bus);
 
-      template <Utilities::SizedEnum OutputT>
-      int connectOutput(OutputT output, Component& component, std::vector<IdxT> indices);
+      /// Connect `signal` to a signal input
+      int connect(IdxT input, const SignalT& signal);
 
       /// Size of internal variable `variable`
       template <Utilities::SizedEnum VariableT>
       IdxT size(VariableT variable) const
       {
         const auto index = static_cast<IdxT>(variable);
-        assert(index + 1 < offsets_.size());
-        return offsets_[index + 1] - offsets_[index];
+        assert(index + 1 < variable_offsets_.size());
+        return variable_offsets_[index + 1] - variable_offsets_[index];
+      }
+
+      /// Number of entries of signal input `input`
+      template <Utilities::SizedEnum InputT>
+      IdxT inputSize(InputT input) const
+      {
+        const auto index = static_cast<IdxT>(input);
+        return input_offsets_[index + 1] - input_offsets_[index];
       }
 
       /// Values of internal variable `variable`, once the system is allocated
@@ -147,33 +159,22 @@ namespace GridKit
         return internal(abs_tol_, variable);
       }
 
-      /// Number of entries of output `output`
-      template <Utilities::SizedEnum OutputT>
-      IdxT outputSize(OutputT output) const
+      /// Entries of monitor `monitor`
+      template <Utilities::SizedEnum MonitorT>
+      const Monitored& monitored(MonitorT monitor) const
       {
-        return outputs_[static_cast<IdxT>(output)].indices.size();
+        const auto index = static_cast<size_t>(monitor);
+        assert(index < monitors_.size() && monitors_[index].value);
+        return monitors_[index];
       }
 
-      /// Entries of output `output` that `evaluateOutputs` evaluated last, zero before the first evaluation
-      template <Utilities::SizedEnum OutputT>
-      std::span<const ScalarT> getOutput(OutputT output) const
-      {
-        return {output_values_.getData() + outputOffset(output), outputSize(output)};
-      }
-
-      /// Evaluate every output at the current values, whether or not it is connected
-      virtual int evaluateOutputs()
-      {
-        return 0;
-      }
-
-      /// Case id, or `id.symbol` for a submodel
+      /// Case id
       const std::string& id() const
       {
         return id_;
       }
 
-      int bind(VectorT& y, VectorT& yp, VectorT& f, VectorT& abs_tol, IdxT offset);
+      int bind(VectorT& y, VectorT& yp, VectorT& f, VectorT& abs_tol, VectorT& inputs);
 
       /**
        * @brief Set system frequency and power bases.
@@ -397,49 +398,34 @@ namespace GridKit
     protected:
       using NotImplementedError = GridKit::Utilities::NotImplementedError;
 
-      /// Initial values and residual scales in the assembled system.
+      /// Magnitudes of the terms of one residual at the initial state, which scale its check
       struct InitialState
       {
-        enum class Kind
-        {
-          variable,
-          bus,
-          constant,
-          signal
-        };
-
         struct Injection
         {
           std::complex<RealT> sum{};
           RealT               scale{ZERO<RealT>};
         };
 
-        Kind                kind{Kind::variable};
-        std::complex<RealT> value{};
-        RealT               omega{ZERO<RealT>};
-        RealT               scale{ZERO<RealT>};
-        Injection           dc;
-        Injection           ac;
+        RealT     scale{ZERO<RealT>};
+        Injection dc;
+        Injection ac;
 
-        void addCurrent(std::complex<RealT> current, RealT frequency)
+        /// Add a constant or, at angular frequency `omega`, a sinusoidal current to a bus balance
+        void addCurrent(std::complex<RealT> current, RealT omega)
         {
-          scale += std::abs(current);
-          if (kind != Kind::bus)
+          Injection* injection = &dc;
+          if (omega > ZERO<RealT>)
           {
-            return;
+            injection = &ac;
           }
-          auto& injection  = frequency == ZERO<RealT> ? dc : ac;
-          injection.sum   += current;
-          injection.scale += std::abs(current);
+          scale            += std::abs(current);
+          injection->sum   += current;
+          injection->scale += std::abs(current);
         }
       };
 
-      /// Only the model knows which of its variables and signals are supplied by the case.
-      virtual int initializeSignals(std::span<InitialState>)
-      {
-        return 0;
-      }
-
+      /// Add the terms of each residual of this component, and its currents into its buses
       virtual int checkInitialState(std::span<InitialState>)
       {
         return 0;
@@ -449,67 +435,71 @@ namespace GridKit
 
       void setLayout(const std::vector<IdxT>& variables,
                      const std::vector<IdxT>& buses,
-                     const std::vector<IdxT>& inputs,
-                     const std::vector<IdxT>& outputs);
+                     const std::vector<IdxT>& signal_inputs);
+
+      /// Monitor internal variable `variable` as `monitor`
+      template <Utilities::SizedEnum MonitorT, Utilities::SizedEnum VariableT>
+      void setMonitor(MonitorT monitor, VariableT variable)
+      {
+        setMonitor(monitor, size(variable), [this, variable](IdxT entry)
+                   { return y(variable)[entry]; });
+      }
+
+      /// Monitor `entries` values as `monitor`, where `value(k)` is entry k in the documented units
+      template <Utilities::SizedEnum MonitorT>
+      void setMonitor(MonitorT monitor, IdxT entries, std::function<ScalarT(IdxT)> value)
+      {
+        monitors_.resize(Utilities::enum_size<MonitorT>());
+        monitors_[static_cast<size_t>(monitor)] = {entries, std::move(value)};
+      }
 
       /// Local index of the first entry of internal variable `variable`
       template <Utilities::SizedEnum VariableT>
       IdxT offset(VariableT variable) const
       {
-        return offsets_[static_cast<IdxT>(variable)];
+        return variable_offsets_[static_cast<IdxT>(variable)];
       }
 
-      template <Utilities::SizedEnum BusT>
-      Component& connectedBus(BusT bus) const
+      /// Signal of internal variable `variable`, for a component of a system
+      template <Utilities::SizedEnum VariableT>
+      SignalT internalSignal(VariableT variable) const
       {
-        return *buses_[static_cast<IdxT>(bus)].component;
+        return SignalT::variable(offset_ + offset(variable), size(variable));
       }
 
-      /// Index of the first external variable of `bus`, among the external values and the residuals at the buses
-      template <Utilities::SizedEnum BusT>
-      IdxT busOffset(BusT bus) const
+      /// System index of the first residual of internal variable `variable`, for a component of a system
+      template <Utilities::SizedEnum VariableT>
+      IdxT residualIndex(VariableT variable) const
       {
-        return bus_offsets_[static_cast<IdxT>(bus)];
+        return offset_ + offset(variable);
       }
 
-      /// Index of the first external value of `input`, after those of the buses
+      /// Bus connected to bus port `port`
+      template <Utilities::SizedEnum PortT>
+      const BusT& connectedBus(PortT port) const
+      {
+        return *bus_ports_[static_cast<IdxT>(port)];
+      }
+
+      /// Index of the first external value of bus port `port`, among the external values and the residuals at the buses
+      template <Utilities::SizedEnum PortT>
+      IdxT busOffset(PortT port) const
+      {
+        return bus_offsets_[static_cast<IdxT>(port)];
+      }
+
+      /// Index of the first external value of signal input `input`, after those of the buses
       template <Utilities::SizedEnum InputT>
       IdxT inputOffset(InputT input) const
       {
         return input_offsets_[static_cast<IdxT>(input)];
       }
 
-      /// Index of the first entry of `output`, among the outputs
-      template <Utilities::SizedEnum OutputT>
-      IdxT outputOffset(OutputT output) const
-      {
-        return output_offsets_[static_cast<IdxT>(output)];
-      }
-
-      /// True if `output` is added to a residual
-      template <Utilities::SizedEnum OutputT>
-      bool outputConnected(OutputT output) const
-      {
-        return residual_indices_[size_ + buses_size_ + outputOffset(output)] != INVALID_INDEX<IdxT>;
-      }
-
-      template <typename ModelT, Utilities::SizedEnum SymbolT, typename... Args>
-      ModelT& addSubmodel(SymbolT symbol, Args&&... args);
-
-      template <typename ModelT, Utilities::SizedEnum SymbolT>
-      ModelT& submodel(SymbolT symbol);
-
-      template <typename ModelT, Utilities::SizedEnum SymbolT>
-      const ModelT& submodel(SymbolT symbol) const;
-
       template <typename ModelT, typename T>
       void evaluateKernels(const ModelT& model, const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
       template <typename ModelT>
       int evaluateResidual(const ModelT& model);
-
-      template <typename ModelT>
-      int evaluateOutputs(const ModelT& model);
 
       std::pair<const ScalarT*, const ScalarT*> gather();
 
@@ -523,13 +513,6 @@ namespace GridKit
 
       ScalarT externalTolerance(IdxT external) const;
 
-      /// Absolute tolerances of output `output`, which a signal that follows it takes
-      template <Utilities::SizedEnum OutputT>
-      std::span<ScalarT> outputTolerance(OutputT output)
-      {
-        return {output_tol_.getData() + outputOffset(output), outputSize(output)};
-      }
-
       /// Simulation time [s], shared with the monitor and time-dependent models.
       const RealT& time() const
       {
@@ -540,13 +523,13 @@ namespace GridKit
       VectorT           yp_;                            ///< Internal derivatives, a view of the system derivatives once bound
       VectorT           f_;                             ///< Internal residuals, a view of the system residuals once bound
       VectorT           abs_tol_;                       ///< Internal absolute tolerances, a view of the system tolerances once bound
-      bool              uses_input_tolerances_{false};  ///< Scale internal variables after input tolerances are known
       std::vector<bool> tag_;                           ///< Internal variables whose derivatives a residual uses
-      std::vector<bool> external_tag_;                  ///< External values whose derivatives a residual uses, in bus and input order
+      std::vector<bool> external_tag_;                  ///< Bus voltages whose derivatives a residual uses, in bus order
       RealT             freq_system_base_{ZERO<RealT>}; ///< System frequency base [Hz]
       RealT             va_system_base_{ZERO<RealT>};   ///< System power base [VA]
 
       /// System indices of the internal and external values and residuals.
+      /// A system input has no variable index.
       std::vector<IdxT> variable_indices_;
       std::vector<IdxT> residual_indices_;
 
@@ -561,35 +544,32 @@ namespace GridKit
       template <typename ModelT>
       int evaluatePartials(const ModelT& model);
 
-      int  connect(Connection& connection, Component& component, std::vector<IdxT> indices, IdxT limit);
       void scatter(const ScalarT* f);
       void setIndices();
 
-      std::string                             id_;             ///< Case id, or `id.symbol` for a submodel
-      IdxT                                    size_{0};        ///< Number of internal variables
-      std::vector<IdxT>                       offsets_;        ///< First local index of each internal variable, then the internal size
-      std::vector<IdxT>                       bus_offsets_;    ///< First external value of each bus
-      std::vector<IdxT>                       input_offsets_;  ///< First external value of each input, after those of the buses
-      std::vector<IdxT>                       output_offsets_; ///< First entry of each output
-      std::vector<Connection>                 buses_;          ///< Connection of each bus, in enumeration order
-      std::vector<Connection>                 inputs_;         ///< Connection of each input, in enumeration order
-      std::vector<Connection>                 outputs_;        ///< Connection of each output, in enumeration order
-      IdxT                                    buses_size_{0};  ///< Number of external variables of the buses
-      std::vector<std::unique_ptr<Component>> submodels_;      ///< In the order of the parent's submodel enumeration
+      std::string                         id_;
+      IdxT                                size_{0};          ///< Number of internal variables
+      IdxT                                buses_size_{0};    ///< Number of external values of the buses
+      IdxT                                offset_{0};        ///< System index of the first internal variable
+      std::vector<IdxT>                   variable_offsets_; ///< First local index of each internal variable, then the internal size
+      std::vector<IdxT>                   bus_offsets_;      ///< First external value of each bus, then their number
+      std::vector<IdxT>                   input_offsets_;    ///< First external value of each signal input, then the external size
+      std::vector<const BusT*>            bus_ports_;        ///< Bus at each bus port
+      std::vector<std::optional<SignalT>> signal_inputs_;    ///< Signal at each signal input
+      std::vector<Monitored>              monitors_;         ///< Entries of each monitor
 
-      VectorT     output_values_;    ///< Entries of each output, as evaluated last
-      VectorT     output_tol_;       ///< Absolute tolerance of each output entry, the relative tolerance unless the model sets it
-      VectorT     local_y_;          ///< External values, gathered from the system values
-      VectorT     local_yp_;         ///< External derivatives, gathered from the system derivatives
-      VectorT     local_f_;          ///< Local residuals: internal, buses, outputs
+      VectorT     local_y_;          ///< External values, gathered from the system
+      VectorT     local_yp_;         ///< Derivatives of the bus voltages, gathered from the system
+      VectorT     local_f_;          ///< Local residuals: internal, then buses
       CooBuffer   jacobian_entries_; ///< Jacobian entries in system indices
       RealVectorT dfdy_;             ///< dF/dy of each entry
       RealVectorT dfdyp_;            ///< dF/dy' of each entry
 
-      ScalarT* system_y_{nullptr};       ///< System values, once bound
-      ScalarT* system_yp_{nullptr};      ///< System derivatives, once bound
-      ScalarT* system_f_{nullptr};       ///< System residuals, once bound
-      ScalarT* system_abs_tol_{nullptr}; ///< System absolute tolerances, once bound
+      std::span<const ScalarT> system_y_;                ///< System values, once bound
+      std::span<const ScalarT> system_yp_;               ///< System derivatives, once bound
+      std::span<const ScalarT> system_inputs_;           ///< System inputs, once bound
+      ScalarT*                 system_f_{nullptr};       ///< System residuals, once bound
+      ScalarT*                 system_abs_tol_{nullptr}; ///< System absolute tolerances, once bound
     };
 
     /// Return the component as its concrete model, or nullptr on a mismatch.

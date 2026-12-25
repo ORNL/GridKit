@@ -14,16 +14,16 @@ int main()
   result += test.sinusoidalState();
   result += test.initialValues();
   result += test.replaceState();
-  result += test.connectedState();
+  result += test.currentBalance();
   result += test.poleResidual();
   result += test.constantState();
   result += test.invalidInput();
   result += test.absoluteTolerances();
   result += test.differentialVariables();
   result += test.monitors();
-  result += test.unconnectedInput();
-  result += test.variableReference();
-  result += test.outputReference();
+  result += test.computedMonitor();
+  result += test.openInput();
+  result += test.signals();
   result += test.layout();
 
   return result.summary();

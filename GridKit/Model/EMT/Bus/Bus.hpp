@@ -16,6 +16,12 @@ namespace GridKit
 {
   namespace EMT
   {
+    /// Internal variables of a `Bus`
+    enum class BusInternalVariables : size_t
+    {
+      v, ///< Voltage of each phase [V]
+    };
+
     /// Polyphase bus with one current balance per phase
     template <typename scalar_type, typename index_type>
     class Bus final : public Component<scalar_type, index_type>
@@ -23,19 +29,34 @@ namespace GridKit
       using ComponentT = Component<scalar_type, index_type>;
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
+      using SignalT    = typename ComponentT::SignalT;
 
     public:
-      using ModelDataT         = BusData<RealT, IdxT>;
-      using InternalVariablesT = BusInternalVariables;
-      using BusesT             = Utilities::EmptyEnum;
-      using InputsT            = Utilities::EmptyEnum;
-      using OutputsT           = Utilities::EmptyEnum;
+      using ModelDataT            = BusData<RealT, IdxT>;
+      using InternalVariablesT    = BusInternalVariables;
+      using BusesT                = Utilities::EmptyEnum;
+      using SignalInputsT         = Utilities::EmptyEnum;
+      using SignalOutputsT        = Utilities::EmptyEnum;
+      using MonitorableVariablesT = BusMonitorableVariables;
 
       static constexpr std::string_view CLASS_NAME = BUS_MANIFEST.class_name;
 
       explicit Bus(const ModelDataT& data);
 
-      const InitialValue<RealT>& voltage() const
+      /// Voltage, for the devices at the bus to read
+      SignalT voltage() const
+      {
+        return this->internalSignal(InternalVariablesT::v);
+      }
+
+      /// First residual of the current balance, for the devices at the bus to add to
+      IdxT balance() const
+      {
+        return this->residualIndex(InternalVariablesT::v);
+      }
+
+      /// Voltage that the state gives
+      const InitialValue<RealT>& initialVoltage() const
       {
         return v_;
       }
@@ -45,9 +66,7 @@ namespace GridKit
       int                        setAbsoluteTolerance(RealT rel_tol) override;
 
     private:
-      using InitialState = typename ComponentT::InitialState;
-      int initializeSignals(std::span<InitialState> state) override;
-
+      void initializeMonitor();
       void setInitialValues(const ModelDataT& data);
 
       InitialValue<RealT> v_;

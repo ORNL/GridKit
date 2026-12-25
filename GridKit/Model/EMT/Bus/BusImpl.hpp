@@ -29,12 +29,20 @@ namespace GridKit
       : num_phases_(data.N),
         base_voltage_kv_(data.kv)
     {
-      this->setLayout({num_phases_}, {}, {}, {});
+      this->setLayout({num_phases_}, {}, {});
+      initializeMonitor();
 
       if (!data.initial_values.empty())
       {
         setInitialValues(data);
       }
+    }
+
+    /// Bind each monitor to its value
+    template <typename scalar_type, typename index_type>
+    void Bus<scalar_type, index_type>::initializeMonitor()
+    {
+      this->setMonitor(MonitorableVariablesT::v, InternalVariablesT::v);
     }
 
     template <typename scalar_type, typename index_type>
@@ -48,19 +56,6 @@ namespace GridKit
     int Bus<scalar_type, index_type>::initialize()
     {
       return v_.initialize(this->y(InternalVariablesT::v), this->yp(InternalVariablesT::v));
-    }
-
-    template <typename scalar_type, typename index_type>
-    int Bus<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
-    {
-      for (IdxT entry = 0; entry < v_.values.size(); ++entry)
-      {
-        auto& row = state[this->variable_indices_[entry]];
-        row.kind  = InitialState::Kind::bus;
-        row.value = v_.values[entry];
-        row.omega = v_.omega;
-      }
-      return 0;
     }
 
     /**

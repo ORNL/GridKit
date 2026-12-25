@@ -26,28 +26,12 @@ namespace GridKit
       j.at("class").get_to(device.device_class);
       device.params = j.value("params", json::object());
 
-      // A number names a bus, and a string a variable or an output as `owner.name`
-      const auto references = [&j](const char* section)
+      const json ports = j.value("ports", json::object());
+      for (const auto& [name, number] : ports.items())
       {
-        std::map<std::string, std::string> named;
-        const json                         entries = j.value(section, json::object());
-        for (const auto& [name, value] : entries.items())
-        {
-          if (value.is_string())
-          {
-            named[name] = value.template get<std::string>();
-          }
-          else
-          {
-            named[name] = std::to_string(readIndex<IdxT>(value, name));
-          }
-        }
-        return named;
-      };
-      device.buses   = references("buses");
-      device.inputs  = references("inputs");
-      device.outputs = references("outputs");
-      device.mon     = j.value("mon", device.mon);
+        device.ports[name] = readIndex<IdxT>(number, name);
+      }
+      device.mon = j.value("mon", device.mon);
     }
 
     template <typename RealT, typename IdxT>

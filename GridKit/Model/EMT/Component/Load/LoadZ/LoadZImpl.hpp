@@ -9,44 +9,43 @@
 
 #pragma once
 
-#include <numeric>
 #include <vector>
 
-#include <GridKit/Model/EMT/Bus/Bus.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
+#include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFitImpl.hpp>
 
 namespace GridKit
 {
   namespace EMT
   {
     /**
-     * @brief Connect the impedance operator to the phase currents.
-     *
-     * The operator reads the current injections `i` and adds its voltage
-     * response to the residual of `i`.
+     * @brief Size the phase currents and the memory states of the impedance.
      *
      * @param[in] data Number of phases and impedance.
      */
     template <typename scalar_type, typename index_type>
     LoadZ<scalar_type, index_type>::LoadZ(const ModelDataT& data)
-      : num_phases_(data.N)
+      : z_(data.Z),
+        num_phases_(data.N)
     {
-      this->setLayout({num_phases_}, {num_phases_}, {}, {});
-      i_offset_   = this->offset(LoadZInternalVariables::i);
-      bus_offset_ = this->busOffset(LoadZBuses::bus);
-
-      std::vector<IdxT> current(num_phases_);
-      std::iota(current.begin(), current.end(), i_offset_);
-
-      auto& z = this->template addSubmodel<VectorFitT>(LoadZSubmodels::z, data.Z);
-      z.connectInput(VectorFitInputs::u, *this, current);
-      z.connectOutput(VectorFitOutputs::y, *this, current);
+      this->setLayout({num_phases_, z_.size()}, {num_phases_}, {});
+      i_offset_   = this->offset(InternalVariablesT::i);
+      z_offset_   = this->offset(InternalVariablesT::z);
+      bus_offset_ = this->busOffset(BusesT::bus);
+      initializeMonitor();
 
       if (!data.initial_values.empty())
       {
         setInitialValues(data);
       }
+    }
+
+    /// Bind each monitor to its value
+    template <typename scalar_type, typename index_type>
+    void LoadZ<scalar_type, index_type>::initializeMonitor()
+    {
+      this->setMonitor(MonitorableVariablesT::i, InternalVariablesT::i);
     }
 
     template <typename scalar_type, typename index_type>
@@ -56,15 +55,18 @@ namespace GridKit
       i_                  = requireInitialValue(data, InitialValues::i, num_phases_);
     }
 
+    /**
+     * @brief Initialize the memory states from the current and check the
+     *        impedance voltage against the bus voltage.
+     */
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::initialize()
     {
-      if (i_.initialize(this->y(InternalVariablesT::i), this->yp(InternalVariablesT::i)) != 0)
-      {
-        return 1;
-      }
+      InitialValue<RealT> z;
       InitialValue<RealT> voltage;
-      if (submodel(SubmodelsT::z).initialize(i_, voltage) != 0)
+      if (i_.initialize(this->y(InternalVariablesT::i), this->yp(InternalVariablesT::i)) != 0
+          || z_.initialize(i_, z, voltage) != 0
+          || z.initialize(this->y(InternalVariablesT::z), this->yp(InternalVariablesT::z)) != 0)
       {
         return 1;
       }
@@ -72,8 +74,7 @@ namespace GridKit
       {
         value = -value;
       }
-      const auto* bus = modelCast<Bus<scalar_type, index_type>>(&this->connectedBus(BusesT::bus));
-      if (bus == nullptr || !voltage.matches(bus->voltage()))
+      if (!voltage.matches(this->connectedBus(BusesT::bus).initialVoltage()))
       {
         Log::error() << this->id() << ": current injection is inconsistent with the bus voltage and impedance\n";
         return 1;
@@ -82,33 +83,28 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    int LoadZ<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
+    int LoadZ<scalar_type, index_type>::checkInitialState(std::span<InitialState> state)
     {
-      for (IdxT entry = 0; entry < i_.values.size(); ++entry)
+      const auto& bus     = this->connectedBus(BusesT::bus);
+      const auto& voltage = bus.initialVoltage();
+      const IdxT  i       = this->residualIndex(InternalVariablesT::i);
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        auto& row = state[this->variable_indices_[entry]];
-        row.value = i_.values[entry];
-        row.omega = i_.omega;
-        row.scale = std::abs(state[this->variable_indices_[num_phases_ + bus_offset_ + entry]].value);
-        state[this->residual_indices_[num_phases_ + entry]].addCurrent(row.value, row.omega);
+        state[i + phase].scale = std::abs(voltage.values[phase]);
+        state[bus.balance() + phase].addCurrent(i_.values[phase], i_.omega);
+      }
+
+      const auto scale = z_.residualScale(this->y(InternalVariablesT::z).data(), this->yp(InternalVariablesT::z).data(), i_);
+      const IdxT z     = this->residualIndex(InternalVariablesT::z);
+      for (IdxT entry = 0; entry < scale.size(); ++entry)
+      {
+        state[z + entry].scale = scale[entry];
       }
       return 0;
     }
 
     /**
-     * @brief Submodel `symbol`, the impedance operator.
-     *
-     * @param[in] symbol Submodel of the load.
-     * @return The impedance operator.
-     */
-    template <typename scalar_type, typename index_type>
-    typename LoadZ<scalar_type, index_type>::VectorFitT& LoadZ<scalar_type, index_type>::submodel(SubmodelsT symbol)
-    {
-      return ComponentT::template submodel<VectorFitT>(symbol);
-    }
-
-    /**
-     * @brief Check the phase count and the dimensions of the impedance matrix.
+     * @brief Check the phase count and the impedance.
      *
      * @return The failed checks.
      */
@@ -118,14 +114,37 @@ namespace GridKit
       Model::ConfigurationChecks checks("LoadZ");
       checks.check(num_phases_ > 0, "Number of phases must be positive");
 
-      const auto& z = ComponentT::template submodel<VectorFitT>(LoadZSubmodels::z);
-      checks.check(z.numOutputs() == num_phases_ && z.numInputs() == num_phases_, "Impedance matrix Z must have one row and column per phase");
+      checks.check(z_.numOutputs() == num_phases_ && z_.numInputs() == num_phases_, "Impedance matrix Z must have one row and column per phase");
+      const auto z_checks = z_.verify();
+      for (const auto& error : z_checks.errors())
+      {
+        checks.fail(error);
+      }
       return checks;
     }
 
     /**
+     * @brief Tag the memory states of the impedance and each current whose
+     *        derivative it uses.
+     */
+    template <typename scalar_type, typename index_type>
+    int LoadZ<scalar_type, index_type>::tagDifferentiable()
+    {
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
+      {
+        this->tag_[i_offset_ + phase] = z_.usesDerivative(phase);
+      }
+      for (IdxT entry = 0; entry < z_.size(); ++entry)
+      {
+        this->tag_[z_offset_ + entry] = true;
+      }
+      return 0;
+    }
+
+    /**
      * @brief Set the current tolerances to `rel_tol` times the system power
-     *        base over the bus base voltage.
+     *        base over the bus base voltage, and scale the memory states of
+     *        the impedance by them.
      *
      * @param[in] rel_tol Relative tolerance of the integrator.
      * @return 0.
@@ -135,33 +154,36 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
-      const auto i = this->absoluteTolerance(LoadZInternalVariables::i);
+      const auto i = this->absoluteTolerance(InternalVariablesT::i);
       for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
         const RealT v_base = this->externalTolerance(bus_offset_ + phase) / rel_tol;
         i[phase]           = rel_tol * this->va_system_base_ / v_base;
       }
+      z_.setAbsoluteTolerance(i.data(), this->absoluteTolerance(InternalVariablesT::z).data());
       return 0;
     }
 
     /**
-     * @brief Write the bus voltage to the residual of `i`.
-     *
-     * The output of the impedance submodel is added to the same residual.
+     * @brief Write the sum of the bus voltage and the impedance voltage to
+     *        the residual of `i`, and the residuals of the memory states.
      *
      * @tparam T Scalar type of the kernel.
-     * @param[in] y,yp,wp Unused.
+     * @param[in] y,yp Internal values and derivatives, `i` from `i_offset_`
+     *                 and the memory states from `z_offset_`.
      * @param[in] w External values, the bus voltage from `bus_offset_`.
-     * @param[out] f Internal residuals, those of `i` from `i_offset_`.
+     * @param[in] wp Unused.
+     * @param[out] f Internal residuals, at the indices of `y`.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>
-    void LoadZ<scalar_type, index_type>::internalResidual(const T*, const T*, const T* w, const T*, T* f) const
+    void LoadZ<scalar_type, index_type>::internalResidual(const T* y, const T* yp, const T* w, const T*, T* f) const
     {
       for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
         f[i_offset_ + phase] = w[bus_offset_ + phase];
       }
+      z_.evaluate(y + z_offset_, yp + z_offset_, y + i_offset_, yp + i_offset_, f + z_offset_, f + i_offset_);
     }
 
     /**

@@ -5,8 +5,8 @@
  *
  * The value and derivative of local value j are tracked as 2j and 2j + 1, at
  * their current values. Dependencies scaled by zero are kept, so the pattern
- * does not change. An output that is not connected is not tracked and has no
- * entries.
+ * does not change. A signal input has no derivative, and a system input is not
+ * a variable, so it has no entries.
  *
  * A model forwards `allocate`, which allocates its entries and stores its
  * partials. A model that is not linear also forwards `evaluateJacobian`,
@@ -37,7 +37,7 @@ namespace GridKit
      *
      * @throws std::bad_alloc if the entries cannot be allocated.
      *
-     * @pre The system has bound this component and resolved its indices.
+     * @pre The system has bound this component.
      */
     template <typename scalar_type, typename index_type>
     template <typename ModelT>
@@ -56,7 +56,7 @@ namespace GridKit
      *
      * @throws std::bad_alloc if the entries cannot be allocated.
      *
-     * @pre The system has bound this component and resolved its indices.
+     * @pre The system has bound this component.
      */
     template <typename scalar_type, typename index_type>
     template <typename ModelT>
@@ -64,22 +64,26 @@ namespace GridKit
     {
       using Variable = DependencyTracking::Variable;
 
-      const IdxT num_values    = variable_indices_.size();
-      const IdxT num_residuals = residual_indices_.size();
+      const IdxT num_values      = variable_indices_.size();
+      const IdxT num_derivatives = size_ + buses_size_;
+      const IdxT num_residuals   = residual_indices_.size();
 
       // A model that is not linear tracks at every Jacobian evaluation, so the components of a model share these
       static thread_local std::vector<Variable> y;
       static thread_local std::vector<Variable> yp;
       static thread_local std::vector<Variable> f;
 
-      const bool numbered = y.size() == num_values;
+      const bool numbered = y.size() == num_values && yp.size() == num_derivatives;
       if (!numbered)
       {
         y.assign(num_values, Variable{});
-        yp.assign(num_values, Variable{});
+        yp.assign(num_derivatives, Variable{});
         for (IdxT value = 0; value < num_values; ++value)
         {
           y[value].setVariableNumber(2 * value);
+        }
+        for (IdxT value = 0; value < num_derivatives; ++value)
+        {
           yp[value].setVariableNumber(2 * value + 1);
         }
       }
@@ -94,6 +98,9 @@ namespace GridKit
       for (IdxT value = size_; value < num_values; ++value)
       {
         y[value].setValue(static_cast<double>(w[value - size_]));
+      }
+      for (IdxT value = size_; value < num_derivatives; ++value)
+      {
         yp[value].setValue(static_cast<double>(wp[value - size_]));
       }
       evaluateKernels(model, y.data(), yp.data(), y.data() + size_, yp.data() + size_, f.data());
@@ -103,24 +110,27 @@ namespace GridKit
       {
         for (IdxT row = 0; row < num_residuals; ++row)
         {
-          if (residual_indices_[row] == INVALID_INDEX<IdxT>)
-          {
-            continue;
-          }
-
           IdxT  last  = INVALID_INDEX<IdxT>;
           RealT dfdy  = ZERO<RealT>;
           RealT dfdyp = ZERO<RealT>;
+
+          const auto store = [&]
+          {
+            if (last != INVALID_INDEX<IdxT> && variable_indices_[last] != INVALID_INDEX<IdxT>)
+            {
+              entry(row, last, dfdy, dfdyp);
+            }
+            dfdy  = ZERO<RealT>;
+            dfdyp = ZERO<RealT>;
+          };
           for (const auto& [number, value] : f[row].getDependencies())
           {
             const auto local = static_cast<IdxT>(number / 2);
-            if (local != last && last != INVALID_INDEX<IdxT>)
+            if (local != last)
             {
-              entry(row, last, dfdy, dfdyp);
-              dfdy  = ZERO<RealT>;
-              dfdyp = ZERO<RealT>;
+              store();
+              last = local;
             }
-            last = local;
 
             if (number % 2 == 0)
             {
@@ -131,10 +141,7 @@ namespace GridKit
               dfdyp = static_cast<RealT>(value);
             }
           }
-          if (last != INVALID_INDEX<IdxT>)
-          {
-            entry(row, last, dfdy, dfdyp);
-          }
+          store();
         }
       };
 
@@ -177,7 +184,7 @@ namespace GridKit
      * @param[in] model This component as its derived type.
      * @return 0 on success, or the status of `evaluatePartials`.
      *
-     * @pre The system has bound this component and resolved its indices.
+     * @pre The system has bound this component.
      */
     template <typename scalar_type, typename index_type>
     template <typename ModelT>

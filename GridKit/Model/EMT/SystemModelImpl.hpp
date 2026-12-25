@@ -3,7 +3,7 @@
  * @author Luke Lowery (lukel@tamu.edu)
  * @brief Definition of the EMT system model.
  *
- * The local variables, connections and indices of a component are defined in
+ * The local variables and indices of a component are defined in
  * `ComponentImpl.hpp`.
  */
 
@@ -11,11 +11,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <concepts>
 #include <exception>
 #include <format>
-#include <map>
-#include <numeric>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -33,11 +31,11 @@ namespace GridKit
     /**
      * @brief Construct the buses, then the devices, and the monitor sinks of `data`.
      *
-     * @throws std::invalid_argument for an unknown class, bus, device or name, or a duplicate id.
+     * @throws std::invalid_argument for an unknown class, bus or name, a
+     *         duplicate id, a bus port that the case leaves out, or a signal
+     *         without exactly one source.
      *
-     * @post Every device is connected to its buses and every device
-     *       input to what it reads, and `blocks_` lists each component before
-     *       its submodels.
+     * @post Every bus port and signal input is connected.
      */
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel(const SystemModelData<RealT, IdxT>& data)
@@ -49,7 +47,11 @@ namespace GridKit
 
       for (const auto& bus : data.buses)
       {
-        if (!system_buses_.emplace(bus.id, &add(bus)).second)
+        if (bus.device_class != BusT::CLASS_NAME)
+        {
+          throw std::invalid_argument(std::format("EMT::SystemModel: bus {} has unknown class '{}'", bus.id, bus.device_class));
+        }
+        if (!system_buses_.emplace(bus.id, &addDevice<BusT>(bus)).second)
         {
           throw std::invalid_argument(std::format("EMT::SystemModel: duplicate bus {}", bus.id));
         }
@@ -62,12 +64,14 @@ namespace GridKit
         }
       }
 
-      // An input may read a device that the case lists later
+      // The source of each signal is known once every device is added
       for (const auto& device : data.devices)
       {
-        connect(device);
+        ComponentLibrary<ScalarT, IdxT>::visit(
+            this->device(device.id),
+            [&](auto& model)
+            { connectSignals(model, device); });
       }
-      addSignals();
 
       for (const auto& sink : data.monitor_sink)
       {
@@ -78,7 +82,7 @@ namespace GridKit
     /**
      * @brief Add the library model of the class that `device` names.
      *
-     * @param[in] device Case entry of a bus or a device.
+     * @param[in] device Case entry of a device.
      *
      * @throws std::invalid_argument if no library model has that class.
      */
@@ -102,20 +106,44 @@ namespace GridKit
       return *added;
     }
 
+    /// Add `component`, whose variables follow those of the components before it
+    template <typename scalar_type, typename index_type>
+    template <typename ModelT>
+    ModelT& SystemModel<scalar_type, index_type>::addComponent(std::unique_ptr<ModelT> component)
+    {
+      ComponentT& added  = *component;
+      added.offset_      = this->size_;
+      this->size_       += added.size_;
+
+      ModelT& model = *component;
+      components_.push_back(std::move(component));
+      return model;
+    }
+
     /**
-     * @brief Construct a `ModelT` from `device`, with its monitors.
+     * @brief Construct a `ModelT` from `device`, connected to its buses, with
+     *        its signal outputs and monitors.
      *
-     * @tparam ModelT Library model of the entry.
+     * @tparam ModelT Model of the entry.
      * @param[in] device Case entry of a bus or a device.
      *
-     * @throws std::invalid_argument if the parameters are invalid or a
-     *         monitor is unknown.
+     * @throws std::invalid_argument if a parameter, port or monitor is
+     *         invalid, a bus port is left out, or a signal has a source.
      */
     template <typename scalar_type, typename index_type>
     template <typename ModelT>
     ModelT& SystemModel<scalar_type, index_type>::addDevice(const DeviceDataT& device)
     {
-      std::unique_ptr<ModelT> model;
+      using BusesT         = typename ModelT::BusesT;
+      using SignalInputsT  = typename ModelT::SignalInputsT;
+      using SignalOutputsT = typename ModelT::SignalOutputsT;
+      using MonitorsT      = typename ModelT::MonitorableVariablesT;
+      static_assert(Utilities::enum_names_distinct<BusesT, SignalInputsT>()
+                        && Utilities::enum_names_distinct<BusesT, SignalOutputsT>()
+                        && Utilities::enum_names_distinct<SignalInputsT, SignalOutputsT>(),
+                    "each port of a model needs its own name");
+
+      std::unique_ptr<ModelT> constructed;
       try
       {
         using ModelDataT = typename ModelT::ModelDataT;
@@ -125,344 +153,101 @@ namespace GridKit
           const auto key = Utilities::enumKey<typename ModelDataT::InitialValues>(name, "initial value", device.id);
           data.initial_values.emplace(key, value);
         }
-        model = std::make_unique<ModelT>(data);
+        constructed = std::make_unique<ModelT>(data);
       }
       catch (const std::exception& error)
       {
         throw std::invalid_argument(std::format("{}: {}: {}", device.id, device.device_class, error.what()));
       }
-      ComponentT& component = *model;
+
+      ModelT&     model     = addComponent(std::move(constructed));
+      ComponentT& component = model;
       component.id_         = device.id;
 
-      ModelT& added = *model;
-      addBlocks(component);
+      for (const auto& [name, number] : device.ports)
+      {
+        if (Utilities::enum_cast<SignalInputsT>(name))
+        {
+          continue;
+        }
+        if (const auto output = Utilities::enum_cast<SignalOutputsT>(name))
+        {
+          if constexpr (Utilities::enum_size<SignalOutputsT>() > 0)
+          {
+            signals_.add(number, component.internalSignal(ModelT::SIGNAL_OUTPUTS[static_cast<size_t>(*output)]));
+          }
+          continue;
+        }
+
+        const auto port = Utilities::enumKey<BusesT>(name, "port", device.id);
+        if (component.connect(static_cast<IdxT>(port), bus(std::to_string(number))) != 0)
+        {
+          throw std::invalid_argument(std::format("{}: port '{}' and bus {} differ in number of phases", device.id, name, number));
+        }
+      }
+      for (const auto port : Utilities::enum_values<BusesT>())
+      {
+        if (component.bus_ports_[static_cast<IdxT>(port)] == nullptr)
+        {
+          throw std::invalid_argument(std::format("{}: port '{}' has no bus", device.id, Utilities::enum_name(port)));
+        }
+      }
+
       for (const auto& name : device.mon)
       {
-        addMonitor(ModelT::CLASS_NAME, added, name);
+        monitored_.add(model, Utilities::enumKey<MonitorsT>(name, "monitor", device.id));
       }
-      components_.push_back(std::move(model));
-      return added;
+      return model;
     }
 
     /**
-     * @brief Add the columns of monitor `name` of `model`.
+     * @brief Connect each signal input of `model` to its source, or to a
+     *        system input when the case leaves it out.
      *
-     * The name is an internal variable or an output of the model, or
-     * `symbol.name` for one of its submodel `symbol`.
+     * @tparam ModelT Model of the entry.
+     * @param[in] model Device that `addDevice` returned for `device`.
+     * @param[in] device Case entry of the device.
      *
-     * @tparam ModelT Model of the device or of one of its submodels.
-     * @param[in] device_class Class of the device.
-     * @param[in] model Device, or submodel, that owns the monitor.
-     * @param[in] name Monitor as the case names it.
-     *
-     * @throws std::invalid_argument if the name is unknown.
+     * @throws std::invalid_argument if a signal has no source or differs in size.
      */
     template <typename scalar_type, typename index_type>
     template <typename ModelT>
-    void SystemModel<scalar_type, index_type>::addMonitor(std::string_view device_class, ModelT& model, const std::string& name)
+    void SystemModel<scalar_type, index_type>::connectSignals(ModelT& model, const DeviceDataT& device)
     {
-      if constexpr (requires { typename ModelT::SubmodelsT; })
+      ComponentT& component = model;
+      for (const auto input : Utilities::enum_values<typename ModelT::SignalInputsT>())
       {
-        const auto dot = name.find('.');
-        if (dot != std::string::npos)
+        const std::string name{Utilities::enum_name(input)};
+        const IdxT        size = component.inputSize(input);
+
+        SignalInput entry{.component = &component, .input = static_cast<IdxT>(input), .name = Utilities::enum_name(input)};
+        const auto  port = device.ports.find(name);
+        if (port == device.ports.end())
         {
-          const auto symbol = Utilities::enumKey<typename ModelT::SubmodelsT>(name.substr(0, dot), "submodel", model.id());
-          addMonitor(device_class, model.submodel(symbol), name.substr(dot + 1));
-          return;
+          entry.first = num_inputs_;
+          component.connect(entry.input, SignalT::input(num_inputs_, size));
+          num_inputs_ += size;
         }
-      }
-
-      if constexpr (!std::same_as<typename ModelT::OutputsT, Utilities::EmptyEnum>)
-      {
-        const auto output = Utilities::enum_cast<typename ModelT::OutputsT>(name);
-        if (output.has_value())
+        else
         {
-          monitored_.add(device_class, model, output.value());
-          return;
+          entry.connected = true;
+          component.connect(entry.input, signals_.get(port->second, size));
         }
-      }
-      monitored_.add(device_class, model, Utilities::enumKey<typename ModelT::InternalVariablesT>(name, "monitor", model.id()));
-    }
 
-    /**
-     * @brief Connect the buses, inputs and outputs of `device` to what the case names.
-     *
-     * A bus is required. An input that the case leaves out reads a constant
-     * signal, unless the model has connected it, and an output that it
-     * leaves out stays unconnected.
-     *
-     * @param[in] device Case entry of a device that `add` has constructed.
-     *
-     * @throws std::invalid_argument if a name, bus or device is unknown, a
-     *         bus is left out, or a connection does not fit what it names.
-     */
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::connect(const DeviceDataT& device)
-    {
-      ComponentLibrary<ScalarT, IdxT>::visit(
-          this->device(device.id),
-          [&](auto& model)
-          {
-            using ModelT = std::remove_reference_t<decltype(model)>;
-
-            // Connects each enumerator of `EnumT`, a `kind` of the model, to what the case names, and calls `absent` for one it leaves out
-            const auto wire = [&]<typename EnumT>(std::type_identity<EnumT>,
-                                                  std::string_view                          kind,
-                                                  std::vector<Connection>&                  connections,
-                                                  const std::map<std::string, std::string>& entries,
-                                                  int (SystemModel::*resolve)(Connection&, const std::string&),
-                                                  auto absent)
-            {
-              std::map<EnumT, std::string> references;
-              for (const auto& [name, reference] : entries)
-              {
-                references[Utilities::enumKey<EnumT>(name, kind, device.id)] = reference;
-              }
-              for (const EnumT symbol : Utilities::enum_values<EnumT>())
-              {
-                Connection& connection = connections[static_cast<IdxT>(symbol)];
-                const auto  reference  = references.find(symbol);
-                if (reference == references.end())
-                {
-                  absent(connection, Utilities::enum_name(symbol));
-                  continue;
-                }
-                if (connection.component != nullptr)
-                {
-                  throw std::invalid_argument(std::format("{}: {} '{}' is connected by the model", device.id, kind, Utilities::enum_name(symbol)));
-                }
-                if ((this->*resolve)(connection, reference->second) != 0)
-                {
-                  throw std::invalid_argument(
-                      std::format("{}: {} '{}' does not fit '{}'", device.id, kind, Utilities::enum_name(symbol), reference->second));
-                }
-              }
-            };
-
-            ComponentT& component = model;
-            wire(std::type_identity<typename ModelT::BusesT>{}, "bus", component.buses_, device.buses, &SystemModel::connectBus, [&device](Connection&, std::string_view name)
-                 { throw std::invalid_argument(std::format("{}: bus '{}' is not connected", device.id, name)); });
-            wire(std::type_identity<typename ModelT::InputsT>{}, "input", component.inputs_, device.inputs, &SystemModel::connect, [this](Connection& input, std::string_view)
-                 {
-                   if (input.component == nullptr)
-                   {
-                     unconnected_inputs_.push_back(&input);
-                   } });
-            wire(std::type_identity<typename ModelT::OutputsT>{}, "output", component.outputs_, device.outputs, &SystemModel::connectBus, [](Connection&, std::string_view) {});
-          });
-    }
-
-    /**
-     * @brief Connect `connection` to the voltages of bus `number`.
-     *
-     * @param[in,out] connection Bus or output of a device.
-     * @param[in] number Bus that the case names.
-     * @return 0 on success, 1 if the connection does not fit the bus.
-     *
-     * @throws std::invalid_argument if the bus is unknown.
-     */
-    template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::connectBus(Connection& connection, const std::string& number)
-    {
-      ComponentT& target = bus(number);
-      if (target.size_ != connection.indices.size())
-      {
-        return 1;
-      }
-      connection.component = &target;
-      std::iota(connection.indices.begin(), connection.indices.end(), 0);
-      return 0;
-    }
-
-    /**
-     * @brief Connect input `connection` to what `reference` names.
-     *
-     * A bus number names the voltages of the bus, and `owner.name` an
-     * internal variable of device or bus `owner`: the connection is to those
-     * variables. `owner.name` may instead name an output, which the input
-     * reads through a signal that `addSignals` adds.
-     *
-     * @param[in,out] connection Input of a device.
-     * @param[in] reference What the case names.
-     * @return 0 on success, 1 if the connection does not fit what it names.
-     *
-     * @throws std::invalid_argument if the owner or the name is unknown.
-     */
-    template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::connect(Connection& connection, const std::string& reference)
-    {
-      // Connects to the `size` local variables of `component` from `first`
-      const auto variables = [&connection](ComponentT& component, IdxT first, IdxT size)
-      {
-        if (size != connection.indices.size())
+        const auto value = device.initial_values.find(name);
+        if (value != device.initial_values.end())
         {
-          return 1;
+          entry.value = value->second;
         }
-        connection.component = &component;
-        std::iota(connection.indices.begin(), connection.indices.end(), first);
-        return 0;
-      };
-
-      const auto dot = reference.rfind('.');
-      if (dot == std::string::npos)
-      {
-        return connectBus(connection, reference);
-      }
-
-      const std::string name   = reference.substr(dot + 1);
-      ComponentT&       target = owner(reference.substr(0, dot));
-
-      int status = 0;
-      ComponentLibrary<ScalarT, IdxT>::visit(
-          target,
-          [&](auto& model)
-          {
-            using ModelT = std::remove_reference_t<decltype(model)>;
-
-            if constexpr (!std::same_as<typename ModelT::OutputsT, Utilities::EmptyEnum>)
-            {
-              const auto named = Utilities::enum_cast<typename ModelT::OutputsT>(name);
-              if (named.has_value())
-              {
-                Connection& output = target.outputs_[static_cast<IdxT>(named.value())];
-                if (output.indices.size() != connection.indices.size())
-                {
-                  status = 1;
-                  return;
-                }
-                auto& [read, inputs] = signal_inputs_[reference];
-                read                 = &output;
-                inputs.push_back(&connection);
-                return;
-              }
-            }
-
-            const auto variable = Utilities::enumKey<typename ModelT::InternalVariablesT>(name, "variable", target.id());
-            status              = variables(target, target.offset(variable), model.size(variable));
-          });
-      return status;
-    }
-
-    /**
-     * @brief Device `id`, or bus `id` when no device has that id.
-     *
-     * @throws std::invalid_argument if neither exists.
-     */
-    template <typename scalar_type, typename index_type>
-    typename SystemModel<scalar_type, index_type>::ComponentT& SystemModel<scalar_type, index_type>::owner(const std::string& id) const
-    {
-      const auto device = devices_.find(id);
-      if (device != devices_.end())
-      {
-        return *device->second;
-      }
-      const auto bus = system_buses_.find(id);
-      if (bus != system_buses_.end())
-      {
-        return *bus->second;
-      }
-      throw std::invalid_argument(std::format("EMT::SystemModel: unknown device or bus {}", id));
-    }
-
-    /**
-     * @brief Add one `Signal` of constant signals for the inputs that the
-     *        case leaves out, and one for the outputs that inputs read.
-     *
-     * @throws std::invalid_argument if an output that an input reads is
-     *         already connected.
-     *
-     * @post Every input of a device is connected.
-     */
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::addSignals()
-    {
-      // Adds `size` signals, constant or not, as component `id`
-      const auto block = [this](std::string_view id, IdxT size, bool constant)
-      {
-        DeviceDataT data;
-        data.device_class       = Signal<ScalarT, IdxT>::CLASS_NAME;
-        data.id                 = id;
-        data.params["N"]        = size;
-        data.params["constant"] = constant;
-        return &add(data);
-      };
-
-      // Connects `connection` to the signals of `component` from `first`
-      const auto assign = [](Connection& connection, ComponentT* component, IdxT first)
-      {
-        connection.component = component;
-        std::iota(connection.indices.begin(), connection.indices.end(), first);
-      };
-
-      IdxT constants = 0;
-      for (const Connection* input : unconnected_inputs_)
-      {
-        constants += input->indices.size();
-      }
-      if (constants > 0)
-      {
-        constants_ = block("constant", constants, true);
-        IdxT first = 0;
-        for (Connection* input : unconnected_inputs_)
-        {
-          assign(*input, constants_, first);
-          first += input->indices.size();
-        }
-      }
-
-      IdxT signals = 0;
-      for (const auto& [reference, read] : signal_inputs_)
-      {
-        signals += read.first->indices.size();
-      }
-      if (signals > 0)
-      {
-        signals_   = block("signal", signals, false);
-        IdxT first = 0;
-        for (const auto& [reference, read] : signal_inputs_)
-        {
-          const auto& [output, inputs] = read;
-          if (output->component != nullptr)
-          {
-            throw std::invalid_argument(std::format("{}: output is already connected", reference));
-          }
-
-          assign(*output, signals_, first);
-          for (Connection* input : inputs)
-          {
-            assign(*input, signals_, first);
-          }
-          first += output->indices.size();
-        }
-      }
-    }
-
-    /**
-     * @brief Append `component`, then the submodels it has, to `blocks_`.
-     *
-     * Parents precede the submodels that read their variables. The id of a
-     * submodel is `id.symbol`.
-     */
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::addBlocks(ComponentT& component)
-    {
-      blocks_.push_back(&component);
-      for (const auto& submodel : component.submodels_)
-      {
-        if (submodel)
-        {
-          submodel->id_ = std::format("{}.{}", component.id_, submodel->id_);
-          addBlocks(*submodel);
-        }
+        inputs_.push_back(std::move(entry));
       }
     }
 
     /**
      * @brief Check the system bases, components and connections.
      *
-     * A bus and an input are connected, and an output may be. A
-     * connection to an external variable of another component requires that
-     * component earlier in `blocks_`.
+     * Each bus port is connected to a bus of this system, and each signal
+     * input is connected.
      *
      * @return The failed checks.
      */
@@ -473,48 +258,29 @@ namespace GridKit
       checks.check(std::isfinite(this->freq_system_base_) && this->freq_system_base_ > ZERO<RealT>, "freq_base must be finite and positive");
       checks.check(std::isfinite(this->va_system_base_) && this->va_system_base_ > ZERO<RealT>, "va_base must be finite and positive");
 
-      std::map<const ComponentT*, IdxT> position;
-      for (IdxT block = 0; block < blocks_.size(); ++block)
+      for (const auto& component : components_)
       {
-        position.emplace(blocks_[block], block);
-      }
-
-      for (IdxT block = 0; block < blocks_.size(); ++block)
-      {
-        const ComponentT* component        = blocks_[block];
-        const auto        component_checks = component->verify();
+        const auto component_checks = component->verify();
         for (const auto& error : component_checks.errors())
         {
           checks.fail(std::format("{}: {}", component->id(), error));
         }
 
-        const auto connected = [&](const std::vector<Connection>& connections, std::string_view kind, bool required)
+        for (IdxT port = 0; port < component->bus_ports_.size(); ++port)
         {
-          for (IdxT symbol = 0; symbol < connections.size(); ++symbol)
+          const BusT* bus   = component->bus_ports_[port];
+          bool        owned = false;
+          if (bus != nullptr)
           {
-            const Connection& connection = connections[symbol];
-            if (connection.component == nullptr && !required)
-            {
-              continue;
-            }
-
-            const auto found = position.find(connection.component);
-            if (found == position.end())
-            {
-              checks.fail(std::format("{}: {} {} is not connected to this system", component->id(), kind, symbol));
-              continue;
-            }
-
-            // An external variable of another component resolves through that component first
-            const bool forwarded = std::ranges::any_of(connection.indices, [&connection](IdxT local)
-                                                       { return local >= connection.component->size_; });
-            checks.check(!forwarded || found->second < block,
-                         std::format("{}: {} {} is connected to a later component", component->id(), kind, symbol));
+            const auto found = system_buses_.find(bus->id());
+            owned            = found != system_buses_.end() && found->second == bus;
           }
-        };
-        connected(component->buses_, "bus", true);
-        connected(component->inputs_, "input", true);
-        connected(component->outputs_, "output", false);
+          checks.check(owned, std::format("{}: bus port {} is not connected to a bus of this system", component->id(), port));
+        }
+        for (IdxT input = 0; input < component->signal_inputs_.size(); ++input)
+        {
+          checks.check(component->signal_inputs_[input].has_value(), std::format("{}: signal input {} is not connected", component->id(), input));
+        }
       }
 
       return checks;
@@ -526,8 +292,7 @@ namespace GridKit
      *
      * @return 0 on success, 1 if a check fails or an allocation fails.
      *
-     * @post Each component views its block of the system vectors and has
-     *       resolved its indices.
+     * @post Each component views its block of the system vectors.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::allocate()
@@ -553,7 +318,14 @@ namespace GridKit
       return 0;
     }
 
-    /// Buses precede devices. Each device initializes its own submodels.
+    /**
+     * @brief Set the system inputs, then initialize the buses and the devices,
+     *        and check that the state is consistent.
+     *
+     * @return 0 on success, 1 if the state is missing or inconsistent.
+     *
+     * @pre `allocate` has succeeded.
+     */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
     {
@@ -562,54 +334,28 @@ namespace GridKit
         Log::error() << "EMT::SystemModel: missing initial values\n";
         return 1;
       }
-      if (y_.setToZero() != 0 || yp_.setToZero() != 0)
+      if (y_.setToZero() != 0 || yp_.setToZero() != 0 || initializeInputs() != 0)
       {
         return 1;
       }
-      std::vector<InitialState> state(size());
-      for (const auto* block : {constants_, signals_})
-      {
-        if (block != nullptr)
-        {
-          for (IdxT index : block->variable_indices_)
-          {
-            state[index].kind = block == constants_ ? InitialState::Kind::constant : InitialState::Kind::signal;
-          }
-        }
-      }
       for (const auto& component : components_)
       {
-        if (component.get() == constants_ || component.get() == signals_)
-        {
-          continue;
-        }
-        if (component->initialize() != 0 || component->initializeSignals(state) != 0)
+        if (component->initialize() != 0)
         {
           Log::error() << "Failed to initialize " << component->id() << '\n';
           return 1;
         }
       }
-      for (const auto* block : {constants_, signals_})
-      {
-        if (block != nullptr)
-        {
-          for (IdxT index : block->variable_indices_)
-          {
-            y_.getData()[index]  = state[index].value.real();
-            yp_.getData()[index] = -state[index].omega * state[index].value.imag();
-            if (!std::isfinite(yp_.getData()[index]))
-            {
-              Log::error() << "Nonfinite initial signal derivative at row " << index << '\n';
-              return 1;
-            }
-          }
-        }
-      }
       y_.setDataUpdated();
       yp_.setDataUpdated();
 
-      // An input may read a variable initialized by a later component.
-      for (auto* component : blocks_)
+      // An input may read a variable of a later device
+      if (checkInputs() != 0)
+      {
+        return 1;
+      }
+      std::vector<InitialState> state(size());
+      for (const auto& component : components_)
       {
         if (component->checkInitialState(state) != 0)
         {
@@ -617,6 +363,59 @@ namespace GridKit
         }
       }
       return checkInitialResidual(state);
+    }
+
+    /// Set each system input to the constant that the state gives
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::initializeInputs()
+    {
+      for (const SignalInput& input : inputs_)
+      {
+        if (input.connected)
+        {
+          continue;
+        }
+        const IdxT size = input.component->signal_inputs_[input.input]->size();
+        if (input.value.omega != ZERO<RealT> || input.value.values.size() != size)
+        {
+          Log::error() << input.component->id() << ": open signal input '" << input.name << "' requires " << size << " constants\n";
+          return 1;
+        }
+        for (IdxT entry = 0; entry < size; ++entry)
+        {
+          u_.getData()[input.first + entry] = input.value.values[entry].real();
+        }
+      }
+      u_.setDataUpdated();
+      return 0;
+    }
+
+    /// Check the value that the state gives each connected signal input against its source
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::checkInputs()
+    {
+      for (const SignalInput& input : inputs_)
+      {
+        if (!input.connected)
+        {
+          continue;
+        }
+        const SignalT& signal     = *input.component->signal_inputs_[input.input];
+        bool           consistent = input.value.values.size() == signal.size();
+        for (IdxT entry = 0; consistent && entry < signal.size(); ++entry)
+        {
+          const RealT source = y_.getData()[signal.variableIndex(entry)];
+          const RealT value  = input.value.values[entry].real();
+          const RealT scale  = std::max({ONE<RealT>, std::abs(source), std::abs(value)});
+          consistent         = std::abs(source - value) <= INITIAL_STATE_TOLERANCE<RealT> * scale;
+        }
+        if (!consistent)
+        {
+          Log::error() << input.component->id() << ": signal input '" << input.name << "' is inconsistent with its source\n";
+          return 1;
+        }
+      }
+      return 0;
     }
 
     /// Check constant and sinusoidal injections separately, then the assembled DAE at the initial time.
@@ -627,7 +426,7 @@ namespace GridKit
       {
         for (IdxT phase = 0; phase < bus->size_; ++phase)
         {
-          const auto& row = state[bus->residual_indices_[phase]];
+          const auto& row = state[bus->balance() + phase];
           for (const auto& balance : {row.dc, row.ac})
           {
             if (!std::isfinite(balance.scale) || !(std::abs(balance.sum) <= INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, balance.scale)))
@@ -655,10 +454,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Set model and output tolerances, copy output tolerances to the
-     *        signals, then scale input-dependent states in source order.
-     *
-     * States without an independent scale keep the relative tolerance.
+     * @brief Set the tolerances of the buses, then of the devices.
      *
      * @param[in] rel_tol Relative tolerance of the integrator.
      * @return 0 on success, or the status of the first component that fails.
@@ -672,74 +468,9 @@ namespace GridKit
       {
         return 1;
       }
-      for (ComponentT* component : blocks_)
+      for (const auto& component : components_)
       {
-        if (component->output_tol_.setToConst(static_cast<ScalarT>(rel_tol)) != 0)
-        {
-          return 1;
-        }
-        if (component->uses_input_tolerances_)
-        {
-          continue;
-        }
         const int status = component->setAbsoluteTolerance(rel_tol);
-        if (status != 0)
-        {
-          return status;
-        }
-      }
-
-      // A signal takes the tolerance of the output it follows
-      for (const ComponentT* component : blocks_)
-      {
-        const ScalarT* output_tol = component->output_tol_.getData();
-        IdxT           first      = 0;
-        for (const Connection& output : component->outputs_)
-        {
-          if (signals_ != nullptr && output.component == signals_)
-          {
-            ScalarT* tolerance = signals_->abs_tol_.getData();
-            for (IdxT entry = 0; entry < output.indices.size(); ++entry)
-            {
-              tolerance[output.indices[entry]] = output_tol[first + entry];
-            }
-          }
-          first += output.indices.size();
-        }
-      }
-
-      // A source is marked false while visiting its inputs and stays false on a cycle.
-      std::map<ComponentT*, bool> scaled;
-      const auto                  scale = [&](auto& self, ComponentT* component) -> int
-      {
-        if (!component->uses_input_tolerances_)
-        {
-          return 0;
-        }
-        const auto [entry, inserted] = scaled.try_emplace(component, false);
-        if (!inserted)
-        {
-          return 0;
-        }
-        for (const auto& input : component->inputs_)
-        {
-          const int status = self(self, input.component);
-          if (status != 0)
-          {
-            return status;
-          }
-          if (input.component->uses_input_tolerances_ && !scaled.at(input.component))
-          {
-            Log::warning() << component->id() << ": cyclic tolerance dependency, keeping relative tolerance\n";
-            return 0;
-          }
-        }
-        entry->second = true;
-        return component->setAbsoluteTolerance(rel_tol);
-      };
-      for (ComponentT* component : blocks_)
-      {
-        const int status = scale(scale, component);
         if (status != 0)
         {
           return status;
@@ -760,7 +491,7 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {
       f_.setToZero();
-      for (ComponentT* component : blocks_)
+      for (const auto& component : components_)
       {
         const int status = component->evaluateResidual();
         if (status != 0)
@@ -819,7 +550,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::printMonitoredVariables() const
     {
-      monitored_.evaluateOutputs();
       monitor_->print();
     }
 
@@ -847,7 +577,7 @@ namespace GridKit
      * @throws std::invalid_argument if the system has no such bus.
      */
     template <typename scalar_type, typename index_type>
-    typename SystemModel<scalar_type, index_type>::ComponentT&
+    typename SystemModel<scalar_type, index_type>::BusT&
     SystemModel<scalar_type, index_type>::bus(const std::string& number) const
     {
       const auto found = system_buses_.find(number);
@@ -876,52 +606,39 @@ namespace GridKit
     }
 
     /**
-     * @brief Size the system vectors, bind each component to its block, then
-     *        resolve the external variables.
+     * @brief Size the system vectors and bind each component to its block.
      *
      * @return 0 on success, 1 if a vector cannot be sized or bound.
      *
-     * @pre `verify` has passed, so each component follows the components
-     *      whose external variables it is connected to.
-     * @post The system values and derivatives are zero, and every component
-     *       has resolved its indices.
+     * @pre `verify` has passed.
+     * @post The system values, derivatives and inputs are zero, and every
+     *       component has its indices.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::compose()
     {
-      IdxT size = 0;
-      for (const ComponentT* component : blocks_)
-      {
-        size += component->size_;
-      }
-
+      const IdxT size = this->size_;
       if (y_.resize(size) != 0
           || yp_.resize(size) != 0
           || f_.resize(size) != 0
           || abs_tol_.resize(size) != 0
+          || u_.resize(num_inputs_) != 0
           || y_.setToZero() != 0
-          || yp_.setToZero() != 0)
+          || yp_.setToZero() != 0
+          || u_.setToZero() != 0)
       {
         return 1;
       }
       tag_.assign(size, false);
 
-      IdxT offset = 0;
-      for (ComponentT* component : blocks_)
+      for (const auto& component : components_)
       {
-        if (component->bind(y_, yp_, f_, abs_tol_, offset) != 0)
+        if (component->bind(y_, yp_, f_, abs_tol_, u_) != 0)
         {
           return 1;
         }
         component->setSystemBase(this->freq_system_base_, this->va_system_base_);
-        component->clock_  = this->clock_;
-        offset            += component->size_;
-      }
-
-      // An external variable of a parent resolves through the parent, which comes first
-      for (ComponentT* component : blocks_)
-      {
-        component->setIndices();
+        component->clock_ = this->clock_;
       }
       return 0;
     }

@@ -21,9 +21,9 @@ derivative, respectively. Each pole contributes a response weighted by its
 residue matrix. The consuming model imposes any physical constraints.
 
 > [!NOTE]
-> When the output is connected to a residual, `VectorFit` tags $u_k$ as
-> differential for each nonzero column $k$ of $\mathbf{E}$. An output
-> evaluated only for a monitor contributes no tags.
+> The consuming model evaluates the operator with its own residual and owns
+> the memory states. It tags $u_k$ as differential for each nonzero column
+> $k$ of $\mathbf{E}$.
 
 ## Block Diagram
 
@@ -93,9 +93,6 @@ Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
 $\mathbf{u}$ | `u` | Input | $[u]$ | Input vector | $\mathbf{u} \in \mathbb{R}^K$
 $\mathbf{y}$ | `y` | Output | $[y]$ | Output vector | $\mathbf{y} \in \mathbb{R}^N$
-
-As a device, `VectorFit` can add its output to a bus current balance or to
-the residual of a [Signal](../../Reference/Signal/README.md) shared by its readers.
 
 ## Submodels
 
@@ -181,8 +178,7 @@ None.
 
 ## Initialization
 
-Supply `u` and `y` for a standalone operator. A parent supplies the input of
-an embedded operator. The response is $\hat{\mathbf{y}} = \mathbf{H}(s)\hat{\mathbf{u}}$
+The consuming model supplies the input. The response is $\hat{\mathbf{y}} = \mathbf{H}(s)\hat{\mathbf{u}}$
 with $s=0$ for constants and $s=\mathrm{j}2\pi f$ for sinusoids.
 
 For a real pole, $\hat{\mathbf{w}}_q = \hat{\mathbf{u}} / (s-a_q)$.
@@ -198,8 +194,4 @@ Initialization requires $s$ to differ from every pole.
 
 ## Monitors
 
-Monitor | Units | Description | Note
-------- | ----- | ----------- | ----
-`w` | $\mathrm{s}[u]$ | Real memory states | $\mathbf{w}_q \in \mathbb{R}^K$, $q \in \mathcal{Q}_\mathrm{r} \cup \mathcal{Q}_\mathrm{c}$
-`v` | $\mathrm{s}[u]$ | Imaginary memory states | $\mathbf{v}_q \in \mathbb{R}^K$, $q \in \mathcal{Q}_\mathrm{c}$
-`y` | $[y]$ | Output vector | Output, $\mathbf{y} \in \mathbb{R}^N$
+None.

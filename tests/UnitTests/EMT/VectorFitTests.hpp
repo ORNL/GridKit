@@ -6,6 +6,10 @@
 
 #pragma once
 
+#include <array>
+
+#include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFitImpl.hpp>
+
 #include "SystemCases.hpp"
 
 namespace GridKit
@@ -26,7 +30,7 @@ namespace GridKit
         constexpr const char* CASE = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1},
                        "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-1.0, 2.0], [-1.0, -2.0]],
                                                 "residues": [[[[1.0, 0.5], [1.0, -0.5]]]]}}}]
         })";
@@ -42,19 +46,18 @@ namespace GridKit
         setLoadVariables(*system);
         auto& load = system->device<LoadZT>("LD1");
 
-        load.submodel(EMT::LoadZSubmodels::z).y(EMT::VectorFitInternalVariables::v)[0] = 0.125;
+        load.y(EMT::LoadZInternalVariables::z)[1] = 0.125;
 
         success *= system->evaluateResidual() == 0;
         success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {-0.5});
         success *= rowsEqual(load.getResidual(EMT::LoadZInternalVariables::i), {0.375});
-        success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).getResidual(EMT::VectorFitInternalVariables::w), {-1.0});
-        success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).getResidual(EMT::VectorFitInternalVariables::v), {0.375});
+        success *= rowsEqual(load.getResidual(EMT::LoadZInternalVariables::z), {-1.0, 0.375});
         success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
 
         return success.report(__func__);
       }
 
-      /// A VectorFit with an unpaired complex pole, a complex residue at a real pole, or dimensions other than its parent's fails verification
+      /// A VectorFit with an unpaired complex pole, a complex residue at a real pole, or dimensions other than those of its load fails verification
       TestOutcome invalidData()
       {
         TestStatus success = true;
@@ -62,29 +65,29 @@ namespace GridKit
         constexpr const char* UNPAIRED = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1},
                        "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-1.0, 2.0]], "residues": [[[[1.0, 0.5]]]]}}}]
         })";
 
         constexpr const char* COMPLEX_RESIDUE = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1},
                        "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 1.0]]]]}}}]
         })";
 
-        // The data of an operator give its dimensions, which its parent checks
+        // The data of an operator give its dimensions, which the load checks
         constexpr const char* MISSHAPED = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1},
                        "params": {"N": 1, "Z": {"D": [[2.0, 0.0], [0.0, 2.0]]}}}]
         })";
 
         constexpr const char* OMITTED = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "ports": {"bus": 1}, "params": {"N": 1}}]
         })";
 
         success *= makeSystem(UNPAIRED) == nullptr;
@@ -95,30 +98,33 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// An operator in a case reads the bus voltage and adds its output to the current balance, here an admittance of 0.5
-      TestOutcome operatorDevice()
+      /// Operator with two outputs of one input, [2; 0] + [0; 0.25] s + [8; 4]/(s + 4)
+      TestOutcome evaluate()
       {
         TestStatus success = true;
 
-        const auto system = makeSystem(ADMITTANCE_CASE);
+        EMT::VectorFitData<RealT, IdxT> data;
+        data.D        = {{2.0}, {0.0}};
+        data.E        = {{0.0}, {0.25}};
+        data.poles    = {{-4.0, 0.0}};
+        data.residues = {{{{8.0, 0.0}}}, {{{4.0, 0.0}}}};
+        const VectorFitT transfer(data);
 
-        success *= system != nullptr;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
+        success *= transfer.verify().passed();
+        success *= transfer.numOutputs() == 2 && transfer.numInputs() == 1 && transfer.size() == 1;
+        success *= transfer.usesDerivative(0);
 
-        system->bus("1").y(EMT::BusInternalVariables::v)[0] = 2.0;
+        const std::array<RealT, 1> w{0.25};
+        const std::array<RealT, 1> wp{0.125};
+        const std::array<RealT, 1> u{-0.5};
+        const std::array<RealT, 1> up{2.0};
+        std::array<RealT, 1>       f{};
 
-        auto& admittance = system->device<VectorFitT>("Y1");
-
-        // An operator without poles has no variable
-        success *= system->size() == 1;
-        success *= system->evaluateResidual() == 0;
-        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {1.0});
-        success *= admittance.evaluateOutputs() == 0;
-        success *= rowsEqual(admittance.getOutput(EMT::VectorFitOutputs::y), {1.0});
-        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+        // The output is added to what the consuming model has written
+        std::array<RealT, 2> y{1.0, 1.0};
+        transfer.evaluate(w.data(), wp.data(), u.data(), up.data(), f.data(), y.data());
+        success *= rowsEqual(f, {-1.625});
+        success *= rowsEqual(y, {2.0, 2.5});
 
         return success.report(__func__);
       }
