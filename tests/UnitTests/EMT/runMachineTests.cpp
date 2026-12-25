@@ -16,6 +16,7 @@ int main()
   result += test.ironLoss();
   result += test.currents();
   result += test.loadedState();
+  result += test.signalOutputs();
 
   return result.summary();
 }

@@ -51,6 +51,7 @@ Model | Required initial values
 `Machine` | `theta`, rotor angle [rad], `omega`, rotor speed [p.u.], `pm`, mechanical power on the system base [p.u.], `efd` and `ifd`, field voltage and current on the exciter base [p.u.], and `i`, phase currents injected into the bus [A]
 `Pll` | `theta`, angle [rad], and `omega`, frequency [rad/s]
 `Pmu` | `i`, phase currents [A], `vrms`, line-to-line RMS voltage [V], `theta`, angle [rad], `omega`, frequency [rad/s], `p`, active power [W], and `q`, reactive power [var]
+`Regca` | `vt`, line-to-line RMS terminal voltage [V], `theta`, its angle [rad], `ipcmd` and `iqcmd`, active- and reactive-current commands on the system base [p.u.], and `i`, phase currents injected into the bus [A]
 `Switch` | `i12`, phase currents from bus 1 to bus 2 [A], and `open`, 1 open or 0 closed for each phase
 `Transformer` | `i12`, series currents from node 1 to node 2 [p.u. on the transformer rating]
 `VoltageSource` | `i`, phase currents injected into the bus [A]

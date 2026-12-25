@@ -19,6 +19,7 @@
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
@@ -53,6 +54,7 @@ namespace GridKit
                                         Machine<ScalarT, IdxT>,
                                         Pll<ScalarT, IdxT>,
                                         Pmu<ScalarT, IdxT>,
+                                        Regca<ScalarT, IdxT>,
                                         Transformer<ScalarT, IdxT>,
 #endif
                                         Switch<ScalarT, IdxT>,

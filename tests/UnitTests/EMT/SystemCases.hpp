@@ -56,6 +56,16 @@ namespace GridKit
                                 "R2q": 1.0, "Ll2q": 0.5, "S10": 0.04, "S12": 0.16}}]
       })";
 
+      /// Regca of rating 2 on the system base, on a three-phase bus
+      static constexpr const char* REGCA_CASE = R"({
+        "params": {"freq_base": 60.0, "va_base": 1.0e3},
+        "buses": [{"number": 1, "class": "Bus", "params": {"N": 3, "kv": 1.0}}],
+        "devices": [{"class": "Regca", "id": "GEN", "ports": {"bus": 1},
+                     "params": {"V": 1000.0, "mva": 0.002, "Tg": 0.5, "TM": 0.5, "Rqmax": 0.125, "Rqmin": -0.125,
+                                "Rpmax": 5.0, "IL1": 0.5, "VL0": 0.5, "VL1": 1.0, "VA0": 0.25, "VA1": 1.25,
+                                "Vhvmax": 1.25, "Khv": 1.0, "Qmin": -0.5}}]
+      })";
+
       /// Frequency of 4 rad/s [Hz]
       static constexpr RealT FREQUENCY = FOUR<RealT> / (TWO<RealT> * std::numbers::pi_v<RealT>);
 

@@ -21,6 +21,7 @@ namespace GridKit
     class MachineTests : private SystemCases
     {
       using MachineT = EMT::Machine<RealT, IdxT>;
+      using RegcaT   = EMT::Regca<RealT, IdxT>;
 
     public:
       /// Machine of unit ratings at angle zero and synchronous speed on a dead bus, saturated on both axes
@@ -258,6 +259,56 @@ namespace GridKit
         invalid                            = state;
         invalid["devices"]["M1"]["i"][1]   = {0.0, 0.0};
         success                           *= failsInitialization(data.dump().c_str(), invalid);
+
+        return success.report(__func__);
+      }
+
+      /// A Regca reads the field current of a machine as its active-current order
+      TestOutcome signalOutputs()
+      {
+        TestStatus success = true;
+
+        auto read      = nlohmann::json::parse(MACHINE_CASE);
+        auto converter = nlohmann::json::parse(REGCA_CASE)["devices"][0];
+
+        read["devices"][0]["ports"] = {{"bus", 1}, {"ifd", 1}, {"i", 2}};
+        converter["ports"]          = {{"bus", 1}, {"ipcmd", 1}};
+        read["devices"].push_back(converter);
+        const auto system = makeSystem(read.dump().c_str());
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        setVariables(*system);
+        auto& machine                                       = system->device<MachineT>("M1");
+        machine.y(EMT::MachineInternalVariables::ifd)[0]    = 1.5;
+        auto& regca                                         = system->device<RegcaT>("GEN");
+        regca.y(EMT::RegcaInternalVariables::il)[0]         = 4.0;
+        regca.y(EMT::RegcaInternalVariables::ip)[0]         = 0.5;
+        system->input(regca, EMT::RegcaSignalInputs::vt)[0] = 2000.0;
+
+        constexpr RealT REL_TOL = 1.0e-3;
+
+        // Three bus voltages, fifteen machine and six Regca variables. A signal adds no variable.
+        success *= system->size() == 24;
+
+        // The ceiling passes the field current of 1.5, which the active current approaches with a time constant of 0.5
+        success *= system->evaluateResidual() == 0;
+        success *= rowsEqual(regca.getResidual(EMT::RegcaInternalVariables::ip), {2.0});
+        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, MACHINE_TOL);
+
+        // The current base is 2 VA / 1 V
+        success *= system->setAbsoluteTolerance(REL_TOL) == 0;
+        success *= rowsEqual(machine.absoluteTolerance(EMT::MachineInternalVariables::theta), {REL_TOL});
+        success *= rowsEqual(machine.absoluteTolerance(EMT::MachineInternalVariables::ifd), {REL_TOL});
+        success *= rowsEqual(machine.absoluteTolerance(EMT::MachineInternalVariables::i), {2.0 * REL_TOL, 2.0 * REL_TOL, 2.0 * REL_TOL});
+
+        // A signal input has the size of the output it reads
+        read["devices"][1]["ports"]["ipcmd"]  = 2;
+        success                              *= rejected(read.dump().c_str());
 
         return success.report(__func__);
       }
