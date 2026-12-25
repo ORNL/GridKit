@@ -160,9 +160,6 @@ namespace GridKit
       /**
        * @brief Initialization of the Exciter
        *
-       * Solves for a steady-state initial condition that satisfies
-       * F(y, yp=0, t=0) = 0 exactly for every residual equation.
-       *
        * Inputs:
        *   - EFD assigned by the generator.
        *   - Bus voltage, used to form the sensed terminal voltage magnitude.
@@ -239,9 +236,10 @@ namespace GridKit
         ScalarT vimag = bus->Vi();
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
-        ScalarT efdp = efd0 / (ONE<RealT> + omega * Ispdlim_);
-        ScalarT ksat = SB_ * Math::qramp(efdp - SA_);
-        if (Ke_ == ZERO<RealT>)
+        const ScalarT speed_multiplier = ONE<RealT> + omega * Ispdlim_;
+        const ScalarT efdp             = speed_multiplier == ZERO<RealT> ? ScalarT{ZERO<RealT>} : efd0 / speed_multiplier;
+        const ScalarT ksat             = SB_ * Math::qramp(efdp - SA_);
+        if (Ke_ == ZERO<RealT> && efdp != ZERO<RealT>)
         {
           Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(ksat))
                     / static_cast<RealT>(efdp);

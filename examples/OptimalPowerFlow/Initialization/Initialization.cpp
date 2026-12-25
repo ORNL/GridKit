@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <IpIpoptApplication.hpp>
+#include <IpIpoptCalculatedQuantities.hpp>
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Model/DataReader.hpp>
@@ -40,6 +41,40 @@ namespace
   using GridKit::Utilities::enum_values;
   using SystemT = OPF::SystemModel<double, size_t>;
   using json    = nlohmann::json;
+
+  /// Stop at the first feasible dispatch, independent of the objective and multipliers.
+  class InitializationProblem final : public AnalysisManager::SteadyState::IpoptInterface<double, size_t>
+  {
+  public:
+    InitializationProblem(SystemT& model, double tolerance)
+      : IpoptInterface(&model),
+        tolerance_(tolerance)
+    {
+    }
+
+    bool intermediate_callback(Ipopt::AlgorithmMode mode,
+                               ipindex,
+                               ipnumber,
+                               ipnumber,
+                               ipnumber,
+                               ipnumber,
+                               ipnumber,
+                               ipnumber,
+                               ipnumber,
+                               ipnumber,
+                               ipindex,
+                               const Ipopt::IpoptData*,
+                               Ipopt::IpoptCalculatedQuantities* quantities) override
+    {
+      // Restoration uses a different set of constraints.
+      return mode != Ipopt::RegularMode
+             || quantities->unscaled_curr_nlp_constraint_violation(Ipopt::NORM_MAX) > tolerance_
+             || quantities->unscaled_curr_orig_bounds_violation(Ipopt::NORM_MAX) > tolerance_;
+    }
+
+  private:
+    const double tolerance_;
+  };
 
   struct Voltage
   {
@@ -466,6 +501,24 @@ namespace
 
   void checkSolution(const InitializationData& data, SystemT& model, double tolerance)
   {
+    if (model.evaluateConstraints() != 0)
+    {
+      throw std::runtime_error("Could not evaluate the steady-state constraints");
+    }
+    const auto check_bounds = [tolerance](const auto& values, const auto& lower, const auto& upper)
+    {
+      for (size_t i = 0; i < values.getSize(); ++i)
+      {
+        const double value = values.getData()[i];
+        if (!std::isfinite(value) || value < lower.getData()[i] - tolerance || value > upper.getData()[i] + tolerance)
+        {
+          throw std::runtime_error("Ipopt did not find a feasible steady state");
+        }
+      }
+    };
+    check_bounds(model.x(), model.xLower(), model.xUpper());
+    check_bounds(model.g(), model.gLower(), model.gUpper());
+
     const std::span<const double> x(model.x().getData(), model.size());
 
     const auto check_device = [&](const auto& device, const auto& solution)
@@ -491,27 +544,10 @@ namespace
       forEachSignal(device, solution, check);
     };
     forEachDevice(data.system, model, check_device);
-
-    // The dynamic high-voltage limiter requires a strictly positive margin.
-    for (const auto& converter : data.system.regca)
-    {
-      const GridKit::Model::ParameterReader settings(converter, "Regca");
-      const auto*                           bus = model.getBus(converter.buses.at(OPF::PhasorSteadyState::RegcaBuses::bus));
-      const double                          v   = std::sqrt(bus->Vr() * bus->Vr() + bus->Vi() * bus->Vi());
-      if (v >= settings.readReal(OPF::PhasorSteadyState::RegcaParameters::Vhvmax).value())
-      {
-        throw std::invalid_argument(converter.id + ": terminal voltage must be below Vhvmax");
-      }
-    }
   }
 
   void writeState(std::ostream& stream, const OPF::SystemModelData<>& data, SystemT& model)
   {
-    if (model.evaluateConstraints() != 0)
-    {
-      throw std::runtime_error("Could not evaluate terminal power");
-    }
-
     nlohmann::ordered_json state;
     state["header"] = {{"format_version", 0.2}, {"format_revision", 0}};
     auto& buses     = state["buses"];
@@ -567,6 +603,8 @@ namespace
 
 int runApplication(int argc, const char* argv[])
 {
+  Log::raiseVerbosity(Log::SUMMARY);
+
   CliArgs args{{.name = {"--case-file", "-c"}, .help = "PhasorDynamics case file", .required = true},
                {.name     = {"--state-file", "-s"},
                 .help     = "Input state with the slack voltage and load power",
@@ -574,6 +612,8 @@ int runApplication(int argc, const char* argv[])
                {.name     = {"--output-state-file", "-o"},
                 .help     = "Complete PhasorDynamics state file to write",
                 .required = true},
+               {.name = {"--voltage-guess-file"},
+                .help = "Prior state file with starting voltages for unspecified buses"},
                {.name     = {"--voltage-min"},
                 .help     = "Lower voltage limit of each bus not in the state file [p.u.]",
                 .type     = ArgType::Real,
@@ -609,27 +649,53 @@ int runApplication(int argc, const char* argv[])
   }
   fixVariables(data, model);
 
+  if (!args["voltage-guess-file"].empty())
+  {
+    std::ifstream guess_file(args["voltage-guess-file"]());
+    if (!guess_file)
+    {
+      throw std::invalid_argument("Could not open the voltage guess file");
+    }
+    const auto  guess = json::parse(guess_file);
+    const auto& buses = guess.at("buses");
+    for (const auto& bus : data.system.bus)
+    {
+      const auto voltage = buses.find(std::to_string(bus.number));
+      if (!data.voltage.contains(bus.number) && voltage != buses.end())
+      {
+        auto* x = model.getBus(bus.number)->x().getData();
+        voltage->at("Vr").get_to(x[static_cast<size_t>(OPF::BusInternalVariables::VR)]);
+        voltage->at("Vi").get_to(x[static_cast<size_t>(OPF::BusInternalVariables::VI)]);
+      }
+    }
+    model.x().setDataUpdated();
+  }
+
   // Unrelaxed bounds keep the solution inside every limit
   Ipopt::SmartPtr<Ipopt::IpoptApplication> app = IpoptApplicationFactory();
   if (!app->Options()->SetNumericValue("bound_relax_factor", 0.0)
+      || !app->Options()->SetNumericValue("constr_viol_tol", 1e-6)
       || app->Initialize() != Ipopt::Solve_Succeeded)
   {
     return 1;
   }
 
-  Ipopt::SmartPtr<Ipopt::TNLP> problem = new AnalysisManager::SteadyState::IpoptInterface<double, size_t>(&model);
-  if (app->OptimizeTNLP(problem) != Ipopt::Solve_Succeeded)
+  double tolerance;
+  app->Options()->GetNumericValue("constr_viol_tol", tolerance, "");
+  Ipopt::SmartPtr<Ipopt::TNLP> problem = new InitializationProblem(model, tolerance);
+  const auto                   status  = app->OptimizeTNLP(problem);
+  if (status != Ipopt::User_Requested_Stop && status != Ipopt::Solve_Succeeded
+      && status != Ipopt::Solved_To_Acceptable_Level && status != Ipopt::Feasible_Point_Found)
   {
     Log::error() << "Ipopt did not find a steady state\n";
     return 1;
   }
 
-  double tolerance;
-  app->Options()->GetNumericValue("constr_viol_tol", tolerance, "");
   checkSolution(data, model, tolerance);
 
   std::ofstream output(args["output-state-file"]());
   writeState(output, data.system, model);
+  Log::summary() << "Wrote a feasible steady state to " << args["output-state-file"]() << '\n';
 
   return 0;
 }

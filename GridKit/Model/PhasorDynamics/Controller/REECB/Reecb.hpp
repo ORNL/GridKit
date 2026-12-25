@@ -181,7 +181,7 @@ namespace GridKit
         void setDerivedParameters();
 
         static RealT logOneMinusExp(RealT x);
-        bool         iclamp(RealT output, RealT lower, RealT upper, RealT& input) const;
+        RealT        iclamp(RealT output, RealT lower, RealT upper) const;
 
         ScalarT& Vr();
         ScalarT& Vi();

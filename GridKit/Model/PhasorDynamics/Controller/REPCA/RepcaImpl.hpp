@@ -219,8 +219,7 @@ namespace GridKit
        * @post On failure, states, derivatives, latches, and signal values
        *       are unchanged.
        *
-       * @return 0 on success; nonzero when allocation, configuration, initial-
-       *         value, candidate, or steady-state checks fail.
+       * @return Zero on success, nonzero on invalid configuration or nonfinite values.
        */
       template <typename scalar_type, typename index_type>
       int Repca<scalar_type, index_type>::initialize()
@@ -313,48 +312,22 @@ namespace GridKit
         const ScalarT pmeas0  = p;
         const ScalarT sfrz0   = Math::above(v0, Vfrz_);
 
-        const ScalarT zero = static_cast<ScalarT>(ZERO<RealT>);
-        ScalarT       erq0{};
-        ScalarT       erqdb0{};
-        if (!invertClamp(zero, emin_, emax_, erqdb0)
-            || !invertDeadband(erqdb0, dbdlow_, dbdupper_, erq0))
-        {
-          Log::error() << "Repca: reactive error blocks have no finite steady input\n";
-          return 1;
-        }
+        const ScalarT zero    = static_cast<ScalarT>(ZERO<RealT>);
+        const ScalarT erqdb0  = invertClamp(zero, emin_, emax_);
+        const ScalarT erq0    = invertDeadband(erqdb0, dbdlow_, dbdupper_);
         const ScalarT erqlim0 = zero;
         const ScalarT qpi0    = qext0;
         const ScalarT xqlag0  = qpi0;
+        const ScalarT xqpi0   = invertClamp(qpi0, Qmin_, Qmax_) - Kp_ * erqlim0;
 
-        ScalarT qpi_input0{};
-        if (!invertClamp(qpi0, Qmin_, Qmax_, qpi_input0))
-        {
-          Log::error() << "Repca: initial reactive PI output cannot be reproduced within [Qmin, Qmax]\n";
-          return 1;
-        }
-        const ScalarT xqpi0 = qpi_input0 - Kp_ * erqlim0;
-
-        ScalarT frequency_error0{};
-        ScalarT ep0{};
-        if (!invertDeadband(zero, fdbd1_, fdbd2_, frequency_error0)
-            || !invertClamp(zero, femin_, femax_, ep0))
-        {
-          Log::error() << "Repca: active error blocks have no finite steady input\n";
-          return 1;
-        }
-        const ScalarT ef0    = zero;
-        const ScalarT pfreq0 = droop(ef0, Ddn_, Dup_);
-        const ScalarT eplim0 = zero;
-        const ScalarT pref0  = Freqflag_ ? pext0 : pmeas0;
-        const ScalarT ppi0   = pref0;
-
-        ScalarT ppi_input0{};
-        if (!invertClamp(ppi0, Pmin_, Pmax_, ppi_input0))
-        {
-          Log::error() << "Repca: initial active PI output cannot be reproduced within [Pmin, Pmax]\n";
-          return 1;
-        }
-        const ScalarT xppi0 = ppi_input0 - Kpg_ * eplim0;
+        const ScalarT frequency_error0 = invertDeadband(zero, fdbd1_, fdbd2_);
+        const ScalarT ep0              = invertClamp(zero, femin_, femax_);
+        const ScalarT ef0              = zero;
+        const ScalarT pfreq0           = droop(ef0, Ddn_, Dup_);
+        const ScalarT eplim0           = zero;
+        const ScalarT pref0            = Freqflag_ ? pext0 : pmeas0;
+        const ScalarT ppi0             = pref0;
+        const ScalarT xppi0            = invertClamp(ppi0, Pmin_, Pmax_) - Kpg_ * eplim0;
 
         const ScalarT pext_output0 = Freqflag_ ? pext0_system : zero;
         const ScalarT freqref0     = freq + frequency_error0;
@@ -392,7 +365,6 @@ namespace GridKit
             && is_finite(erqlim0)
             && is_finite(qpi0)
             && is_finite(xqlag0)
-            && is_finite(qpi_input0)
             && is_finite(xqpi0)
             && is_finite(ef0)
             && is_finite(pfreq0)
@@ -400,7 +372,6 @@ namespace GridKit
             && is_finite(eplim0)
             && is_finite(pref0)
             && is_finite(ppi0)
-            && is_finite(ppi_input0)
             && is_finite(xppi0)
             && is_finite(pext_output0)
             && is_finite(freqref0)
@@ -942,50 +913,35 @@ namespace GridKit
        * @brief Recover an input for a requested smooth-clamp output
        *
        * This initialization-only helper inverts the CommonMath smooth clamp,
-       * including collapsed limits. Exact-bound requests use a 0.1 offset,
-       * leaving less than 2e-13 at CommonMath MU = 240.
+       * including collapsed limits. Requests at or beyond a limit use a
+       * finite offset from that limit.
        *
        * @param[in] output Requested smooth-clamp output.
        * @param[in] lower Lower clamp limit.
        * @param[in] upper Upper clamp limit.
-       * @param[out] input Recovered clamp input on success.
-       * @return true when a finite admissible input was recovered.
+       * @return Recovered clamp input.
        * @warning Contains conditional branching and is for initialization only;
        *          do not use it during residual evaluation.
        */
       template <typename scalar_type, typename index_type>
-      bool Repca<scalar_type, index_type>::invertClamp(ScalarT output, RealT lower, RealT upper, ScalarT& input) const
+      scalar_type Repca<scalar_type, index_type>::invertClamp(ScalarT output, RealT lower, RealT upper) const
       {
         const RealT value = static_cast<RealT>(output);
-
-        if (!std::isfinite(value)
-            || !std::isfinite(lower)
-            || !std::isfinite(upper)
-            || lower > upper
-            || value < lower
-            || value > upper)
-        {
-          return false;
-        }
-
         const RealT width = upper - lower;
         if (width <= INITIALIZATION_TOLERANCE)
         {
-          input = static_cast<ScalarT>(lower);
-          return true;
+          return static_cast<ScalarT>(lower);
         }
 
         const RealT distance_from_lower = value - lower;
         const RealT distance_from_upper = upper - value;
         if (distance_from_lower <= INITIALIZATION_TOLERANCE)
         {
-          input = static_cast<ScalarT>(lower - INITIALIZATION_LIMIT_OFFSET);
-          return true;
+          return static_cast<ScalarT>(lower - INITIALIZATION_LIMIT_OFFSET);
         }
         if (distance_from_upper <= INITIALIZATION_TOLERANCE)
         {
-          input = static_cast<ScalarT>(upper + INITIALIZATION_LIMIT_OFFSET);
-          return true;
+          return static_cast<ScalarT>(upper + INITIALIZATION_LIMIT_OFFSET);
         }
 
         const RealT mu                    = Math::MU<RealT>;
@@ -995,8 +951,7 @@ namespace GridKit
         const RealT log_upper             = logOneMinusExp(scaled_upper_distance);
         const RealT correction            = (scaled_lower_distance + log_lower - log_upper) / mu;
 
-        input = static_cast<ScalarT>(lower + correction);
-        return std::isfinite(static_cast<RealT>(input));
+        return static_cast<ScalarT>(lower + correction);
       }
 
       /**
@@ -1005,29 +960,18 @@ namespace GridKit
        * @param[in] output Requested deadband output.
        * @param[in] lower Lower deadband threshold.
        * @param[in] upper Upper deadband threshold.
-       * @param[out] input Recovered deadband input on success.
-       * @return true when a finite input was recovered.
+       * @return Recovered deadband input.
        * @warning Contains conditional branching and is for initialization only;
        *          do not use it during residual evaluation.
        */
       template <typename scalar_type, typename index_type>
-      bool Repca<scalar_type, index_type>::invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const
+      scalar_type Repca<scalar_type, index_type>::invertDeadband(ScalarT output, RealT lower, RealT upper) const
       {
-        const RealT value = static_cast<RealT>(output);
-
-        if (!std::isfinite(value)
-            || !std::isfinite(lower)
-            || !std::isfinite(upper)
-            || lower > upper)
-        {
-          return false;
-        }
-
+        const RealT value    = static_cast<RealT>(output);
         const RealT midpoint = HALF<RealT> * lower + HALF<RealT> * upper;
         if (std::abs(value) <= INITIALIZATION_TOLERANCE)
         {
-          input = static_cast<ScalarT>(midpoint);
-          return true;
+          return static_cast<ScalarT>(midpoint);
         }
 
         RealT lower_input = midpoint;
@@ -1039,16 +983,6 @@ namespace GridKit
         else
         {
           upper_input = upper + value;
-        }
-
-        const RealT lower_output = Math::deadband2(lower_input, lower, upper);
-        const RealT upper_output = Math::deadband2(upper_input, lower, upper);
-        if (!std::isfinite(lower_output)
-            || !std::isfinite(upper_output)
-            || lower_output - value > INITIALIZATION_TOLERANCE
-            || value - upper_output > INITIALIZATION_TOLERANCE)
-        {
-          return false;
         }
 
         for (std::size_t iteration = 0; iteration < 128; ++iteration)
@@ -1064,11 +998,7 @@ namespace GridKit
           }
         }
 
-        const RealT result = lower_input + HALF<RealT> * (upper_input - lower_input);
-        input              = static_cast<ScalarT>(result);
-        return std::isfinite(result)
-               && std::abs(Math::deadband2(result, lower, upper) - value)
-                      <= INITIALIZATION_TOLERANCE;
+        return static_cast<ScalarT>(lower_input + HALF<RealT> * (upper_input - lower_input));
       }
 
       /**

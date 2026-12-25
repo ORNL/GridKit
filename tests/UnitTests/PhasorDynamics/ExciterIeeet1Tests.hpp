@@ -180,6 +180,12 @@ namespace GridKit
         exciter.evaluateResidual();
         success *= isEqual(f[3], static_cast<ScalarT>(1.0e3));
 
+        // A zero field voltage cannot determine Ke.
+        efd_node.init(0.0);
+        success *= (exciter.initialize() == 0);
+        success *= std::isfinite(y[1]);
+        success *= isEqual(y[2], static_cast<ScalarT>(0.0));
+
         return success.report(__func__);
       }
 

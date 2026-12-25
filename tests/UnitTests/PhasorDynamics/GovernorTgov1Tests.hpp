@@ -243,6 +243,12 @@ namespace GridKit
             success = false;
         }
 
+        // Keep a machine dispatch above Pvmax.
+        pmech.init(1.5);
+        success *= (gov.initialize() == 0);
+        success *= isEqual(gov.y().getData()[1], 1.5);
+        success *= isEqual(gov.y().getData()[2], 1.5);
+
         return success.report(__func__);
       }
 

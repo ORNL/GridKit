@@ -134,7 +134,7 @@ namespace GridKit
        *
        * Checks finiteness and static relationships, system/component bases
        * and conversion ratios, the terminal bus, and attached optional
-       * signals. Operating-point feasibility is checked by initialize().
+       * signals.
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -250,7 +250,7 @@ namespace GridKit
        *
        * Preserves the system-base command states, consumes attached initialized
        * power feedback or reconstructs unattached feedback, and constructs the
-       * remaining states and reference setpoints at a steady operating point.
+       * remaining states and reference setpoints.
        *
        * @pre allocate() has completed.
        * @pre verify() reports a valid parameter and port configuration.
@@ -259,8 +259,7 @@ namespace GridKit
        * @post On failure no state, derivative, parameter, or signal storage is
        *       modified.
        *
-       * @return 0 on success; nonzero when allocation, configuration,
-       *         initial-value, limiter inversion, or steady-state checks fail.
+       * @return Zero on success, nonzero on invalid configuration or nonfinite values.
        */
       template <typename scalar_type, typename index_type>
       int Reecb<scalar_type, index_type>::initialize()
@@ -295,7 +294,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Construct and validate a steady initial point
+       * @brief Construct the initial point from the supplied commands
        *
        * @param[out] point Initial point.
        * @return true on success.
@@ -371,17 +370,6 @@ namespace GridKit
           Log::error() << "Reecb: initial bus, command, and feedback values must be finite\n";
           return false;
         }
-        if (vt0 <= ZERO<RealT>)
-        {
-          Log::error() << "Reecb: initial terminal-voltage magnitude must be positive\n";
-          return false;
-        }
-
-        if (ipcmd0 < ZERO<RealT>)
-        {
-          Log::error() << "Reecb: initial active-current command must be non-negative\n";
-          return false;
-        }
 
         const RealT verr0 = Math::deadband2(vref0 - vmeas0, dbd1_, dbd2_);
         const RealT iqv0  = Math::clamp(kqv_ * verr0, Iql1_, Iqh1_);
@@ -401,22 +389,9 @@ namespace GridKit
           ipmax0 = Imax_;
         }
 
-        RealT ipraw0 = ZERO<RealT>;
-        RealT iqraw0 = ZERO<RealT>;
-        if (!iclamp(ipcmd0, ZERO<RealT>, ipmax0, ipraw0)
-            || !iclamp(iqcmd0, -iqmax0, iqmax0, iqraw0))
-        {
-          Log::error() << "Reecb: initial current commands exceed the limits set by Imax\n";
-          return false;
-        }
-
-        const RealT iqctl0 = iqraw0 - iqv0;
-        const RealT pord0  = vmeas_safe0 * ipraw0;
-        if (pord0 < Pmin_ - INITIALIZATION_TOLERANCE || pord0 > Pmax_ + INITIALIZATION_TOLERANCE)
-        {
-          Log::error() << "Reecb: initial active-power order is outside [Pmin, Pmax]\n";
-          return false;
-        }
+        const RealT ipraw0       = iclamp(ipcmd0, ZERO<RealT>, ipmax0);
+        const RealT iqctl0       = iclamp(iqcmd0, -iqmax0, iqmax0) - iqv0;
+        const RealT pord0        = vmeas_safe0 * ipraw0;
         const RealT pref0_system = this->toSystemBase(pord0);
 
         RealT qtarget0 = ZERO<RealT>;
@@ -424,10 +399,9 @@ namespace GridKit
         {
           qtarget0 = iqctl0 * vmeas_safe0;
         }
-        else if (VFlag_ && !iclamp(qgen0, Qmin_, Qmax_, qtarget0))
+        else if (VFlag_)
         {
-          Log::error() << "Reecb: initial reactive power cannot be reproduced within [Qmin, Qmax]\n";
-          return false;
+          qtarget0 = iclamp(qgen0, Qmin_, Qmax_);
         }
 
         RealT qref0      = ZERO<RealT>;
@@ -436,29 +410,15 @@ namespace GridKit
 
         if (QFlag_ && !VFlag_)
         {
-          if (!iclamp(vmeas0, Vmin_, Vmax_, qext0_port))
-          {
-            Log::error() << "Reecb: initial terminal voltage cannot be reproduced within [Vmin, Vmax]\n";
-            return false;
-          }
+          qext0_port = iclamp(vmeas0, Vmin_, Vmax_);
         }
         else if (PfFlag_)
         {
-          if (pmeas0 == ZERO<RealT> && qtarget0 != ZERO<RealT>)
-          {
-            Log::error() << "Reecb: power-factor mode cannot reproduce the reactive target at zero active power\n";
-            return false;
-          }
           if (pmeas0 != ZERO<RealT>)
           {
             pfaref0 = std::atan(qtarget0 / pmeas0);
           }
           qref0 = pmeas0 * std::tan(pfaref0);
-          if (std::abs(qref0 - qtarget0) > std::abs(qtarget0) * INITIALIZATION_TOLERANCE)
-          {
-            Log::error() << "Reecb: power-factor angle cannot reproduce the reactive target\n";
-            return false;
-          }
         }
         else
         {
@@ -470,13 +430,7 @@ namespace GridKit
         RealT       xpiq0 = ZERO<RealT>;
         if (QFlag_ && VFlag_)
         {
-          RealT vpiq_input0 = ZERO<RealT>;
-          if (!iclamp(vmeas0, Vmin_, Vmax_, vpiq_input0))
-          {
-            Log::error() << "Reecb: initial terminal voltage cannot be reproduced within [Vmin, Vmax]\n";
-            return false;
-          }
-          xpiq0 = vpiq_input0 - Kqp_ * eq0;
+          xpiq0 = iclamp(vmeas0, Vmin_, Vmax_) - Kqp_ * eq0;
         }
 
         const RealT vpiq0 = Math::clamp(Kqp_ * eq0 + xpiq0, Vmin_, Vmax_);
@@ -495,73 +449,26 @@ namespace GridKit
             epiv0 = Math::clamp(qext0_port, Vmin_, Vmax_) - vmeas0;
           }
 
-          if (iqmax0 <= INITIALIZATION_TOLERANCE)
-          {
-            xpiv0 = -Kvp_ * epiv0;
-          }
-          else
-          {
-            RealT iqctl_input0 = ZERO<RealT>;
-            if (!iclamp(iqctl0, -iqmax0, iqmax0, iqctl_input0))
-            {
-              Log::error() << "Reecb: voltage-controller current cannot be reproduced by its limiter\n";
-              return false;
-            }
-            xpiv0 = iqctl_input0 - Kvp_ * epiv0;
-          }
+          xpiv0 = iclamp(iqctl0, -iqmax0, iqmax0) - Kvp_ * epiv0;
         }
         else
         {
           qv0 = qref0 / vmeas_safe0;
         }
 
-        const RealT sdip0  = Math::inside(vt0, Vdip_, Vup_);
-        RealT       qrate0 = ZERO<RealT>;
-        if (QFlag_ && VFlag_)
-        {
-          qrate0 = sdip0 * Math::antiwindup(Kqp_ * eq0 + xpiq0, Kqi_ * eq0, Vmin_, Vmax_);
-        }
-
-        const ScalarT vstate0{Kvp_ * epiv0 + xpiv0};
-        const ScalarT vderiv0{Kvi_ * epiv0};
-        RealT         vrate0 = ZERO<RealT>;
-        if (QFlag_)
-        {
-          vrate0 = sdip0 * static_cast<RealT>(awband(vstate0, vderiv0, ScalarT{iqmax0}));
-        }
-
-        const RealT iqbase0     = Math::clamp(Kvp_ * epiv0 + xpiv0, -iqmax0, iqmax0);
-        RealT       iqraw_check = qv0 + iqv0;
-        if (QFlag_)
-        {
-          iqraw_check = iqbase0 + iqv0;
-        }
-
-        const RealT iqcmd_check = Math::clamp(iqraw_check, -iqmax0, iqmax0);
-        const RealT ipcmd_check = Math::clamp(pord0 / vmeas_safe0, ZERO<RealT>, ipmax0);
+        const RealT sdip0   = Math::inside(vt0, Vdip_, Vup_);
+        const RealT iqbase0 = Math::clamp(Kvp_ * epiv0 + xpiv0, -iqmax0, iqmax0);
+        const RealT iqraw0  = (QFlag_ ? iqbase0 : qv0) + iqv0;
 
         if (!std::isfinite(ilcap0)
             || !std::isfinite(iqmax0) || !std::isfinite(ipmax0)
-            || !std::isfinite(ipraw0) || !std::isfinite(iqraw0) || !std::isfinite(pord0)
+            || !std::isfinite(ipraw0) || !std::isfinite(iqctl0) || !std::isfinite(pord0)
             || !std::isfinite(pref0_system) || !std::isfinite(qtarget0) || !std::isfinite(qref0)
             || !std::isfinite(qext0_port) || !std::isfinite(pfaref0) || !std::isfinite(eq0)
             || !std::isfinite(xpiq0) || !std::isfinite(epiv0) || !std::isfinite(xpiv0)
-            || !std::isfinite(qv0) || !std::isfinite(qrate0) || !std::isfinite(vrate0)
-            || !std::isfinite(iqbase0) || !std::isfinite(iqraw_check)
-            || !std::isfinite(iqcmd_check) || !std::isfinite(ipcmd_check))
+            || !std::isfinite(qv0) || !std::isfinite(iqbase0) || !std::isfinite(iqraw0))
         {
           Log::error() << "Reecb: initialization produced a nonfinite value\n";
-          return false;
-        }
-        if (std::abs(qrate0) > INITIALIZATION_TOLERANCE || std::abs(vrate0) > INITIALIZATION_TOLERANCE)
-        {
-          Log::error() << "Reecb: controller state rate is nonzero at initialization\n";
-          return false;
-        }
-        if (std::abs(iqcmd_check - iqcmd0) > INITIALIZATION_TOLERANCE
-            || std::abs(ipcmd_check - ipcmd0) > INITIALIZATION_TOLERANCE)
-        {
-          Log::error() << "Reecb: current-command limiter reconstruction is inexact\n";
           return false;
         }
 
@@ -584,7 +491,7 @@ namespace GridKit
         point.variables[IQMAX]  = iqmax0;
         point.variables[IPMAX]  = ipmax0;
         point.variables[IQBASE] = iqbase0;
-        point.variables[IQRAW]  = iqraw_check;
+        point.variables[IQRAW]  = iqraw0;
         point.signals[PE]       = pe0_system;
         point.signals[QGEN]     = qgen0_system;
         point.signals[QEXT]     = qext0_port;
@@ -1225,50 +1132,39 @@ namespace GridKit
       /**
        * @brief Recover the input that produces a requested smooth-clamp output
        *
-       * Exact bounds use a finite offset derived from the initialization
-       * tolerance; collapsed bounds are reproduced directly.
+       * Requests at or beyond either bound use a finite offset. Collapsed
+       * bounds are reproduced directly.
        *
        * @param[in] output Requested output.
        * @param[in] lower Lower smooth-clamp limit.
        * @param[in] upper Upper smooth-clamp limit.
-       * @param[out] input Recovered clamp input on success.
-       * @return true when a finite admissible input was recovered.
+       * @return Input for the nearest attainable output.
        * @warning This function contains conditional branching and as such can
        * be used in initialization methods but not in residual evaluation.
        */
       template <typename scalar_type, typename index_type>
-      bool Reecb<scalar_type, index_type>::iclamp(RealT output, RealT lower, RealT upper, RealT& input) const
+      typename Reecb<scalar_type, index_type>::RealT
+      Reecb<scalar_type, index_type>::iclamp(RealT output, RealT lower, RealT upper) const
       {
-        if (!std::isfinite(output) || !std::isfinite(lower) || !std::isfinite(upper) || lower > upper
-            || output < lower - INITIALIZATION_TOLERANCE || output > upper + INITIALIZATION_TOLERANCE)
-        {
-          return false;
-        }
-
-        output = std::clamp(output, lower, upper);
         if (upper == lower)
         {
-          input = lower;
-          return true;
+          return lower;
         }
 
         const RealT mu     = Math::MU<RealT>;
         const RealT offset = -std::log(std::expm1(mu * HALF<RealT> * INITIALIZATION_TOLERANCE)) / mu;
-        if (output == lower)
+        if (output <= lower)
         {
-          input = lower - offset;
-          return true;
+          return lower - offset;
         }
-        if (output == upper)
+        if (output >= upper)
         {
-          input = upper + offset;
-          return true;
+          return upper + offset;
         }
 
         const RealT a = mu * (output - lower);
         const RealT b = mu * (upper - output);
-        input         = lower + (a + logOneMinusExp(a) - logOneMinusExp(b)) / mu;
-        return std::isfinite(input);
+        return lower + (a + logOneMinusExp(a) - logOneMinusExp(b)) / mu;
       }
 
       /**

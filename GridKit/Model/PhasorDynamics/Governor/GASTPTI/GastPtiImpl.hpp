@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cassert>
 #include <format>
+#include <limits>
 
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPti.hpp>
@@ -229,21 +230,13 @@ namespace GridKit
        * @brief Initialize GASTPTI from the seeded mechanical-power port
        *
        * Reads the required system-base `pmech` seed and optional speed input,
-       * resolves the valve mask, and seats every
-       * algebraic row. For an active response interval, it inverts the smooth
-       * low-value selector so its output reproduces the initialized flow; this
-       * requires a positive temperature margin. A collapsed response interval
-       * holds the valve at its initial position, so its algebraic selector is
-       * seated without that active-flow constraint.
-       * Every seed, candidate, and mask is checked before state, latches,
-       * derivatives, or attached signals are modified.
+       * then inverts the low-value selector when the valve is active and
+       * the temperature margin is positive.
        *
        * @pre allocate() has completed.
        * @pre The machine model has seeded the assigned `pmech` node.
        *
-       * @return int 0 on success; nonzero when allocation, configuration,
-       *             seed, candidate, valve-limit, or active temperature-
-       *             gate checks fail.
+       * @return Zero on success, nonzero on invalid configuration or nonfinite values.
        */
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::initialize()
@@ -299,37 +292,15 @@ namespace GridKit
           return 1;
         }
 
-        if (xflow0 < Vmin_ || xflow0 > Vmax_)
-        {
-          Log::error() << "GastPti: initial fuel flow is outside [Vmin, Vmax]\n";
-          return 1;
-        }
-
         const bool valve_active = Vmin_ < Vmax_;
         RealT      vload0       = xflow0;
-        RealT      vlv0         = ZERO<RealT>;
         if (valve_active)
         {
-          const RealT margin = vtemp0 - xflow0;
-          if (!std::isfinite(margin) || margin <= ZERO<RealT>)
-          {
-            Log::error()
-                << "GastPti: active initial temperature-gate margin must be finite and positive\n";
-            return 1;
-          }
-
-          // Invert the smooth LV gate so its output reproduces the active
-          // initial fuel flow. This stable form avoids subtracting two large,
-          // nearly equal values when the temperature margin is large.
-          vload0 = xflow0 + (margin - iramp(margin));
-          vlv0   = xflow0;
+          // The smooth selector approaches the temperature ceiling asymptotically.
+          const RealT margin = std::max(vtemp0 - xflow0, std::numeric_limits<RealT>::epsilon());
+          vload0             = xflow0 + (margin - iramp(margin));
         }
-        else
-        {
-          // A fixed valve does not require the selector output to equal xflow.
-          // Seat the selector and reference equations at the operating point.
-          vlv0 = static_cast<RealT>(Math::min(vload0, vtemp0));
-        }
+        const RealT vlv0 = Math::min(vload0, vtemp0);
 
         const RealT pref_component0 = vload0 + omega0 / R_;
         const RealT pref0           = this->toSystemBase(pref_component0);

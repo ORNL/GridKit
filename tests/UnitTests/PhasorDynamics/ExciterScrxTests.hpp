@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <sstream>
@@ -150,27 +151,29 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Operating points without a steady state are rejected.
+      /// Preserve the machine field voltage outside the exciter's operating range.
       TestOutcome initializationDomain()
       {
         TestStatus success = true;
 
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors from the rejected operating points below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-
-        for (const RealT efd : {-6.0, 6.0})
+        for (const RealT lag : {0.0, 0.5})
         {
-          Fixture<ScalarT> outside(makeData());
-          success *= (outside.initialize(efd) != 0);
+          auto data                   = makeData();
+          data.parameters[Params::Te] = lag;
+          for (const RealT efd : {-6.0, 6.0})
+          {
+            Fixture<ScalarT> outside(data);
+            success *= (outside.initialize(efd) == 0);
+            success *= rowsMatch(outside.scrx.y(), {{Internal::EFD, efd}}, "field limit");
+            success *= std::isfinite(outside.scrx.y().getData()[static_cast<size_t>(Internal::VLL)]);
+          }
         }
 
         Fixture<ScalarT> no_source(makeData());
         no_source.connectInputs();
-        success *= (no_source.initialize(2.5) != 0);
+        success *= (no_source.initialize(2.5) == 0);
+        success *= rowsMatch(no_source.scrx.y(), {{Internal::EFD, 2.5}, {Internal::EFDP, 0.0}}, "zero source");
 
-        Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
       }
 

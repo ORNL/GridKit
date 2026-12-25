@@ -148,8 +148,8 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
-        /// Accepted seed distance beyond the achievable-power range edge.
-        static constexpr RealT INITIALIZATION_TOLERANCE =
+        /// Minimum rise across the gate-power curve.
+        static constexpr RealT MINIMUM_POWER_RANGE =
             static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
 
         RealT                Rperm_{static_cast<RealT>(0.04)};

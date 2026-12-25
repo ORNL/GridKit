@@ -135,7 +135,7 @@ P_\mathrm{ref} &\leftarrow \dfrac{T_\mathrm{rate}}{S_\mathrm{sys}}(\omega+RP_\ma
 \end{aligned}
 ```
 
-Initialization rejects $P_\mathrm{v}$ outside the configured valve limits.
+Initialization preserves the supplied mechanical power even when $P_\mathrm{v}$ exceeds a valve limit.
 
 ## Monitors
 

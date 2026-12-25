@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -317,9 +318,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// The inadmissible initialization points: every rejection is atomic,
-      /// and the admissible operating points next to them still initialize
-      /// to zero residuals.
+      /// Preserve the field voltage across limits and reject nonfinite inputs atomically.
       TestOutcome initializationDomain()
       {
         TestStatus success = true;
@@ -329,60 +328,30 @@ namespace GridKit
         // Use EVERYTHING to inspect those diagnostics.
         Log::setVerbosity(Log::Verbosity::NONE);
 
-        // An enabled speed multiplier must remain finite and strictly
-        // positive. Other initialization limits are relaxed so these cases
-        // isolate that domain.
-        auto speed_data                        = makeData();
-        speed_data.parameters[Params::Spdmlt]  = true;
-        speed_data.parameters[Params::exclim]  = false;
-        speed_data.parameters[Params::Vrmin]   = -100.0;
-        speed_data.parameters[Params::Vrmax]   = 100.0;
-        success                               *= initializationRejectedAtomically(speed_data,
-                                                    1.2,
-                                                                                  {{External::speed, -1.0},
-                                                                                   {External::vref, 77.0},
-                                                                                   {External::vs, 77.0},
-                                                                                   {External::vuel, -77.0}},
-                                                    "zero speed multiplier");
-        success                               *= initializationRejectedAtomically(speed_data,
-                                                    1.2,
-                                                                                  {{External::speed, -1.1},
-                                                                                   {External::vref, 77.0},
-                                                                                   {External::vs, 77.0},
-                                                                                   {External::vuel, -77.0}},
-                                                    "negative speed multiplier");
+        auto speed_data                       = makeData();
+        speed_data.parameters[Params::Spdmlt] = true;
+        for (const RealT speed : {-1.0, -1.1})
+        {
+          Fixture<ScalarT> fixture(speed_data);
+          fixture.attachAllInputs();
+          fixture.input(External::speed)  = speed;
+          success                        *= fixture.initialize(1.2);
+          success                        *= scalarMatches(fixture.efd(), 1.2, "speed multiplier");
+          success                        *= std::isfinite(fixture.input(External::vref));
+        }
 
-        // The enabled exciter lower limit rejects a negative field-voltage
-        // state before initialization writes any storage.
-        success *= initializationRejectedAtomically(makeData(),
-                                                    -0.2,
-                                                    {{External::speed, 0.0},
-                                                     {External::vref, 77.0},
-                                                     {External::vs, 77.0},
-                                                     {External::vuel, -0.5}},
-                                                    "field-voltage state below zero limit");
-
-        // The seeded field voltage maps to a regulator output above Vrmax.
-        auto limit_data                       = makeData();
-        limit_data.parameters[Params::Vrmax]  = 0.05;
-        limit_data.parameters[Params::Vrmin]  = -0.05;
-        success                              *= initializationRejectedAtomically(limit_data,
-                                                    1.2,
-                                                                                 {{External::speed, 0.0},
-                                                                                  {External::vref, 77.0},
-                                                                                  {External::vs, 77.0},
-                                                                                  {External::vuel, -77.0}},
-                                                    "regulator output outside limits");
-
-        // A UEL input above the gate operating point holds the high-value
-        // gate active, which the smooth gate cannot represent at rest.
-        success *= initializationRejectedAtomically(makeData(),
-                                                    1.2,
-                                                    {{External::speed, 0.0},
-                                                     {External::vref, 77.0},
-                                                     {External::vs, 77.0},
-                                                     {External::vuel, 0.5}},
-                                                    "active high-value gate");
+        auto limit_data                      = makeData();
+        limit_data.parameters[Params::Vrmax] = 0.05;
+        limit_data.parameters[Params::Vrmin] = -0.05;
+        for (const RealT efd : {-0.2, 1.2})
+        {
+          Fixture<ScalarT> fixture(limit_data);
+          fixture.attachAllInputs();
+          fixture.input(External::vuel)  = 0.5;
+          success                       *= fixture.initialize(efd);
+          success                       *= scalarMatches(fixture.efd(), efd, "field and regulator limits");
+          success                       *= std::isfinite(fixture.input(External::vref));
+        }
 
         // A non-finite field-voltage seed is rejected before any signal is
         // published.
@@ -419,16 +388,9 @@ namespace GridKit
              {External::vuel, -std::numeric_limits<RealT>::infinity()}},
             "non-finite UEL input");
 
-        success *= initializationRejectedAtomically(
-            makeData(),
-            1.2,
-            {{External::speed, 0.0},
-             {External::vref, 77.0},
-             {External::vs, 0.0},
-             {External::vuel, -0.5}},
-            "zero terminal voltage",
-            0.0,
-            0.0);
+        Fixture<ScalarT> zero_voltage(makeData(), 0.0, 0.0);
+        success *= zero_voltage.initialize(1.2);
+        success *= scalarMatches(zero_voltage.efd(), 1.2, "zero terminal voltage");
 
         // An invalid configuration is rejected before any state is written.
         auto invalid_data                   = makeData();
@@ -447,8 +409,7 @@ namespace GridKit
         success *= vectorUnchanged(invalid_fixture.esdc1a.y(), invalid_y, "state");
         success *= vectorUnchanged(invalid_fixture.esdc1a.yp(), invalid_yp, "derivative");
 
-        // The zero boundary is admissible, and disabling the limiter admits
-        // the same negative seed rejected above.
+        // At zero and with the lower limit disabled, these cases initialize at rest.
         Fixture<ScalarT> zero_boundary(makeData());
         zero_boundary.attachAllInputs();
         zero_boundary.input(External::vuel)  = -0.5;
@@ -479,13 +440,16 @@ namespace GridKit
             2.4,
             "rescaled EFDP");
 
-        // The gate stays representable arbitrarily close to its operating
-        // point: the ramp inverse seeds a 0.003 margin exactly.
-        Fixture<ScalarT> near_gate(makeData());
-        near_gate.attachAllInputs();
-        success *= near_gate.initialize(1.2);
-        success *= (near_gate.evaluate() == 0);
-        success *= allResidualsZero(near_gate.esdc1a);
+        // The high-value gate starts at rest up to and including the UEL threshold.
+        for (const RealT vuel : {0.0, 0.003})
+        {
+          Fixture<ScalarT> gate(makeData());
+          gate.attachAllInputs();
+          gate.input(External::vuel)  = vuel;
+          success                    *= gate.initialize(1.2);
+          success                    *= (gate.evaluate() == 0);
+          success                    *= allResidualsZero(gate.esdc1a);
+        }
 
         // Summing-junction routing removes the gate constraint entirely.
         auto junction_data                    = makeData();

@@ -358,7 +358,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Check limits, initialization rejection, and atomicity.
+      /// Finite commands are preserved across limits. Nonfinite inputs fail atomically.
       TestOutcome initializationDomain()
       {
         TestStatus success = true;
@@ -370,96 +370,66 @@ namespace GridKit
 
         const auto data = makeData();
 
-        success *= initializationRejectedAtomically(data, 0.75, -0.1, "negative active-current command");
+        const auto check_commands = [&](const Data& settings, RealT iqcmd, RealT ipcmd, RealT pe = 0.6, RealT qgen = 0.6, RealT voltage = 1.0)
+        {
+          Fixture<ScalarT> fixture(settings, voltage);
+          fixture.attachAllInputs();
+          fixture.input(Ext::pe)    = pe;
+          fixture.input(Ext::qgen)  = qgen;
+          success                  *= fixture.initialize(iqcmd, ipcmd);
+          success                  *= (fixture.iqcmd() == iqcmd);
+          success                  *= (fixture.ipcmd() == ipcmd);
+          success                  *= (fixture.evaluate() == 0);
+          success                  *= allResidualsFinite(fixture.reecb);
+        };
+
         success *= initializationRejectedAtomically(data, 0.75, std::numeric_limits<RealT>::infinity(), "nonfinite active-current command");
         success *= initializationRejectedAtomically(
             data, std::numeric_limits<RealT>::infinity(), 0.75, "nonfinite reactive-current command");
 
-        auto pord_above                     = data;
-        pord_above.parameters[Params::Pmax] = 1.0;
+        check_commands(data, 0.75, -0.1);
+        check_commands(data, 0.75, 0.75, 0.75, 0.75, 0.0);
 
-        success *= initializationRejectedAtomically(pord_above, 0.75, 0.75, "active-power order above Pmax");
+        auto power                     = data;
+        power.parameters[Params::Pmax] = 1.0;
+        check_commands(power, 0.75, 0.75);
+        power.parameters[Params::Pmin] = 2.0;
+        power.parameters[Params::Pmax] = 3.0;
+        check_commands(power, 0.75, 0.75);
 
-        auto pord_below                     = data;
-        pord_below.parameters[Params::Pmin] = 2.0;
-
-        success *= initializationRejectedAtomically(pord_below, 0.75, 0.75, "active-power order below Pmin");
-
-        auto small_current                     = data;
-        small_current.parameters[Params::Imax] = 1.0;
-
-        success *= initializationRejectedAtomically(small_current, 0.75, 0.75, "current commands above Imax");
-
-        struct CircleCase
-        {
-          bool        p_priority;
-          RealT       iqcmd;
-          RealT       ipcmd;
-          const char* label;
-        };
-
-        // The smooth off-axis capacity is below the ideal circle leg, so a
-        // command on the ideal current circle exceeds it.
-        const std::array<CircleCase, 3> circle_cases{{
-            {true, 1.0, 0.75, "upper reactive-current command on the ideal circle"},
-            {true, -1.0, 0.75, "lower reactive-current command on the ideal circle"},
-            {false, 0.75, 1.0, "upper active-current command on the ideal circle"},
-        }};
-        for (const auto& test_case : circle_cases)
-        {
-          auto circle_data                       = data;
-          circle_data.parameters[Params::Pqflag] = test_case.p_priority;
-
-          success *= initializationRejectedAtomically(circle_data, test_case.iqcmd, test_case.ipcmd, test_case.label);
-        }
-
-        // An active command at Imax leaves no capacity for a reactive command.
-        success *= initializationRejectedAtomically(
-            small_current, 5.0e-13, 0.5, "reactive-current command with no off-axis capacity");
+        // Exercise both priorities on the ideal circle and beyond it.
+        auto current = data;
+        check_commands(current, 1.0, 0.75);
+        check_commands(current, -1.0, 0.75);
+        current.parameters[Params::Pqflag] = false;
+        check_commands(current, 0.75, 1.0);
+        current.parameters[Params::Imax] = 1.0;
+        check_commands(current, 0.75, 0.75);
+        current.parameters[Params::Pqflag] = true;
+        check_commands(current, 5.0e-13, 0.5);
 
         auto reactive_pi                      = data;
         reactive_pi.parameters[Params::QFlag] = true;
         reactive_pi.parameters[Params::VFlag] = true;
         reactive_pi.parameters[Params::Kqi]   = 5.0;
-        const std::array<std::pair<const char*, RealT>, 2> q_limits{{
-            {"reactive power below Qmin", -1.25},
-            {"reactive power above Qmax", 1.25},
-        }};
-        for (const auto& [label, qgen] : q_limits)
-        {
-          success *= initializationRejectedAtomically(reactive_pi, 0.75, 0.75, label, 0.75, qgen);
-        }
+        check_commands(reactive_pi, 0.75, 0.75, 0.75, -1.25);
+        check_commands(reactive_pi, 0.75, 0.75, 0.75, 1.25);
 
         auto voltage_pi                    = reactive_pi;
         voltage_pi.parameters[Params::Kqi] = 0.0;
         voltage_pi.parameters[Params::Kvi] = 5.0;
+        check_commands(voltage_pi, 0.75, 0.5, 0.6, 0.6, 0.3);
+        check_commands(voltage_pi, 0.75, 0.5, 0.6, 0.6, 1.6);
 
-        // A 0.5 active-current command keeps the order inside [Pmin, Pmax] at
-        // both voltages.
-        const std::array<std::pair<const char*, RealT>, 2> voltage_limits{{
-            {"terminal voltage below Vmin", 0.3},
-            {"terminal voltage above Vmax", 1.6},
-        }};
-        for (const auto& [label, voltage] : voltage_limits)
-        {
-          success *= initializationRejectedAtomically(voltage_pi, 0.75, 0.5, label, 0.6, 0.6, voltage);
-        }
-
-        // Power-factor control needs a representable angle.
         auto power_factor                       = data;
         power_factor.parameters[Params::PfFlag] = true;
+        check_commands(power_factor, 0.75, 0.75, 0.0, 0.75);
+        check_commands(power_factor, 0.75, 0.75, 1.0e-8, 0.75);
 
-        success *= initializationRejectedAtomically(
-            power_factor, 0.75, 0.75, "power-factor reference at zero active power", 0.0, 0.75);
-        success *= initializationRejectedAtomically(
-            power_factor, 0.75, 0.75, "unrepresentable power-factor reference", 1.0e-8, 0.75);
-
-        success *= initializationRejectedAtomically(data, 0.75, 0.75, "zero terminal voltage", 0.75, 0.75, 0.0);
         success *= initializationRejectedAtomically(
             data, 0.75, 0.75, "nonfinite active-power feedback", std::numeric_limits<RealT>::infinity(), 0.75);
 
-        // Collapsed limits admit an operating point on them and reject any
-        // other.
+        // A command on a collapsed limit still initializes at rest.
         auto collapsed                     = reactive_pi;
         collapsed.parameters[Params::Kvi]  = 0.5;
         collapsed.parameters[Params::Qmin] = 1.2;
@@ -479,8 +449,7 @@ namespace GridKit
         collapsed_reactive.parameters[Params::Vmax] = 1.5;
         collapsed_reactive.parameters[Params::Kvi]  = 0.0;
 
-        success *= initializationRejectedAtomically(
-            collapsed_reactive, 0.75, 0.75, "reactive power off the collapsed Q limits", 0.75, 0.3);
+        check_commands(collapsed_reactive, 0.75, 0.75, 0.75, 0.3);
 
         auto collapsed_voltage                     = collapsed;
         collapsed_voltage.parameters[Params::Qmin] = -2.0;
@@ -492,18 +461,14 @@ namespace GridKit
         {
           collapsed_voltage.parameters[Params::VFlag] = voltage_flag;
 
-          success *= initializationRejectedAtomically(
-              collapsed_voltage, 0.75, 0.75, "terminal voltage off the collapsed V limits", 0.75, 0.75);
+          check_commands(collapsed_voltage, 0.75, 0.75, 0.75, 0.75);
         }
 
-        // Zero integral gains do not admit reactive feedback outside
-        // [Qmin, Qmax].
         auto zero_gains                    = reactive_pi;
         zero_gains.parameters[Params::Kqi] = 0.0;
         zero_gains.parameters[Params::Kvi] = 0.0;
 
-        success *= initializationRejectedAtomically(
-            zero_gains, 0.75, 0.75, "reactive power above Qmax with zero integral gains", 0.75, 4.0);
+        check_commands(zero_gains, 0.75, 0.75, 0.75, 4.0);
 
         // An invalid configuration is rejected before any state is written.
         auto invalid_data                     = data;

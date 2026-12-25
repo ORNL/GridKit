@@ -148,9 +148,9 @@ K_E^{\mathrm{eff}}
     \begin{cases}
       \dfrac{1}{E_{\mathrm{fd}}'}
       \left(\dfrac{V_R^{\max}}{10}-s_e\right)
-        & K_E=0\\
+        & K_E=0 \ \land\ E_{\mathrm{fd}}'\ne 0\\
       K_E
-        & K_E\ne 0
+        & \text{otherwise}
     \end{cases}
 \end{aligned}
 ```
@@ -351,7 +351,7 @@ inverse smooth [ramp](../../../../CommonMath.md#ramp) $\rho^{-1}$:
       \begin{cases}
         V_{\mathrm{uel}}
           + \rho^{-1}
-            (V_{\mathrm{HV}}-V_{\mathrm{uel}})
+            \left(\max(V_{\mathrm{HV}}-V_{\mathrm{uel}},\epsilon_\mathrm{mach})\right)
           & s_{\mathrm{uel}} = 0 \\
         V_{\mathrm{HV}}
           & s_{\mathrm{uel}} = 1
@@ -365,15 +365,7 @@ inverse smooth [ramp](../../../../CommonMath.md#ramp) $\rho^{-1}$:
 \end{aligned}
 ```
 
-Initialization rejects a non-finite or zero bus-voltage magnitude, a
-non-finite field-voltage seed, non-finite Known signal inputs, a nonpositive
-speed multiplier $1 + s_{\mathrm{spd}}\omega$, $E_{\mathrm{fd}}'<0$ while
-$s_{\mathrm{lim}}=1$, initial $V_R$ outside $[V_R^{\min},V_R^{\max}]$,
-and high-value-gate active
-starts with $s_{\mathrm{uel}} = 0$ and
-$V_{\mathrm{HV}}\le V_{\mathrm{uel}}$.
-
-A rejected initialization leaves states and signals unchanged.
+A zero speed multiplier gives $E_{\mathrm{fd}}'=0$ at initialization.
 
 ### Output Initialization
 

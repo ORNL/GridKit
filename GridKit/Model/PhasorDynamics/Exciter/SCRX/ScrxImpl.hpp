@@ -139,9 +139,7 @@ namespace GridKit
       /**
        * @brief Initialize SCRX at rest from the field voltage of the machine
        *
-       * @return Zero on success; nonzero when the configuration is invalid, the
-       *         source multiplier is zero, or \f$E_{\mathrm{fd}}'\f$ is outside
-       *         its limits.
+       * @return Zero on success, nonzero on invalid configuration or nonfinite values.
        * @pre allocate() has completed.
        * @pre The machine has set `efd` and every connected input except `vref`
        *      has its initial value.
@@ -181,23 +179,17 @@ namespace GridKit
         const ScalarT voel = ws[static_cast<size_t>(ExternalVariablesT::VOEL)];
 
         const ScalarT msrc = (ONE<RealT> - Cswitch_) * et + Cswitch_;
-        if (!std::isfinite(static_cast<RealT>(msrc)) || msrc == ZERO<RealT>)
+        const RealT   efdp = msrc == ZERO<RealT> ? ZERO<RealT> : static_cast<RealT>(y[EFD] / msrc);
+        if (!std::isfinite(static_cast<RealT>(msrc)) || !std::isfinite(efdp))
         {
-          Log::error() << "Scrx: initial source multiplier must be finite and nonzero\n";
-          return 1;
-        }
-
-        const RealT efdp = static_cast<RealT>(y[EFD] / msrc);
-        if (!(efdp >= Efdmin_ && efdp <= Efdmax_))
-        {
-          Log::error() << "Scrx: initial Efd' is outside limits\n";
+          Log::error() << "Scrx: initial source multiplier and field voltage must be finite\n";
           return 1;
         }
 
         const bool has_lag = Te_ > ZERO<RealT>;
         bypass_lag_        = static_cast<RealT>(!has_lag);
 
-        const RealT   drive = has_lag ? efdp : iclamp(efdp);
+        const RealT   drive = has_lag ? efdp : iclamp(std::clamp(efdp, Efdmin_, Efdmax_));
         const ScalarT vll{drive / K_};
         const ScalarT ev   = vll;
         const ScalarT vref = ev + ec - vuel - vs - voel;

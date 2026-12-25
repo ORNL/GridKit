@@ -112,8 +112,7 @@ namespace GridKit
        *
        * Checks static parameter relationships, the power-base domain,
        * gate-curve shape, gate-limit domain, the assigned mechanical-power
-       * output, and attached external signals. Mechanical-power feasibility
-       * is operating-point dependent and is checked by initialize().
+       * output, and attached external signals.
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -178,8 +177,7 @@ namespace GridKit
                                            && Hdam_ > ZERO<RealT>;
         if (can_check_power_range)
         {
-          // A rise no wider than the tolerance that pins a seed to a range
-          // edge leaves the gate undetermined by the mechanical power.
+          // A flat power curve leaves the gate undetermined.
           const RealT minimum_power      = initialMechanicalPower(Gv_[0], Hdam_);
           const RealT maximum_power      = initialMechanicalPower(Gv_[5], Hdam_);
           const RealT power_range        = maximum_power - minimum_power;
@@ -190,7 +188,7 @@ namespace GridKit
                        "mechanical-power range must be finite");
           if (finite_power_range)
           {
-            checks.check(power_range > INITIALIZATION_TOLERANCE,
+            checks.check(power_range > MINIMUM_POWER_RANGE,
                          "mechanical power must rise across [Gv0, Gv5]");
           }
         }
@@ -221,23 +219,13 @@ namespace GridKit
        * @brief Initialize HYGOV from the mechanical-power port
        *
        * Reads the assigned system-base `pmech` node and the attached speed
-       * and auxiliary-power inputs, solves the component-base steady state
-       * that preserves the given value, and publishes the resolved load reference
-       * to an attached `pref` signal.
+       * and auxiliary-power inputs. The gate is seeded from the steady
+       * power curve and the reference is published to an attached `pref` signal.
        *
        * @pre allocate() has completed.
        * @pre The machine model has initialized the assigned `pmech` node.
        *
-       * @post On success the state zeros every residual row at machine
-       *       rounding; a value clipped to the achievable-power range edge
-       *       leaves a mechanical-power residual up to the initialization
-       *       tolerance.
-       * @post On failure state and signal storage are unchanged.
-       *
-       * @return int 0 on success; nonzero when the configuration or initial
-       *             values are invalid, the initial speed deviation is
-       *             nonzero, or the initial mechanical power cannot be
-       *             reproduced.
+       * @return Zero on success, nonzero on invalid configuration or nonfinite values.
        */
       template <typename scalar_type, typename index_type>
       int Hygov<scalar_type, index_type>::initialize()
@@ -303,25 +291,7 @@ namespace GridKit
           return 1;
         }
 
-        // Synchronous machines provide an exactly zero speed deviation. A
-        // moving machine would need a multi-root gate search, which this
-        // model does not support. The speed was verified finite above, so
-        // this is an exact comparison by intent rather than a tolerance test.
-        const RealT speed0 = static_cast<RealT>(omega0);
-
-        ret = speed0 == ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Hygov: initialization requires zero speed deviation\n";
-          return 1;
-        }
-
         const RealT gate0 = solveInitialGate(static_cast<RealT>(pmech0));
-        if (!std::isfinite(gate0))
-        {
-          Log::error() << "Hygov: no gate in [Gmin, Gmax] reproduces the initial mechanical power at Hdam\n";
-          return 1;
-        }
 
         const ScalarT h0       = static_cast<ScalarT>(Hdam_);
         const ScalarT pgv0     = gatePower(static_cast<ScalarT>(gate0));
@@ -855,16 +825,9 @@ namespace GridKit
       /**
        * @brief Solve the steady gate position for a given mechanical power
        *
-       * Initialization requires a zero speed deviation, so the residuals at
-       * Gmin and Gmax decide feasibility and bisection converges to a root of
-       * the nondecreasing steady-power curve at the configured dam head.
-       *
-       * @pre verify() reports no errors.
-       *
        * @param[in] pmech Mechanical power on the component base.
-       * @return The gate position, or a quiet NaN when no gate inside
-       *         [Gmin, Gmax] reproduces the value within the initialization
-       *         tolerance.
+       * @return Gate position on the zero-speed-deviation power curve,
+       *         limited to the configured gate interval.
        *
        * @warning This function contains conditional branching and may be used
        *          during initialization, but not during residual evaluation.
@@ -876,28 +839,17 @@ namespace GridKit
         const auto residual = [this, pmech](RealT gate)
         { return initialMechanicalPower(gate, Hdam_) - pmech; };
 
-        RealT a  = Gmin_;
-        RealT b  = Gmax_;
-        RealT fa = residual(a);
-        RealT fb = residual(b);
-
-        // A value just outside the achievable range pins to the nearer gate
-        // limit when it is within the initialization tolerance of that edge.
-        if (fa > ZERO<RealT>)
+        const RealT a  = Gmin_;
+        const RealT b  = Gmax_;
+        const RealT fa = residual(a);
+        const RealT fb = residual(b);
+        if (fa >= ZERO<RealT>)
         {
-          if (fa <= INITIALIZATION_TOLERANCE)
-          {
-            return a;
-          }
-          return std::numeric_limits<RealT>::quiet_NaN();
+          return a;
         }
-        if (fb < ZERO<RealT>)
+        if (fb <= ZERO<RealT>)
         {
-          if (-fb <= INITIALIZATION_TOLERANCE)
-          {
-            return b;
-          }
-          return std::numeric_limits<RealT>::quiet_NaN();
+          return b;
         }
 
         return bisectInitialRoot(a, b, fa, fb, residual);

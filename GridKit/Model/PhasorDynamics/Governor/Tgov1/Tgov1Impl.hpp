@@ -211,15 +211,6 @@ namespace GridKit
         const ScalarT pv0    = pm0 + Dt_ * omega0;
         const ScalarT pref   = this->toSystemBase(omega0 + R_ * pv0);
 
-        const RealT pv0_value       = static_cast<RealT>(pv0);
-        const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
-        if (pv0_value < Pvmin_ - limit_tolerance || pv0_value > Pvmax_ + limit_tolerance)
-        {
-          Log::error() << "Tgov1: initial valve position is outside [Pvmin, Pvmax]. "
-                          "Check initial dispatch and valve limits\n";
-          return 1;
-        }
-
         y[XTURB] = pv0;
         y[PV]    = pv0;
 

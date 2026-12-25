@@ -231,7 +231,7 @@ None.
 
 ## Initialization
 
-REECB reconstructs a steady operating point. Arbitrary-state restart is unsupported.
+REECB preserves the supplied current commands and the configured limits.
 
 ### Input Initialization
 
@@ -246,15 +246,14 @@ REECB reconstructs a steady operating point. Arbitrary-state restart is unsuppor
 
 ### Internal Initialization
 
-Initialization resolves the steady-state quantities in dependency order; all
-internal derivatives start at zero. Initialize the component-base commands:
+All internal derivatives start at zero. The component-base commands are
 $I_p\leftarrow k_\mathrm{base}I_p^\mathrm{cmd}$ and
 $I_q\leftarrow k_\mathrm{base}I_q^\mathrm{cmd}$.
 REECB's `iclamp` helper inverts the smooth CommonMath
 [clamp](../../../../CommonMath.md#clamp) during initialization.
-At a bound, REECB uses an outward offset
-$\delta=-\ln(\text{expm1}(\mu\epsilon_\mathrm{init}/2))/\mu$ to keep the clamp error
-within $\epsilon_\mathrm{init}$; collapsed bounds return the bound.
+At or beyond a bound, REECB offsets the bound outward by
+$\delta=-\ln(\text{expm1}(\mu\epsilon_\mathrm{init}/2))/\mu$.
+Collapsed bounds return the bound.
 
 ```math
 \begin{aligned}
@@ -279,12 +278,6 @@ The current limits follow from the configured $I^{\max}$:
   I_L^\mathrm{cap} &\leftarrow \text{sqrtramp}\big((I^{\max}-h)(I^{\max}+h)\big)
 \end{aligned}
 ```
-
-The operating point is rejected if a current command exceeds its limit, if
-$P^\mathrm{ord}$ lies outside $[P^{\min},P^{\max}]$, if an active Q or V
-limiter cannot reproduce $k_\mathrm{base}Q^\mathrm{gen}$ or $V^\mathrm{meas}$,
-or if the reactive-current injection is incompatible. No limit is changed.
-PowerWorld's default `Modify Limits and Run` would widen them instead.
 
 ```math
 \begin{aligned}
@@ -330,9 +323,6 @@ give
   r_P^\mathrm{ord} &\leftarrow 0
 \end{aligned}
 ```
-
-Invalid or non-equilibrium operating points are rejected before any state,
-latch, or signal is changed.
 
 ### Output Initialization
 

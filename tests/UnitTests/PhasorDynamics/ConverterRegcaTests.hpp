@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -189,43 +190,31 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Rejected and representative admissible initialization points.
+      /// Initialization preserves the terminal current across voltage and current limits.
       TestOutcome initializationDomain()
       {
         TestStatus  success = true;
         const RealT vm      = 0.65;
 
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors from the inadmissible initialization cases below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-
-        struct RejectionCase
+        for (const RealT vr : {0.0, HALF<RealT> * kVa1, kHvrcmVoltageLimit, kHvrcmVoltageLimit + 0.1})
         {
-          const char* label;
-          RealT       vr;
-        };
-
-        const std::array<RejectionCase, 3> rejected{{
-            {"terminal voltage below VA1", HALF<RealT> * kVa1},
-            {"terminal voltage at Vhvmax", kHvrcmVoltageLimit},
-            {"zero terminal voltage", 0.0},
-        }};
-
-        for (const auto& test_case : rejected)
-        {
-          Fixture<ScalarT> fixture(makeData(), test_case.vr);
-          success *= fixture.prepare();
-          if (fixture.regca.initialize() == 0)
+          auto data                                    = makeData();
+          data.initial_values[Data::InitialValues::ir] = 0.6;
+          Fixture<ScalarT> fixture(data, vr);
+          success *= fixture.initialize();
+          success *= (fixture.evaluate() == 0);
+          success *= scalarMatches(fixture.regca.y().getData()[index(Vars::IR)], 0.6, "initial current");
+          if (vr == kHvrcmVoltageLimit)
           {
-            std::cout << "Expected rejection: " << test_case.label << "\n";
-            success = false;
+            success *= scalarMatches(fixture.regca.getResidual().getData()[index(Vars::IQEXTRA)], 0.0, "at Vhvmax");
+          }
+          for (const auto variable : Utilities::enum_values<Vars>())
+          {
+            success *= std::isfinite(fixture.regca.getResidual().getData()[index(variable)]);
           }
         }
 
-        // A finite ceiling binds only inside the LVPL ramp: with VL1 raised
-        // above the terminal voltage, an active current beyond the ramp value
-        // is rejected.
+        // LVPL remains active in the residual when the supplied current exceeds the ceiling.
         {
           auto data                    = makeData();
           data.parameters[Params::IL1] = 0.2;
@@ -234,12 +223,10 @@ namespace GridKit
           data.initial_values[Data::InitialValues::ir] = 0.6;
 
           Fixture<ScalarT> fixture(data);
-          success *= fixture.prepare();
-          if (fixture.regca.initialize() == 0)
-          {
-            std::cout << "Expected rejection: LVPL ceiling below the active current\n";
-            success = false;
-          }
+          success       *= fixture.initialize();
+          const auto* y  = fixture.regca.y().getData();
+          success       *= (y[index(Vars::IP)] > y[index(Vars::IL)]);
+          success       *= scalarMatches(y[index(Vars::IR)], 0.6, "current above LVPL");
         }
 
         // VA1 itself is an admissible LVACM boundary and the operating
@@ -330,7 +317,6 @@ namespace GridKit
           success *= scalarMatches(y[index(Vars::PBR)], 0.25, "PBR with LVPL bypassed");
         }
 
-        Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
       }
 

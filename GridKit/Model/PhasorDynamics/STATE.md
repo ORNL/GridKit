@@ -65,6 +65,9 @@ from the operating point and connected signals. The
 [`Initialization` example](../../../examples/OptimalPowerFlow/Initialization/README.md)
 can solve for these signals and include them in the state file.
 
+A device limit does not block initialization. If the supplied operating
+point exceeds a limit, the initial dynamic residual can be nonzero.
+
 `in_service` is an optional Boolean operating setting for branches and
 injection devices. It defaults to `true`. An out-of-service device
 contributes no terminal current to its connected buses.

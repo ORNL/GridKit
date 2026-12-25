@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <format>
+#include <limits>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -119,9 +120,7 @@ namespace GridKit
        * @brief Validate the ESDC1A configuration
        *
        * Checks static parameter relationships, terminal-bus association, the
-       * required field-voltage output, and attached external signals. Seed
-       * feasibility is operating-point dependent and is checked by
-       * initialize().
+       * required field-voltage output, and attached external signals.
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -200,7 +199,7 @@ namespace GridKit
        *          10 is unitless and represents 10% of the maximum regulator
        *          output.
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success, nonzero on invalid configuration or nonfinite inputs.
        */
       template <typename scalar_type, typename index_type>
       int Esdc1a<scalar_type, index_type>::initialize()
@@ -251,12 +250,10 @@ namespace GridKit
         const ScalarT vc0 = std::sqrt(Vr() * Vr() + Vi() * Vi());
 
         ret = std::isfinite(static_cast<RealT>(efd0))
-              && std::isfinite(static_cast<RealT>(vc0))
-              && vc0 > ZERO<RealT>;
+              && std::isfinite(static_cast<RealT>(vc0));
         if (!ret)
         {
-          Log::error() << "Esdc1a: initial bus-voltage magnitude must be finite and positive, "
-                          "and the field-voltage seed must be finite\n";
+          Log::error() << "Esdc1a: initial bus voltage and field voltage must be finite\n";
           return 1;
         }
 
@@ -270,27 +267,10 @@ namespace GridKit
         }
 
         const ScalarT speed_multiplier = ONE<RealT> + spd_on_ * omega0;
+        const ScalarT efdp0            = speed_multiplier == ZERO<RealT> ? ScalarT{ZERO<RealT>} : efd0 / speed_multiplier;
+        const ScalarT se0              = SB_ * Math::qramp(efdp0 - SA_);
 
-        ret = std::isfinite(static_cast<RealT>(speed_multiplier))
-              && speed_multiplier > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: speed multiplier must be finite and positive at initialization\n";
-          return 1;
-        }
-
-        const ScalarT efdp0 = efd0 / speed_multiplier;
-
-        ret = !exclim_ || efdp0 >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initial Efd' is below its enabled zero limit\n";
-          return 1;
-        }
-
-        const ScalarT se0 = SB_ * Math::qramp(efdp0 - SA_);
-
-        if (Ke_ == ZERO<RealT>)
+        if (Ke_ == ZERO<RealT> && efdp0 != ZERO<RealT>)
         {
           Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(se0))
                     / static_cast<RealT>(efdp0);
@@ -304,29 +284,12 @@ namespace GridKit
         const ScalarT vr0  = vfe0;
         const ScalarT vhv0 = vr0 / Ka_;
 
-        ret = vr0 >= Vrmin_ && vr0 <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initialized VR is outside limits\n";
-          return 1;
-        }
-
-        // An inactive high-value gate is seeded with the gate input, so the
-        // residual reproduces VHV through the same smooth maximum. UEL modes
-        // below 2 route VUEL through the gate; setDerivedParameters() derives
-        // the uel_on_ blend mask from the same threshold.
         ScalarT vll0 = vhv0;
         if (UEL_ < static_cast<IdxT>(2))
         {
-          const RealT gate_margin0 = static_cast<RealT>(vhv0 - vuel0);
-
-          ret = gate_margin0 > ZERO<RealT>;
-          if (!ret)
-          {
-            Log::error() << "Esdc1a: smooth high-value gate is active at initialization\n";
-            return 1;
-          }
-          vll0 = vuel0 + inverseRamp(gate_margin0);
+          // The smooth selector approaches VUEL asymptotically.
+          const RealT margin = std::max(static_cast<RealT>(vhv0 - vuel0), std::numeric_limits<RealT>::epsilon());
+          vll0               = vuel0 + inverseRamp(margin);
         }
 
         const ScalarT ev0   = vll0;

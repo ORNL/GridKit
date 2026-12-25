@@ -306,7 +306,6 @@ namespace GridKit
        *
        * Applies the parameter conditions documented in the README, requires a
        * terminal bus, and checks that attached command ports have linked sources.
-       * Operating-point admissibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -352,11 +351,9 @@ namespace GridKit
        *
        * @pre allocate() has completed, verify() reports no errors, and the
        *      terminal bus has been initialized.
-       * @pre \f$V_{A1} \le V_T < V_\mathrm{hv}^{\max}\f$, and with LVPL enabled
-       *      \f$I_p \le I_L\f$.
        * @post All internal derivatives are zero. Unattached command ports retain
        *       the resolved setpoints as constant commands.
-       * @return Zero on success; nonzero when the operating point is rejected.
+       * @return Zero on success, nonzero on nonfinite terminal voltage.
        */
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::initialize()
@@ -377,21 +374,9 @@ namespace GridKit
         const ScalarT vi = Vi();
         const ScalarT vt = std::sqrt(vr * vr + vi * vi);
 
-        if (vt <= ZERO<RealT>)
+        if (!std::isfinite(static_cast<RealT>(vt)))
         {
-          Log::error() << "Regca: terminal voltage magnitude must be positive at initialization\n";
-          return 1;
-        }
-        if (vt < VA1_)
-        {
-          Log::error()
-              << "Regca: terminal voltage magnitude must be at least VA1 at initialization\n";
-          return 1;
-        }
-        if (vt >= Vhvmax_)
-        {
-          Log::error()
-              << "Regca: terminal voltage magnitude must be below Vhvmax at initialization\n";
+          Log::error() << "Regca: initial terminal voltage must be finite\n";
           return 1;
         }
 
@@ -403,21 +388,18 @@ namespace GridKit
         // Resolve the component-base active current through the LVACM
         // network-interface gain.
         const ScalarT lvacm = Math::linseg(vt, VA0_, VA1_, ONE<RealT>);
-        const ScalarT ip    = this->toComponentBase(p / vt) / lvacm;
-        const ScalarT il    = Math::linseg(vt, VL0_, VL1_, IL1_)
+        ScalarT       ip{ZERO<RealT>};
+        if (vt > ZERO<RealT> && lvacm > ZERO<RealT>)
+        {
+          ip = this->toComponentBase(p / vt) / lvacm;
+        }
+        const ScalarT il = Math::linseg(vt, VL0_, VL1_, IL1_)
                            + KL_ * Math::ramp(vt - VL1_);
 
-        if (sL_ && ip > il)
-        {
-          Log::error() << "Regca: initial active current exceeds the LVPL ceiling\n";
-          return 1;
-        }
-        const ScalarT ipcmd = ip;
-
-        // Invert the HVRCM ceiling and preserve Q.
-        const RealT   margin  = Vhvmax_ - static_cast<RealT>(vt);
+        // The smooth HVRCM selector approaches its ceiling asymptotically.
+        const RealT   margin  = std::max(Vhvmax_ - static_cast<RealT>(vt), EPSILON);
         const ScalarT iqextra = static_cast<ScalarT>(margin - iramp(margin));
-        const ScalarT qnet    = this->toComponentBase(q / vt);
+        const ScalarT qnet    = vt > ZERO<RealT> ? this->toComponentBase(q / vt) : ScalarT{ZERO<RealT>};
         const ScalarT iqcmd   = qnet + iqextra;
 
         y[VM]      = vt;
@@ -431,7 +413,7 @@ namespace GridKit
         y[PBR]     = p;
         y[QBR]     = q;
 
-        ipcmd_set_ = static_cast<RealT>(this->toSystemBase(ipcmd));
+        ipcmd_set_ = static_cast<RealT>(this->toSystemBase(ip));
         iqcmd_set_ = static_cast<RealT>(this->toSystemBase(iqcmd));
 
         // The sign of the initial reactive power selects the recovery-rate limit.

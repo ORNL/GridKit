@@ -132,9 +132,9 @@ K_E^{\mathrm{eff}}
     \begin{cases}
       \dfrac{1}{E_{\mathrm{fd}}'}
       \left(\dfrac{V_R^{\max}}{10}-k_\mathrm{sat}\right)
-        & K_E=0\\
+        & K_E=0 \ \land\ E_{\mathrm{fd}}'\ne 0\\
       K_E
-        & K_E\ne 0
+        & \text{otherwise}
     \end{cases}
 \end{aligned}
 ```
@@ -258,6 +258,7 @@ the $V_{\mathrm{tr}}$ equation:
 \end{aligned}
 ```
 
+A zero speed multiplier gives $E_{\mathrm{fd}}'=0$ at initialization.
 All internal derivatives initialize to zero.
 
 ## Monitors

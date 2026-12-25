@@ -166,10 +166,10 @@ derivatives to zero and computes the steady-state voltage reference.
 \end{aligned}
 ```
 
-Initialization requires $M_{\mathrm{src}}\ne 0$ and
-$E_{\mathrm{fd}}^{\min}\le E_{\mathrm{fd}}'\le E_{\mathrm{fd}}^{\max}$.
-`iclamp` inverts the smooth clamp. At either limit it returns a finite
-input that reproduces $E_{\mathrm{fd}}'$ to roundoff.
+A zero source multiplier gives $E_{\mathrm{fd}}'=0$ at initialization.
+For $T_E=0$, `iclamp` uses a finite input for the nearest limit when
+$E_{\mathrm{fd}}'$ reaches or crosses a limit. The machine's field voltage
+is preserved.
 
 ## Monitors
 

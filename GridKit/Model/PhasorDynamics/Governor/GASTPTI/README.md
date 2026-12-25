@@ -179,7 +179,7 @@ None.
   V_T
     &\leftarrow A_T+K_T(A_T-x_F) \\
   m_T
-    &\leftarrow V_T-x_F
+    &\leftarrow \max(V_T-x_F,\epsilon_\mathrm{mach})
 \end{aligned}
 ```
 
@@ -193,28 +193,18 @@ s^{\mathrm{valve}}
 ```
 
 ```math
-(V_{D},V)
-  \leftarrow
-  \begin{cases}
-    (
-      V_T-\text{iramp}\!(m_T),
-      x_F
-    )
-      & s^{\mathrm{valve}}=1 \\
-    (
-      x_F,
-      \text{min}\!(x_F,V_T)
-    )
-      & s^{\mathrm{valve}}=0
-  \end{cases}
+\begin{aligned}
+  V_D &\leftarrow
+    \begin{cases}
+      x_F + m_T - \text{iramp}\!(m_T) & s^{\mathrm{valve}}=1 \\
+      x_F & s^{\mathrm{valve}}=0
+    \end{cases} \\
+  V &\leftarrow \text{min}\!(V_D,V_T)
+\end{aligned}
 ```
 
-When $s^{\mathrm{valve}}=1$, initialization requires a finite positive
-$m_T$ so `iramp` is defined. All candidates are validated before state,
-derivatives, or signals are changed; failed initialization is atomic.
-
-A fuel flow outside $[V^{\min},V^{\max}]$ is rejected. The limits are not
-changed. PowerWorld's default `Modify Limits and Run` would widen them instead.
+Initialization preserves the supplied mechanical power and the configured
+valve limits. The floor on $m_T$ keeps the selector inverse finite.
 
 ### Output Initialization
 

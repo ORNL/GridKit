@@ -369,26 +369,20 @@ namespace GridKit
         // Use EVERYTHING to inspect those diagnostics.
         Log::setVerbosity(Log::Verbosity::NONE);
 
-        struct RejectionCase
+        // With a 0.8 fuel flow these temperature margins are zero and negative.
+        for (const RealT at : {0.8, 0.0})
         {
-          const char* label;
-          RealT       at;
-          RealT       pmech;
-        };
-
-        // makeResidualData() halves the power base, so a 0.4 seed is a 0.8
-        // component-base fuel flow.
-        const std::array<RejectionCase, 2> rejected{{
-            {"temperature-gate margin at equality", 0.8, 0.4},
-            {"temperature-gate margin negative", 0.0, 0.4},
-        }};
-
-        for (const auto& test_case : rejected)
-        {
-          auto data                    = makeResidualData();
-          data.parameters[Params::At]  = test_case.at;
-          success                     *= initializationRejectedAtomically(
-              data, test_case.pmech, test_case.label);
+          auto data                   = makeResidualData();
+          data.parameters[Params::At] = at;
+          Fixture<ScalarT> fixture(data);
+          success *= fixture.initialize(0.4);
+          success *= scalarPreserved(fixture.pmech(), 0.4, "temperature limit");
+          success *= (fixture.evaluate() == 0);
+          success *= std::isfinite(fixture.gastpti.y().getData()[index(Internal::VLV)]);
+          if (at == 0.8)
+          {
+            success *= allResidualsZero(fixture.gastpti);
+          }
         }
 
         // An invalid configuration is rejected before any state is written.
@@ -454,10 +448,13 @@ namespace GridKit
 
         // makeResidualData() sets Vmin = 0.05 and Vmax = 1.1 on a halved
         // power base.
-        success *= initializationRejectedAtomically(
-            makeResidualData(), 0.6, "fuel flow above Vmax");
-        success *= initializationRejectedAtomically(
-            makeResidualData(), 0.0, "fuel flow below Vmin");
+        for (const RealT pmech : {0.0, 0.6})
+        {
+          Fixture<ScalarT> fixture(makeResidualData());
+          success *= fixture.initialize(pmech);
+          success *= scalarPreserved(fixture.pmech(), pmech, "valve limit");
+          success *= stateMatches(fixture.gastpti, {{Internal::XFLOW, 2.0 * pmech}}, "valve limit");
+        }
 
         struct EqualLimitTemperatureCase
         {
@@ -493,10 +490,10 @@ namespace GridKit
         }
 
         // An unattached reference retains its last successful latch when a
-        // later active reinitialization is rejected.
+        // later seed is nonfinite.
         Fixture<ScalarT> fallback_reinitialize(makeResidualData());
         success *= fallback_reinitialize.initialize(0.4);
-        fallback_reinitialize.seedPmech(1.0);
+        fallback_reinitialize.seedPmech(std::numeric_limits<RealT>::infinity());
         success *= (fallback_reinitialize.gastpti.initialize() != 0);
         fallback_reinitialize.seedPmech(0.4);
         success *= (fallback_reinitialize.evaluate() == 0);

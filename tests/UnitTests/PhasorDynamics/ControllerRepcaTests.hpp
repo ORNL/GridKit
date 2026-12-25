@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <initializer_list>
 #include <iomanip>
 #include <iostream>
@@ -451,16 +452,16 @@ namespace GridKit
 
         const auto data = makeInitializationData();
 
-        struct RejectionCase
+        struct CommandCase
         {
           const char* label;
           RealT       qext;
           RealT       pext;
         };
 
-        const RealT                        nan      = std::numeric_limits<RealT>::quiet_NaN();
-        const RealT                        infinity = std::numeric_limits<RealT>::infinity();
-        const std::array<RejectionCase, 4> rejection_cases{{
+        const RealT                      nan      = std::numeric_limits<RealT>::quiet_NaN();
+        const RealT                      infinity = std::numeric_limits<RealT>::infinity();
+        const std::array<CommandCase, 4> rejection_cases{{
             {"nonfinite qext", infinity, 0.45},
             {"nonfinite pext", 0.25, infinity},
             {"nan qext", nan, 0.45},
@@ -701,7 +702,7 @@ namespace GridKit
         }
 
         // The base ratio doubles each command into the PI output.
-        const std::array<RejectionCase, 4> limit_cases{{
+        const std::array<CommandCase, 4> limit_cases{{
             {"reactive PI output below Qmin", -0.5, 0.45},
             {"reactive PI output above Qmax", 0.9, 0.45},
             {"active PI output below Pmin", 0.25, -0.1},
@@ -710,10 +711,17 @@ namespace GridKit
 
         for (const auto& test_case : limit_cases)
         {
-          success *= initializationRejectedAtomically(data,
-                                                      test_case.qext,
-                                                      test_case.pext,
-                                                      test_case.label);
+          Fixture<ScalarT> fixture(data, 0.8, 0.6);
+          fixture.attachAllInputs();
+          setInitializationInputs(fixture);
+          success *= fixture.initialize(test_case.qext, test_case.pext);
+          success *= scalarMatches(fixture.qext(), test_case.qext, test_case.label);
+          success *= scalarMatches(fixture.pext(), test_case.pext, test_case.label);
+          success *= (fixture.repca.evaluateResidual() == 0);
+          for (const auto variable : Utilities::enum_values<Vars>())
+          {
+            success *= std::isfinite(fixture.repca.getResidual().getData()[index(variable)]);
+          }
         }
 
         // With frequency control disabled the active PI output follows the
@@ -722,10 +730,11 @@ namespace GridKit
         disabled_data.parameters[Params::Freqflag] = false;
         disabled_data.parameters[Params::Pmax]     = 0.5;
 
-        success *= initializationRejectedAtomically(disabled_data,
-                                                    0.25,
-                                                    0.45,
-                                                    "measured power above Pmax");
+        Fixture<ScalarT> disabled(disabled_data, 0.8, 0.6);
+        disabled.attachAllInputs();
+        setInitializationInputs(disabled);
+        success *= disabled.initialize(0.25, 0.45);
+        success *= scalarMatches(disabled.qext(), 0.25, "measured power above Pmax");
 
         Log::setVerbosity(previous_verbosity);
         return success.report(__func__);

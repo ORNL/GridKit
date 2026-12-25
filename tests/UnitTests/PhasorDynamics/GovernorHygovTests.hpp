@@ -360,66 +360,21 @@ namespace GridKit
         // Use EVERYTHING to inspect those diagnostics.
         Log::setVerbosity(Log::Verbosity::NONE);
 
-        const ExternalRows inputs{{External::speed, 0.0}, {External::pref, 77.0}, {External::paux, 0.02}};
-
-        success *= initializationRejectedAtomically(
-            makeResidualData(),
-            -0.3,
-            inputs,
-            "mechanical power below the gate curve");
-
-        const auto negative_power_curve = withParameters(
-            makeData(),
-            {{Params::Pgv0, -1.0},
-             {Params::Pgv1, -0.8},
-             {Params::Pgv2, -0.6},
-             {Params::Pgv3, -0.4},
-             {Params::Pgv4, -0.2},
-             {Params::Pgv5, 0.0}});
-        success *= initializationRejectedAtomically(
-            negative_power_curve,
-            0.0,
-            inputs,
-            "mechanical power above the gate curve");
-
-        // 4.5 MW on the system base is 2.5 pu on a 1.8 MW turbine base, above
-        // the power at Gmax and the configured dam head.
-        success *= initializationRejectedAtomically(
-            withParameters(makeData(), {{Params::Trate, 1.8}, {Params::At, 1.25}, {Params::Qnl, 0.07}}),
-            0.045,
-            inputs,
-            "mechanical power above the gate limit at Hdam");
-
-        struct GateLimitCase
+        // A 0.4 seed needs a gate near 0.57, outside both intervals.
+        for (const auto& [parameter, limit] : {std::pair{Params::Gmax, 0.5}, std::pair{Params::Gmin, 0.7}})
         {
-          const char* label;
-          Params      limit_parameter;
-          RealT       limit;
-        };
-
-        // A 0.4 seed needs a gate near 0.57, outside each interval below.
-        const std::array<GateLimitCase, 2> gate_limit_cases{{
-            {"gate above Gmax", Params::Gmax, 0.5},
-            {"gate below Gmin", Params::Gmin, 0.7},
-        }};
-
-        for (const auto& test_case : gate_limit_cases)
-        {
-          success *= initializationRejectedAtomically(
-              withParameters(makeResidualData(), {{test_case.limit_parameter, test_case.limit}}),
-              0.4,
-              inputs,
-              test_case.label);
+          Fixture<ScalarT> fixture(makeResidualData(), {{parameter, limit}});
+          success *= fixture.initialize(0.4);
+          success *= scalarMatches(fixture.pmech(), 0.4, "preserved mechanical power");
+          success *= stateMatches(fixture.hygov, {{Internal::C, limit}, {Internal::G, limit}}, "gate limit");
         }
 
-        // Initialization supports only a zero speed deviation; a moving
-        // machine would need a multi-root gate search.
-        success *= initializationRejectedAtomically(makeResidualData(),
-                                                    0.4,
-                                                    {{External::speed, 0.03},
-                                                     {External::pref, 77.0},
-                                                     {External::paux, 0.02}},
-                                                    "nonzero initial speed deviation");
+        Fixture<ScalarT> moving(makeResidualData());
+        moving.attachAllInputs();
+        moving.input(External::speed)  = 0.03;
+        success                       *= moving.initialize(0.4);
+        success                       *= scalarMatches(moving.pmech(), 0.4, "nonzero initial speed deviation");
+        success                       *= scalarMatches(moving.input(External::speed), 0.03, "preserved speed");
 
         // An invalid configuration is rejected before any state is written.
         Fixture<ScalarT> invalid_fixture(makeResidualData(), {{Params::Rtemp, 0.0}});
@@ -475,16 +430,13 @@ namespace GridKit
         success *= (upper_edge.evaluate() == 0);
         success *= allResidualsZero(upper_edge.hygov);
 
-        success *= initializationRejectedAtomically(
-            makeData(),
-            p_min - 2.0 * kTol,
-            inputs,
-            "twice the tolerance below the achievable minimum");
-        success *= initializationRejectedAtomically(
-            makeData(),
-            p_max + 2.0 * kTol,
-            inputs,
-            "twice the tolerance above the achievable maximum");
+        for (const RealT pmech : {-0.3, 1.3})
+        {
+          Fixture<ScalarT> fixture(makeData());
+          success *= fixture.initialize(pmech);
+          success *= scalarMatches(fixture.pmech(), pmech, "power outside the gate curve");
+          success *= stateMatches(fixture.hygov, {{Internal::G, pmech < p_min ? 0.0 : 1.0}}, "gate endpoint");
+        }
 
         const RealT nan      = std::numeric_limits<RealT>::quiet_NaN();
         const RealT infinity = std::numeric_limits<RealT>::infinity();

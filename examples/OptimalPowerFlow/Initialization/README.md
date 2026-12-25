@@ -4,6 +4,11 @@
 of a PhasorDynamics case and writes bus voltages, terminal currents, branch
 settings and signal values for `DynamicSimulation`.
 
+Ipopt stops at the first feasible dispatch. The maximum violation of the
+unscaled equations and bounds must be within `constr_viol_tol` (default
+$10^{-6}$). The same tolerance applies to supplied signals. The squared
+current objective guides the solve without requiring optimality.
+
 Supply `Vr` and `Vi` for at least one bus per island and every `BusInfinite`.
 Give `p` and `q` for each `LoadZIP`. A `LoadZ` uses its case impedance.
 Optional control inputs such as `pref` and `vref` constrain the dispatch.
@@ -12,6 +17,10 @@ redundant specifications. Subsystems and out-of-service branches are unsupported
 
 `--voltage-min` and `--voltage-max` limit the voltage of each bus not in the
 input state, 0.9 and 1.1 p.u. by default.
+
+For a new dispatch, `--voltage-guess-file previous.state.json` starts the
+solve from the previous bus voltages. Only voltages in `--state-file` are
+fixed. Buses missing from both files start at $1+j0$ p.u.
 
 ## TwoBusZipLoad
 

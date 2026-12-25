@@ -164,9 +164,9 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        bool invertClamp(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
+        ScalarT invertClamp(ScalarT output, RealT lower, RealT upper) const;
 
-        bool invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
+        ScalarT invertDeadband(ScalarT output, RealT lower, RealT upper) const;
 
         static RealT logOneMinusExp(RealT x);
 

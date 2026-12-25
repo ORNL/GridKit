@@ -223,7 +223,8 @@ The state `ir` and `ii` default to zero.
 
 ### Internal Initialization
 
-Initialization requires $V_{A1}\le V_T<V_\mathrm{hv}^{\max}$ and, with LVPL enabled, $I_p\le I_L$.
+Initialization preserves the supplied terminal current. A zero denominator
+in a current calculation gives a zero initial value for that term.
 All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) defines `iramp`.
 
 ```math
@@ -235,7 +236,8 @@ All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) def
   I_L &\leftarrow \text{linseg}(V_T;V_{L0},V_{L1},I_{L1})
     +K_L\,\text{ramp}(V_T-V_{L1}) \\
   I_p &\leftarrow \dfrac{k_\mathrm{base}P^\mathrm{br}}{V_T\,\text{linseg}(V_T;V_{A0},V_{A1},1)} \\
-  I_q^\mathrm{extra} &\leftarrow V_\mathrm{hv}^{\max}-V_T-\text{iramp}(V_\mathrm{hv}^{\max}-V_T) \\
+  m &\leftarrow \max(V_\mathrm{hv}^{\max}-V_T,\epsilon_\mathrm{mach}) \\
+  I_q^\mathrm{extra} &\leftarrow m-\text{iramp}(m) \\
   I_q &\leftarrow \dfrac{k_\mathrm{base}Q^\mathrm{br}}{V_T}+I_q^\mathrm{extra}
 \end{aligned}
 ```

@@ -265,7 +265,7 @@ REPCA reconstructs a steady operating point; arbitrary-state restart is unsuppor
 `invertDeadband`, which recover inputs for the smooth CommonMath
 [clamp](../../../../CommonMath.md#clamp) and
 [Type II deadband](../../../../CommonMath.md#type-ii-deadband) functions.
-Within $10^{-12}$ of a clamp bound, REPCA uses that
+At, beyond, or within $10^{-12}$ of a clamp bound, REPCA uses that
 bound moved outward by $0.1$; intervals of width at most $10^{-12}$ return
 $\ell$. Deadband outputs within $10^{-12}$ of zero use the midpoint; other
 values are inverted by bisection.
@@ -303,14 +303,8 @@ values are inverted by bisection.
 \end{aligned}
 ```
 
-An initial PI output outside its configured limits is rejected. The limits are
-not changed. PowerWorld's default `Modify Limits and Run` would widen them
-instead.
-
-Initialization rejects an operating point if a required input or derived value
-is not finite.
-
-Initialization is atomic; candidates are validated before state or signal writes.
+REPCA preserves the supplied commands even when they exceed a PI limit.
+It checks for nonfinite values before writing states or signals.
 
 ### Output Initialization
 
