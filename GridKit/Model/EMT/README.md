@@ -77,8 +77,10 @@ It then checks the signal outputs, phase current balances and assembled residual
 
 [LoadZ](Component/Load/LoadZ/README.md) illustrates a model whose parameters set
 its layout, and [Pll](Operators/Reference/Pll/README.md) a fixed-layout model.
+[Controllers](Component/Controller/README.md) share their EMT adapter and keep
+each model's ratings and manifest in its own header.
 
-Each model is implemented in four files. Use standard containers for case
+Each other model is implemented in four files. Use standard containers for case
 data, `LinearAlgebra::Vector` for runtime arrays and `std::array` for fixed
 sizes.
 - `MyModel.hpp`: internal variables and declaration.

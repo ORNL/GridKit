@@ -19,6 +19,18 @@
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Controller/Esdc1a.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Esst1a.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Esst4b.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Exst1Pti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/GastPti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ggov1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Hygov.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeeg1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeest.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeet1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/SexsPti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Tgov1.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
@@ -50,9 +62,21 @@ namespace GridKit
                                         LoadRLC<ScalarT, IdxT>,
                                         LoadZ<ScalarT, IdxT>,
 #ifdef GRIDKIT_ENABLE_ENZYME
+                                        Esdc1a<ScalarT, IdxT>,
+                                        Esst1a<ScalarT, IdxT>,
+                                        Esst4b<ScalarT, IdxT>,
+                                        Exst1Pti<ScalarT, IdxT>,
+                                        GastPti<ScalarT, IdxT>,
+                                        Ggov1<ScalarT, IdxT>,
+                                        Hygov<ScalarT, IdxT>,
+                                        Ieeeg1<ScalarT, IdxT>,
+                                        Ieeest<ScalarT, IdxT>,
+                                        Ieeet1<ScalarT, IdxT>,
                                         Machine<ScalarT, IdxT>,
                                         Pll<ScalarT, IdxT>,
                                         Pmu<ScalarT, IdxT>,
+                                        SexsPti<ScalarT, IdxT>,
+                                        Tgov1<ScalarT, IdxT>,
                                         Transformer<ScalarT, IdxT>,
 #endif
                                         Switch<ScalarT, IdxT>,

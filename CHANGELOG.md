@@ -48,6 +48,7 @@
 - Added the EMT `Switch` model and IDA root handling for opening each phase at its current zero.
 - Added `TransientSimulation` with signal events and reference comparisons, and the ThreeBusBasic EMT example.
 - Added the EMT `LoadRLC`, `Transformer` and `Machine` models.
+- Added shared controller equations and EMT components for synchronous machine governors, exciters and stabilizers.
 
 ## v0.2
 

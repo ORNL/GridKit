@@ -54,6 +54,7 @@ Model | Required initial values
 `Switch` | `i12`, phase currents from bus 1 to bus 2 [A], and `open`, 1 open or 0 closed for each phase
 `Transformer` | `i12`, series currents from node 1 to node 2 [p.u. on the transformer rating]
 `VoltageSource` | `i`, phase currents injected into the bus [A]
+[Controllers](Component/Controller/README.md) | All signal inputs and outputs by port name
 
 Supply each signal input and output under its port name, even when the case
 leaves the port open. Real values are constants unless the model specifies
