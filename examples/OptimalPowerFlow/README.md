@@ -3,6 +3,7 @@
 | Examples | Purpose |
 | --- | --- |
 | [EconomicDispatch](EconomicDispatch/README.md) | AC optimal power flow of the cases in `cases/OptimalPowerFlow/`. |
+| [Initialization](Initialization/README.md) | Complete initial state of a PhasorDynamics case. |
 
 ## Running a Study
 
@@ -14,6 +15,6 @@ cd /path/to/install/share/gridkit/examples/OptimalPowerFlow/EconomicDispatch
 /path/to/install/bin/EconomicDispatch --case-file IEEE39.case.json
 ```
 
-`--solver-tolerance` sets the Ipopt tolerance, 1e-6 by default. With
-`--reference-cost` in \$/h, the study fails when the cost differs from it by
-more than `--tolerance`, relative, 1e-6 by default.
+In `EconomicDispatch`, `--solver-tolerance` sets the Ipopt tolerance, 1e-6 by
+default. With `--reference-cost` in \$/h, the study fails when the cost differs
+from it by more than `--tolerance`, relative, 1e-6 by default.

@@ -5,9 +5,11 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <numeric>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -124,6 +126,28 @@ namespace GridKit
       /// Read and add to the blocks of `component` from `offset` at `port`
       int connect(IdxT port, Component& component, const Block& offset = {});
 
+      /// Power base of the network [VA]
+      virtual void setSystemBase(RealT va_system_base)
+      {
+        va_system_base_ = va_system_base;
+      }
+
+      /// Fix one variable at its specified value after initialization
+      void fixVariable(IdxT index, RealT value)
+      {
+        if (index >= x_lower_.getSize())
+        {
+          throw std::out_of_range("Invalid variable index for " + id_);
+        }
+        auto& lower = x_lower_.getData()[index];
+        auto& upper = x_upper_.getData()[index];
+        if (!std::isfinite(value) || value < lower || value > upper)
+        {
+          throw std::invalid_argument(id_ + ": fixed value must be finite and within the variable bounds");
+        }
+        lower = upper = value;
+      }
+
       /// Nothing to allocate, since the system binds a component to its blocks
       int allocate() override
       {
@@ -214,6 +238,33 @@ namespace GridKit
       /// Sizes from the enumerations of `ModelT`
       template <ComponentKernels<scalar_type, index_type> ModelT>
       Component(std::type_identity<ModelT>, std::string id);
+
+      /// Power base of the equipment [VA]
+      void setComponentBase(RealT va_component_base)
+      {
+        va_component_base_ = va_component_base;
+      }
+
+      template <typename ValueT>
+      ValueT toComponentBase(ValueT value) const
+      {
+        return value * (va_system_base_ / va_component_base_);
+      }
+
+      template <typename ValueT>
+      ValueT toSystemBase(ValueT value) const
+      {
+        return value * (va_component_base_ / va_system_base_);
+      }
+
+      RealT va_system_base_{100.0e6};
+      RealT va_component_base_{ZERO<RealT>};
+
+      /// Contribution to an external constraint after evaluateConstraints()
+      const ScalarT& externalConstraint(IdxT index) const
+      {
+        return local_g_.getData()[size_.constraints + index];
+      }
 
       // Enzyme derivatives of the derived model
 
