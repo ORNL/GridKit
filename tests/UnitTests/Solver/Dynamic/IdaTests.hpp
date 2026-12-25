@@ -600,7 +600,7 @@ namespace GridKit
         TestStatus success = true;
 
         Model::AlgebraicErrorControlEvaluator<ScalarT, IdxT> model;
-        Ida<ScalarT, IdxT> ida(&model);
+        Ida<ScalarT, IdxT>                                   ida(&model);
         ida.setSuppressAlgebraicErrors(true);
         ida.setTolerance(1.0e-6);
         ida.setJacobianUpdateThreshold(0.1);

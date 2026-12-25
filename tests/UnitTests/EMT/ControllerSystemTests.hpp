@@ -80,8 +80,8 @@ namespace GridKit
             R"({"class": "Esst4b", "id": "EX", "ports": {"bus": 1, "ifd": 1, "i": 2, "efd": 3},
                 "params": {"V": 1.0, "S": 1.0, "Ki": 1.0, "Kc": 0.25}})"));
 
-        const auto system = makeSystem(data.dump().c_str());
-        success *= system != nullptr;
+        const auto system  = makeSystem(data.dump().c_str());
+        success           *= system != nullptr;
         if (!success)
         {
           return success.report(__func__);
