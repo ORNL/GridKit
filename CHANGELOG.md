@@ -41,6 +41,9 @@
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
 - Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
 - Added the SCRX exciter model.
+- Added `Model::Signal` and `Model::SignalSet` for sharing solver variables
+  and system inputs between components.
+- Added a steady-state model of `Genrou` to `OptimalPowerFlow`. The `Initialization` example writes a PhasorDynamics state file from a bus voltage and each `LoadZIP`'s power.
 
 ## v0.2
 

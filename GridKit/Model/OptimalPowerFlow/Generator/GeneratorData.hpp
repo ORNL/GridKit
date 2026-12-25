@@ -26,14 +26,29 @@ namespace GridKit
       in_service, ///< \f$u\f$ Service status
     };
 
-    /// Ports of a generator
-    enum class GeneratorPorts : size_t
+    /// Buses of a generator
+    enum class GeneratorBuses : size_t
     {
       bus, ///< Port bus
     };
 
+    /// Signal inputs of a generator
+    enum class GeneratorSignalInputs : size_t
+    {
+    };
+
+    /// Signal outputs of a generator
+    enum class GeneratorSignalOutputs : size_t
+    {
+    };
+
     /// Data of a `Generator`
     template <typename real_type, typename index_type>
-    using GeneratorData = ComponentData<real_type, index_type, GeneratorParameters, GeneratorPorts>;
+    using GeneratorData = ComponentData<real_type,
+                                        index_type,
+                                        GeneratorParameters,
+                                        GeneratorBuses,
+                                        GeneratorSignalInputs,
+                                        GeneratorSignalOutputs>;
   } // namespace OptimalPowerFlow
 } // namespace GridKit

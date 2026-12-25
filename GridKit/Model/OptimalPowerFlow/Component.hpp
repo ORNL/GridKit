@@ -5,9 +5,12 @@
 
 #pragma once
 
+#include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <limits>
-#include <numeric>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -16,6 +19,7 @@
 #include <GridKit/LinearAlgebra/Vector/Vector.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
+#include <GridKit/Model/Signal/Signal.hpp>
 #include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -30,6 +34,15 @@ namespace GridKit
     template <typename RealT>
     inline constexpr RealT UNBOUNDED = std::numeric_limits<RealT>::infinity();
 
+    /// Variables that a component reads at each of its buses, the voltage
+    inline constexpr std::size_t NUM_BUS_VARIABLES{2};
+
+    /// Constraints that a component adds to at each of its buses, the power balance
+    inline constexpr std::size_t NUM_BUS_CONSTRAINTS{2};
+
+    template <typename scalar_type, typename index_type>
+    class Bus;
+
     template <typename scalar_type, typename index_type>
     class Component;
 
@@ -37,8 +50,11 @@ namespace GridKit
     class SystemModel;
 
     /**
-     * @brief Layout of a component model: enumerations whose port counts add
-     * up, and `final`, so Enzyme calls the kernels directly
+     * @brief Layout of a component model, `final` so Enzyme calls the kernels
+     * directly
+     *
+     * The external variables are the voltage at each bus, then each signal
+     * input. The external constraints are the power balance of each bus.
      */
     template <typename ModelT, typename ScalarT, typename IdxT>
     concept ComponentKernels =
@@ -48,15 +64,18 @@ namespace GridKit
         && Utilities::SizedEnum<typename ModelT::ExternalVariablesT>
         && Utilities::SizedEnum<typename ModelT::InternalConstraintsT>
         && Utilities::SizedEnum<typename ModelT::ExternalConstraintsT>
-        && ModelT::NUM_PORT_VARIABLES.size() == ModelT::NUM_PORT_CONSTRAINTS.size()
-        && std::accumulate(ModelT::NUM_PORT_VARIABLES.begin(), ModelT::NUM_PORT_VARIABLES.end(), std::size_t{0})
-               == Utilities::enum_size<typename ModelT::ExternalVariablesT>()
-        && std::accumulate(ModelT::NUM_PORT_CONSTRAINTS.begin(), ModelT::NUM_PORT_CONSTRAINTS.end(), std::size_t{0})
-               == Utilities::enum_size<typename ModelT::ExternalConstraintsT>();
+        && Utilities::SizedEnum<typename ModelT::BusesT>
+        && Utilities::SizedEnum<typename ModelT::SignalInputsT>
+        && Utilities::enum_size<typename ModelT::ExternalVariablesT>()
+               == NUM_BUS_VARIABLES * Utilities::enum_size<typename ModelT::BusesT>()
+                      + Utilities::enum_size<typename ModelT::SignalInputsT>()
+        && Utilities::enum_size<typename ModelT::ExternalConstraintsT>()
+               == NUM_BUS_CONSTRAINTS * Utilities::enum_size<typename ModelT::BusesT>();
 
     /**
      * @brief Optimal power flow component, which views its blocks of the
-     * system vectors and reads and adds to those of the components at its ports
+     * system vectors, reads the voltage and adds to the power balance of its
+     * buses, and reads its signal inputs
      */
     template <typename scalar_type, typename index_type>
     class Component : public Model::OptimizationEvaluator<scalar_type, index_type>
@@ -72,6 +91,8 @@ namespace GridKit
       using VectorT      = LinearAlgebra::Vector<ScalarT, IdxT>;
       using RealVectorT  = LinearAlgebra::Vector<RealT, IdxT>;
       using IndexVectorT = LinearAlgebra::Vector<IdxT, IdxT>;
+      using BusT         = Bus<ScalarT, IdxT>;
+      using SignalT      = Model::Signal<IdxT>;
 
     public:
       /// Numbers of variables and constraints, or the first index of each
@@ -86,14 +107,6 @@ namespace GridKit
           constraints += other.constraints;
           return *this;
         }
-      };
-
-      /// Blocks of `component` that a port reads and adds to
-      struct Port
-      {
-        Block      size;
-        Component* component{nullptr};
-        Block      offset{};
       };
 
       /// Derivative entries in global indices, with room for the dense local block
@@ -121,8 +134,33 @@ namespace GridKit
       /// Every problem with the parameters
       virtual Model::ConfigurationChecks verify() const = 0;
 
-      /// Read and add to the blocks of `component` from `offset` at `port`
-      int connect(IdxT port, Component& component, const Block& offset = {});
+      /// Connect `bus` to a bus port
+      int connect(IdxT port, const BusT& bus);
+
+      /// Connect `signal` to a signal input
+      int connect(IdxT input, const SignalT& signal);
+
+      /// Power base of the network [VA]
+      virtual void setSystemBase(RealT va_system_base)
+      {
+        va_system_base_ = va_system_base;
+      }
+
+      /// Fix one variable at its specified value after initialization
+      void fixVariable(IdxT index, RealT value)
+      {
+        if (index >= x_lower_.getSize())
+        {
+          throw std::out_of_range("Invalid variable index for " + id_);
+        }
+        auto& lower = x_lower_.getData()[index];
+        auto& upper = x_upper_.getData()[index];
+        if (!std::isfinite(value) || value < lower || value > upper)
+        {
+          throw std::invalid_argument(id_ + ": fixed value must be finite and within the variable bounds");
+        }
+        lower = upper = value;
+      }
 
       /// Nothing to allocate, since the system binds a component to its blocks
       int allocate() override
@@ -180,7 +218,7 @@ namespace GridKit
       {
       }
 
-      /// Contributions `g` to the constraints at each port, in port order
+      /// Contributions `g` to the constraints at each bus, in bus order
       virtual void externalConstraints([[maybe_unused]] const ScalarT* x,
                                        [[maybe_unused]] const ScalarT* external,
                                        [[maybe_unused]] ScalarT*       g) const
@@ -190,11 +228,6 @@ namespace GridKit
       const std::string& id() const
       {
         return id_;
-      }
-
-      const std::vector<Port>& ports() const
-      {
-        return ports_;
       }
 
       const CooBuffer& jacobianEntries() const
@@ -214,6 +247,51 @@ namespace GridKit
       /// Sizes from the enumerations of `ModelT`
       template <ComponentKernels<scalar_type, index_type> ModelT>
       Component(std::type_identity<ModelT>, std::string id);
+
+      /// Signal of the internal variables from `index`, for a component of a system
+      SignalT internalSignal(IdxT index, IdxT size = 1) const
+      {
+        return SignalT::variable(offset_.variables + index, size);
+      }
+
+      /// Signal connected to a signal input
+      const SignalT& inputSignal(IdxT input) const
+      {
+        return signal_inputs_.at(input).value();
+      }
+
+      /// System index of an internal constraint, for a component of a system
+      IdxT constraintIndex(IdxT index) const
+      {
+        return offset_.constraints + index;
+      }
+
+      /// Power base of the equipment [VA]
+      void setComponentBase(RealT va_component_base)
+      {
+        va_component_base_ = va_component_base;
+      }
+
+      template <typename ValueT>
+      ValueT toComponentBase(ValueT value) const
+      {
+        return value * (va_system_base_ / va_component_base_);
+      }
+
+      template <typename ValueT>
+      ValueT toSystemBase(ValueT value) const
+      {
+        return value * (va_component_base_ / va_system_base_);
+      }
+
+      RealT va_system_base_{100.0e6};
+      RealT va_component_base_{ZERO<RealT>};
+
+      /// Contribution to an external constraint after evaluateConstraints()
+      const ScalarT& externalConstraint(IdxT index) const
+      {
+        return local_g_.getData()[size_.constraints + index];
+      }
 
       // Enzyme derivatives of the derived model
 
@@ -265,11 +343,13 @@ namespace GridKit
 
       static void keepLowerTriangle(CooBuffer& entries);
 
-      std::string       id_;
-      std::vector<Port> ports_;
-      Block             size_;   ///< Internal sizes
-      Block             offset_; ///< Global index of each internal block
-      bool              bound_{false};
+      std::string id_;
+      Block       size_;            ///< Internal sizes
+      Block       offset_;          ///< Global index of each internal block
+      Component*  system_{nullptr}; ///< Owner of the system vectors after `allocate()`
+
+      std::vector<const BusT*>            bus_ports_;     ///< Bus at each bus port
+      std::vector<std::optional<SignalT>> signal_inputs_; ///< Signal at each signal input
 
       VectorT      local_x_;            ///< Internal, then external variables
       VectorT      local_g_;            ///< Internal, then external contributions

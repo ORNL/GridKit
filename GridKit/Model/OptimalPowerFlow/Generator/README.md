@@ -41,7 +41,9 @@ $Q$    | [p.u.] | Reactive power into the bus |
 
 ### External Variables
 
-None.
+Symbol                         | Units  | Description | Note
+-------------------------------|--------|-------------|---------
+$V_\mathrm{r}$, $V_\mathrm{i}$ | [p.u.] | Bus voltage | Not used
 
 ## Model Equations
 
@@ -79,7 +81,7 @@ Q^{\min} &\le Q \le Q^{\max}
 
 ### External Constraints
 
-Power into the bus, added to its balance:
+Power injection terms that enter the power balance of the bus:
 
 ```math
 \begin{aligned}

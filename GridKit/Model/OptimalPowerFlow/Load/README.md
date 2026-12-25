@@ -59,8 +59,8 @@ None.
 
 ### External Constraints
 
-With $|V| = \sqrt{V_\mathrm{r}^2 + V_\mathrm{i}^2}$, power into the bus, added
-to its balance:
+With $|V| = \sqrt{V_\mathrm{r}^2 + V_\mathrm{i}^2}$, power injection terms that
+enter the power balance of the bus:
 
 ```math
 \begin{aligned}

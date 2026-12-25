@@ -100,7 +100,7 @@ P_2^2 + Q_2^2 &\le (S^{\max})^2
 
 ### External Constraints
 
-Power into each bus, added to its balance:
+Power injection terms that enter the power balance of each bus:
 
 ```math
 \begin{aligned}

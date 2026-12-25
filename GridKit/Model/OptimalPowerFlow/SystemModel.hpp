@@ -13,9 +13,9 @@
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
+#include <GridKit/Model/Signal/SignalSet.hpp>
 
 namespace GridKit
 {
@@ -24,8 +24,9 @@ namespace GridKit
     /**
      * @brief AC optimal power flow in Cartesian coordinates
      *
-     * `allocate()` gives each component a contiguous block of the system
-     * vectors. Each evaluation loops over the components, which gather,
+     * Each component has a contiguous block of the system vectors, in the order
+     * in which the components are added, followed by one variable for each open
+     * signal input. Each evaluation loops over the components, which gather,
      * evaluate, and scatter as described in ComponentImpl.hpp.
      *
      * @todo Address thread safety. Constraint and gradient scatters and the
@@ -45,7 +46,7 @@ namespace GridKit
       using IndexVectorT = LinearAlgebra::Vector<IdxT, IdxT>;
       using CsrMatrixT   = typename EvaluatorT::CsrMatrixT;
       using BusT         = Bus<ScalarT, IdxT>;
-      using GeneratorT   = Generator<ScalarT, IdxT>;
+      using SignalT      = Model::Signal<IdxT>;
       using Block        = typename ComponentT::Block;
       using CooBufferT   = typename ComponentT::CooBuffer;
 
@@ -68,6 +69,8 @@ namespace GridKit
       explicit SystemModel(const SystemModelData<RealT, IdxT>& data);
       explicit SystemModel(std::vector<std::unique_ptr<ComponentT>> components);
 
+      void setSystemBase(RealT va_system_base) override;
+
       Model::ConfigurationChecks verify() const override;
 
       int allocate() override;
@@ -83,8 +86,17 @@ namespace GridKit
       /// Bus by number, which views its solution after `allocate()`
       BusT* getBus(IdxT number);
 
-      /// Generator by case-file `id`, which views its solution after `allocate()`
-      GeneratorT* getGenerator(const std::string& id);
+      /**
+       * @brief Device by case-file `id`, which views its solution after `allocate()`
+       *
+       * @throw std::out_of_range for an unknown device
+       * @throw std::bad_cast for a device of another class
+       */
+      template <template <typename, typename> typename ModelT>
+      ModelT<ScalarT, IdxT>* getDevice(const std::string& id)
+      {
+        return &dynamic_cast<ModelT<ScalarT, IdxT>&>(*devices_.at(id));
+      }
 
     private:
       /// Component entries of one derivative matrix and the CSR entry of each
@@ -94,13 +106,19 @@ namespace GridKit
         IndexVectorT                   map_to_csr;
       };
 
+      template <typename ModelT>
+      ModelT* addComponent(std::unique_ptr<ModelT> component);
+
       void addBus(const BusData<RealT, IdxT>& data);
 
       template <typename ModelT, typename DataT>
-      ModelT* addDevice(const DataT& data);
+      void addDevice(const DataT& data);
+
+      template <typename DataT>
+      void connectSignals(const DataT& data);
 
       int compose();
-      int bind(ComponentT& component, const Block& offset);
+      int bind(ComponentT& component);
       int allocateDerivatives();
 
       std::unique_ptr<CsrMatrixT> assemble(IdxT rows, IdxT cols, Assembly& assembly) const;
@@ -112,8 +130,11 @@ namespace GridKit
       /// Buses by number
       std::map<IdxT, BusT*> buses_;
 
-      /// Generators by id
-      std::map<std::string, GeneratorT*> generators_;
+      /// Devices by id
+      std::map<std::string, ComponentT*> devices_;
+
+      /// Signals by number, each a variable of the device that outputs it
+      Model::SignalSet<IdxT> signals_;
 
       Assembly jacobian_assembly_;
       Assembly hessian_assembly_;

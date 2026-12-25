@@ -5,10 +5,8 @@
 
 #pragma once
 
-#include <array>
 #include <cstddef>
 
-#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/LoadData.hpp>
 
@@ -42,18 +40,14 @@ namespace GridKit
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
       using ModelDataT = LoadData<RealT, IdxT>;
-      using BusT       = Bus<scalar_type, index_type>;
 
     public:
       using InternalVariablesT   = Utilities::EmptyEnum;
       using ExternalVariablesT   = LoadExternalVariables;
       using InternalConstraintsT = Utilities::EmptyEnum;
       using ExternalConstraintsT = LoadExternalConstraints;
-
-      static constexpr std::array<IdxT, Utilities::enum_size<LoadPorts>()> NUM_PORT_VARIABLES{
-          BusT::NUM_SHARED_VARIABLES};
-      static constexpr std::array<IdxT, Utilities::enum_size<LoadPorts>()> NUM_PORT_CONSTRAINTS{
-          BusT::NUM_SHARED_CONSTRAINTS};
+      using BusesT               = LoadBuses;
+      using SignalInputsT        = LoadSignalInputs;
 
       explicit Load(const ModelDataT& data);
 
@@ -64,6 +58,18 @@ namespace GridKit
       int evaluateHessian(RealT sigma) override;
 
       [[gnu::always_inline]] void externalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const override;
+
+      /// Active power into the bus after evaluateConstraints() [p.u.]
+      const ScalarT& P() const
+      {
+        return this->externalConstraint(static_cast<IdxT>(LoadExternalConstraints::DP));
+      }
+
+      /// Reactive power into the bus after evaluateConstraints() [p.u.]
+      const ScalarT& Q() const
+      {
+        return this->externalConstraint(static_cast<IdxT>(LoadExternalConstraints::DQ));
+      }
 
     private:
       void initializeParameters(const ModelDataT& data);

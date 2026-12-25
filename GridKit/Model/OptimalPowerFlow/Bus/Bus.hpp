@@ -5,8 +5,9 @@
 
 #pragma once
 
-#include <array>
 #include <cstddef>
+#include <stdexcept>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/BusData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
@@ -55,19 +56,37 @@ namespace GridKit
       using ExternalVariablesT   = Utilities::EmptyEnum;
       using InternalConstraintsT = BusInternalConstraints;
       using ExternalConstraintsT = Utilities::EmptyEnum;
-
-      static constexpr std::array<IdxT, 0> NUM_PORT_VARIABLES{};
-      static constexpr std::array<IdxT, 0> NUM_PORT_CONSTRAINTS{};
-
-      /// A port to the bus reads its voltage and contributes to its power balance, the constraints before `VM2`
-      static constexpr IdxT NUM_SHARED_VARIABLES   = Utilities::enum_size<BusInternalVariables>();
-      static constexpr IdxT NUM_SHARED_CONSTRAINTS = static_cast<IdxT>(BusInternalConstraints::VM2);
+      using BusesT               = Utilities::EmptyEnum;
+      using SignalInputsT        = Utilities::EmptyEnum;
 
       explicit Bus(const ModelDataT& data);
+
+      IdxT number() const
+      {
+        return number_;
+      }
+
+      /// Voltage, for the devices at the bus to read
+      Model::Signal<IdxT> voltage() const
+      {
+        return this->internalSignal(static_cast<IdxT>(BusInternalVariables::VR), NUM_BUS_VARIABLES);
+      }
+
+      /// First constraint of the power balance, for the devices at the bus to add to
+      IdxT balance() const
+      {
+        return this->constraintIndex(static_cast<IdxT>(BusInternalConstraints::P));
+      }
 
       Model::ConfigurationChecks verify() const override;
       int                        tagInequality() override;
       int                        initialize() override;
+
+      void setFlatStart()
+      {
+        x_.getData()[static_cast<IdxT>(BusInternalVariables::VR)] = ONE<RealT>;
+        x_.getData()[static_cast<IdxT>(BusInternalVariables::VI)] = ZERO<RealT>;
+      }
 
       int evaluateGradient() override;
       int evaluateJacobian() override;
@@ -87,9 +106,21 @@ namespace GridKit
         return x_.getData()[static_cast<size_t>(BusInternalVariables::VI)];
       }
 
+      /// Real and imaginary current into the bus for a power injection [p.u.]
+      std::pair<ScalarT, ScalarT> current(const ScalarT& P, const ScalarT& Q) const
+      {
+        const ScalarT v2 = Vr() * Vr() + Vi() * Vi();
+        if (v2 == ZERO<RealT>)
+        {
+          throw std::invalid_argument(this->id() + ": cannot compute current at zero voltage");
+        }
+        return {(P * Vr() + Q * Vi()) / v2, (P * Vi() - Q * Vr()) / v2};
+      }
+
     private:
       void initializeParameters(const ModelDataT& data);
 
+      IdxT  number_;
       RealT Vmin_{ZERO<RealT>};
       RealT Vmax_{UNBOUNDED<RealT>};
       RealT G_{ZERO<RealT>};

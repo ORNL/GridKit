@@ -3,9 +3,9 @@
  * @brief Definition of `Component`, included by model translation units.
  *
  * A component evaluates on a local copy. `gather` copies its own variables,
- * then the variables at each port, into one fixed-size array, the model
- * evaluates there, and the scatter functions add the results back into the
- * system vectors.
+ * the voltage at each bus, then each signal input into one fixed-size array,
+ * the model evaluates there, and the scatter functions add the results back
+ * into the system vectors.
  *
  * Gathers only read, so they are safe in parallel. Scatters are not: every
  * device at a bus adds to that bus's entries, so those additions must be
@@ -14,11 +14,11 @@
 
 #pragma once
 
-#include <algorithm>
 #include <new>
 #include <numeric>
 #include <utility>
 
+#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 
 namespace GridKit
@@ -29,13 +29,11 @@ namespace GridKit
     template <ComponentKernels<scalar_type, index_type> ModelT>
     Component<scalar_type, index_type>::Component(std::type_identity<ModelT>, std::string id)
       : id_(std::move(id)),
-        size_(internalSize<ModelT>())
+        size_(internalSize<ModelT>()),
+        bus_ports_(Utilities::enum_size<typename ModelT::BusesT>(), nullptr),
+        signal_inputs_(Utilities::enum_size<typename ModelT::SignalInputsT>())
     {
       tag_.assign(size_.constraints, false);
-      for (IdxT port = 0; port < ModelT::NUM_PORT_VARIABLES.size(); ++port)
-      {
-        ports_.push_back({{ModelT::NUM_PORT_VARIABLES[port], ModelT::NUM_PORT_CONSTRAINTS[port]}});
-      }
 
       constexpr Block local = localSize<ModelT>();
       if (local_x_.resize(local.variables) != 0
@@ -51,25 +49,26 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    int Component<scalar_type, index_type>::connect(IdxT port, Component& component, const Block& offset)
+    int Component<scalar_type, index_type>::connect(IdxT port, const BusT& bus)
     {
-      if (bound_ || port >= ports_.size())
+      if (system_ || port >= bus_ports_.size())
       {
         return 1;
       }
 
-      const Block& size      = ports_[port].size;
-      const Block& available = component.size_;
-      if (offset.variables > available.variables
-          || size.variables > available.variables - offset.variables
-          || offset.constraints > available.constraints
-          || size.constraints > available.constraints - offset.constraints)
+      bus_ports_[port] = &bus;
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Component<scalar_type, index_type>::connect(IdxT input, const SignalT& signal)
+    {
+      if (system_ || input >= signal_inputs_.size() || signal.size() != 1)
       {
         return 1;
       }
 
-      ports_[port].component = &component;
-      ports_[port].offset    = offset;
+      signal_inputs_[input] = signal;
       return 0;
     }
 
@@ -95,25 +94,27 @@ namespace GridKit
       return 0;
     }
 
-    /// Copy the internal variables, then the variables each port reads from its component, into `x`
+    /// Copy each local variable from the system into `x`
     template <typename scalar_type, typename index_type>
     void Component<scalar_type, index_type>::gather(ScalarT* x) const
     {
-      x = std::copy_n(x_.getData(), size_.variables, x);
-      for (const Port& port : ports_)
+      const ScalarT* variables = system_->x_.getData();
+      const IdxT*    columns   = variable_indices_.getData();
+      for (IdxT j = 0; j < variable_indices_.getSize(); ++j)
       {
-        x = std::copy_n(port.component->x_.getData() + port.offset.variables, port.size.variables, x);
+        x[j] = variables[columns[j]];
       }
     }
 
-    /// Multipliers of the internal, then each port's constraints
+    /// Copy the multiplier of each local constraint from the system into `lambda`
     template <typename scalar_type, typename index_type>
     void Component<scalar_type, index_type>::gatherMultipliers(RealT* lambda) const
     {
-      lambda = std::copy_n(lambda_.getData(), size_.constraints, lambda);
-      for (const Port& port : ports_)
+      const RealT* multipliers = system_->lambda_.getData();
+      const IdxT*  rows        = constraint_indices_.getData();
+      for (IdxT i = 0; i < constraint_indices_.getSize(); ++i)
       {
-        lambda = std::copy_n(port.component->lambda_.getData() + port.offset.constraints, port.size.constraints, lambda);
+        lambda[i] = multipliers[rows[i]];
       }
     }
 
@@ -127,12 +128,16 @@ namespace GridKit
       std::iota(rows, rows + size_.constraints, offset_.constraints);
       columns += size_.variables;
       rows    += size_.constraints;
-      for (const Port& port : ports_)
+      for (const BusT* bus : bus_ports_)
       {
-        std::iota(columns, columns + port.size.variables, port.component->offset_.variables + port.offset.variables);
-        std::iota(rows, rows + port.size.constraints, port.component->offset_.constraints + port.offset.constraints);
-        columns += port.size.variables;
-        rows    += port.size.constraints;
+        std::iota(columns, columns + NUM_BUS_VARIABLES, bus->voltage().variableIndex());
+        std::iota(rows, rows + NUM_BUS_CONSTRAINTS, bus->balance());
+        columns += NUM_BUS_VARIABLES;
+        rows    += NUM_BUS_CONSTRAINTS;
+      }
+      for (const auto& signal : signal_inputs_)
+      {
+        *columns++ = signal->variableIndex();
       }
     }
 
@@ -140,18 +145,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Component<scalar_type, index_type>::scatterGradient(const RealT* gradient)
     {
-      RealT* own = gradient_.getData();
-      for (IdxT i = 0; i < size_.variables; ++i)
+      RealT*      target  = system_->gradient_.getData();
+      const IdxT* columns = variable_indices_.getData();
+      for (IdxT j = 0; j < variable_indices_.getSize(); ++j)
       {
-        own[i] += *gradient++;
-      }
-      for (const Port& port : ports_)
-      {
-        RealT* target = port.component->gradient_.getData() + port.offset.variables;
-        for (IdxT i = 0; i < port.size.variables; ++i)
-        {
-          target[i] += *gradient++;
-        }
+        target[columns[j]] += gradient[j];
       }
     }
 
@@ -159,18 +157,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Component<scalar_type, index_type>::scatterConstraints(const ScalarT* g)
     {
-      ScalarT* own = g_.getData();
-      for (IdxT i = 0; i < size_.constraints; ++i)
+      ScalarT*    target = system_->g_.getData();
+      const IdxT* rows   = constraint_indices_.getData();
+      for (IdxT i = 0; i < constraint_indices_.getSize(); ++i)
       {
-        own[i] += *g++;
-      }
-      for (const Port& port : ports_)
-      {
-        ScalarT* target = port.component->g_.getData() + port.offset.constraints;
-        for (IdxT i = 0; i < port.size.constraints; ++i)
-        {
-          target[i] += *g++;
-        }
+        target[rows[i]] += g[i];
       }
     }
   } // namespace OptimalPowerFlow

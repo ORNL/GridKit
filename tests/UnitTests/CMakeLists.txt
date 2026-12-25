@@ -2,6 +2,7 @@
 add_subdirectory(AutomaticDifferentiation)
 add_subdirectory(LinearAlgebra)
 add_subdirectory(Math)
+add_subdirectory(Model)
 add_subdirectory(Network)
 add_subdirectory(OptimalPowerFlow)
 add_subdirectory(PhasorDynamics)
