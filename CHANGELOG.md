@@ -50,6 +50,7 @@
 - Added the EMT `LoadRLC`, `Transformer` and `Machine` models.
 - Added shared controller equations and EMT components for synchronous machine governors, exciters and stabilizers.
 - Added the EMT `Regca` converter and `Reecb`, `Reeca` and `Repca` controllers.
+- Added EMT benchmark cases, fault, trip and reference step examples, Hawaii PSCAD references and system response plots.
 
 ## v0.2
 
