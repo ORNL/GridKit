@@ -14,10 +14,13 @@
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/EMT/Bus/Bus.hpp>
 #include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
+#include <GridKit/Model/EMT/Component/Load/LoadRLC/LoadRLC.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
+#include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pmu/Pmu.hpp>
 #endif
@@ -44,10 +47,13 @@ namespace GridKit
     template <typename ScalarT, typename IdxT>
     struct ComponentLibrary : ModelList<Bus<ScalarT, IdxT>,
                                         LineLumped<ScalarT, IdxT>,
+                                        LoadRLC<ScalarT, IdxT>,
                                         LoadZ<ScalarT, IdxT>,
 #ifdef GRIDKIT_ENABLE_ENZYME
+                                        Machine<ScalarT, IdxT>,
                                         Pll<ScalarT, IdxT>,
                                         Pmu<ScalarT, IdxT>,
+                                        Transformer<ScalarT, IdxT>,
 #endif
                                         Switch<ScalarT, IdxT>,
                                         VoltageSource<ScalarT, IdxT>>
