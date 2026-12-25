@@ -13,7 +13,9 @@ and reusable operators in instantaneous phase coordinates.
   $M$ a mode count, and $Q$ a pole count.
 - Corresponding calligraphic symbols denote index sets, such as
   $\mathcal{M}$ for modal indices and $\mathcal{Q}$ for pole indices.
-- Equations use SI units unless a model states otherwise.
+- Equations use SI units unless a model states otherwise. Per-unit power
+  and current commands use the system power base. Convert to equipment base
+  inside the model. Machine `efd` and `ifd` use the exciter base.
 - Time derivatives are written explicitly as $\mathrm{d}(\cdot)/\mathrm{d}t$.
 - Current injection terms are written as positive into buses.
 - $\mathrm{j}$ denotes the imaginary unit and is not used as an index.

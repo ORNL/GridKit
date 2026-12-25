@@ -46,11 +46,26 @@ namespace GridKit
                      "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}}]
       })";
 
+      /// Machine of unit ratings on a three-phase bus, with its field voltage and mechanical power left out
+      static constexpr const char* MACHINE_CASE = R"({
+        "params": {"freq_base": 60.0, "va_base": 2.0},
+        "buses": [{"number": 1, "class": "Bus", "params": {"N": 3, "kv": 0.001}}],
+        "devices": [{"class": "Machine", "id": "M1", "ports": {"bus": 1},
+                     "params": {"S": 1.0, "V": 1.0, "f": 60.0, "H": 2.0, "Ll": 0.5, "Lmd": 2.0, "Lmq": 1.0,
+                                "Rfd": 0.5, "Llfd": 0.5, "R1d": 1.0, "Ll1d": 0.5, "R1q": 1.0, "Ll1q": 0.5,
+                                "R2q": 1.0, "Ll2q": 0.5, "S10": 0.04, "S12": 0.16}}]
+      })";
+
       /// Frequency of 4 rad/s [Hz]
       static constexpr RealT FREQUENCY = FOUR<RealT> / (TWO<RealT> * std::numbers::pi_v<RealT>);
 
       static constexpr RealT ALPHA = 0.5;
       static constexpr RealT kTol  = 1.0e-11;
+
+      /// Round-off from the phase offsets of a balanced sinusoid.
+      static constexpr RealT SINUSOID_TOL = 1.0e-15;
+
+      static constexpr RealT MACHINE_TOL = 1.0e-8;
 
       /// Allocate a case, initializing it when a state is supplied.
       static std::unique_ptr<SystemT> makeSystem(const char* case_json, const nlohmann::json& state = nullptr)
@@ -101,10 +116,10 @@ namespace GridKit
         load.y(EMT::LoadZInternalVariables::z)[0]          = 0.25;
       }
 
-      static bool rowsEqual(std::span<const RealT> rows, std::initializer_list<RealT> expected)
+      static bool rowsEqual(std::span<const RealT> rows, std::initializer_list<RealT> expected, RealT tol = std::numeric_limits<RealT>::epsilon())
       {
-        return std::ranges::equal(rows, expected, [](RealT row, RealT value)
-                                  { return isEqual(row, value); });
+        return std::ranges::equal(rows, expected, [tol](RealT row, RealT value)
+                                  { return isEqual(row, value, tol); });
       }
 
       /// All internal residuals of the device are zero within `tol`
