@@ -49,6 +49,7 @@
 - Added `TransientSimulation` with signal events and reference comparisons, and the ThreeBusBasic EMT example.
 - Added the EMT `LoadRLC`, `Transformer` and `Machine` models.
 - Added shared controller equations and EMT components for synchronous machine governors, exciters and stabilizers.
+- Added the EMT `Regca` converter and `Reecb`, `Reeca` and `Repca` controllers.
 
 ## v0.2
 

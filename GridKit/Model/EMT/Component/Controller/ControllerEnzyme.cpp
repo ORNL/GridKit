@@ -14,6 +14,9 @@
 #include <GridKit/Model/Controller/Ieeeg1/Ieeeg1Impl.hpp>
 #include <GridKit/Model/Controller/Ieeest/IeeestImpl.hpp>
 #include <GridKit/Model/Controller/Ieeet1/Ieeet1Impl.hpp>
+#include <GridKit/Model/Controller/Reeca/ReecaImpl.hpp>
+#include <GridKit/Model/Controller/Reecb/ReecbImpl.hpp>
+#include <GridKit/Model/Controller/Repca/RepcaImpl.hpp>
 #include <GridKit/Model/Controller/SexsPti/SexsPtiImpl.hpp>
 #include <GridKit/Model/Controller/Tgov1/Tgov1Impl.hpp>
 #include <GridKit/Model/EMT/ComponentEnzyme.hpp>
@@ -29,6 +32,9 @@
 #include "Ieeeg1.hpp"
 #include "Ieeest.hpp"
 #include "Ieeet1.hpp"
+#include "Reeca.hpp"
+#include "Reecb.hpp"
+#include "Repca.hpp"
 #include "SexsPti.hpp"
 #include "Tgov1.hpp"
 
@@ -69,6 +75,9 @@ namespace GridKit
     template class Controller<Ieeeg1Data, double, size_t>;
     template class Controller<IeeestData, double, size_t>;
     template class Controller<Ieeet1Data, double, size_t>;
+    template class Controller<ReecaData, double, size_t>;
+    template class Controller<ReecbData, double, size_t>;
+    template class Controller<RepcaData, double, size_t>;
     template class Controller<SexsPtiData, double, size_t>;
     template class Controller<Tgov1Data, double, size_t>;
   } // namespace EMT

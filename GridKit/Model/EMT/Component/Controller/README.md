@@ -12,8 +12,9 @@ A port takes a bus or signal number. For example,
 publishes the mechanical power on signal 5. Every internal variable can be
 monitored by its name.
 
-Per-unit powers use the system power base. Field current `ifd` uses the
-exciter base and rotor speed uses the system frequency base.
+Powers and current commands in per unit use the system power base. Field
+current `ifd` uses the exciter base and rotor speed uses the system
+frequency base.
 
 In the state file supply all signal inputs and outputs. The controller
 recovers the remaining variables, and `Esst4b` reads the initial voltage of
@@ -33,12 +34,16 @@ Model | Bus | Signal inputs | Signal outputs | Ratings
 `Ieeeg1` | | `omega`, `pref`, `paux` | `pmech_hp`, `pmech_lp` | `Trate` [MW]
 `Ieeest` | | `u` | `vss` |
 `Ieeet1` | | `vt` [V], `omega`, `vref`, `vs`, `vuel`, `voel` | `efd` | `V` [V]
+`Reeca` | | `vt` [V], `p` [W], `q` [var], `qext`, `pfaref` [rad], `pref`, `omega` | `ipcmd`, `iqcmd` | `V` [V], `mva` [MVA]
+`Reecb` | | `vt` [V], `p` [W], `q` [var], `qext`, `pfaref` [rad], `pref` | `ipcmd`, `iqcmd` | `V` [V], `mva` [MVA]
+`Repca` | | `v` [V], `p` [W], `q` [var], `omega` [rad/s], `vref`, `pref`, `qref`, `freqref` | `pext`, `qext` | `V` [V], `mva` [MVA]
 `SexsPti` | | `vt` [V], `vref`, `vs`, `vuel`, `voel` | `efd` | `V` [V]
 `Tgov1` | | `omega`, `pref` | `pm` | `Trate` [MW]
 
 A signal without units is in per unit. `V` is the rated line-to-line RMS
-voltage.
+voltage. Input `qext` of `Reeca` and `Reecb` is a voltage with `QFlag` and
+without `VFlag`, and a reactive power otherwise.
 
-The voltage and active power may come from a
-[Pmu](../../Operators/Reference/Pmu/README.md), and the speed, field current
-and phase currents from a [Machine](../Source/Machine/README.md).
+The voltage, the powers and the frequency may come from
+[Pmu](../../Operators/Reference/Pmu/README.md), and the speed, the field
+current and the currents from [Machine](../Source/Machine/README.md).

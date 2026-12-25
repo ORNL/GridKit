@@ -1,7 +1,7 @@
 /**
  * @file ControllerSystemTests.hpp
  * @author Luke Lowery (lukel@tamu.edu)
- * @brief Machine controls connected through EMT signals.
+ * @brief Machine and plant controls connected through EMT signals.
  */
 
 #pragma once
@@ -154,6 +154,81 @@ namespace GridKit
         constexpr RealT MEAN_TOL = 1.0e-14;
 
         success *= atRest<EMT::PmuInternalVariables>(pmu, MEAN_TOL);
+
+        return success.report(__func__);
+      }
+
+      /// Regca feeding a resistor at a terminal voltage of 0.75, with its commands from a Reecb whose references a Repca gives
+      TestOutcome sinusoidalPlantControls()
+      {
+        TestStatus success = true;
+
+        const RealT PEAK = std::sqrt(TWO<RealT> / THREE<RealT>);
+
+        // The three devices have a rating of 2 on the system base. The Pmu measures the bus and the current of the Regca
+        auto data                   = nlohmann::json::parse(REGCA_CASE);
+        data["devices"][0]["ports"] = {{"bus", 1}, {"i", 1}, {"vt", 2}, {"theta", 3}, {"ipcmd", 7}, {"iqcmd", 8}};
+        data["devices"].push_back(nlohmann::json::parse(
+            R"({"class": "LoadRLC", "id": "LD1", "ports": {"bus": 1}, "params": {"N": 3, "R": [3000.0, 3000.0, 3000.0]}})"));
+        data["devices"].push_back(nlohmann::json::parse(
+            R"({"class": "Pmu", "id": "PMU",
+                "ports": {"bus": 1, "i": 1, "vrms": 2, "theta": 3, "omega": 4, "p": 5, "q": 6}, "params": {"Kp": 0.5, "Ki": 0.25}})"));
+        data["devices"].push_back(nlohmann::json::parse(
+            R"({"class": "Reecb", "id": "REEC",
+                "ports": {"vt": 2, "p": 5, "q": 6, "qext": 9, "pref": 10, "ipcmd": 7, "iqcmd": 8},
+                "params": {"V": 1000.0, "mva": 0.002, "Vref0": 0.75, "Vdip": 0.5, "Imax": 1.0}})"));
+        data["devices"].push_back(nlohmann::json::parse(
+            R"({"class": "Repca", "id": "PLANT",
+                "ports": {"v": 2, "p": 5, "q": 6, "omega": 4, "qext": 9, "pext": 10},
+                "params": {"V": 1000.0, "mva": 0.002, "VcompFlag": false, "Freqflag": true, "Vfrz": 0.5}})"));
+
+        // The resistor takes 187.5 W, 0.09375 of the rating. The plant orders 0.1875 of it, which the ceiling of the
+        // Regca limits to an active current of 0.25 on the system base
+        auto state                   = nlohmann::json::parse(R"({
+          "frequency": 60.0,
+          "devices": {
+            "GEN": {"vt": [750.0], "theta": [0.0], "ipcmd": [0.5], "iqcmd": [0.0]},
+            "PMU": {"p": [187.5], "q": [0.0], "vrms": [750.0], "theta": [0.0], "omega": [376.99111843077515]},
+            "REEC": {"vt": [750.0], "p": [187.5], "q": [0.0], "qext": [0.0], "pfaref": [0.0], "pref": [0.375],
+                     "ipcmd": [0.5], "iqcmd": [0.0]},
+            "PLANT": {"v": [750.0], "p": [187.5], "q": [0.0], "omega": [376.99111843077515], "vref": [0.75],
+                      "pref": [0.1875], "qref": [0.0], "freqref": [1.0], "pext": [0.375], "qext": [0.0]}}
+        })");
+        state["buses"]["1"]["v"]     = balanced(750.0 * PEAK, 0.0);
+        state["devices"]["GEN"]["i"] = balanced(0.25 * PEAK, 0.0);
+        state["devices"]["PMU"]["i"] = state["devices"]["GEN"]["i"];
+        state["devices"]["LD1"]["i"] = balanced(-0.25 * PEAK, 0.0);
+
+        const auto system                 = makeSystem(data.dump().c_str(), state);
+        state["devices"]["GEN"]["ipcmd"]  = {0.75};
+        success                          *= failsInitialization(data.dump().c_str(), state);
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        using Variables = EMT::ReecbInternalVariables;
+
+        auto& control = system->device("REEC");
+        auto& pmu     = system->device<EMT::Pmu<RealT, IdxT>>("PMU");
+
+        // The state is the steady state of the case
+        success *= system->evaluateResidual() == 0;
+        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {0.0, 0.0, 0.0}, SINUSOID_TOL);
+        success *= atRest<EMT::RegcaInternalVariables>(system->device("GEN"), SINUSOID_TOL);
+        success *= atRest<Variables>(control);
+        success *= atRest<EMT::RepcaInternalVariables>(system->device("PLANT"));
+
+        // The means rest at the rounding of the sums over the phases: 1.4e-8 for a mean-square voltage of 562500,
+        // and 1.2e-13 for the powers
+        constexpr RealT SQUARE_TOL = 1.0e-7;
+        constexpr RealT POWER_TOL  = 1.0e-12;
+
+        success *= isEqual(pmu.getResidual(EMT::PmuInternalVariables::vms)[0], 0.0, SQUARE_TOL);
+        success *= isEqual(pmu.getResidual(EMT::PmuInternalVariables::p)[0], 0.0, POWER_TOL);
+        success *= isEqual(pmu.getResidual(EMT::PmuInternalVariables::q)[0], 0.0, POWER_TOL);
 
         return success.report(__func__);
       }

@@ -12,6 +12,9 @@ gridkit_add_library(
           Ieeeg1.hpp
           Ieeest.hpp
           Ieeet1.hpp
+          Reeca.hpp
+          Reecb.hpp
+          Repca.hpp
           SexsPti.hpp
           Tgov1.hpp
   LINK_LIBRARIES

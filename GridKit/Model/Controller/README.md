@@ -33,8 +33,12 @@ Model | Description | Equations
 `Ieeeg1` | IEEE type 1 steam turbine governor | [IEEEG1](../PhasorDynamics/Governor/IEEEG1/README.md)
 `Ieeest` | IEEE power system stabilizer | [IEEEST](../PhasorDynamics/Stabilizer/IEEEST/README.md)
 `Ieeet1` | IEEE type 1 excitation system | [IEEET1](../PhasorDynamics/Exciter/IEEET1/README.md)
+`Reeca` | Renewable energy electrical control with voltage-dependent current limits | [REECA](../PhasorDynamics/Controller/REECA/README.md)
+`Reecb` | Renewable energy electrical control | [REECB](../PhasorDynamics/Controller/REECB/README.md)
+`Repca` | Renewable energy plant control | [REPCA](../PhasorDynamics/Controller/REPCA/README.md)
 `SexsPti` | Simplified excitation system | [SEXS-PTI](../PhasorDynamics/Exciter/SEXS-PTI/README.md)
 `Tgov1` | Steam turbine governor | [Tgov1](../PhasorDynamics/Governor/Tgov1/README.md)
 
-`Esdc1a` and `Ieeet1` require a nonzero `Ke`. The `db2` of `Hygov` and the
-`Vcl`, `Vcu` and `Tdelay` of `Ieeest` must be zero.
+`Reecb` requires a positive `Vref0`, and `Esdc1a` and `Ieeet1` a nonzero
+`Ke`. The `db2` of `Hygov` and the `Vcl`, `Vcu` and `Tdelay` of `Ieeest` must
+be zero.

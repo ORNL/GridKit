@@ -1,7 +1,7 @@
 /**
  * @file runControllerSystemTests.cpp
  * @author Luke Lowery (lukel@tamu.edu)
- * @brief Runs the EMT machine control tests.
+ * @brief Runs the EMT machine and plant control tests.
  */
 
 #include "ControllerSystemTests.hpp"
@@ -14,6 +14,7 @@ int main()
   result += test.machineControls();
   result += test.machineExcitation();
   result += test.sinusoidalMachineControls();
+  result += test.sinusoidalPlantControls();
 
   return result.summary();
 }

@@ -29,8 +29,12 @@
 #include <GridKit/Model/EMT/Component/Controller/Ieeeg1.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeest.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeet1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Reeca.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Reecb.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Repca.hpp>
 #include <GridKit/Model/EMT/Component/Controller/SexsPti.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Tgov1.hpp>
+#include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
@@ -75,6 +79,10 @@ namespace GridKit
                                         Machine<ScalarT, IdxT>,
                                         Pll<ScalarT, IdxT>,
                                         Pmu<ScalarT, IdxT>,
+                                        Reeca<ScalarT, IdxT>,
+                                        Reecb<ScalarT, IdxT>,
+                                        Regca<ScalarT, IdxT>,
+                                        Repca<ScalarT, IdxT>,
                                         SexsPti<ScalarT, IdxT>,
                                         Tgov1<ScalarT, IdxT>,
                                         Transformer<ScalarT, IdxT>,
