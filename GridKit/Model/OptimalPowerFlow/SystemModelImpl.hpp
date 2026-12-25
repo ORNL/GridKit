@@ -48,23 +48,23 @@ namespace GridKit
 
       for (const auto& generator : data.generator)
       {
-        generators_.emplace(generator.id, addDevice<GeneratorT>(generator));
+        addDevice<Generator<ScalarT, IdxT>>(generator);
       }
 
       for (const auto& load : data.load)
       {
-        loads_.emplace(load.id, addDevice<LoadT>(load));
+        addDevice<Load<ScalarT, IdxT>>(load);
       }
 
       for (const auto& machine : data.genrou)
       {
-        genrous_.emplace(machine.id, addDevice<GenrouT>(machine));
+        addDevice<PhasorSteadyState::Genrou<ScalarT, IdxT>>(machine);
       }
 
       // The source of each signal is known once every device is added
       for (const auto& machine : data.genrou)
       {
-        connectSignals(*genrous_.at(machine.id), machine);
+        connectSignals(machine);
       }
       setSystemBase(data.va_base);
     }
@@ -83,17 +83,9 @@ namespace GridKit
         {
           buses_.emplace(bus->number(), bus);
         }
-        else if (auto* generator = dynamic_cast<GeneratorT*>(added))
+        else
         {
-          generators_.emplace(generator->id(), generator);
-        }
-        else if (auto* load = dynamic_cast<LoadT*>(added))
-        {
-          loads_.emplace(load->id(), load);
-        }
-        else if (auto* machine = dynamic_cast<GenrouT*>(added))
-        {
-          genrous_.emplace(machine->id(), machine);
+          devices_.emplace(added->id(), added);
         }
       }
       setSystemBase(this->va_system_base_);
@@ -116,13 +108,17 @@ namespace GridKit
       Model::ConfigurationChecks checks;
       checks.check(std::isfinite(this->va_system_base_) && this->va_system_base_ > ZERO<RealT>,
                    "va_base must be finite and positive");
-      checks.check(generators_.empty() || genrous_.empty(), "Cannot combine generation cost and machine current objectives");
 
+      bool                                  has_cost    = false;
+      bool                                  has_current = false;
       std::unordered_set<const ComponentT*> components;
       for (const auto& component : components_)
       {
         components.insert(component.get());
+        has_cost    = has_cost || dynamic_cast<const Generator<ScalarT, IdxT>*>(component.get());
+        has_current = has_current || dynamic_cast<const PhasorSteadyState::Genrou<ScalarT, IdxT>*>(component.get());
       }
+      checks.check(!has_cost || !has_current, "Cannot combine generation cost and machine current objectives");
 
       for (const auto& [number, bus] : buses_)
       {
@@ -297,28 +293,6 @@ namespace GridKit
       return buses_.at(number);
     }
 
-    /// @throw std::out_of_range for an unknown generator
-    template <typename scalar_type, typename index_type>
-    typename SystemModel<scalar_type, index_type>::GeneratorT*
-    SystemModel<scalar_type, index_type>::getGenerator(const std::string& id)
-    {
-      return generators_.at(id);
-    }
-
-    template <typename scalar_type, typename index_type>
-    typename SystemModel<scalar_type, index_type>::LoadT*
-    SystemModel<scalar_type, index_type>::getLoad(const std::string& id)
-    {
-      return loads_.at(id);
-    }
-
-    template <typename scalar_type, typename index_type>
-    typename SystemModel<scalar_type, index_type>::GenrouT*
-    SystemModel<scalar_type, index_type>::getGenrou(const std::string& id)
-    {
-      return genrous_.at(id);
-    }
-
     /// Add `component`, whose blocks follow those of the components before it
     template <typename scalar_type, typename index_type>
     template <typename ModelT>
@@ -344,12 +318,13 @@ namespace GridKit
     /// Device from `data`, connected to its buses, and the source of its signal outputs
     template <typename scalar_type, typename index_type>
     template <typename ModelT, typename DataT>
-    ModelT* SystemModel<scalar_type, index_type>::addDevice(const DataT& data)
+    void SystemModel<scalar_type, index_type>::addDevice(const DataT& data)
     {
       using Buses         = typename DataT::Buses;
       using SignalOutputs = typename DataT::SignalOutputs;
 
       ModelT* const device = addComponent(std::make_unique<ModelT>(data));
+      devices_.emplace(data.id, device);
       for (const Buses port : Utilities::enum_values<Buses>())
       {
         const auto number = data.buses.find(port);
@@ -374,17 +349,16 @@ namespace GridKit
           signals_.add(number, device->signal(output));
         }
       }
-
-      return device;
     }
 
-    /// Connect each signal input of `device` to its source, or to a variable of its own when it is open
+    /// Connect each signal input of a device to its source, or to a variable of its own when it is open
     template <typename scalar_type, typename index_type>
-    template <typename ModelT, typename DataT>
-    void SystemModel<scalar_type, index_type>::connectSignals(ModelT& device, const DataT& data)
+    template <typename DataT>
+    void SystemModel<scalar_type, index_type>::connectSignals(const DataT& data)
     {
       using SignalInputs = typename DataT::SignalInputs;
 
+      ComponentT& device = *devices_.at(data.id);
       for (const SignalInputs input : Utilities::enum_values<SignalInputs>())
       {
         const auto number = data.signal_inputs.find(input);

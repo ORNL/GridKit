@@ -13,9 +13,6 @@
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
 #include <GridKit/Model/Signal/SignalSet.hpp>
@@ -49,9 +46,6 @@ namespace GridKit
       using IndexVectorT = LinearAlgebra::Vector<IdxT, IdxT>;
       using CsrMatrixT   = typename EvaluatorT::CsrMatrixT;
       using BusT         = Bus<ScalarT, IdxT>;
-      using GeneratorT   = Generator<ScalarT, IdxT>;
-      using LoadT        = Load<ScalarT, IdxT>;
-      using GenrouT      = PhasorSteadyState::Genrou<ScalarT, IdxT>;
       using SignalT      = Model::Signal<IdxT>;
       using Block        = typename ComponentT::Block;
       using CooBufferT   = typename ComponentT::CooBuffer;
@@ -92,14 +86,17 @@ namespace GridKit
       /// Bus by number, which views its solution after `allocate()`
       BusT* getBus(IdxT number);
 
-      /// Generator by case-file `id`, which views its solution after `allocate()`
-      GeneratorT* getGenerator(const std::string& id);
-
-      /// Load by case-file `id`
-      LoadT* getLoad(const std::string& id);
-
-      /// Round-rotor machine by case-file `id`
-      GenrouT* getGenrou(const std::string& id);
+      /**
+       * @brief Device by case-file `id`, which views its solution after `allocate()`
+       *
+       * @throw std::out_of_range for an unknown device
+       * @throw std::bad_cast for a device of another class
+       */
+      template <template <typename, typename> typename ModelT>
+      ModelT<ScalarT, IdxT>* getDevice(const std::string& id)
+      {
+        return &dynamic_cast<ModelT<ScalarT, IdxT>&>(*devices_.at(id));
+      }
 
     private:
       /// Component entries of one derivative matrix and the CSR entry of each
@@ -115,10 +112,10 @@ namespace GridKit
       void addBus(const BusData<RealT, IdxT>& data);
 
       template <typename ModelT, typename DataT>
-      ModelT* addDevice(const DataT& data);
+      void addDevice(const DataT& data);
 
-      template <typename ModelT, typename DataT>
-      void connectSignals(ModelT& device, const DataT& data);
+      template <typename DataT>
+      void connectSignals(const DataT& data);
 
       int compose();
       int bind(ComponentT& component);
@@ -134,9 +131,7 @@ namespace GridKit
       std::map<IdxT, BusT*> buses_;
 
       /// Devices by id
-      std::map<std::string, GeneratorT*> generators_;
-      std::map<std::string, LoadT*>      loads_;
-      std::map<std::string, GenrouT*>    genrous_;
+      std::map<std::string, ComponentT*> devices_;
 
       /// Signals by number, each a variable of the device that outputs it
       Model::SignalSet<IdxT> signals_;

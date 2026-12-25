@@ -81,7 +81,7 @@ Q^{\min} &\le Q \le Q^{\max}
 
 ### External Constraints
 
-Power into the bus, added to its balance:
+Power injection terms that enter the power balance of the bus:
 
 ```math
 \begin{aligned}
