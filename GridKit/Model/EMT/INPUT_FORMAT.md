@@ -49,7 +49,9 @@ $\operatorname{Re}\hat{x}$ and its derivative is $-2\pi f\operatorname{Im}\hat{x
 Model | Required initial values
 ----- | -----------------------
 `Bus` | `v`, phase voltages [V]
+`LineLumped` | `i12`, conductor currents from bus 1 to bus 2 [A]
 `LoadZ` | `i`, phase currents injected into the bus [A]. Supply `q`, their integrals [C], only for [zero poles at DC](Component/Load/LoadZ/README.md#initialization)
+`VoltageSource` | `i`, phase currents injected into the bus [A]
 
 Supply each signal input and output under its port name, even when the case
 leaves the port open. Real values are constants unless the model specifies

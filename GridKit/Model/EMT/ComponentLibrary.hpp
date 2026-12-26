@@ -12,7 +12,9 @@
 #include <variant>
 
 #include <GridKit/Model/EMT/Bus/Bus.hpp>
+#include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
 
 namespace GridKit
 {
@@ -34,7 +36,10 @@ namespace GridKit
 
     /// Register each case model once, together with its data and state types.
     template <typename ScalarT, typename IdxT>
-    struct ComponentLibrary : ModelList<Bus<ScalarT, IdxT>, LoadZ<ScalarT, IdxT>>
+    struct ComponentLibrary : ModelList<Bus<ScalarT, IdxT>,
+                                        LineLumped<ScalarT, IdxT>,
+                                        LoadZ<ScalarT, IdxT>,
+                                        VoltageSource<ScalarT, IdxT>>
     {
       /// Calls `visitor` with `component` as its library model
       template <typename VisitorT>
