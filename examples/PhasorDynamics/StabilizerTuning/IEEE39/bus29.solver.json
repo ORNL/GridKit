@@ -1,0 +1,12 @@
+{
+    "system_model_file": "IEEE39.case.json",
+    "state_file": "IEEE39.state.json",
+    "tmax": 10.0,
+    "rel_tol": 1e-6,
+    "abs_tol": 1e-8,
+    "max_steps": 10000,
+    "events": [
+        { "time": 1.0, "type": "fault_on", "bus": 29, "R": 0.0, "X": 0.01 },
+        { "time": 1.15, "type": "fault_off", "bus": 29 }
+    ]
+}

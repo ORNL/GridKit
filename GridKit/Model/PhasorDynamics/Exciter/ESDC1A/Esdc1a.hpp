@@ -117,6 +117,7 @@ namespace GridKit
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
         int evaluateAdjointIntegrand() override final;
+        int evaluateAdjointHessian() override final;
 
         std::vector<RealT*> parameters() override final
         {

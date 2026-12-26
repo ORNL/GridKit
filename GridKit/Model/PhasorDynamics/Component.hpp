@@ -280,6 +280,52 @@ namespace GridKit
         gB_.setData(gB.getData() + param_offset, sizeParams(), memory::HOST);
       }
 
+      /// Entries of a sparse matrix, where repeated entries add
+      struct CooEntries
+      {
+        void add(IdxT row, IdxT col, RealT value)
+        {
+          rows.push_back(row);
+          cols.push_back(col);
+          values.push_back(value);
+        }
+
+        void clear()
+        {
+          rows.clear();
+          cols.clear();
+          values.clear();
+        }
+
+        std::vector<IdxT>  rows;
+        std::vector<IdxT>  cols;
+        std::vector<RealT> values;
+      };
+
+      /**
+       * @brief Set the position of this component in the system adjoint Hessian,
+       * whose rows are y, yp, and the parameters with sensitivities
+       *
+       * @param[in] yp_offset - Row of the first derivative
+       * @param[in] param_indices - Row of each parameter, INVALID_INDEX without sensitivities
+       */
+      void setAdjointHessianIndices(IdxT yp_offset, const std::vector<IdxT>& param_indices)
+      {
+        yp_offset_     = yp_offset;
+        param_indices_ = param_indices;
+      }
+
+      /// Evaluate the Hessian of yB^T F in y, yp, and the parameters
+      virtual int evaluateAdjointHessian()
+      {
+        throw NotImplementedError(__func__);
+      }
+
+      const CooEntries& getAdjointHessian() const
+      {
+        return adjoint_hessian_;
+      }
+
       /// Add -(dF/dp)^T yB to the adjoint integrand
       int evaluateAdjointIntegrand() override
       {
@@ -744,6 +790,9 @@ namespace GridKit
 
       VectorT              param_;
       IdxT                 param_offset_{0};
+      IdxT                 yp_offset_{0};
+      std::vector<IdxT>    param_indices_;
+      CooEntries           adjoint_hessian_;
       std::vector<ScalarT> param_up_{};
       std::vector<ScalarT> param_lo_{};
 

@@ -42,6 +42,7 @@
 - Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
 - Added the SCRX exciter model.
 - Added adjoint sensitivities of PhasorDynamics systems to device parameters and constant signals.
+- Added exact Hessians of PhasorDynamics adjoints and the `StabilizerTuning` example, which tunes the IEEEST stabilizers of a case with them.
 
 ## v0.2
 

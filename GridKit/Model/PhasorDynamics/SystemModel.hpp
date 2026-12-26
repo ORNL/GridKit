@@ -122,12 +122,23 @@ namespace GridKit
       void                setDerivedParameters() override;
 
       void setObjective(IdxT signal_id);
+      void setSquaredObjective(const std::vector<IdxT>& signal_ids);
       void bindAdjoint(VectorT& yB, VectorT& gB, IdxT offset, IdxT param_offset) override;
       IdxT sizeQuadrature() override;
       int  evaluateIntegrand() override;
       int  initializeAdjoint() override;
       int  evaluateAdjointResidual() override;
       int  evaluateAdjointIntegrand() override;
+
+      void setSensitivityParameters(const std::vector<IdxT>& parameters);
+      IdxT sizeSensitivity() override;
+      int  initializeSensitivity() override;
+      int  evaluateSensitivityResidual(const std::vector<const ScalarT*>& yS,
+                                       const std::vector<const ScalarT*>& ypS,
+                                       const std::vector<ScalarT*>&       fS) override;
+      int  evaluateHessianIntegrand(const std::vector<const ScalarT*>& yS,
+                                    const std::vector<const ScalarT*>& ypS,
+                                    ScalarT*                           hB) override;
 
       void updateTime(RealT t, RealT a) override;
 
@@ -162,6 +173,10 @@ namespace GridKit
       void         bindChildren(IdxT global_offset);
       void         addMonitorsTo(MonitorT& monitor) const;
       void         evaluateCooJacobians();
+      void         bindObjective(const std::vector<IdxT>& signal_ids);
+      void         storeDfDyp();
+
+      std::vector<ComponentT*> collectComponents() const;
 
       std::vector<BusT*>        buses_;
       SignalNodeSetT            signal_nodes_;
@@ -183,8 +198,22 @@ namespace GridKit
       bool        is_subsystem_{false}; ///< Allocated and bound by a parent system
       bool        owns_components_{false};
 
-      SignalNodeT*       objective_{nullptr}; ///< Signal whose time integral is the objective
-      std::vector<RealT> dfdyp_;              ///< dF/dyp on the entries of the Jacobian
+      std::vector<SignalNodeT*> objective_;                ///< Signals whose time integral is the objective
+      bool                      squared_objective_{false}; ///< Integrate the squares of the signals
+      std::vector<RealT>        dfdyp_;                    ///< dF/dyp on the entries of the Jacobian
+
+      /// Component with selected parameters and the rows of its residual functions
+      struct SensitivityRows
+      {
+        ComponentT*       component;
+        std::vector<IdxT> rows;
+      };
+
+      std::vector<IdxT>            sensitivity_parameters_; ///< Selected parameters, as positions in param()
+      std::vector<SensitivityRows> sensitivity_rows_;
+      std::vector<ComponentT*>     all_components_; ///< Components, including those of the subsystems
+      std::vector<ScalarT>         dz_;             ///< Sensitivities of y, yp, and the selected parameters, row by row
+      std::vector<ScalarT>         hdz_;            ///< Product of the Hessian and dz_
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

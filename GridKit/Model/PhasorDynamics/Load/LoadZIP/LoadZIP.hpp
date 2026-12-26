@@ -10,6 +10,20 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    /// Internal variables of a `LoadZIP`
+    enum class LoadZIPInternalVariables : size_t
+    {
+      IR, ///< \f$I_r\f$
+      II, ///< \f$I_i\f$
+    };
+
+    /// External variables of a `LoadZIP`
+    enum class LoadZIPExternalVariables : size_t
+    {
+      VR, ///< \f$V_r\f$
+      VI, ///< \f$V_i\f$
+    };
+
     /*!
      * @brief Implementation of a ZIP load.
      *
@@ -67,6 +81,7 @@ namespace GridKit
       int evaluateResidual() override final;
       int evaluateJacobian() override final;
       int evaluateAdjointIntegrand() override final;
+      int evaluateAdjointHessian() override final;
 
       std::vector<RealT*> parameters() override final
       {

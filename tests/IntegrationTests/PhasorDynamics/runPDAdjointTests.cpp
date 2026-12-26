@@ -7,6 +7,8 @@ int main()
 
   result += test.tgov1Step();
   result += test.scrxStep();
+  result += test.ieeestStep();
+  result += test.ieeestSquaredStep();
 
   return result.summary();
 }

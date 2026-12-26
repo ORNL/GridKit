@@ -39,6 +39,15 @@ namespace GridKit
         return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
       }
 
+      /**
+       * @brief Adjoint integrand evaluation not implemented
+       */
+      template <typename scalar_type, typename index_type>
+      int Ieeest<scalar_type, index_type>::evaluateAdjointHessian()
+      {
+        return Component<scalar_type, index_type>::evaluateAdjointHessian();
+      }
+
       // Available template instantiations
       template class Ieeest<DependencyTracking::Variable, long int>;
       template class Ieeest<DependencyTracking::Variable, size_t>;

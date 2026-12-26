@@ -28,6 +28,9 @@ namespace GridKit
      * and finite derivatives. Large values more closely approximate a step
      * function, but can make the transition numerically stiff.
      *
+     * @note This form of 1 / (1 + exp(-mu x)) has no overflow, so its second
+     * derivatives by Enzyme are finite for every x. Those of tanh are not.
+     *
      * @tparam ScalarT - scalar data type
      *
      * @param[in] x - expected to be of order 1
@@ -37,7 +40,10 @@ namespace GridKit
     __attribute__((always_inline)) inline ScalarT sigmoid(const ScalarT x)
     {
       using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
-      return HALF<RealT> * (ONE<RealT> + std::tanh(HALF<RealT> * MU<RealT> * x));
+
+      const ScalarT z = MU<RealT> * x;
+      const ScalarT a = std::abs(z);
+      return std::exp(HALF<RealT> * (z - a)) / (ONE<RealT> + std::exp(-a));
     }
 
     /**

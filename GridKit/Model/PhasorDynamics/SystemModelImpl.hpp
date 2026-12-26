@@ -905,14 +905,40 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::setObjective(IdxT signal_id)
     {
-      auto* node = getSignalNode(signal_id);
-      if (!node->linked() || node->getVariableIndex() == INVALID_INDEX<IdxT>)
+      squared_objective_ = false;
+      bindObjective({signal_id});
+    }
+
+    /**
+     * @brief Set the signals whose sum of squares, integrated over time, is the objective
+     *
+     * @pre The system is allocated.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::setSquaredObjective(const std::vector<IdxT>& signal_ids)
+    {
+      squared_objective_ = true;
+      bindObjective(signal_ids);
+    }
+
+    /**
+     * @brief Find the objective signals and allocate the adjoint system
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::bindObjective(const std::vector<IdxT>& signal_ids)
+    {
+      objective_.clear();
+      for (const IdxT signal_id : signal_ids)
       {
-        Log::error() << "Signal " << signal_id << " is not a system variable\n";
-        throw std::runtime_error("SystemModel::setObjective failed");
+        auto* node = getSignalNode(signal_id);
+        if (!node->linked() || node->getVariableIndex() == INVALID_INDEX<IdxT>)
+        {
+          Log::error() << "Signal " << signal_id << " is not a system variable\n";
+          throw std::runtime_error("SystemModel::bindObjective failed");
+        }
+        objective_.push_back(node);
       }
 
-      objective_ = node;
       g_.resize(1);
       yB_.resize(size_);
       ypB_.resize(size_);
@@ -961,12 +987,26 @@ namespace GridKit
     }
 
     /**
-     * @brief Evaluate the objective signal
+     * @brief Evaluate the sum of the objective signals or of their squares
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateIntegrand()
     {
-      g_.getData()[0] = objective_->read();
+      ScalarT sum{};
+      for (const auto* node : objective_)
+      {
+        const ScalarT value = node->read();
+        if (squared_objective_)
+        {
+          sum += value * value;
+        }
+        else
+        {
+          sum += value;
+        }
+      }
+
+      g_.getData()[0] = sum;
       g_.setDataUpdated();
       return 0;
     }
@@ -974,15 +1014,12 @@ namespace GridKit
     /**
      * @brief Set zero terminal values and store dF/dyp
      *
-     * The Jacobian is dF/dy + alpha dF/dyp with a constant dF/dyp, so dF/dyp is
-     * its change from alpha = 0 to alpha = 1.
-     *
      * @pre y() and yp() hold the forward solution at the final time.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initializeAdjoint()
     {
-      if (csr_jac_ == nullptr || objective_ == nullptr)
+      if (csr_jac_ == nullptr || objective_.empty())
       {
         Log::error() << "The adjoint system requires a Jacobian and an objective signal\n";
         return 1;
@@ -990,7 +1027,19 @@ namespace GridKit
 
       yB_.setToZero();
       ypB_.setToZero();
+      storeDfDyp();
+      return 0;
+    }
 
+    /**
+     * @brief Store dF/dyp on the entries of the Jacobian
+     *
+     * The Jacobian is dF/dy + alpha dF/dyp with a constant dF/dyp, so dF/dyp is
+     * its change from alpha = 0 to alpha = 1.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::storeDfDyp()
+    {
       const RealT* jacobian = csr_jac_->getValues();
 
       evaluateResidual();
@@ -1004,7 +1053,6 @@ namespace GridKit
       {
         value -= *jacobian++;
       }
-      return 0;
     }
 
     /**
@@ -1033,7 +1081,17 @@ namespace GridKit
           fB[cols[i]] += dfdyp_[i] * ypB[row] - dfdy[i] * yB[row];
         }
       }
-      fB[objective_->getVariableIndex()] += ONE<RealT>;
+      for (const auto* node : objective_)
+      {
+        if (squared_objective_)
+        {
+          fB[node->getVariableIndex()] += TWO<RealT> * node->read();
+        }
+        else
+        {
+          fB[node->getVariableIndex()] += ONE<RealT>;
+        }
+      }
 
       fB_.setDataUpdated();
       return 0;
@@ -1063,6 +1121,213 @@ namespace GridKit
       }
 
       gB_.setDataUpdated();
+      return 0;
+    }
+
+    /**
+     * @brief Components of this system and of its subsystems
+     */
+    template <typename scalar_type, typename index_type>
+    std::vector<typename SystemModel<scalar_type, index_type>::ComponentT*>
+    SystemModel<scalar_type, index_type>::collectComponents() const
+    {
+      std::vector<ComponentT*> result = components_;
+      for (const auto& subsystem : subsystems_)
+      {
+        const auto components = subsystem->collectComponents();
+        result.insert(result.end(), components.begin(), components.end());
+      }
+      return result;
+    }
+
+    /**
+     * @brief Select the parameters with sensitivities by their positions in param()
+     *
+     * @pre The objective is set.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::setSensitivityParameters(const std::vector<IdxT>& parameters)
+    {
+      sensitivity_parameters_ = parameters;
+      sensitivity_rows_.clear();
+      all_components_ = collectComponents();
+
+      // The adjoint Hessian has a row for each entry of y, yp, and the selected parameters.
+      const IdxT num_rows = 2 * size_ + sizeSensitivity();
+      dz_.assign(num_rows * sizeSensitivity(), ScalarT{});
+      hdz_.assign(num_rows * sizeSensitivity(), ScalarT{});
+
+      for (auto* component : all_components_)
+      {
+        const IdxT offset      = component->getParameterOffset();
+        const auto real_params = component->parameters();
+
+        std::vector<IdxT> indices;
+        for (IdxT k = 0; k < sizeSensitivity(); ++k)
+        {
+          if (parameters[k] >= offset && parameters[k] < offset + real_params.size())
+          {
+            if (real_params[parameters[k] - offset] == nullptr)
+            {
+              throw std::invalid_argument("SystemModel: a flag or an unused parameter has no sensitivity");
+            }
+            indices.resize(real_params.size(), INVALID_INDEX<IdxT>);
+            indices[parameters[k] - offset] = 2 * size_ + k;
+          }
+        }
+        component->setAdjointHessianIndices(size_, indices);
+
+        if (!indices.empty())
+        {
+          auto*                jacobian = component->getCooJacobian();
+          const std::set<IdxT> rows(jacobian->getRowData(), jacobian->getRowData() + jacobian->getNnz());
+          sensitivity_rows_.push_back({component, {rows.begin(), rows.end()}});
+        }
+      }
+    }
+
+    /**
+     * @brief Number of parameters with sensitivities
+     */
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::IdxT
+    SystemModel<scalar_type, index_type>::sizeSensitivity()
+    {
+      return static_cast<IdxT>(sensitivity_parameters_.size());
+    }
+
+    /**
+     * @brief Store dF/dyp for the current parameters
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::initializeSensitivity()
+    {
+      storeDfDyp();
+      return 0;
+    }
+
+    /**
+     * @brief Evaluate dF/dy yS + dF/dyp ypS + dF/dp
+     *
+     * @pre updateTime() has set alpha to zero.
+     * @post yB() is zero.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateSensitivityResidual(const std::vector<const ScalarT*>& yS,
+                                                                          const std::vector<const ScalarT*>& ypS,
+                                                                          const std::vector<ScalarT*>&       fS)
+    {
+      evaluateResidual();
+      evaluateJacobian();
+
+      const IdxT*  rows = csr_jac_->getRowData();
+      const IdxT*  cols = csr_jac_->getColData();
+      const RealT* dfdy = csr_jac_->getValues();
+
+      for (size_t k = 0; k < fS.size(); ++k)
+      {
+        for (IdxT row = 0; row < size_; ++row)
+        {
+          ScalarT sum{};
+          for (IdxT i = rows[row]; i < rows[row + 1]; ++i)
+          {
+            sum += dfdy[i] * yS[k][cols[i]] + dfdyp_[i] * ypS[k][cols[i]];
+          }
+          fS[k][row] = sum;
+        }
+      }
+
+      // The adjoint integrand is -(dF/dp)^T yB, so a unit yB gives a row of dF/dp.
+      yB_.setToZero();
+      ScalarT*       yB = yB_.getData();
+      const ScalarT* gB = gB_.getData();
+      for (const auto& [component, component_rows] : sensitivity_rows_)
+      {
+        for (const IdxT row : component_rows)
+        {
+          gB_.setToZero();
+          yB[row] = ONE<RealT>;
+          component->evaluateAdjointIntegrand();
+          yB[row] = ZERO<RealT>;
+
+          for (size_t k = 0; k < fS.size(); ++k)
+          {
+            fS[k][row] -= gB[sensitivity_parameters_[k]];
+          }
+        }
+      }
+      return 0;
+    }
+
+    /**
+     * @brief Evaluate dz^T H dz, where dz has the derivatives of y, yp and p, and
+     * H is the Hessian of g - yB^T F in them
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateHessianIntegrand(const std::vector<const ScalarT*>& yS,
+                                                                       const std::vector<const ScalarT*>& ypS,
+                                                                       ScalarT*                           hB)
+    {
+      const size_t n      = static_cast<size_t>(size_);
+      const size_t n_sens = yS.size();
+
+      for (size_t k = 0; k < n_sens; ++k)
+      {
+        for (size_t i = 0; i < n; ++i)
+        {
+          dz_[i * n_sens + k]       = yS[k][i];
+          dz_[(n + i) * n_sens + k] = ypS[k][i];
+        }
+        dz_[(2 * n + k) * n_sens + k] = ONE<RealT>;
+      }
+
+      std::fill(hdz_.begin(), hdz_.end(), ZERO<RealT>);
+      const auto addProduct = [&](size_t row, size_t col, RealT value)
+      {
+        for (size_t k = 0; k < n_sens; ++k)
+        {
+          hdz_[row * n_sens + k] += value * dz_[col * n_sens + k];
+        }
+      };
+
+      for (auto* component : all_components_)
+      {
+        component->evaluateAdjointHessian();
+        const auto& entries = component->getAdjointHessian();
+        for (size_t i = 0; i < entries.values.size(); ++i)
+        {
+          addProduct(entries.rows[i], entries.cols[i], -entries.values[i]);
+        }
+      }
+
+      if (squared_objective_)
+      {
+        for (const auto* node : objective_)
+        {
+          addProduct(node->getVariableIndex(), node->getVariableIndex(), TWO<RealT>);
+        }
+      }
+
+      std::fill_n(hB, n_sens * (n_sens + 1) / 2, ZERO<RealT>);
+      for (size_t row = 0; row < 2 * n + n_sens; ++row)
+      {
+        const ScalarT* dz  = &dz_[row * n_sens];
+        const ScalarT* hdz = &hdz_[row * n_sens];
+        if (std::all_of(hdz, hdz + n_sens, [](ScalarT value)
+                        { return value == ZERO<RealT>; }))
+        {
+          continue;
+        }
+
+        ScalarT* lower = hB;
+        for (size_t j = 0; j < n_sens; ++j)
+        {
+          for (size_t k = 0; k <= j; ++k)
+          {
+            *lower++ += dz[j] * hdz[k];
+          }
+        }
+      }
       return 0;
     }
 

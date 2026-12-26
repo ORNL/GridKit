@@ -4,6 +4,7 @@
  * @brief Enzyme sparse Jacobian for the ESDC1A exciter model.
  */
 
+#include <GridKit/AutomaticDifferentiation/Enzyme/D2FDx2.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
 
 #include "Esdc1aImpl.hpp"
@@ -126,6 +127,49 @@ namespace GridKit
             ws_.getData(),
             this->yB_.getData(),
             this->gB_.getData());
+
+        return 0;
+      }
+
+      /**
+       * @brief Hessian of yB^T F with Enzyme
+       */
+      template <typename scalar_type, typename index_type>
+      int Esdc1a<scalar_type, index_type>::evaluateAdjointHessian()
+      {
+        using ModelT = GridKit::PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT>;
+        using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
+
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+        this->adjoint_hessian_.clear();
+
+        GridKit::Enzyme::Sparse::D2FDx2<ModelT, Fn::InternalResidualWithSignal, Esdc1aInternalVariables, Esdc1aExternalVariables>::eval(
+            this,
+            variable_indices_,
+            bus->getVariableIndices(),
+            ws_indices_,
+            y_.getData(),
+            yp_.getData(),
+            wb_.getData(),
+            ws_.getData(),
+            this->yB_.getData(),
+            this->adjoint_hessian_);
+
+        GridKit::Enzyme::Sparse::D2FDxDp<ModelT, Fn::InternalResidualWithSignal>::eval(
+            this,
+            static_cast<size_t>(f_.getSize()),
+            variable_indices_,
+            this->yp_offset_,
+            bus->getVariableIndices(),
+            ws_indices_,
+            this->param_indices_,
+            y_.getData(),
+            yp_.getData(),
+            wb_.getData(),
+            ws_.getData(),
+            this->yB_.getData(),
+            this->adjoint_hessian_);
 
         return 0;
       }

@@ -87,7 +87,6 @@ namespace GridKit
           }
         }
 
-      private:
         /// Residual as a function of the parameters, through their derived constants
         static void residual(ModelT*        model,
                              const ScalarT* y,

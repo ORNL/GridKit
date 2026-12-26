@@ -5,6 +5,7 @@
 #include <functional>
 #include <iostream>
 #include <optional>
+#include <vector>
 
 #include <nvector/nvector_serial.h>
 #include <sundials/sundials_context.h>
@@ -85,13 +86,16 @@ namespace AnalysisManager
       int runSimulationQuadrature(RealT tf, RealT dt_monitor = 0);
       int deleteQuadrature();
 
+      int configureSensitivity();
+
       int configureAdjoint();
       int configureLinearSolverBackward();
       int initializeAdjoint(IdxT steps = 100);
-      int initializeBackwardSimulation(RealT tf);
+      int initializeBackwardSimulation(RealT tf, bool terminal = true);
       int runForwardSimulation(RealT tf, RealT dt_monitor = 0);
       int runBackwardSimulation(RealT t0);
       int deleteAdjoint();
+      int deleteSensitivity();
       int deleteBackwardSimulation();
 
       int saveInitialCondition()
@@ -105,6 +109,19 @@ namespace AnalysisManager
       {
         N_VScale(1.0, yy0_, yy_);
         N_VScale(1.0, yp0_, yp_);
+        return 0;
+      }
+
+      /// Start from the final variables and sensitivities of another solver
+      int setInitialCondition(const Ida& previous)
+      {
+        N_VScale(1.0, previous.yy_, yy_);
+        N_VScale(1.0, previous.yp_, yp_);
+        for (IdxT k = 0; k < num_sensitivity_; ++k)
+        {
+          N_VScale(1.0, previous.yyS_[k], yyS_[k]);
+          N_VScale(1.0, previous.ypS_[k], ypS_[k]);
+        }
         return 0;
       }
 
@@ -123,6 +140,18 @@ namespace AnalysisManager
         return N_VGetArrayPointer(q_);
       }
 
+      /// Number of checkpoints in the forward simulation, after that of the initial time
+      int getNumCheckpoints() const
+      {
+        return num_checkpoints_;
+      }
+
+      /**
+       * @brief Backward integrals over the adjoint variables
+       *
+       * The integral of the adjoint integrand, one entry per parameter, then the
+       * lower triangle of the objective Hessian in the sensitivity parameters.
+       */
       const RealT* getAdjointIntegral() const
       {
         return N_VGetArrayPointer(qB_);
@@ -187,6 +216,10 @@ namespace AnalysisManager
                       N_Vector  tmp2,
                       N_Vector  tmp3);
 
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+      static int setupWithNewPivots(SUNLinearSolver linear_solver, SUNMatrix J);
+#endif
+
       static int Integrand(RealT    t,
                            N_Vector yy,
                            N_Vector yp,
@@ -208,6 +241,32 @@ namespace AnalysisManager
                                   N_Vector ypB,
                                   N_Vector rhsQB,
                                   void*    user_data);
+
+      static int sensitivityResidual(int       num_sensitivity,
+                                     RealT     t,
+                                     N_Vector  yy,
+                                     N_Vector  yp,
+                                     N_Vector  rr,
+                                     N_Vector* yyS,
+                                     N_Vector* ypS,
+                                     N_Vector* rrS,
+                                     void*     user_data,
+                                     N_Vector  tmp1,
+                                     N_Vector  tmp2,
+                                     N_Vector  tmp3);
+
+      static int adjointAndHessianIntegrand(RealT     t,
+                                            N_Vector  yy,
+                                            N_Vector  yp,
+                                            N_Vector* yyS,
+                                            N_Vector* ypS,
+                                            N_Vector  yyB,
+                                            N_Vector  ypB,
+                                            N_Vector  rhsQB,
+                                            void*     user_data);
+
+      template <typename PointerT>
+      static std::vector<PointerT> getColumns(N_Vector* vectors, IdxT size);
 
       RealT getMonitorTime(RealT tf, RealT dt_monitor, int step, int nsteps) const;
       int   getIDAConsistentICType() const;
@@ -232,6 +291,12 @@ namespace AnalysisManager
 
       N_Vector yy0_{}; ///< Storage for initial values
       N_Vector yp0_{}; ///< Storage for initial derivatives
+
+      IdxT      num_sensitivity_{0}; ///< Number of parameters with sensitivities
+      N_Vector* yyS_{};              ///< Solution sensitivities
+      N_Vector* ypS_{};              ///< Solution derivative sensitivities
+
+      int num_checkpoints_{0}; ///< Checkpoints of the last forward simulation
 
       N_Vector yyB_{}; ///< Adjoint solution vector
       N_Vector ypB_{}; ///< Adjoint solution derivatives vector

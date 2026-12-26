@@ -46,6 +46,7 @@ namespace AnalysisManager
     {
       deleteQuadrature();
       deleteAdjoint();
+      deleteSensitivity();
       deleteSimulation();
       deleteBackwardSimulation();
       SUNContext_Free(&context_);
@@ -220,6 +221,13 @@ namespace AnalysisManager
       copyVec(model_->y(), yy_);
       copyVec(model_->yp(), yp_);
 
+      // The initial differential variables do not depend on the parameters.
+      for (IdxT k = 0; k < num_sensitivity_; ++k)
+      {
+        N_VConst(0.0, yyS_[k]);
+        N_VConst(0.0, ypS_[k]);
+      }
+
       return 0;
     }
 
@@ -246,6 +254,13 @@ namespace AnalysisManager
       retval = IDAReInit(solver_, t0, yy_, yp_);
       checkOutput(retval, "IDAReInit");
 
+      if (num_sensitivity_ > 0)
+      {
+        model_->initializeSensitivity();
+        retval = IDASensReInit(solver_, IDA_STAGGERED, yyS_, ypS_);
+        checkOutput(retval, "IDASensReInit");
+      }
+
       // Find a consistent set of initial conditions for DAE
       if (findConsistent)
       {
@@ -255,6 +270,12 @@ namespace AnalysisManager
 
         retval = IDAGetConsistentIC(solver_, yy_, yp_);
         checkOutput(retval, "IDAGetConsistentIC");
+
+        if (num_sensitivity_ > 0)
+        {
+          retval = IDAGetSensConsistentIC(solver_, yyS_, ypS_);
+          checkOutput(retval, "IDAGetSensConsistentIC");
+        }
 
         copyVec(yy_, model_->y());
         copyVec(yp_, model_->yp());
@@ -514,6 +535,36 @@ namespace AnalysisManager
     }
 
     /**
+     * @brief Configure the sensitivities dy/dp of the parameters selected in the model
+     *
+     * They have the tolerances of the variables, and no part in the error control.
+     *
+     * @pre configureSimulation() was called.
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::configureSensitivity()
+    {
+      int retval = 0;
+
+      num_sensitivity_ = model_->sizeSensitivity();
+      const int size   = static_cast<int>(num_sensitivity_);
+
+      yyS_ = N_VCloneVectorArray(size, yy_);
+      checkAllocation((void*) yyS_, "N_VCloneVectorArray");
+      ypS_ = N_VCloneVectorArray(size, yy_);
+      checkAllocation((void*) ypS_, "N_VCloneVectorArray");
+      this->getDefaultInitialCondition();
+
+      retval = IDASensInit(solver_, size, IDA_STAGGERED, this->sensitivityResidual, yyS_, ypS_);
+      checkOutput(retval, "IDASensInit");
+
+      retval = IDASensEEtolerances(solver_);
+      checkOutput(retval, "IDASensEEtolerances");
+
+      return retval;
+    }
+
+    /**
      * @brief Configure adjoint
      *
      * @tparam ScalarT
@@ -529,7 +580,9 @@ namespace AnalysisManager
       ypB_ = N_VClone(yyB_);
       checkAllocation((void*) ypB_, "N_VClone");
 
-      qB_ = N_VNew_Serial(static_cast<sunindextype>(model_->sizeParams()), context_);
+      // Parameter gradient, then the lower triangle of the Hessian
+      const IdxT size_hessian = num_sensitivity_ * (num_sensitivity_ + 1) / 2;
+      qB_                     = N_VNew_Serial(static_cast<sunindextype>(model_->sizeParams() + size_hessian), context_);
       checkAllocation((void*) qB_, "N_VNew_Serial");
 
       return 0;
@@ -540,6 +593,9 @@ namespace AnalysisManager
      *
      * @tparam ScalarT
      * @tparam IdxT
+     *
+     * @param[in] steps - Number of steps to store between checkpoints. With
+     * sensitivities, the forward simulation must end without a checkpoint.
      */
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::initializeAdjoint(IdxT steps)
@@ -558,13 +614,25 @@ namespace AnalysisManager
      *
      * @tparam ScalarT
      * @tparam IdxT
+     *
+     * @param[in] tf - Final time
+     * @param[in] terminal - Start from the terminal values of the model, or
+     * else from the adjoint variables in the model
      */
     template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::initializeBackwardSimulation(RealT tf)
+    int Ida<ScalarT, IdxT>::initializeBackwardSimulation(RealT tf, bool terminal)
     {
       int retval = 0;
 
-      if (model_->initializeAdjoint() != 0)
+      // IDA replays the steps from a checkpoint into an array of the first
+      // number of steps, and a replay that differs by rounding can take more.
+      if (num_sensitivity_ > 0 && num_checkpoints_ > 0)
+      {
+        Log::error() << "The forward simulation took more steps than initializeAdjoint() stores\n";
+        throw SundialsException();
+      }
+
+      if (terminal && model_->initializeAdjoint() != 0)
       {
         throw SundialsException();
       }
@@ -594,8 +662,16 @@ namespace AnalysisManager
       configureLinearSolverBackward();
 
       // Also reinitialize quadratures.
-      retval = IDAQuadInitB(solver_, backwardID_, this->adjointIntegrand, qB_);
-      checkOutput(retval, "IDAQuadInitB");
+      if (num_sensitivity_ > 0)
+      {
+        retval = IDAQuadInitBS(solver_, backwardID_, this->adjointAndHessianIntegrand, qB_);
+        checkOutput(retval, "IDAQuadInitBS");
+      }
+      else
+      {
+        retval = IDAQuadInitB(solver_, backwardID_, this->adjointIntegrand, qB_);
+        checkOutput(retval, "IDAQuadInitB");
+      }
 
       setQuadratureTolerance(IDAGetAdjIDABmem(solver_, backwardID_), backward_quadrature_rel_tol_, backward_quadrature_abs_tol_override_);
 
@@ -641,6 +717,7 @@ namespace AnalysisManager
 
         linearSolverB_ = SUNLinSol_KLU(yyB_, JacobianMatB_, context_);
         checkAllocation((void*) linearSolverB_, "SUNLinSol_KLU");
+        linearSolverB_->ops->setup = this->setupWithNewPivots;
       }
 #endif
 
@@ -667,6 +744,27 @@ namespace AnalysisManager
       return retval;
     }
 
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+    /**
+     * @brief KLU setup that chooses new pivots
+     *
+     * The setup of SUNDIALS keeps the pivots of the first factorization. The
+     * step changes the Jacobian by orders of magnitude, and the backward
+     * simulation can then fail for the loss of accuracy.
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::setupWithNewPivots(SUNLinearSolver linear_solver, SUNMatrix J)
+    {
+      const int retval = SUNLinSol_KLUReInit(linear_solver, J, SUNSparseMatrix_NNZ(J), SUNKLU_REINIT_PARTIAL);
+      if (retval != SUN_SUCCESS)
+      {
+        return retval;
+      }
+
+      return SUNLinSolSetup_KLU(linear_solver, J);
+    }
+#endif
+
     /**
      * @brief Run forward simulation for adjoint analysis with optional output every `dt_monitor`.
      *
@@ -677,14 +775,17 @@ namespace AnalysisManager
     int Ida<ScalarT, IdxT>::runForwardSimulation(RealT tf, RealT dt_monitor)
     {
       int retval = 0;
-      int ncheck;
       int nsteps = getStepCount(tf, dt_monitor);
+
+      // The backward simulation interpolates the stored steps, so end on one.
+      retval = IDASetStopTime(solver_, tf);
+      checkOutput(retval, "IDASetStopTime");
 
       for (int i = 1; i <= nsteps; i++)
       {
         const RealT tout = getMonitorTime(tf, dt_monitor, i, nsteps);
         RealT       tret;
-        retval = IDASolveF(solver_, tout, &tret, yy_, yp_, IDA_NORMAL, &ncheck);
+        retval = IDASolveF(solver_, tout, &tret, yy_, yp_, IDA_NORMAL, &num_checkpoints_);
         checkOutput(retval, "IDASolveF");
 
         retval = IDAGetQuad(solver_, &tret, q_);
@@ -695,6 +796,16 @@ namespace AnalysisManager
         {
           model_->printMonitoredVariables();
         }
+      }
+
+      if (num_sensitivity_ > 0)
+      {
+        RealT tret;
+        retval = IDAGetSens(solver_, &tret, yyS_);
+        checkOutput(retval, "IDAGetSens");
+
+        retval = IDAGetSensDky(solver_, tret, 1, ypS_);
+        checkOutput(retval, "IDAGetSensDky");
       }
 
       updateModelState(tf);
@@ -744,6 +855,21 @@ namespace AnalysisManager
     int Ida<ScalarT, IdxT>::deleteAdjoint()
     {
       IDAAdjFree(solver_);
+      return 0;
+    }
+
+    /**
+     * @brief Delete sensitivities
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::deleteSensitivity()
+    {
+      if (num_sensitivity_ > 0)
+      {
+        N_VDestroyVectorArray(yyS_, static_cast<int>(num_sensitivity_));
+        N_VDestroyVectorArray(ypS_, static_cast<int>(num_sensitivity_));
+        num_sensitivity_ = 0;
+      }
       return 0;
     }
 
@@ -911,6 +1037,62 @@ namespace AnalysisManager
       copyVec(model->getAdjointIntegrand(), rhsQB);
 
       return 0;
+    }
+
+    /**
+     * @brief Sensitivity residual evaluation
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::sensitivityResidual(int num_sensitivity, RealT tt, N_Vector yy, N_Vector yp, N_Vector, N_Vector* yyS, N_Vector* ypS, N_Vector* rrS, void* user_data, N_Vector, N_Vector, N_Vector)
+    {
+      GridKit::Model::Evaluator<ScalarT, IdxT>* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+
+      copyVec(yy, model->y());
+      copyVec(yp, model->yp());
+      model->updateTime(tt, 0.0);
+
+      const IdxT size = static_cast<IdxT>(num_sensitivity);
+      return model->evaluateSensitivityResidual(getColumns<const ScalarT*>(yyS, size),
+                                                getColumns<const ScalarT*>(ypS, size),
+                                                getColumns<ScalarT*>(rrS, size));
+    }
+
+    /**
+     * @brief Adjoint integrand evaluation, followed by the Hessian integrand
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::adjointAndHessianIntegrand(RealT tt, N_Vector yy, N_Vector yp, N_Vector* yyS, N_Vector* ypS, N_Vector yyB, N_Vector ypB, N_Vector rhsQB, void* user_data)
+    {
+      GridKit::Model::Evaluator<ScalarT, IdxT>* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+
+      copyVec(yy, model->y());
+      copyVec(yp, model->yp());
+      copyVec(yyB, model->yB());
+      copyVec(ypB, model->ypB());
+      model->updateTime(tt, 0.0);
+
+      model->evaluateAdjointIntegrand();
+      const VectorT& integrand = model->getAdjointIntegrand();
+      ScalarT*       rhs       = N_VGetArrayPointer(rhsQB);
+      std::copy_n(integrand.getData(), integrand.getSize(), rhs);
+
+      const IdxT size = model->sizeSensitivity();
+      return model->evaluateHessianIntegrand(getColumns<const ScalarT*>(yyS, size),
+                                             getColumns<const ScalarT*>(ypS, size),
+                                             rhs + integrand.getSize());
+    }
+
+    /**
+     * @brief Data pointers of an array of SUNDIALS vectors
+     */
+    template <class ScalarT, typename IdxT>
+    template <typename PointerT>
+    std::vector<PointerT> Ida<ScalarT, IdxT>::getColumns(N_Vector* vectors, IdxT size)
+    {
+      std::vector<PointerT> columns(static_cast<size_t>(size));
+      std::transform(vectors, vectors + size, columns.begin(), [](N_Vector vector)
+                     { return N_VGetArrayPointer(vector); });
+      return columns;
     }
 
     /**

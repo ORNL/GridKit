@@ -65,6 +65,12 @@ namespace GridKit
       int evaluateJacobian() override final;
       int evaluateAdjointIntegrand() override final;
 
+      /// Zero, since the residual is linear in the variables and the parameters
+      int evaluateAdjointHessian() override final
+      {
+        return 0;
+      }
+
       std::vector<RealT*> parameters() override final
       {
         return {&s_real_, &s_imag_};

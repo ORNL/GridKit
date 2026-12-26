@@ -4,6 +4,7 @@
  * @brief Enzyme sparse Jacobian for the IEEEST stabilizer model.
  */
 
+#include <GridKit/AutomaticDifferentiation/Enzyme/D2FDx2.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
 
 #include "IeeestImpl.hpp"
@@ -108,6 +109,47 @@ namespace GridKit
             ws_.getData(),
             this->yB_.getData(),
             this->gB_.getData());
+
+        return 0;
+      }
+
+      /**
+       * @brief Hessian of yB^T F with Enzyme
+       */
+      template <typename scalar_type, typename index_type>
+      int Ieeest<scalar_type, index_type>::evaluateAdjointHessian()
+      {
+        using ModelT = GridKit::PhasorDynamics::Stabilizer::Ieeest<ScalarT, IdxT>;
+        using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
+
+        this->adjoint_hessian_.clear();
+
+        GridKit::Enzyme::Sparse::D2FDx2<ModelT, Fn::InternalResidualWithSignal, IeeestInternalVariables, IeeestExternalVariables>::eval(
+            this,
+            variable_indices_,
+            {},
+            ws_indices_,
+            y_.getData(),
+            yp_.getData(),
+            nullptr,
+            ws_.getData(),
+            this->yB_.getData(),
+            this->adjoint_hessian_);
+
+        GridKit::Enzyme::Sparse::D2FDxDp<ModelT, Fn::InternalResidualWithSignal>::eval(
+            this,
+            static_cast<size_t>(f_.getSize()),
+            variable_indices_,
+            this->yp_offset_,
+            {},
+            ws_indices_,
+            this->param_indices_,
+            y_.getData(),
+            yp_.getData(),
+            nullptr,
+            ws_.getData(),
+            this->yB_.getData(),
+            this->adjoint_hessian_);
 
         return 0;
       }

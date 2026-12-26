@@ -8,6 +8,7 @@
 #include <GridKit/LinearAlgebra/Vector/Vector.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/ScalarTraits.hpp>
+#include <GridKit/Utilities/Errors.hpp>
 
 namespace GridKit
 {
@@ -83,6 +84,50 @@ namespace GridKit
       virtual int evaluateAdjointResidual()  = 0;
       // virtual int evaluateAdjointJacobian() = 0;
       virtual int evaluateAdjointIntegrand() = 0;
+
+      /// Number of parameters with sensitivities dy/dp, and columns of yS and ypS
+      virtual IdxT sizeSensitivity()
+      {
+        return 0;
+      }
+
+      /**
+       * @brief Prepare the sensitivity residual for the current parameters
+       */
+      virtual int initializeSensitivity()
+      {
+        throw Utilities::NotImplementedError(__func__);
+      }
+
+      /**
+       * @brief Evaluate dF/dy yS + dF/dyp ypS + dF/dp
+       *
+       * @param[in] yS - Columns of dy/dp
+       * @param[in] ypS - Columns of dyp/dp
+       * @param[out] fS - Columns of the sensitivity residual
+       */
+      virtual int evaluateSensitivityResidual([[maybe_unused]] const std::vector<const ScalarT*>& yS,
+                                              [[maybe_unused]] const std::vector<const ScalarT*>& ypS,
+                                              [[maybe_unused]] const std::vector<ScalarT*>&       fS)
+      {
+        throw Utilities::NotImplementedError(__func__);
+      }
+
+      /**
+       * @brief Evaluate the integrand of the objective Hessian
+       *
+       * @param[in] yS - Columns of dy/dp
+       * @param[in] ypS - Columns of dyp/dp
+       * @param[out] hB - Lower triangle of the integrand, row by row
+       *
+       * @pre evaluateAdjointIntegrand() was called at the same point.
+       */
+      virtual int evaluateHessianIntegrand([[maybe_unused]] const std::vector<const ScalarT*>& yS,
+                                           [[maybe_unused]] const std::vector<const ScalarT*>& ypS,
+                                           [[maybe_unused]] ScalarT*                           hB)
+      {
+        throw Utilities::NotImplementedError(__func__);
+      }
 
       /// How many variables exist in the model
       virtual IdxT size() = 0;

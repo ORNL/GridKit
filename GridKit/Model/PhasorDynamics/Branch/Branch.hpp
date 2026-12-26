@@ -78,6 +78,16 @@ namespace GridKit
       virtual int evaluateJacobian() override final;
       virtual int evaluateAdjointIntegrand() override final;
 
+      /// Zero without selected parameters, since the currents are linear in the voltages
+      int evaluateAdjointHessian() override final
+      {
+        if (!this->param_indices_.empty())
+        {
+          throw Utilities::NotImplementedError(__func__);
+        }
+        return 0;
+      }
+
       std::vector<RealT*> parameters() override final
       {
         return {&R_, &X_, &G_, &B_, &Gmag_, &Bmag_};

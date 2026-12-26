@@ -27,6 +27,15 @@ namespace GridKit
       return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
     }
 
+    /**
+     * @brief Adjoint integrand evaluation not implemented
+     */
+    template <typename scalar_type, typename index_type>
+    int LoadZIP<scalar_type, index_type>::evaluateAdjointHessian()
+    {
+      return Component<scalar_type, index_type>::evaluateAdjointHessian();
+    }
+
     // Available template instantiations
     template class LoadZIP<double, long int>;
     template class LoadZIP<double, size_t>;
