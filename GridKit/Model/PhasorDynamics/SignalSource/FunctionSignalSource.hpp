@@ -53,6 +53,8 @@ namespace GridKit
       int setAbsoluteTolerance(RealT) override final;
       int evaluateResidual() override final;
       int evaluateJacobian() override final;
+      int evaluateParameterJacobian() override final;
+      int evaluateHessian() override final;
 
       Model::ConfigurationChecks verify() const override final;
 

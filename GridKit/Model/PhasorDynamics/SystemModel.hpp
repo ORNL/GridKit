@@ -66,7 +66,14 @@ namespace GridKit
       using Component<scalar_type, index_type>::csr_jac_;
       using Component<scalar_type, index_type>::map_to_csr_;
       using Component<scalar_type, index_type>::allocated_;
+      using Component<scalar_type, index_type>::size_params_;
+      using Component<scalar_type, index_type>::p_;
       using Component<scalar_type, index_type>::param_offset_;
+      using Component<scalar_type, index_type>::param_indices_;
+      using Component<scalar_type, index_type>::dfdp_;
+      using Component<scalar_type, index_type>::hessian_;
+      using Component<scalar_type, index_type>::dgdy_;
+      using Component<scalar_type, index_type>::dgdp_;
       using Component<scalar_type, index_type>::g_;
       using Component<scalar_type, index_type>::yB_;
       using Component<scalar_type, index_type>::ypB_;
@@ -118,13 +125,12 @@ namespace GridKit
       int evaluateResidual() override;
       int evaluateJacobian() override;
 
-      std::vector<RealT*> parameters() override;
-      void                setDerivedParameters() override;
+      void applyParameters() override;
+      int  evaluateParameterJacobian() override;
+      int  evaluateHessian() override;
+      int  evaluateIntegrandJacobian() override;
 
-      void setObjective(IdxT signal_id);
-      void setSquaredObjective(const std::vector<IdxT>& signal_ids);
-      void bindAdjoint(VectorT& yB, VectorT& gB, IdxT offset, IdxT param_offset) override;
-      IdxT sizeQuadrature() override;
+      void bindAdjoint(VectorT& yB, IdxT offset) override;
       int  evaluateIntegrand() override;
       int  initializeAdjoint() override;
       int  evaluateAdjointResidual() override;
@@ -170,13 +176,12 @@ namespace GridKit
       ComponentT*  findComponent(const std::string& label);
       void         checkUniqueIds(Model::ConfigurationChecks& checks) const;
       IdxT         computeSize();
-      void         bindChildren(IdxT global_offset);
+      void         bindChildren(IdxT global_offset, IdxT param_offset);
       void         addMonitorsTo(MonitorT& monitor) const;
       void         evaluateCooJacobians();
-      void         bindObjective(const std::vector<IdxT>& signal_ids);
+      void         storeParameters();
+      void         allocateAdjoint();
       void         storeDfDyp();
-
-      std::vector<ComponentT*> collectComponents() const;
 
       std::vector<BusT*>        buses_;
       SignalNodeSetT            signal_nodes_;
@@ -198,22 +203,14 @@ namespace GridKit
       bool        is_subsystem_{false}; ///< Allocated and bound by a parent system
       bool        owns_components_{false};
 
-      std::vector<SignalNodeT*> objective_;                ///< Signals whose time integral is the objective
-      bool                      squared_objective_{false}; ///< Integrate the squares of the signals
-      std::vector<RealT>        dfdyp_;                    ///< dF/dyp on the entries of the Jacobian
+      std::vector<ComponentT*> all_components_;         ///< Components, including those of the subsystems
+      std::vector<ComponentT*> objective_components_;   ///< Components with an integrand
+      std::vector<ComponentT*> sensitivity_components_; ///< Components with parameters with sensitivities
 
-      /// Component with selected parameters and the rows of its residual functions
-      struct SensitivityRows
-      {
-        ComponentT*       component;
-        std::vector<IdxT> rows;
-      };
-
-      std::vector<IdxT>            sensitivity_parameters_; ///< Selected parameters, as positions in param()
-      std::vector<SensitivityRows> sensitivity_rows_;
-      std::vector<ComponentT*>     all_components_; ///< Components, including those of the subsystems
-      std::vector<ScalarT>         dz_;             ///< Sensitivities of y, yp, and the selected parameters, row by row
-      std::vector<ScalarT>         hdz_;            ///< Product of the Hessian and dz_
+      std::vector<RealT>   dfdyp_;                  ///< dF/dyp on the entries of the Jacobian
+      std::vector<IdxT>    sensitivity_parameters_; ///< Parameters with sensitivities, as positions in param()
+      std::vector<ScalarT> dz_;                     ///< Sensitivities of y, yp, and these parameters, row by row
+      std::vector<ScalarT> hdz_;                    ///< Product of the Hessian and dz_
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

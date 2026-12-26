@@ -27,32 +27,31 @@ namespace GridKit
      * imaginary).
      */
     template <typename scalar_type, typename index_type>
-    class ConstantSignalSource : public Component<scalar_type, index_type>
+    class ConstantSignalSource final : public Component<scalar_type, index_type>
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
       using Component<scalar_type, index_type>::size_;
       using Component<scalar_type, index_type>::allocated_;
+      using Component<scalar_type, index_type>::p_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::variable_indices_;
       using Component<scalar_type, index_type>::residual_indices_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
-
-    private:
-      using ScalarT        = scalar_type;
-      using IdxT           = index_type;
-      using RealT          = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT     = ConstantSignalSourceData<RealT, IdxT>;
-      using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-      using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
 
     public:
+      using ComponentT         = Component<scalar_type, index_type>;
+      using ScalarT            = scalar_type;
+      using IdxT               = index_type;
+      using RealT              = typename Component<ScalarT, IdxT>::RealT;
+      using ModelDataT         = ConstantSignalSourceData<RealT, IdxT>;
+      using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
+      using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
+      using InternalVariablesT = ConstantSignalSourceInternalVariables;
+      using DerivedParametersT = Utilities::EmptyEnum;
+
       ConstantSignalSource(const ModelDataT& data);
       ~ConstantSignalSource();
 
@@ -63,21 +62,16 @@ namespace GridKit
       int setAbsoluteTolerance(RealT) override final;
       int evaluateResidual() override final;
       int evaluateJacobian() override final;
-      int evaluateAdjointIntegrand() override final;
-
-      /// Zero, since the residual is linear in the variables and the parameters
-      int evaluateAdjointHessian() override final
-      {
-        return 0;
-      }
-
-      std::vector<RealT*> parameters() override final
-      {
-        return {&s_real_, &s_imag_};
-      }
+      int evaluateParameterJacobian() override final;
+      int evaluateHessian() override final;
 
       __attribute__((always_inline)) inline int evaluateInternalResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* wb,
+          const ScalarT* ws,
+          const ScalarT* p,
+          ScalarT*       f) const override final;
 
       Model::ConfigurationChecks verify() const override final;
 
@@ -87,11 +81,6 @@ namespace GridKit
       }
 
     private:
-      /// Real part of source value
-      RealT s_real_{0.0};
-      /// Imaginary part of source value
-      RealT s_imag_{0.0};
-
       /// Component ports
       SignalPortsT ports_;
 

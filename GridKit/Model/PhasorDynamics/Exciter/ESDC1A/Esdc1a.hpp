@@ -53,6 +53,14 @@ namespace GridKit
         VUEL,  ///< \f$V_{\mathrm{UEL}}\f$ Known under-excitation limiter input [p.u.]
       };
 
+      /// Derived constants of `Esdc1a`
+      enum class Esdc1aDerivedParameters : size_t
+      {
+        SA,     ///< \f$S_A\f$ Saturation threshold
+        SB,     ///< \f$S_B\f$ Saturation coefficient
+        Ke_eff, ///< \f$K_E\f$, or its initial value when \f$K_E = 0\f$
+      };
+
       /**
        * @brief IEEE DC1A excitation-system model (ESDC1A).
        *
@@ -60,28 +68,25 @@ namespace GridKit
        * @tparam index_type Integer index type.
        */
       template <typename scalar_type, typename index_type>
-      class Esdc1a : public Component<scalar_type, index_type>
+      class Esdc1a final : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::abs_tol_;
         using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::variable_indices_;
         using Component<scalar_type, index_type>::wb_;
+        using Component<scalar_type, index_type>::p_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
 
-      private:
+      public:
+        using ComponentT         = Component<scalar_type, index_type>;
         using ScalarT            = scalar_type;
         using IdxT               = index_type;
         using RealT              = typename Component<ScalarT, IdxT>::RealT;
@@ -93,8 +98,8 @@ namespace GridKit
         using MonitorT           = Model::VariableMonitor<Esdc1a, Esdc1aData>;
         using InternalVariablesT = Esdc1aInternalVariables;
         using ExternalVariablesT = Esdc1aExternalVariables;
+        using DerivedParametersT = Esdc1aDerivedParameters;
 
-      public:
         explicit Esdc1a(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -116,15 +121,10 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
-        int evaluateAdjointIntegrand() override final;
-        int evaluateAdjointHessian() override final;
+        int evaluateParameterJacobian() override final;
+        int evaluateHessian() override final;
 
-        std::vector<RealT*> parameters() override final
-        {
-          return {&Tr_, &Ka_, &Ta_, &Tb_, &Tc_, &Vrmax_, &Vrmin_, &Ke_, &Te_, &Kf_, &Tf1_, nullptr, &E1_, &Se1_, &E2_, &Se2_, nullptr, nullptr};
-        }
-
-        void setDerivedParameters() override final;
+        __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -141,7 +141,8 @@ namespace GridKit
             const ScalarT* yp,
             const ScalarT* wb,
             const ScalarT* ws,
-            ScalarT*       f);
+            const ScalarT* p,
+            ScalarT*       f) const override final;
 
       private:
         void initializeParameters(const ModelDataT& data);
@@ -164,30 +165,12 @@ namespace GridKit
 
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
-        RealT Tr_{ZERO<RealT>};
-        RealT Ka_{static_cast<RealT>(40.0)};
-        RealT Ta_{static_cast<RealT>(0.1)};
-        RealT Tb_{ZERO<RealT>};
-        RealT Tc_{ZERO<RealT>};
-        RealT Vrmax_{ONE<RealT>};
-        RealT Vrmin_{static_cast<RealT>(-1.0)};
-        RealT Ke_{static_cast<RealT>(0.1)};
-        RealT Te_{static_cast<RealT>(0.5)};
-        RealT Kf_{static_cast<RealT>(0.05)};
-        RealT Tf1_{static_cast<RealT>(0.7)};
         bool  Spdmlt_{false};
-        RealT E1_{static_cast<RealT>(2.8)};
-        RealT Se1_{static_cast<RealT>(0.08)};
-        RealT E2_{static_cast<RealT>(3.7)};
-        RealT Se2_{static_cast<RealT>(0.33)};
         IdxT  UEL_{0};
         bool  exclim_{true};
         RealT spd_on_{0};
         RealT uel_on_{0};
         RealT lim_on_{1};
-        RealT SA_{0};
-        RealT SB_{0};
-        RealT Ke_eff_{Ke_};
 
         ScalarT omega_set_{0};
         ScalarT vref_set_{0};

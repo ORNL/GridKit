@@ -149,8 +149,8 @@ namespace AnalysisManager
       /**
        * @brief Backward integrals over the adjoint variables
        *
-       * The integral of the adjoint integrand, one entry per parameter, then the
-       * lower triangle of the objective Hessian in the sensitivity parameters.
+       * The gradient of the objective, one entry per parameter, then the lower
+       * triangle of its Hessian in the sensitivity parameters.
        */
       const RealT* getAdjointIntegral() const
       {

@@ -51,43 +51,60 @@ namespace GridKit
       EFD, ///< \f$E_{fd}\f$
     };
 
+    /// Derived constants of `Genrou`
+    enum class GenrouDerivedParameters : size_t
+    {
+      SA,  ///< \f$S_A\f$ Saturation threshold
+      SB,  ///< \f$S_B\f$ Saturation coefficient
+      Xd1, ///< \f$X_d - X'_d\f$
+      Xd2, ///< \f$X'_d - X_l\f$
+      Xd3, ///< \f$(X'_d - X''_d) / (X'_d - X_l)^2\f$
+      Xd4, ///< \f$(X'_d - X''_d) / (X'_d - X_l)\f$
+      Xd5, ///< \f$(X''_d - X_l) / (X'_d - X_l)\f$
+      Xq1, ///< \f$X_q - X'_q\f$
+      Xq2, ///< \f$X'_q - X_l\f$
+      Xq3, ///< \f$(X'_q - X''_q) / (X'_q - X_l)^2\f$
+      Xq4, ///< \f$(X'_q - X''_q) / (X'_q - X_l)\f$
+      Xq5, ///< \f$(X''_q - X_l) / (X'_q - X_l)\f$
+      Xqd, ///< \f$(X_q - X_l) / (X_d - X_l)\f$
+      G,   ///< \f$G\f$ Stator conductance
+      B,   ///< \f$B\f$ Stator susceptance
+    };
+
     template <typename scalar_type, typename index_type>
-    class Genrou : public Component<scalar_type, index_type>
+    class Genrou final : public Component<scalar_type, index_type>
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::size_;
       using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::time_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::wb_;
+      using Component<scalar_type, index_type>::p_;
       using Component<scalar_type, index_type>::ws_;
       using Component<scalar_type, index_type>::ws_indices_;
       using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
       using Component<scalar_type, index_type>::freq_system_base_;
       using Component<scalar_type, index_type>::variable_indices_;
       using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::allocated_;
 
-    private:
-      using ScalarT        = scalar_type;
-      using IdxT           = index_type;
-      using RealT          = typename Component<ScalarT, IdxT>::RealT;
-      using BusT           = BusBase<ScalarT, IdxT>;
-      using ModelDataT     = GenrouData<RealT, IdxT>;
-      using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-      using SignalNodeT    = SignalNodeSetT::SignalNodeT;
-      using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
-      using MonitorT       = Model::VariableMonitor<Genrou, GenrouData>;
-
     public:
+      using ComponentT         = Component<scalar_type, index_type>;
+      using ScalarT            = scalar_type;
+      using IdxT               = index_type;
+      using RealT              = typename Component<ScalarT, IdxT>::RealT;
+      using BusT               = BusBase<ScalarT, IdxT>;
+      using ModelDataT         = GenrouData<RealT, IdxT>;
+      using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
+      using SignalNodeT        = SignalNodeSetT::SignalNodeT;
+      using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
+      using MonitorT           = Model::VariableMonitor<Genrou, GenrouData>;
+      using InternalVariablesT = GenrouInternalVariables;
+      using DerivedParametersT = GenrouDerivedParameters;
+
       explicit Genrou(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -112,17 +129,11 @@ namespace GridKit
       Model::ConfigurationChecks verify() const override final;
       int                        setSignalIndices() override final;
 
-      // Still to be implemented
       int evaluateJacobian() override final;
-      int evaluateAdjointIntegrand() override final;
-      int evaluateAdjointHessian() override final;
+      int evaluateParameterJacobian() override final;
+      int evaluateHessian() override final;
 
-      std::vector<RealT*> parameters() override final
-      {
-        return {&H_, &D_, &Ra_, &Tdop_, &Tdopp_, &Tqop_, &Tqopp_, &Xd_, &Xdp_, &Xdpp_, &Xq_, &Xqp_, &Xqpp_, &Xl_, &S10_, &S12_, &mva_base_};
-      }
-
-      void setDerivedParameters() override final;
+      __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
       SignalPortsT& getPorts()
       {
@@ -135,6 +146,12 @@ namespace GridKit
       void initializeParameters(const ModelDataT& data);
       /// Associate variable getter functions with enum values
       void initializeMonitor();
+
+      /// Machine rating [MVA]
+      RealT mva() const
+      {
+        return static_cast<RealT>(p_.getData()[static_cast<size_t>(GenrouParameters::mva)]);
+      }
 
       ScalarT& Vr()
       {
@@ -158,9 +175,18 @@ namespace GridKit
 
     public:
       __attribute__((always_inline)) inline int evaluateInternalResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* wb,
+          const ScalarT* ws,
+          const ScalarT* p,
+          ScalarT*       f) const override final;
       __attribute__((always_inline)) inline int evaluateBusResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* wb,
+          const ScalarT* p,
+          ScalarT*       h) const override final;
 
     private:
       /* Identification */
@@ -174,41 +200,6 @@ namespace GridKit
       RealT ir_{0.0};
       RealT ii_{0.0};
 
-      /* Input parameters */
-      RealT H_{3.0};
-      RealT D_{0.0};
-      RealT Ra_{0.0};
-      RealT Tdop_{7.0};
-      RealT Tdopp_{0.04};
-      RealT Tqopp_{0.05};
-      RealT Tqop_{0.75};
-      RealT Xd_{2.1};
-      RealT Xdp_{0.2};
-      RealT Xdpp_{0.18};
-      RealT Xq_{0.5};
-      RealT Xqp_{0.5};
-      RealT Xqpp_{0.18};
-      RealT Xl_{0.15};
-      RealT S10_{0.0};
-      RealT S12_{0.0};
-      RealT mva_base_{100.0};
-
-      /* Derived parameters */
-      RealT   SA_;
-      RealT   SB_;
-      RealT   Xd1_;
-      RealT   Xd2_;
-      RealT   Xd3_;
-      RealT   Xd4_;
-      RealT   Xd5_;
-      RealT   Xq1_;
-      RealT   Xq2_;
-      RealT   Xq3_;
-      RealT   Xq4_;
-      RealT   Xq5_;
-      RealT   Xqd_;
-      RealT   G_;
-      RealT   B_;
       /* Setpoints for control variables (determined at initialization) */
       ScalarT pmech_set_{0.0}; // TODO remove default initialization and ensure this gets set
       ScalarT efd_set_{0.0};   // TODO remove default initialization and ensure this gets set

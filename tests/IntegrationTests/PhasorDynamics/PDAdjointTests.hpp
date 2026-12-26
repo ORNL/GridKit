@@ -4,18 +4,21 @@
  */
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Exciter/SCRX/ScrxData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/Objective/SignalObjectiveData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/IEEEST/IeeestData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
-#include <GridKit/Solver/Dynamic/Ida.hpp>
+#include <GridKit/Solver/Dynamic/AdjointSimulation.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
 namespace GridKit
@@ -78,15 +81,17 @@ namespace GridKit
         governor.parameters[Tgov1Parameters::Pvmin]        = -10.0;
         governor.parameters[Tgov1Parameters::Dt]           = Dt;
 
-        AdjointSystem adjoint(data, 0);
-        adjoint.parameter("ConstantSignalSource_speed", SourceParams::Sr) = speed;
-        adjoint.parameter("ConstantSignalSource_pref", SourceParams::Sr)  = pref;
+        addObjective(data, 1.0, 0.0);
+
+        AdjointSystem adjoint(data);
+        adjoint.setParameter("ConstantSignalSource_speed", SourceParams::Sr, speed);
+        adjoint.setParameter("ConstantSignalSource_pref", SourceParams::Sr, pref);
         adjoint.solve(time);
 
         const RealT gain     = (pref - speed) / R;
         const RealT integral = stepIntegral(T2, T1, T3, time);
 
-        success *= matches("integral", adjoint.objective, gain * integral - Dt * speed * time);
+        success *= matches("integral", adjoint.objective(), gain * integral - Dt * speed * time);
         success *= matches("pref", adjoint.gradient("ConstantSignalSource_pref", SourceParams::Sr), integral / R);
         success *= matches("speed", adjoint.gradient("ConstantSignalSource_speed", SourceParams::Sr), -integral / R - Dt * time);
         success *= matches("R", adjoint.gradient("Tgov1_1", Tgov1Parameters::R), -gain * integral / R);
@@ -133,14 +138,16 @@ namespace GridKit
           exciter.parameters[ScrxParameters::Te]         = Te;
           exciter.parameters[ScrxParameters::Cswitch]    = 1.0;
 
-          AdjointSystem adjoint(data, 0);
-          adjoint.parameter("ConstantSignalSource_vref", SourceParams::Sr) = vref;
+          addObjective(data, 1.0, 0.0);
+
+          AdjointSystem adjoint(data);
+          adjoint.setParameter("ConstantSignalSource_vref", SourceParams::Sr, vref);
           adjoint.solve(time);
 
           const RealT gain     = K * vref;
           const RealT integral = stepIntegral(Ta, Tb, Te, time);
 
-          success *= matches("integral", adjoint.objective, gain * integral);
+          success *= matches("integral", adjoint.objective(), gain * integral);
           success *= matches("vref", adjoint.gradient("ConstantSignalSource_vref", SourceParams::Sr), K * integral);
           success *= matches("ec", adjoint.gradient("ConstantSignalSource_ec", SourceParams::Sr), -K * integral);
           success *= matches("K", adjoint.gradient("Scrx_1", ScrxParameters::K), vref * integral);
@@ -170,8 +177,13 @@ namespace GridKit
         constexpr RealT time  = 2.0;
         constexpr RealT input = 0.05;
 
-        HessianSystem adjoint(stabilizerData(Ks, T1, T2, T4), false, {IeeestParams::Ks, IeeestParams::T1, IeeestParams::T2});
-        adjoint.solve(input, time);
+        SystemDataT data = stabilizerData(Ks, T1, T2, T4);
+        addObjective(data, 1.0, 0.0);
+
+        AdjointSystem adjoint(data);
+        adjoint.setParameter("ConstantSignalSource_input", SourceParams::Sr, input);
+        adjoint.setSensitivityParameters("Ieeest_1", {IeeestParams::Ks, IeeestParams::T1, IeeestParams::T2});
+        adjoint.solve(time);
 
         const RealT integral = stepIntegral(T1, T2, T4, time);
         const RealT by_lead  = stepIntegralByLead(T2, T4, time);
@@ -183,25 +195,25 @@ namespace GridKit
                                - (T2 - T1) * decayIntegralByLagTwice(T2, time) - by_lag)
                               / (T2 - T4);
 
-        success *= matches("integral", adjoint.objective, input * Ks * integral);
-        success *= matches("Ks", adjoint.gradient[0], input * integral);
-        success *= matches("T1", adjoint.gradient[1], input * Ks * by_lead);
-        success *= matches("T2", adjoint.gradient[2], input * Ks * by_lag);
-        success *= matches("Ks Ks", adjoint.hessian[0], ZERO<RealT>);
-        success *= matches("T1 Ks", adjoint.hessian[1], input * by_lead);
-        success *= matches("T1 T1", adjoint.hessian[2], ZERO<RealT>);
-        success *= matches("T2 Ks", adjoint.hessian[3], input * by_lag);
-        success *= matches("T2 T1", adjoint.hessian[4], input * Ks * lead_lag);
-        success *= matches("T2 T2", adjoint.hessian[5], input * Ks * lag_lag);
+        success *= matches("integral", adjoint.objective(), input * Ks * integral);
+        success *= matches("Ks", adjoint.gradient("Ieeest_1", IeeestParams::Ks), input * integral);
+        success *= matches("T1", adjoint.gradient("Ieeest_1", IeeestParams::T1), input * Ks * by_lead);
+        success *= matches("T2", adjoint.gradient("Ieeest_1", IeeestParams::T2), input * Ks * by_lag);
+        success *= matches("Ks Ks", adjoint.hessian(0), ZERO<RealT>);
+        success *= matches("T1 Ks", adjoint.hessian(1), input * by_lead);
+        success *= matches("T1 T1", adjoint.hessian(2), ZERO<RealT>);
+        success *= matches("T2 Ks", adjoint.hessian(3), input * by_lag);
+        success *= matches("T2 T1", adjoint.hessian(4), input * Ks * lead_lag);
+        success *= matches("T2 T2", adjoint.hessian(5), input * Ks * lag_lag);
 
         return success.report(__func__);
       }
 
       /**
-       * @brief Hessian of the integral of the squared IEEEST output after a
+       * @brief Hessian of a quadratic objective in the IEEEST output after a
        * step of its input, with one lag and without a limit.
        */
-      TestOutcome ieeestSquaredStep()
+      TestOutcome ieeestQuadraticObjective()
       {
         TestStatus success = true;
 
@@ -210,192 +222,124 @@ namespace GridKit
         constexpr RealT time  = 2.0;
         constexpr RealT input = 0.05;
 
-        HessianSystem adjoint(stabilizerData(Ks, 0.0, T2, 0.0), true, {IeeestParams::Ks, IeeestParams::T2});
-        adjoint.solve(input, time);
+        constexpr RealT Kl  = 0.5;
+        constexpr RealT Kq  = 2.0;
+        constexpr RealT ref = 0.02;
 
-        // Integral of (1 - exp(-t / T2))^2 and its derivatives with respect to T2
-        const RealT integral = time - 2.0 * decayIntegral(T2, time) + 0.5 * decayIntegral(T2, 2.0 * time);
-        const RealT by_lag   = -2.0 * decayIntegralByLag(T2, time) + 0.5 * decayIntegralByLag(T2, 2.0 * time);
-        const RealT lag_lag  = -2.0 * decayIntegralByLagTwice(T2, time) + 0.5 * decayIntegralByLagTwice(T2, 2.0 * time);
+        SystemDataT data = stabilizerData(Ks, 0.0, T2, 0.0);
+        addObjective(data, Kl, Kq, ref);
 
-        const RealT input_squared  = input * input;
-        success                   *= matches("integral", adjoint.objective, input_squared * Ks * Ks * integral);
-        success                   *= matches("Ks", adjoint.gradient[0], 2.0 * input_squared * Ks * integral);
-        success                   *= matches("T2", adjoint.gradient[1], input_squared * Ks * Ks * by_lag);
-        success                   *= matches("Ks Ks", adjoint.hessian[0], 2.0 * input_squared * integral);
-        success                   *= matches("T2 Ks", adjoint.hessian[1], 2.0 * input_squared * Ks * by_lag);
-        success                   *= matches("T2 T2", adjoint.hessian[2], input_squared * Ks * Ks * lag_lag);
+        AdjointSystem adjoint(data);
+        adjoint.setParameter("ConstantSignalSource_input", SourceParams::Sr, input);
+        adjoint.setSensitivityParameters("Ieeest_1", {IeeestParams::Ks, IeeestParams::T2});
+        adjoint.solve(time);
+
+        // Integral of the unit step response and its derivatives with respect to T2
+        const RealT response         = time - decayIntegral(T2, time);
+        const RealT response_by_lag  = -decayIntegralByLag(T2, time);
+        const RealT response_lag_lag = -decayIntegralByLagTwice(T2, time);
+
+        // Integral of the squared unit step response and its derivatives with respect to T2
+        const RealT square         = time - 2.0 * decayIntegral(T2, time) + 0.5 * decayIntegral(T2, 2.0 * time);
+        const RealT square_by_lag  = -2.0 * decayIntegralByLag(T2, time) + 0.5 * decayIntegralByLag(T2, 2.0 * time);
+        const RealT square_lag_lag = -2.0 * decayIntegralByLagTwice(T2, time) + 0.5 * decayIntegralByLagTwice(T2, 2.0 * time);
+
+        // The integrand is linear * response + quadratic * response^2 + constant
+        const RealT linear    = (Kl - 2.0 * Kq * ref) * input * Ks;
+        const RealT quadratic = Kq * input * input * Ks * Ks;
+        const RealT constant  = (Kq * ref - Kl) * ref;
+
+        success *= matches("integral", adjoint.objective(), linear * response + quadratic * square + constant * time);
+        success *= matches("Ks", adjoint.gradient("Ieeest_1", IeeestParams::Ks), (linear * response + 2.0 * quadratic * square) / Ks);
+        success *= matches("T2", adjoint.gradient("Ieeest_1", IeeestParams::T2), linear * response_by_lag + quadratic * square_by_lag);
+        success *= matches("Kl", adjoint.gradient("SignalObjective_1", ObjectiveParams::Kl), input * Ks * response - ref * time);
+        success *= matches("Kq",
+                           adjoint.gradient("SignalObjective_1", ObjectiveParams::Kq),
+                           input * input * Ks * Ks * square - 2.0 * ref * input * Ks * response + ref * ref * time);
+        success *= matches("ref",
+                           adjoint.gradient("SignalObjective_1", ObjectiveParams::ref),
+                           -2.0 * Kq * input * Ks * response + (2.0 * Kq * ref - Kl) * time);
+        success *= matches("Ks Ks", adjoint.hessian(0), 2.0 * quadratic * square / (Ks * Ks));
+        success *= matches("T2 Ks", adjoint.hessian(1), (linear * response_by_lag + 2.0 * quadratic * square_by_lag) / Ks);
+        success *= matches("T2 T2", adjoint.hessian(2), linear * response_lag_lag + quadratic * square_lag_lag);
 
         return success.report(__func__);
       }
 
     private:
-      using IeeestParams = PhasorDynamics::Stabilizer::IeeestParameters;
+      using IeeestParams    = PhasorDynamics::Stabilizer::IeeestParameters;
+      using ObjectiveParams = PhasorDynamics::SignalObjectiveParameters;
 
-      /// System with the time integral of one signal as its objective
+      /// System simulated in two intervals of the same length
       class AdjointSystem
       {
       public:
-        AdjointSystem(const SystemDataT& data, IdxT signal_id)
-          : system_(data),
-            ida_(&system_)
+        explicit AdjointSystem(const SystemDataT& data)
         {
-          system_.allocate();
-          system_.setObjective(signal_id);
-          ida_.setTolerance(SOLVER_TOLERANCE, SOLVER_TOLERANCE);
-          ida_.setQuadratureTolerance(SOLVER_TOLERANCE, SOLVER_TOLERANCE);
-          ida_.setBackwardTolerance(SOLVER_TOLERANCE, SOLVER_TOLERANCE);
-          ida_.setBackwardQuadratureTolerance(SOLVER_TOLERANCE, SOLVER_TOLERANCE);
-          ida_.configureSimulation();
-          ida_.configureAdjoint();
-          ida_.configureQuadrature();
+          for (auto& system : systems_)
+          {
+            system = std::make_unique<SystemT>(data);
+            system->allocate();
+          }
         }
 
         template <typename Parameter>
-        ScalarT& parameter(const std::string& label, Parameter parameter)
+        void setParameter(const std::string& label, Parameter parameter, RealT value)
         {
-          return system_.param().getData()[index(label, parameter)];
+          for (auto& system : systems_)
+          {
+            system->param().getData()[index(label, parameter)] = value;
+            system->applyParameters();
+          }
         }
 
-        /// Integrate the objective forward and its gradient backward
+        template <typename Parameter>
+        void setSensitivityParameters(const std::string& label, const std::vector<Parameter>& parameters)
+        {
+          std::vector<IdxT> indices;
+          for (const auto parameter : parameters)
+          {
+            indices.push_back(index(label, parameter));
+          }
+          for (auto& system : systems_)
+          {
+            system->setSensitivityParameters(indices);
+          }
+        }
+
         void solve(RealT time)
         {
-          system_.applyParameters();
-          ida_.initializeAdjoint();
-          ida_.initializeSimulation(ZERO<RealT>);
-          ida_.initializeQuadrature();
-          ida_.runForwardSimulation(time);
-          objective = ida_.getIntegral()[0];
-          ida_.initializeBackwardSimulation(time);
-          ida_.runBackwardSimulation(ZERO<RealT>);
+          simulation_.addInterval(*systems_[0], HALF<RealT> * time);
+          simulation_.addInterval(*systems_[1], time);
+          simulation_.evaluateDerivatives();
+        }
+
+        RealT objective() const
+        {
+          return simulation_.objective();
         }
 
         template <typename Parameter>
-        RealT gradient(const std::string& label, Parameter parameter)
+        RealT gradient(const std::string& label, Parameter parameter) const
         {
-          return -ida_.getAdjointIntegral()[index(label, parameter)];
+          return simulation_.gradient()[index(label, parameter)];
         }
 
-        RealT objective{0.0};
+        /// Entry of the lower triangle, row by row
+        RealT hessian(size_t i) const
+        {
+          return simulation_.hessian()[i];
+        }
 
       private:
         template <typename Parameter>
-        size_t index(const std::string& label, Parameter parameter)
+        IdxT index(const std::string& label, Parameter parameter) const
         {
-          return system_.getComponent(label)->getParameterOffset() + static_cast<size_t>(parameter);
+          return systems_[0]->getComponent(label)->getParameterOffset() + static_cast<IdxT>(parameter);
         }
 
-        SystemT                                       system_;
-        AnalysisManager::Sundials::Ida<ScalarT, IdxT> ida_;
-      };
-
-      /// IEEEST with exact second derivatives, simulated in two intervals of the same length
-      class HessianSystem
-      {
-      public:
-        HessianSystem(const SystemDataT& data, bool squared, const std::vector<IeeestParams>& parameters)
-          : gradient(parameters.size()),
-            hessian(parameters.size() * (parameters.size() + 1) / 2),
-            first_(data, squared, parameters),
-            second_(data, squared, parameters)
-        {
-        }
-
-        void solve(RealT input, RealT time)
-        {
-          const RealT middle = 0.5 * time;
-
-          first_.start(input);
-          first_.ida.getDefaultInitialCondition();
-          first_.forward(ZERO<RealT>, middle);
-          second_.start(input);
-          second_.ida.setInitialCondition(first_.ida);
-          second_.forward(middle, time);
-
-          second_.ida.initializeBackwardSimulation(time);
-          second_.ida.runBackwardSimulation(middle);
-          first_.system.yB().copyFromExternal(second_.system.yB());
-          first_.system.ypB().copyFromExternal(second_.system.ypB());
-          first_.system.initializeSensitivity();
-          first_.ida.initializeBackwardSimulation(middle, false);
-          first_.ida.runBackwardSimulation(ZERO<RealT>);
-
-          for (auto* interval : {&first_, &second_})
-          {
-            const RealT* integral  = interval->ida.getAdjointIntegral();
-            objective             += interval->ida.getIntegral()[0];
-            for (size_t i = 0; i < gradient.size(); ++i)
-            {
-              gradient[i] -= integral[interval->positions[i]];
-            }
-            for (size_t i = 0; i < hessian.size(); ++i)
-            {
-              hessian[i] -= integral[interval->system.sizeParams() + i];
-            }
-          }
-        }
-
-        RealT              objective{0.0};
-        std::vector<RealT> gradient;
-        std::vector<RealT> hessian; ///< Lower triangle, row by row
-
-      private:
-        struct Interval
-        {
-          Interval(const SystemDataT& data, bool squared, const std::vector<IeeestParams>& parameters)
-            : system(data),
-              ida(&system)
-          {
-            system.allocate();
-            if (squared)
-            {
-              system.setSquaredObjective({0});
-            }
-            else
-            {
-              system.setObjective(0);
-            }
-            for (const auto parameter : parameters)
-            {
-              positions.push_back(system.getComponent("Ieeest_1")->getParameterOffset() + static_cast<IdxT>(parameter));
-            }
-            system.setSensitivityParameters(positions);
-
-            ida.setTolerance(SOLVER_TOLERANCE, SOLVER_TOLERANCE);
-            ida.setQuadratureTolerance(SOLVER_TOLERANCE, SOLVER_TOLERANCE);
-            ida.setBackwardTolerance(SOLVER_TOLERANCE, SOLVER_TOLERANCE);
-            ida.setBackwardQuadratureTolerance(SOLVER_TOLERANCE, SOLVER_TOLERANCE);
-            ida.configureSimulation();
-            ida.configureSensitivity();
-            ida.configureAdjoint();
-            ida.configureQuadrature();
-          }
-
-          void start(RealT input)
-          {
-            auto* source = system.getComponent("ConstantSignalSource_input");
-
-            system.param().getData()[source->getParameterOffset() + static_cast<IdxT>(SourceParams::Sr)] = input;
-            system.applyParameters();
-          }
-
-          void forward(RealT t0, RealT tf)
-          {
-            static constexpr IdxT MAX_STEPS = 500;
-
-            ida.initializeAdjoint(MAX_STEPS);
-            ida.initializeSimulation(t0);
-            ida.initializeQuadrature();
-            ida.runForwardSimulation(tf);
-          }
-
-          SystemT                                       system;
-          AnalysisManager::Sundials::Ida<ScalarT, IdxT> ida;
-          std::vector<IdxT>                             positions;
-        };
-
-        Interval first_;
-        Interval second_;
+        std::array<std::unique_ptr<SystemT>, 2>                     systems_;
+        AnalysisManager::Sundials::AdjointSimulation<ScalarT, IdxT> simulation_{ZERO<RealT>, SOLVER_TOLERANCE, SOLVER_TOLERANCE, 0};
       };
 
       /// Ks (1 + T1 s) / ((1 + T2 s) (1 + T4 s)) from the source "input" to signal 0
@@ -422,6 +366,18 @@ namespace GridKit
         stabilizer.parameters[IeeestParams::Lsmin]             = -10.0;
         stabilizer.parameters[IeeestParams::Lsmax]             = 10.0;
         return data;
+      }
+
+      /// Integrate Kl (u - ref) + Kq (u - ref)^2 for the signal 0
+      static void addObjective(SystemDataT& data, RealT Kl, RealT Kq, RealT ref = 0.0)
+      {
+        auto& objective                                                             = data.signal_objective.emplace_back();
+        objective.device_class                                                      = "SignalObjective";
+        objective.disambiguation_string                                             = "1";
+        objective.signal_inputs[PhasorDynamics::SignalObjectiveSignalInputs::input] = 0;
+        objective.parameters[ObjectiveParams::Kl]                                   = Kl;
+        objective.parameters[ObjectiveParams::Kq]                                   = Kq;
+        objective.parameters[ObjectiveParams::ref]                                  = ref;
       }
 
       static void addSignal(SystemDataT& data, IdxT signal_id)

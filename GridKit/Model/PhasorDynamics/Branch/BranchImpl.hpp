@@ -28,13 +28,11 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Branch<scalar_type, index_type>::Branch(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
+      : ComponentT(std::type_identity<Branch>{}),
+        monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
-
-      size_ = 0;
-      setDerivedParameters();
     }
 
     /**
@@ -71,8 +69,8 @@ namespace GridKit
       variable_indices_.resize(size);
       residual_indices_.resize(size);
 
-      wb_.resize(2);
-      h_.resize(2);
+      wb_.resize(4);
+      h_.resize(4);
 
       allocated_ = true;
       return 0;
@@ -104,15 +102,24 @@ namespace GridKit
 
       bus_ports_.verify(checks);
 
-      checks.check(std::isfinite(R_), "R must be finite");
-      checks.check(std::isfinite(X_), "X must be finite");
-      checks.check(std::isfinite(G_), "G must be finite");
-      checks.check(std::isfinite(B_), "B must be finite");
-      checks.check(std::isfinite(Gmag_), "Gmag must be finite");
-      checks.check(std::isfinite(Bmag_), "Bmag must be finite");
+      const ScalarT* p = p_.getData();
+
+      const RealT R    = static_cast<RealT>(p[static_cast<size_t>(BranchParameters::R)]);
+      const RealT X    = static_cast<RealT>(p[static_cast<size_t>(BranchParameters::X)]);
+      const RealT G    = static_cast<RealT>(p[static_cast<size_t>(BranchParameters::G)]);
+      const RealT B    = static_cast<RealT>(p[static_cast<size_t>(BranchParameters::B)]);
+      const RealT Gmag = static_cast<RealT>(p[static_cast<size_t>(BranchParameters::Gmag)]);
+      const RealT Bmag = static_cast<RealT>(p[static_cast<size_t>(BranchParameters::Bmag)]);
+
+      checks.check(std::isfinite(R), "R must be finite");
+      checks.check(std::isfinite(X), "X must be finite");
+      checks.check(std::isfinite(G), "G must be finite");
+      checks.check(std::isfinite(B), "B must be finite");
+      checks.check(std::isfinite(Gmag), "Gmag must be finite");
+      checks.check(std::isfinite(Bmag), "Bmag must be finite");
       checks.check(std::isfinite(tap_), "tap must be finite");
       checks.check(std::isfinite(phase_), "phase must be finite");
-      checks.check(R_ * R_ + X_ * X_ > RealT{0.0}, "R and X cannot both be zero");
+      checks.check(R * R + X * X > RealT{0.0}, "R and X cannot both be zero");
       checks.check(tap_ > RealT{0.0}, "tap must be positive");
 
       return checks;
@@ -127,35 +134,8 @@ namespace GridKit
       {
         in_service_ = ONE<RealT>;
       }
-      setDerivedParameters();
+      this->applyParameters();
       return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::addAdmittanceContribution(
-        const RealT   G,
-        const RealT   B,
-        const ScalarT Vr,
-        const ScalarT Vi,
-        ScalarT&      Ir,
-        ScalarT&      Ii)
-    {
-      Ir += G * Vr - B * Vi;
-      Ii += B * Vr + G * Vi;
-    }
-
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::evaluateAdmittanceBlock(
-        const RealT    G,
-        const RealT    B,
-        const ScalarT* wb,
-        ScalarT*       h)
-    {
-      const ScalarT Vr = wb[0];
-      const ScalarT Vi = wb[1];
-
-      h[0] = G * Vr - B * Vi;
-      h[1] = B * Vr + G * Vi;
     }
 
     /**
@@ -177,65 +157,39 @@ namespace GridKit
     }
 
     /**
-     * @brief Bus 1 residual contribution from bus 1 variables
+     * @brief Currents into the buses
      *
+     * @param[in] wb - Voltages of bus 1, then of bus 2
+     * @param[out] h - Current into bus 1, then into bus 2
      */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual11(
+    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual(
         [[maybe_unused]] const ScalarT* y,
         [[maybe_unused]] const ScalarT* yp,
         const ScalarT*                  wb,
-        ScalarT*                        h)
+        const ScalarT*                  p,
+        ScalarT*                        h) const
     {
-      evaluateAdmittanceBlock(g11_, b11_, wb, h);
+      const ScalarT* d = p + Utilities::enum_size<BranchParameters>();
 
-      return 0;
-    }
+      const ScalarT g11 = d[static_cast<size_t>(BranchDerivedParameters::g11)];
+      const ScalarT b11 = d[static_cast<size_t>(BranchDerivedParameters::b11)];
+      const ScalarT g12 = d[static_cast<size_t>(BranchDerivedParameters::g12)];
+      const ScalarT b12 = d[static_cast<size_t>(BranchDerivedParameters::b12)];
+      const ScalarT g21 = d[static_cast<size_t>(BranchDerivedParameters::g21)];
+      const ScalarT b21 = d[static_cast<size_t>(BranchDerivedParameters::b21)];
+      const ScalarT g22 = d[static_cast<size_t>(BranchDerivedParameters::g22)];
+      const ScalarT b22 = d[static_cast<size_t>(BranchDerivedParameters::b22)];
 
-    /**
-     * @brief Bus 1 residual contribution from bus 2 variables
-     *
-     */
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual12(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
-    {
-      evaluateAdmittanceBlock(g12_, b12_, wb, h);
+      const ScalarT vr1 = wb[0];
+      const ScalarT vi1 = wb[1];
+      const ScalarT vr2 = wb[2];
+      const ScalarT vi2 = wb[3];
 
-      return 0;
-    }
-
-    /**
-     * @brief Bus 2 residual contribution from bus 1 variables
-     *
-     */
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int Branch<scalar_type, index_type>::evaluateBusResidual21(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
-    {
-      evaluateAdmittanceBlock(g21_, b21_, wb, h);
-
-      return 0;
-    }
-
-    /**
-     * @brief Bus 2 residual contribution from bus 2 variables
-     *
-     */
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int Branch<scalar_type, index_type>::evaluateBusResidual22(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
-    {
-      evaluateAdmittanceBlock(g22_, b22_, wb, h);
+      h[0] = g11 * vr1 - b11 * vi1 + g12 * vr2 - b12 * vi2;
+      h[1] = b11 * vr1 + g11 * vi1 + b12 * vr2 + g12 * vi2;
+      h[2] = g21 * vr1 - b21 * vi1 + g22 * vr2 - b22 * vi2;
+      h[3] = b21 * vr1 + g21 * vi1 + b22 * vr2 + g22 * vi2;
 
       return 0;
     }
@@ -250,18 +204,12 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::evaluateResidual()
     {
-      ScalarT ir1{0.0};
-      ScalarT ii1{0.0};
-      ScalarT ir2{0.0};
-      ScalarT ii2{0.0};
+      const ScalarT* h = terminalCurrents();
 
-      terminalCurrent1(ir1, ii1);
-      terminalCurrent2(ir2, ii2);
-
-      Ir1() += ir1;
-      Ii1() += ii1;
-      Ir2() += ir2;
-      Ii2() += ii2;
+      Ir1() += h[0];
+      Ii1() += h[1];
+      Ir2() += h[2];
+      Ii2() += h[3];
 
       if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus1>(); bus->size() > 0)
       {
@@ -276,23 +224,18 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent1(ScalarT& Ir, ScalarT& Ii)
+    const scalar_type* Branch<scalar_type, index_type>::terminalCurrents()
     {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
+      auto* wb = wb_.getData();
+      auto* h  = h_.getData();
 
-      addAdmittanceContribution(g11_, b11_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g12_, b12_, Vr2(), Vi2(), Ir, Ii);
-    }
+      wb[0] = Vr1();
+      wb[1] = Vi1();
+      wb[2] = Vr2();
+      wb[3] = Vi2();
 
-    template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent2(ScalarT& Ir, ScalarT& Ii)
-    {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
-
-      addAdmittanceContribution(g21_, b21_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g22_, b22_, Vr2(), Vi2(), Ir, Ii);
+      evaluateBusResidual(y_.getData(), yp_.getData(), wb, p_.getData(), h);
+      return h;
     }
 
     template <typename scalar_type, typename index_type>
@@ -305,14 +248,16 @@ namespace GridKit
       const Model::ParameterReader    parameters(data, "Branch");
       const Model::InitialValueReader initial_values(data, "Branch");
 
-      R_     = parameters.readReal(Parameter::R).value_or(R_);
-      X_     = parameters.readReal(Parameter::X).value_or(X_);
-      G_     = parameters.readReal(Parameter::G).value_or(G_);
-      B_     = parameters.readReal(Parameter::B).value_or(B_);
-      Gmag_  = parameters.readReal(Parameter::Gmag).value_or(Gmag_);
-      Bmag_  = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
-      tap_   = initial_values.readReal(InitialValue::tap).value_or(tap_);
-      phase_ = initial_values.readReal(InitialValue::phase).value_or(phase_);
+      ScalarT* p = p_.getData();
+
+      p[static_cast<size_t>(Parameter::R)]    = parameters.readReal(Parameter::R).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::X)]    = parameters.readReal(Parameter::X).value_or(0.01);
+      p[static_cast<size_t>(Parameter::G)]    = parameters.readReal(Parameter::G).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::B)]    = parameters.readReal(Parameter::B).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::Gmag)] = parameters.readReal(Parameter::Gmag).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::Bmag)] = parameters.readReal(Parameter::Bmag).value_or(ZERO<RealT>);
+      tap_                                    = initial_values.readReal(InitialValue::tap).value_or(tap_);
+      phase_                                  = initial_values.readReal(InitialValue::phase).value_or(phase_);
 
       if (data.buses.contains(Buses::bus1))
       {
@@ -323,6 +268,8 @@ namespace GridKit
       {
         bus2_id_ = data.buses.at(Buses::bus2);
       }
+
+      setDerivedParameters(p);
     }
 
     template <typename scalar_type, typename index_type>
@@ -336,119 +283,67 @@ namespace GridKit
     {
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::ir1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Ir; });
+                    { return terminalCurrents()[0]; });
       monitor_->set(Variable::ii1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Ii; });
+                    { return terminalCurrents()[1]; });
       monitor_->set(Variable::im1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return std::sqrt(Ir * Ir + Ii * Ii); });
+                      const ScalarT* h = terminalCurrents();
+                      return std::sqrt(h[0] * h[0] + h[1] * h[1]); });
       monitor_->set(Variable::p1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Vr1() * Ir + Vi1() * Ii; });
+                      const ScalarT* h = terminalCurrents();
+                      return Vr1() * h[0] + Vi1() * h[1]; });
       monitor_->set(Variable::q1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Vi1() * Ir - Vr1() * Ii; });
+                      const ScalarT* h = terminalCurrents();
+                      return Vi1() * h[0] - Vr1() * h[1]; });
       monitor_->set(Variable::ir2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Ir; });
+                    { return terminalCurrents()[2]; });
       monitor_->set(Variable::ii2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Ii; });
+                    { return terminalCurrents()[3]; });
       monitor_->set(Variable::im2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return std::sqrt(Ir * Ir + Ii * Ii); });
+                      const ScalarT* h = terminalCurrents();
+                      return std::sqrt(h[2] * h[2] + h[3] * h[3]); });
       monitor_->set(Variable::p2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Vr2() * Ir + Vi2() * Ii; });
+                      const ScalarT* h = terminalCurrents();
+                      return Vr2() * h[2] + Vi2() * h[3]; });
       monitor_->set(Variable::q2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Vi2() * Ir - Vr2() * Ii; });
+                      const ScalarT* h = terminalCurrents();
+                      return Vi2() * h[2] - Vr2() * h[3]; });
     }
 
     /**
-     * @brief Derived parameters
-     *
+     * @brief Compute the admittances, which are zero for a branch out of service
      */
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::setDerivedParameters()
+    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
     {
-      g11_ = RealT{0.0};
-      b11_ = RealT{0.0};
-      g12_ = RealT{0.0};
-      b12_ = RealT{0.0};
-      g21_ = RealT{0.0};
-      b21_ = RealT{0.0};
-      g22_ = RealT{0.0};
-      b22_ = RealT{0.0};
+      ScalarT* d = p + Utilities::enum_size<BranchParameters>();
 
-      const RealT denom = R_ * R_ + X_ * X_;
-      if (denom == RealT{0.0} || tap_ == RealT{0.0})
-      {
-        return;
-      }
+      const ScalarT R    = p[static_cast<size_t>(BranchParameters::R)];
+      const ScalarT X    = p[static_cast<size_t>(BranchParameters::X)];
+      const ScalarT G    = p[static_cast<size_t>(BranchParameters::G)];
+      const ScalarT B    = p[static_cast<size_t>(BranchParameters::B)];
+      const ScalarT Gmag = p[static_cast<size_t>(BranchParameters::Gmag)];
+      const ScalarT Bmag = p[static_cast<size_t>(BranchParameters::Bmag)];
 
-      const RealT g_br    = R_ / denom;
-      const RealT b_br    = -X_ / denom;
-      const RealT inv_tap = RealT{1.0} / tap_;
-      const RealT cos_ph  = std::cos(phase_);
-      const RealT sin_ph  = std::sin(phase_);
+      const ScalarT g      = R / (R * R + X * X);
+      const ScalarT b      = -X / (R * R + X * X);
+      const RealT   cos_ph = std::cos(phase_) / tap_;
+      const RealT   sin_ph = std::sin(phase_) / tap_;
 
-      const RealT g_diag = -g_br;
-      const RealT b_diag = -b_br;
-
-      g11_ = g_diag * inv_tap * inv_tap - RealT{0.5} * G_ - Gmag_;
-      b11_ = b_diag * inv_tap * inv_tap - RealT{0.5} * B_ - Bmag_;
-
-      g12_ = (g_br * cos_ph - b_br * sin_ph) * inv_tap;
-      b12_ = (b_br * cos_ph + g_br * sin_ph) * inv_tap;
-
-      g21_ = (g_br * cos_ph + b_br * sin_ph) * inv_tap;
-      b21_ = (b_br * cos_ph - g_br * sin_ph) * inv_tap;
-
-      g22_ = g_diag - RealT{0.5} * G_;
-      b22_ = b_diag - RealT{0.5} * B_;
-
-      // An out-of-service branch has zero admittance
-      g11_ *= in_service_;
-      b11_ *= in_service_;
-      g12_ *= in_service_;
-      b12_ *= in_service_;
-      g21_ *= in_service_;
-      b21_ *= in_service_;
-      g22_ *= in_service_;
-      b22_ *= in_service_;
+      d[static_cast<size_t>(BranchDerivedParameters::g11)] = in_service_ * (-g / (tap_ * tap_) - HALF<RealT> * G - Gmag);
+      d[static_cast<size_t>(BranchDerivedParameters::b11)] = in_service_ * (-b / (tap_ * tap_) - HALF<RealT> * B - Bmag);
+      d[static_cast<size_t>(BranchDerivedParameters::g12)] = in_service_ * (g * cos_ph - b * sin_ph);
+      d[static_cast<size_t>(BranchDerivedParameters::b12)] = in_service_ * (b * cos_ph + g * sin_ph);
+      d[static_cast<size_t>(BranchDerivedParameters::g21)] = in_service_ * (g * cos_ph + b * sin_ph);
+      d[static_cast<size_t>(BranchDerivedParameters::b21)] = in_service_ * (b * cos_ph - g * sin_ph);
+      d[static_cast<size_t>(BranchDerivedParameters::g22)] = in_service_ * (-g - HALF<RealT> * G);
+      d[static_cast<size_t>(BranchDerivedParameters::b22)] = in_service_ * (-b - HALF<RealT> * B);
     }
 
   } // namespace PhasorDynamics

@@ -28,11 +28,11 @@ namespace GridKit
 
       template <typename scalar_type, typename index_type>
       SexsPti<scalar_type, index_type>::SexsPti(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
+        : ComponentT(std::type_identity<SexsPti>{}),
+          monitor_(std::make_unique<MonitorT>(data))
       {
         initModelParams(data);
         initializeMonitor();
-        size_ = 3;
       }
 
       template <typename scalar_type, typename index_type>
@@ -87,27 +87,36 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks SexsPti<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Ta     = static_cast<RealT>(p[static_cast<size_t>(SexsPtiParameters::Ta)]);
+        const RealT Tb     = static_cast<RealT>(p[static_cast<size_t>(SexsPtiParameters::Tb)]);
+        const RealT Te     = static_cast<RealT>(p[static_cast<size_t>(SexsPtiParameters::Te)]);
+        const RealT K      = static_cast<RealT>(p[static_cast<size_t>(SexsPtiParameters::K)]);
+        const RealT Efdmax = static_cast<RealT>(p[static_cast<size_t>(SexsPtiParameters::Efdmax)]);
+        const RealT Efdmin = static_cast<RealT>(p[static_cast<size_t>(SexsPtiParameters::Efdmin)]);
+
         Model::ConfigurationChecks checks("SexsPti");
 
         bus_ports_.verify(checks);
 
-        if (Ta_ < 0.0)
+        if (Ta < 0.0)
         {
           checks.fail("Ta must be non-negative");
         }
-        if (Tb_ <= 0.0)
+        if (Tb <= 0.0)
         {
           checks.fail("Tb must be positive");
         }
-        if (Te_ <= 0.0)
+        if (Te <= 0.0)
         {
           checks.fail("Te must be positive");
         }
-        if (K_ <= 0.0)
+        if (K <= 0.0)
         {
           checks.fail("K must be positive");
         }
-        if (Efdmin_ >= Efdmax_)
+        if (Efdmin >= Efdmax)
         {
           checks.fail("Efdmin must be less than Efdmax");
         }
@@ -139,6 +148,10 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::initialize()
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT K = static_cast<RealT>(p[static_cast<size_t>(SexsPtiParameters::K)]);
+
         ScalarT efd0{0.0};
         auto*   y  = y_.getData();
         auto*   yp = yp_.getData();
@@ -178,7 +191,7 @@ namespace GridKit
         ScalarT vreal = bus->Vr();
         ScalarT vimag = bus->Vi();
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
-        ScalarT vtr   = efd0 / K_;
+        ScalarT vtr   = efd0 / K;
         ScalarT vref  = Ec + vtr - vs - uel_on_ * vuel - oel_on_ * voel;
 
         y[0] = vtr;
@@ -247,8 +260,16 @@ namespace GridKit
           const ScalarT* yp,
           const ScalarT* wb,
           const ScalarT* ws,
-          ScalarT*       f)
+          const ScalarT* p,
+          ScalarT*       f) const
       {
+        const ScalarT Ta     = p[static_cast<size_t>(SexsPtiParameters::Ta)];
+        const ScalarT Tb     = p[static_cast<size_t>(SexsPtiParameters::Tb)];
+        const ScalarT Te     = p[static_cast<size_t>(SexsPtiParameters::Te)];
+        const ScalarT K      = p[static_cast<size_t>(SexsPtiParameters::K)];
+        const ScalarT Efdmax = p[static_cast<size_t>(SexsPtiParameters::Efdmax)];
+        const ScalarT Efdmin = p[static_cast<size_t>(SexsPtiParameters::Efdmin)];
+
         const auto VREF = static_cast<size_t>(SexsPtiExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(SexsPtiExternalVariables::VS);
         const auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
@@ -266,11 +287,11 @@ namespace GridKit
         ScalarT vuel = ws[VUEL];
         ScalarT voel = ws[VOEL];
 
-        const ScalarT vll      = Math::leadlag(vtr, xll, Ta_, Tb_);
-        const ScalarT efd_rate = (K_ * vll - efd) / Te_;
+        const ScalarT vll      = Math::leadlag(vtr, xll, Ta, Tb);
+        const ScalarT efd_rate = (K * vll - efd) / Te;
 
-        f[0] = -xll_dot + (vtr - xll) / Tb_;
-        f[1] = -efd_dot + Math::antiwindup(efd, efd_rate, Efdmin_, Efdmax_);
+        f[0] = -xll_dot + (vtr - xll) / Tb;
+        f[1] = -efd_dot + Math::antiwindup(efd, efd_rate, Efdmin, Efdmax);
         f[2] = -vtr - Ec + vref + vs + uel_on_ * vuel + oel_on_ * voel;
 
         return 0;
@@ -351,7 +372,7 @@ namespace GridKit
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
         auto*       f  = f_.getData();
-        evaluateInternalResidual(y, yp, wb, ws, f);
+        evaluateInternalResidual(y, yp, wb, ws, p_.getData(), f);
 
         f_.setDataUpdated();
 
@@ -365,12 +386,14 @@ namespace GridKit
 
         const Model::ParameterReader reader(data, "SexsPti");
 
-        Ta_     = reader.readReal(Params::Ta).value_or(Ta_);
-        Tb_     = reader.readReal(Params::Tb).value_or(Tb_);
-        Te_     = reader.readReal(Params::Te).value_or(Te_);
-        K_      = reader.readReal(Params::K).value_or(K_);
-        Efdmax_ = reader.readReal(Params::Efdmax).value_or(Efdmax_);
-        Efdmin_ = reader.readReal(Params::Efdmin).value_or(Efdmin_);
+        ScalarT* p = p_.getData();
+
+        p[static_cast<size_t>(Params::Ta)]     = reader.readReal(Params::Ta).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Tb)]     = reader.readReal(Params::Tb).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Te)]     = reader.readReal(Params::Te).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::K)]      = reader.readReal(Params::K).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Efdmax)] = reader.readReal(Params::Efdmax).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Efdmin)] = reader.readReal(Params::Efdmin).value_or(ZERO<RealT>);
       }
 
       template <typename scalar_type, typename index_type>

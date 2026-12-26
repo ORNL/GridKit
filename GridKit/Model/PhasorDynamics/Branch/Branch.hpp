@@ -18,6 +18,19 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    /// Derived constants of `Branch`
+    enum class BranchDerivedParameters : size_t
+    {
+      g11, ///< \f$g_{11}\f$ Conductance from bus 1 to bus 1
+      b11, ///< \f$b_{11}\f$ Susceptance from bus 1 to bus 1
+      g12, ///< \f$g_{12}\f$ Conductance from bus 2 to bus 1
+      b12, ///< \f$b_{12}\f$ Susceptance from bus 2 to bus 1
+      g21, ///< \f$g_{21}\f$ Conductance from bus 1 to bus 2
+      b21, ///< \f$b_{21}\f$ Susceptance from bus 1 to bus 2
+      g22, ///< \f$g_{22}\f$ Conductance from bus 2 to bus 2
+      b22, ///< \f$b_{22}\f$ Susceptance from bus 2 to bus 2
+    };
+
     /**
      * @brief Implementation of a line or off-nominal transformer branch between two buses.
      *
@@ -26,35 +39,30 @@ namespace GridKit
      *
      */
     template <typename scalar_type, typename index_type>
-    class Branch : public Component<scalar_type, index_type>
+    class Branch final : public Component<scalar_type, index_type>
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::time_;
-      using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::f_;
+      using Component<scalar_type, index_type>::p_;
       using Component<scalar_type, index_type>::wb_;
       using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
       using Component<scalar_type, index_type>::variable_indices_;
       using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::allocated_;
 
-    private:
-      using ScalarT    = scalar_type;
-      using IdxT       = index_type;
-      using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using BusT       = BusBase<ScalarT, IdxT>;
-      using ModelDataT = BranchData<RealT, IdxT>;
-      using MonitorT   = Model::VariableMonitor<Branch, BranchData>;
-
     public:
+      using ComponentT         = Component<scalar_type, index_type>;
+      using ScalarT            = scalar_type;
+      using IdxT               = index_type;
+      using RealT              = typename Component<ScalarT, IdxT>::RealT;
+      using BusT               = BusBase<ScalarT, IdxT>;
+      using ModelDataT         = BranchData<RealT, IdxT>;
+      using MonitorT           = Model::VariableMonitor<Branch, BranchData>;
+      using InternalVariablesT = Utilities::EmptyEnum;
+      using DerivedParametersT = BranchDerivedParameters;
+
       explicit Branch(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -76,24 +84,10 @@ namespace GridKit
       virtual int setAbsoluteTolerance(RealT rel_tol) override final;
       virtual int evaluateResidual() override final;
       virtual int evaluateJacobian() override final;
-      virtual int evaluateAdjointIntegrand() override final;
+      virtual int evaluateParameterJacobian() override final;
+      virtual int evaluateHessian() override final;
 
-      /// Zero without selected parameters, since the currents are linear in the voltages
-      int evaluateAdjointHessian() override final
-      {
-        if (!this->param_indices_.empty())
-        {
-          throw Utilities::NotImplementedError(__func__);
-        }
-        return 0;
-      }
-
-      std::vector<RealT*> parameters() override final
-      {
-        return {&R_, &X_, &G_, &B_, &Gmag_, &Bmag_};
-      }
-
-      void setDerivedParameters() override final;
+      __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
       virtual Model::ConfigurationChecks verify() const override final;
 
@@ -101,59 +95,55 @@ namespace GridKit
 
       void setR(RealT R)
       {
-        R_ = R;
-        setDerivedParameters();
+        p_.getData()[static_cast<size_t>(BranchParameters::R)] = R;
+        this->applyParameters();
       }
 
       void setX(RealT X)
       {
-        X_ = X;
-        setDerivedParameters();
+        p_.getData()[static_cast<size_t>(BranchParameters::X)] = X;
+        this->applyParameters();
       }
 
       void setG(RealT G)
       {
-        G_ = G;
-        setDerivedParameters();
+        p_.getData()[static_cast<size_t>(BranchParameters::G)] = G;
+        this->applyParameters();
       }
 
       void setB(RealT B)
       {
-        B_ = B;
-        setDerivedParameters();
+        p_.getData()[static_cast<size_t>(BranchParameters::B)] = B;
+        this->applyParameters();
       }
 
       void setTap(RealT tap)
       {
         tap_ = tap;
-        setDerivedParameters();
+        this->applyParameters();
       }
 
       void setPhase(RealT phase)
       {
         phase_ = phase;
-        setDerivedParameters();
+        this->applyParameters();
       }
 
       const Model::VariableMonitorBase* getMonitor() const override;
 
+      __attribute__((always_inline)) inline int evaluateBusResidual(
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* wb,
+          const ScalarT* p,
+          ScalarT*       h) const override final;
+
     private:
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
-      void terminalCurrent1(ScalarT& Ir, ScalarT& Ii);
-      void terminalCurrent2(ScalarT& Ir, ScalarT& Ii);
 
-      static __attribute__((always_inline)) inline void addAdmittanceContribution(const RealT   G,
-                                                                                  const RealT   B,
-                                                                                  const ScalarT Vr,
-                                                                                  const ScalarT Vi,
-                                                                                  ScalarT&      Ir,
-                                                                                  ScalarT&      Ii);
-
-      static __attribute__((always_inline)) inline void evaluateAdmittanceBlock(const RealT    G,
-                                                                                const RealT    B,
-                                                                                const ScalarT* wb,
-                                                                                ScalarT*       h);
+      /// Currents into the buses at the present bus voltages, in port order
+      const ScalarT* terminalCurrents();
 
       ScalarT& Vr1()
       {
@@ -195,38 +185,12 @@ namespace GridKit
         return bus_ports_.template get<ModelDataT::Buses::bus2>()->Ii();
       }
 
-    public:
-      __attribute__((always_inline)) inline int evaluateBusResidual11(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual12(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual21(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual22(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-
-    private:
       BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
-      RealT                               R_{0.0};
-      RealT                               X_{0.01};
-      RealT                               G_{0.0};
-      RealT                               B_{0.0};
-      RealT                               Gmag_{0.0};
-      RealT                               Bmag_{0.0};
       RealT                               tap_{1.0};
       RealT                               phase_{0.0};
       RealT                               in_service_{1.0}; ///< 1 in service, 0 out of service
       IdxT                                bus1_id_{0};
       IdxT                                bus2_id_{0};
-
-      RealT g11_{0.0};
-      RealT b11_{0.0};
-      RealT g12_{0.0};
-      RealT b12_{0.0};
-      RealT g21_{0.0};
-      RealT b21_{0.0};
-      RealT g22_{0.0};
-      RealT b22_{0.0};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

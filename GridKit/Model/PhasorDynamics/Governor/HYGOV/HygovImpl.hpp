@@ -34,11 +34,11 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Hygov<scalar_type, index_type>::Hygov(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
+        : ComponentT(std::type_identity<Hygov>{}),
+          monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<HygovInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
@@ -120,10 +120,23 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks Hygov<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Trate = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Trate)]);
+        const RealT Rtemp = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Rtemp)]);
+        const RealT Velm  = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Velm)]);
+        const RealT Gmax  = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Gmax)]);
+        const RealT Gmin  = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Gmin)]);
+        const RealT At    = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::At)]);
+        const RealT Dturb = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Dturb)]);
+        const RealT Tn    = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Tn)]);
+        const RealT db1   = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::db1)]);
+        const RealT Hdam  = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Hdam)]);
+
         Model::ConfigurationChecks checks("Hygov");
 
-        const bool valid_component_base = std::isfinite(va_component_base_)
-                                          && va_component_base_ > ZERO<RealT>;
+        const bool valid_component_base = std::isfinite(Trate)
+                                          && Trate > ZERO<RealT>;
         const bool valid_system_base = std::isfinite(va_system_base_)
                                        && va_system_base_ > ZERO<RealT>;
         checks.check(valid_component_base,
@@ -132,8 +145,8 @@ namespace GridKit
                      "system power base must be finite and positive");
         if (valid_component_base && valid_system_base)
         {
-          const RealT system_to_component = va_system_base_ / va_component_base_;
-          const RealT component_to_system = va_component_base_ / va_system_base_;
+          const RealT system_to_component = this->toComponentBase(ONE<RealT>, Trate);
+          const RealT component_to_system = this->toSystemBase(ONE<RealT>, Trate);
           const bool  valid_base_ratios   = std::isfinite(system_to_component)
                                          && system_to_component > ZERO<RealT>
                                          && std::isfinite(component_to_system)
@@ -142,20 +155,23 @@ namespace GridKit
                        "system/component power-base conversion ratios must be finite and positive");
         }
 
-        checks.check(Rtemp_ > ZERO<RealT>, "Rtemp must be nonzero");
-        checks.check(Tn_ >= ZERO<RealT>, "Tn must be non-negative");
-        checks.check(Velm_ >= ZERO<RealT>, "Velm must be non-negative");
-        checks.check(Gmin_ < Gmax_, "Gmin must be less than Gmax");
-        checks.check(At_ > ZERO<RealT>, "At must be positive");
-        checks.check(Dturb_ >= ZERO<RealT>, "Dturb must be non-negative");
-        checks.check(db1_ >= ZERO<RealT>, "db1 must be non-negative");
-        checks.check(Hdam_ > ZERO<RealT>, "Hdam must be positive");
+        checks.check(Rtemp > ZERO<RealT>, "Rtemp must be nonzero");
+        checks.check(Tn >= ZERO<RealT>, "Tn must be non-negative");
+        checks.check(Velm >= ZERO<RealT>, "Velm must be non-negative");
+        checks.check(Gmin < Gmax, "Gmin must be less than Gmax");
+        checks.check(At > ZERO<RealT>, "At must be positive");
+        checks.check(Dturb >= ZERO<RealT>, "Dturb must be non-negative");
+        checks.check(db1 >= ZERO<RealT>, "db1 must be non-negative");
+        checks.check(Hdam > ZERO<RealT>, "Hdam must be positive");
+
+        const ScalarT* Gv  = p + static_cast<size_t>(HygovParameters::Gv0);
+        const ScalarT* Pgv = p + static_cast<size_t>(HygovParameters::Pgv0);
 
         bool curve_shape_is_valid = true;
-        for (size_t i = 1; i < Gv_.size(); ++i)
+        for (size_t i = 1; i < NUM_CURVE_POINTS; ++i)
         {
-          const bool gate_points_increase  = Gv_[i - 1] < Gv_[i];
-          const bool power_points_increase = Pgv_[i - 1] <= Pgv_[i];
+          const bool gate_points_increase  = Gv[i - 1] < Gv[i];
+          const bool power_points_increase = Pgv[i - 1] <= Pgv[i];
 
           checks.check(gate_points_increase, "Gv points must be strictly increasing");
           checks.check(power_points_increase, "Pgv points must be non-decreasing");
@@ -165,23 +181,23 @@ namespace GridKit
             curve_shape_is_valid = false;
           }
         }
-        const bool minimum_gate_is_valid = Gv_[0] <= Gmin_;
-        const bool maximum_gate_is_valid = Gmax_ <= Gv_[5];
+        const bool minimum_gate_is_valid = Gv[0] <= Gmin;
+        const bool maximum_gate_is_valid = Gmax <= Gv[5];
         checks.check(minimum_gate_is_valid, "Gmin must be at or above the first Gv point");
         checks.check(maximum_gate_is_valid, "Gmax must be at or below the last Gv point");
 
         const bool can_check_power_range = curve_shape_is_valid
-                                           && Gmin_ < Gmax_
+                                           && Gmin < Gmax
                                            && minimum_gate_is_valid
                                            && maximum_gate_is_valid
-                                           && At_ > ZERO<RealT>
-                                           && Hdam_ > ZERO<RealT>;
+                                           && At > ZERO<RealT>
+                                           && Hdam > ZERO<RealT>;
         if (can_check_power_range)
         {
           // A rise no wider than the tolerance that pins a seed to a range
           // edge leaves the gate undetermined by the mechanical power.
-          const RealT minimum_power      = initialMechanicalPower(Gv_[0], Hdam_);
-          const RealT maximum_power      = initialMechanicalPower(Gv_[5], Hdam_);
+          const RealT minimum_power      = initialMechanicalPower(static_cast<RealT>(Gv[0]), Hdam);
+          const RealT maximum_power      = initialMechanicalPower(static_cast<RealT>(Gv[5]), Hdam);
           const RealT power_range        = maximum_power - minimum_power;
           const bool  finite_power_range = std::isfinite(minimum_power)
                                           && std::isfinite(maximum_power)
@@ -242,6 +258,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Hygov<scalar_type, index_type>::initialize()
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Trate = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Trate)]);
+        const RealT Rperm = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Rperm)]);
+        const RealT Tn    = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Tn)]);
+        const RealT Tnp   = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Tnp)]);
+        const RealT db1   = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::db1)]);
+        const RealT Hdam  = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Hdam)]);
+
         const auto XN      = static_cast<size_t>(HygovInternalVariables::XN);
         const auto XF      = static_cast<size_t>(HygovInternalVariables::XF);
         const auto C       = static_cast<size_t>(HygovInternalVariables::C);
@@ -293,8 +318,8 @@ namespace GridKit
           return 1;
         }
 
-        const ScalarT pmech0 = this->toComponentBase(pmech0_system);
-        const ScalarT paux0  = this->toComponentBase(paux0_system);
+        const ScalarT pmech0 = this->toComponentBase(pmech0_system, Trate);
+        const ScalarT paux0  = this->toComponentBase(paux0_system, Trate);
         ret                  = is_finite(pmech0)
               && is_finite(paux0);
         if (!ret)
@@ -323,13 +348,13 @@ namespace GridKit
           return 1;
         }
 
-        const ScalarT h0       = static_cast<ScalarT>(Hdam_);
-        const ScalarT pgv0     = gatePower(static_cast<ScalarT>(gate0));
-        const ScalarT q0       = std::sqrt(Hdam_) * pgv0;
-        const ScalarT omegadb0 = Math::deadband1(omega0, -db1_, db1_);
+        const ScalarT h0       = static_cast<ScalarT>(Hdam);
+        const ScalarT pgv0     = gatePower(static_cast<ScalarT>(gate0), p);
+        const ScalarT q0       = std::sqrt(Hdam) * pgv0;
+        const ScalarT omegadb0 = Math::deadband1(omega0, -db1, db1);
         const ScalarT xn0      = omegadb0;
-        const ScalarT yomega0  = Math::leadlag(omegadb0, xn0, Tn_, Tnp_);
-        const ScalarT pref0    = this->toSystemBase(yomega0 + Rperm_ * gate0 - paux0);
+        const ScalarT yomega0  = Math::leadlag(omegadb0, xn0, Tn, Tnp);
+        const ScalarT pref0    = this->toSystemBase(yomega0 + Rperm * gate0 - paux0, Trate);
 
         ret = is_finite(h0)
               && is_finite(pgv0)
@@ -489,7 +514,7 @@ namespace GridKit
         const auto* yp = yp_.getData();
         auto*       f  = f_.getData();
 
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        evaluateInternalResidual(y, yp, nullptr, ws, p_.getData(), f);
         f_.setDataUpdated();
         return 0;
       }
@@ -529,8 +554,27 @@ namespace GridKit
           const ScalarT*                  yp,
           [[maybe_unused]] const ScalarT* wb,
           const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT*                  p,
+          ScalarT*                        f) const
       {
+        const ScalarT Trate = p[static_cast<size_t>(HygovParameters::Trate)];
+        const ScalarT Rperm = p[static_cast<size_t>(HygovParameters::Rperm)];
+        const ScalarT Rtemp = p[static_cast<size_t>(HygovParameters::Rtemp)];
+        const ScalarT Tr    = p[static_cast<size_t>(HygovParameters::Tr)];
+        const ScalarT Tf    = p[static_cast<size_t>(HygovParameters::Tf)];
+        const ScalarT Tg    = p[static_cast<size_t>(HygovParameters::Tg)];
+        const ScalarT Velm  = p[static_cast<size_t>(HygovParameters::Velm)];
+        const ScalarT Gmax  = p[static_cast<size_t>(HygovParameters::Gmax)];
+        const ScalarT Gmin  = p[static_cast<size_t>(HygovParameters::Gmin)];
+        const ScalarT Tw    = p[static_cast<size_t>(HygovParameters::Tw)];
+        const ScalarT At    = p[static_cast<size_t>(HygovParameters::At)];
+        const ScalarT Dturb = p[static_cast<size_t>(HygovParameters::Dturb)];
+        const ScalarT Qnl   = p[static_cast<size_t>(HygovParameters::Qnl)];
+        const ScalarT Tn    = p[static_cast<size_t>(HygovParameters::Tn)];
+        const ScalarT Tnp   = p[static_cast<size_t>(HygovParameters::Tnp)];
+        const ScalarT db1   = p[static_cast<size_t>(HygovParameters::db1)];
+        const ScalarT Hdam  = p[static_cast<size_t>(HygovParameters::Hdam)];
+
         const auto XN      = static_cast<size_t>(HygovInternalVariables::XN);
         const auto XF      = static_cast<size_t>(HygovInternalVariables::XF);
         const auto C       = static_cast<size_t>(HygovInternalVariables::C);
@@ -571,20 +615,20 @@ namespace GridKit
         const ScalarT pref  = ws[PREF];
         const ScalarT paux  = ws[PAUX];
 
-        const ScalarT yomega = Math::leadlag(omegadb, xn, Tn_, Tnp_);
+        const ScalarT yomega = Math::leadlag(omegadb, xn, Tn, Tnp);
 
-        f[XN]      = -xn_dot + (omegadb - xn) / Tnp_;
-        f[XF]      = -xf_dot + (ef - xf) / Tf_;
-        f[C]       = -c_dot + Math::antiwindup(c, rc, Gmin_, Gmax_);
-        f[G]       = -g_dot + (c - g) / Tg_;
-        f[Q]       = -q_dot + (Hdam_ - head) / Tw_;
-        f[OMEGADB] = -omegadb + Math::deadband1(omega, -db1_, db1_);
-        f[EF]      = -ef + this->toComponentBase(pref + paux) - yomega - Rperm_ * c;
-        f[FC]      = -Rtemp_ * fc + xf / Tr_ + (ef - xf) / Tf_;
-        f[RC]      = -rc + Math::clamp(fc, -Velm_, Velm_);
-        f[PGV]     = -pgv + gatePower(g);
+        f[XN]      = -xn_dot + (omegadb - xn) / Tnp;
+        f[XF]      = -xf_dot + (ef - xf) / Tf;
+        f[C]       = -c_dot + Math::antiwindup(c, rc, Gmin, Gmax);
+        f[G]       = -g_dot + (c - g) / Tg;
+        f[Q]       = -q_dot + (Hdam - head) / Tw;
+        f[OMEGADB] = -omegadb + Math::deadband1(omega, -db1, db1);
+        f[EF]      = -ef + this->toComponentBase(pref + paux, Trate) - yomega - Rperm * c;
+        f[FC]      = -Rtemp * fc + xf / Tr + (ef - xf) / Tf;
+        f[RC]      = -rc + Math::clamp(fc, -Velm, Velm);
+        f[PGV]     = -pgv + gatePower(g, p);
         f[H]       = -q * q + head * pgv * pgv;
-        f[PMECH]   = -this->toComponentBase(pmech) + At_ * head * (q - Qnl_) - Dturb_ * omega * g;
+        f[PMECH]   = -this->toComponentBase(pmech, Trate) + At * head * (q - Qnl) - Dturb * omega * g;
 
         return 0;
       }
@@ -610,44 +654,93 @@ namespace GridKit
         const Model::ParameterReader reader(data, "Hygov");
 
         // A missing rating leaves the zero component base that verify() rejects
-        Trate_  = reader.readReal(Params::Trate).value_or(Trate_);
-        Rperm_  = reader.readReal(Params::Rperm).value_or(Rperm_);
-        Rtemp_  = reader.readReal(Params::Rtemp).value_or(Rtemp_);
-        Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);
-        Tf_     = reader.readNonNegative(Params::Tf).value_or(Tf_);
-        Tg_     = reader.readNonNegative(Params::Tg).value_or(Tg_);
-        Velm_   = reader.readReal(Params::Velm).value_or(Velm_);
-        Gmax_   = reader.readReal(Params::Gmax).value_or(Gmax_);
-        Gmin_   = reader.readReal(Params::Gmin).value_or(Gmin_);
-        Tw_     = reader.readNonNegative(Params::Tw).value_or(Tw_);
-        At_     = reader.readReal(Params::At).value_or(At_);
-        Dturb_  = reader.readReal(Params::Dturb).value_or(Dturb_);
-        Qnl_    = reader.readReal(Params::Qnl).value_or(Qnl_);
-        Tn_     = reader.readReal(Params::Tn).value_or(Tn_);
-        Tnp_    = reader.readNonNegative(Params::Tnp).value_or(Tnp_);
-        db1_    = reader.readReal(Params::db1).value_or(db1_);
-        db2_    = reader.readReal(Params::db2).value_or(db2_);
-        Hdam_   = reader.readReal(Params::Hdam).value_or(Hdam_);
-        Gv_[0]  = reader.readReal(Params::Gv0).value_or(Gv_[0]);
-        Gv_[1]  = reader.readReal(Params::Gv1).value_or(Gv_[1]);
-        Gv_[2]  = reader.readReal(Params::Gv2).value_or(Gv_[2]);
-        Gv_[3]  = reader.readReal(Params::Gv3).value_or(Gv_[3]);
-        Gv_[4]  = reader.readReal(Params::Gv4).value_or(Gv_[4]);
-        Gv_[5]  = reader.readReal(Params::Gv5).value_or(Gv_[5]);
-        Pgv_[0] = reader.readReal(Params::Pgv0).value_or(Pgv_[0]);
-        Pgv_[1] = reader.readReal(Params::Pgv1).value_or(Pgv_[1]);
-        Pgv_[2] = reader.readReal(Params::Pgv2).value_or(Pgv_[2]);
-        Pgv_[3] = reader.readReal(Params::Pgv3).value_or(Pgv_[3]);
-        Pgv_[4] = reader.readReal(Params::Pgv4).value_or(Pgv_[4]);
-        Pgv_[5] = reader.readReal(Params::Pgv5).value_or(Pgv_[5]);
 
-        if (db2_ != ZERO<RealT>)
+        ScalarT* p = p_.getData();
+
+        p[static_cast<size_t>(Params::Trate)] = reader.readReal(Params::Trate).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Rperm)] = reader.readReal(Params::Rperm).value_or(0.04);
+        p[static_cast<size_t>(Params::Rtemp)] = reader.readReal(Params::Rtemp).value_or(0.3);
+        p[static_cast<size_t>(Params::Tr)]    = reader.readNonNegative(Params::Tr).value_or(5.0);
+        p[static_cast<size_t>(Params::Tf)]    = reader.readNonNegative(Params::Tf).value_or(0.05);
+        p[static_cast<size_t>(Params::Tg)]    = reader.readNonNegative(Params::Tg).value_or(0.5);
+        p[static_cast<size_t>(Params::Velm)]  = reader.readReal(Params::Velm).value_or(0.2);
+        p[static_cast<size_t>(Params::Gmax)]  = reader.readReal(Params::Gmax).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::Gmin)]  = reader.readReal(Params::Gmin).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Tw)]    = reader.readNonNegative(Params::Tw).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::At)]    = reader.readReal(Params::At).value_or(1.2);
+        p[static_cast<size_t>(Params::Dturb)] = reader.readReal(Params::Dturb).value_or(0.5);
+        p[static_cast<size_t>(Params::Qnl)]   = reader.readReal(Params::Qnl).value_or(0.05);
+        p[static_cast<size_t>(Params::Tn)]    = reader.readReal(Params::Tn).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Tnp)]   = reader.readNonNegative(Params::Tnp).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::db1)]   = reader.readReal(Params::db1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::db2)]   = reader.readReal(Params::db2).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Hdam)]  = reader.readReal(Params::Hdam).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::Gv0)]   = reader.readReal(Params::Gv0).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Gv1)]   = reader.readReal(Params::Gv1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Gv2)]   = reader.readReal(Params::Gv2).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Gv3)]   = reader.readReal(Params::Gv3).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Gv4)]   = reader.readReal(Params::Gv4).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Gv5)]   = reader.readReal(Params::Gv5).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Pgv0)]  = reader.readReal(Params::Pgv0).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Pgv1)]  = reader.readReal(Params::Pgv1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Pgv2)]  = reader.readReal(Params::Pgv2).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Pgv3)]  = reader.readReal(Params::Pgv3).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Pgv4)]  = reader.readReal(Params::Pgv4).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Pgv5)]  = reader.readReal(Params::Pgv5).value_or(ZERO<RealT>);
+
+        // Model data uses an all-exact-zero curve to mean "no curve supplied",
+        // so this is an exact comparison by intent rather than a tolerance
+        // test. Any nonzero point selects the given curve.
+        auto is_nonzero = [](const ScalarT& value)
+        { return value != ZERO<RealT>; };
+
+        ScalarT* Gv  = p + static_cast<size_t>(Params::Gv0);
+        ScalarT* Pgv = p + static_cast<size_t>(Params::Pgv0);
+        if (std::none_of(Gv, Gv + NUM_CURVE_POINTS, is_nonzero)
+            && std::none_of(Pgv, Pgv + NUM_CURVE_POINTS, is_nonzero))
+        {
+          const std::array<RealT, NUM_CURVE_POINTS> points{0.0, 0.2, 0.4, 0.6, 0.8, 1.0};
+          std::copy(points.begin(), points.end(), Gv);
+          std::copy(points.begin(), points.end(), Pgv);
+        }
+
+        if (p[static_cast<size_t>(Params::db2)] != ZERO<RealT>)
         {
           Log::warning() << "Hygov: nonzero db2 requests mechanical backlash, "
                             "but backlash is not implemented and db2 is ignored\n";
         }
 
-        setDerivedParameters();
+        if (p[static_cast<size_t>(HygovParameters::Tr)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(HygovParameters::Tf)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(HygovParameters::Tg)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(HygovParameters::Tw)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(HygovParameters::Tnp)] < TIME_CONSTANT_MINIMUM)
+        {
+          static std::atomic<bool> time_constant_warning_flag_{false};
+          if (!time_constant_warning_flag_.exchange(true))
+          {
+            logTimeConstantWarning();
+          }
+        }
+
+        setDerivedParameters(p);
+      }
+
+      /**
+       * @brief Raise the time constants to their minimum
+       */
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline void Hygov<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+      {
+        // HYGOV residuals solve explicitly for the state derivatives to preserve
+        // Hessenberg form. A zero time constant would instead require an implicit
+        // residual formulation, so enforce a strictly positive lower bound.
+        const ScalarT minimum{TIME_CONSTANT_MINIMUM};
+        p[static_cast<size_t>(HygovParameters::Tr)]  = std::max(p[static_cast<size_t>(HygovParameters::Tr)], minimum);
+        p[static_cast<size_t>(HygovParameters::Tf)]  = std::max(p[static_cast<size_t>(HygovParameters::Tf)], minimum);
+        p[static_cast<size_t>(HygovParameters::Tg)]  = std::max(p[static_cast<size_t>(HygovParameters::Tg)], minimum);
+        p[static_cast<size_t>(HygovParameters::Tw)]  = std::max(p[static_cast<size_t>(HygovParameters::Tw)], minimum);
+        p[static_cast<size_t>(HygovParameters::Tnp)] = std::max(p[static_cast<size_t>(HygovParameters::Tnp)], minimum);
       }
 
       /**
@@ -691,55 +784,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Resolve the default gate curve, time constants and component base.
-       */
-      template <typename scalar_type, typename index_type>
-      void Hygov<scalar_type, index_type>::setDerivedParameters()
-      {
-        // Model data uses an all-exact-zero curve to mean "no curve supplied",
-        // so this is an exact comparison by intent rather than a tolerance
-        // test. Any nonzero point selects the given curve.
-        auto is_nonzero = [](RealT value)
-        { return value != ZERO<RealT>; };
-
-        const bool curve_supplied =
-            std::any_of(Gv_.begin(), Gv_.end(), is_nonzero)
-            || std::any_of(Pgv_.begin(), Pgv_.end(), is_nonzero);
-        if (!curve_supplied)
-        {
-          Gv_  = {ZERO<RealT>,
-                  static_cast<RealT>(0.2),
-                  static_cast<RealT>(0.4),
-                  static_cast<RealT>(0.6),
-                  static_cast<RealT>(0.8),
-                  ONE<RealT>};
-          Pgv_ = Gv_;
-        }
-
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Tf_ < TIME_CONSTANT_MINIMUM
-            || Tg_ < TIME_CONSTANT_MINIMUM || Tw_ < TIME_CONSTANT_MINIMUM
-            || Tnp_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        // HYGOV residuals solve explicitly for the state derivatives to preserve
-        // Hessenberg form. A zero time constant would instead require an implicit
-        // residual formulation, so enforce a strictly positive lower bound.
-        Tr_  = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Tf_  = std::max(Tf_, TIME_CONSTANT_MINIMUM);
-        Tg_  = std::max(Tg_, TIME_CONSTANT_MINIMUM);
-        Tw_  = std::max(Tw_, TIME_CONSTANT_MINIMUM);
-        Tnp_ = std::max(Tnp_, TIME_CONSTANT_MINIMUM);
-
-        this->setComponentBase(Trate_ * static_cast<RealT>(1.0e6));
-      }
-
-      /**
        * @brief Evaluate the nonlinear gate-to-power curve
        *
        * Sums the five smooth CommonMath linear segments spanned by the
@@ -751,14 +795,17 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline scalar_type
-      Hygov<scalar_type, index_type>::gatePower(scalar_type gate) const
+      Hygov<scalar_type, index_type>::gatePower(const ScalarT gate, const ScalarT* p) const
       {
-        ScalarT retval = Pgv_[0]
-                         + Math::linseg(gate, Gv_[0], Gv_[1], Pgv_[1] - Pgv_[0])
-                         + Math::linseg(gate, Gv_[1], Gv_[2], Pgv_[2] - Pgv_[1])
-                         + Math::linseg(gate, Gv_[2], Gv_[3], Pgv_[3] - Pgv_[2])
-                         + Math::linseg(gate, Gv_[3], Gv_[4], Pgv_[4] - Pgv_[3])
-                         + Math::linseg(gate, Gv_[4], Gv_[5], Pgv_[5] - Pgv_[4]);
+        const ScalarT* Gv  = p + static_cast<size_t>(HygovParameters::Gv0);
+        const ScalarT* Pgv = p + static_cast<size_t>(HygovParameters::Pgv0);
+
+        ScalarT retval = Pgv[0]
+                         + Math::linseg(gate, Gv[0], Gv[1], Pgv[1] - Pgv[0])
+                         + Math::linseg(gate, Gv[1], Gv[2], Pgv[2] - Pgv[1])
+                         + Math::linseg(gate, Gv[2], Gv[3], Pgv[3] - Pgv[2])
+                         + Math::linseg(gate, Gv[3], Gv[4], Pgv[4] - Pgv[3])
+                         + Math::linseg(gate, Gv[4], Gv[5], Pgv[5] - Pgv[4]);
 
         return retval;
       }
@@ -787,9 +834,14 @@ namespace GridKit
       Hygov<scalar_type, index_type>::initialMechanicalPower(RealT gate,
                                                              RealT Hdam) const
       {
-        const RealT pgv = static_cast<RealT>(gatePower(static_cast<ScalarT>(gate)));
+        const ScalarT* p = p_.getData();
+
+        const RealT At  = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::At)]);
+        const RealT Qnl = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Qnl)]);
+
+        const RealT pgv = static_cast<RealT>(gatePower(static_cast<ScalarT>(gate), p));
         const RealT q   = std::sqrt(Hdam) * pgv;
-        return At_ * Hdam * (q - Qnl_);
+        return At * Hdam * (q - Qnl);
       }
 
       /**
@@ -872,11 +924,17 @@ namespace GridKit
       typename Hygov<scalar_type, index_type>::RealT
       Hygov<scalar_type, index_type>::solveInitialGate(RealT pmech) const
       {
-        const auto residual = [this, pmech](RealT gate)
-        { return initialMechanicalPower(gate, Hdam_) - pmech; };
+        const ScalarT* p = p_.getData();
 
-        RealT a  = Gmin_;
-        RealT b  = Gmax_;
+        const RealT Gmax = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Gmax)]);
+        const RealT Gmin = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Gmin)]);
+        const RealT Hdam = static_cast<RealT>(p[static_cast<size_t>(HygovParameters::Hdam)]);
+
+        const auto residual = [this, pmech, Hdam](RealT gate)
+        { return initialMechanicalPower(gate, Hdam) - pmech; };
+
+        RealT a  = Gmin;
+        RealT b  = Gmax;
         RealT fa = residual(a);
         RealT fb = residual(b);
 

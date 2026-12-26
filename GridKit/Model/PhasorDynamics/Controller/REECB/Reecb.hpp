@@ -53,6 +53,12 @@ namespace GridKit
         IPCMD,  ///< \f$I_p^\mathrm{cmd}\f$ Algebraic active-current command output on system base [p.u.]
       };
 
+      /// Derived constants of `Reecb`
+      enum class ReecbDerivedParameters : size_t
+      {
+        k_base, ///< \f$k_\mathrm{base}\f$ Factor from the system base to the component base
+      };
+
       /// External signal variables read or initialized by a `Reecb`.
       enum class ReecbExternalVariables : size_t
       {
@@ -71,30 +77,26 @@ namespace GridKit
        * @tparam index_type Integer index type.
        */
       template <typename scalar_type, typename index_type>
-      class Reecb : public Component<scalar_type, index_type>
+      class Reecb final : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::allocated_;
         using Component<scalar_type, index_type>::abs_tol_;
         using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
         using Component<scalar_type, index_type>::va_system_base_;
         using Component<scalar_type, index_type>::variable_indices_;
         using Component<scalar_type, index_type>::wb_;
+        using Component<scalar_type, index_type>::p_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
 
-      private:
+      public:
+        using ComponentT         = Component<scalar_type, index_type>;
         using ScalarT            = scalar_type;
         using IdxT               = index_type;
         using RealT              = typename Component<ScalarT, IdxT>::RealT;
@@ -105,8 +107,8 @@ namespace GridKit
         using MonitorT           = Model::VariableMonitor<Reecb, ReecbData>;
         using InternalVariablesT = ReecbInternalVariables;
         using ExternalVariablesT = ReecbExternalVariables;
+        using DerivedParametersT = ReecbDerivedParameters;
 
-      public:
         /// Initialization reconstruction tolerance.
         static constexpr RealT INITIALIZATION_TOLERANCE =
             static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
@@ -132,14 +134,10 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
-        int evaluateAdjointIntegrand() override final;
+        int evaluateParameterJacobian() override final;
+        int evaluateHessian() override final;
 
-        std::vector<RealT*> parameters() override final
-        {
-          return {&mva_base_, nullptr, nullptr, nullptr, nullptr, &Trv_, &Tp_, &Vref0_, &Vdip_, &Vup_, &dbd1_, &dbd2_, &kqv_, &Iql1_, &Iqh1_, &Qmax_, &Qmin_, &Kqp_, &Kqi_, &Vmax_, &Vmin_, &Kvp_, &Kvi_, &Tiq_, &Tpord_, &dPmax_, &dPmin_, &Pmax_, &Pmin_, &Imax_};
-        }
-
-        void setDerivedParameters() override final;
+        __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -156,7 +154,8 @@ namespace GridKit
             const ScalarT* yp,
             const ScalarT* wb,
             const ScalarT* ws,
-            ScalarT*       f);
+            const ScalarT* p,
+            ScalarT*       f) const override final;
 
       private:
         /// Hinge width chosen so closed-circle leakage stays below the
@@ -167,7 +166,7 @@ namespace GridKit
         struct InitialPoint;
 
         /// Smooth asymmetric slew-rate limiter.
-        [[gnu::always_inline]] static inline ScalarT aslew(ScalarT rate, RealT lower, RealT upper);
+        [[gnu::always_inline]] static inline ScalarT aslew(ScalarT rate, ScalarT lower, ScalarT upper);
 
         /// Smooth anti-windup derivative within a moving symmetric band.
         [[gnu::always_inline]] static inline ScalarT awband(ScalarT state, ScalarT rate, ScalarT band);
@@ -178,12 +177,11 @@ namespace GridKit
 
         /// Overflow-resistant difference of squares.
         template <typename ValueT>
-        [[gnu::always_inline]] static inline ValueT circleSquare(RealT limit, ValueT high);
+        [[gnu::always_inline]] static inline ValueT circleSquare(ValueT limit, ValueT high);
 
         bool buildInitialPoint(InitialPoint& point);
         void commitInitialPoint(const InitialPoint& point);
 
-        bool floorTimeConstant(RealT& value);
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
 
@@ -200,41 +198,14 @@ namespace GridKit
 
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
-        // Input parameters
-        bool  PfFlag_{false};
-        bool  VFlag_{false};
-        bool  QFlag_{false};
-        bool  Pqflag_{false};
-        RealT mva_base_{0};
-        RealT Trv_{0.02};
-        RealT Tp_{0};
-        RealT Vref0_{0};
-        RealT Vdip_{0.85};
-        RealT Vup_{1.15};
-        RealT dbd1_{0};
-        RealT dbd2_{0};
-        RealT kqv_{5.0};
-        RealT Iql1_{-1.1};
-        RealT Iqh1_{1.1};
-        RealT Qmax_{0.436};
-        RealT Qmin_{-0.436};
-        RealT Kqp_{0};
-        RealT Kqi_{0.1};
-        RealT Vmax_{1.1};
-        RealT Vmin_{0.9};
-        RealT Kvp_{18.0};
-        RealT Kvi_{5.0};
-        RealT Tiq_{0.02};
-        RealT Tpord_{0.02};
-        RealT dPmax_{99.0};
-        RealT dPmin_{-99.0};
-        RealT Pmax_{1};
-        RealT Pmin_{0};
-        RealT Imax_{1.3};
+        bool PfFlag_{false};
+        bool VFlag_{false};
+        bool QFlag_{false};
+        bool Pqflag_{false};
 
         bool Vref0_given_{false};
 
-        // Derived parameters
+        // Masks of the flags
         RealT pf_on_{0};
         RealT pf_off_{1};
         RealT q_on_{0};

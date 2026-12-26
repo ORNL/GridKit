@@ -22,13 +22,11 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Genrou<scalar_type, index_type>::Genrou(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
+      : ComponentT(std::type_identity<Genrou>{}),
+        monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
-
-      size_ = 17;
-      setDerivedParameters();
     }
 
     template <typename scalar_type, typename index_type>
@@ -47,30 +45,89 @@ namespace GridKit
       const Model::ParameterReader    parameters(data, "Genrou");
       const Model::InitialValueReader initial_values(data, "Genrou");
 
-      ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
-      H_        = parameters.readReal(Parameter::H).value_or(H_);
-      D_        = parameters.readReal(Parameter::D).value_or(D_);
-      Ra_       = parameters.readReal(Parameter::Ra).value_or(Ra_);
-      Tdop_     = parameters.readReal(Parameter::Tdop).value_or(Tdop_);
-      Tdopp_    = parameters.readReal(Parameter::Tdopp).value_or(Tdopp_);
-      Tqopp_    = parameters.readReal(Parameter::Tqopp).value_or(Tqopp_);
-      Tqop_     = parameters.readReal(Parameter::Tqop).value_or(Tqop_);
-      Xd_       = parameters.readReal(Parameter::Xd).value_or(Xd_);
-      Xdp_      = parameters.readReal(Parameter::Xdp).value_or(Xdp_);
-      Xdpp_     = parameters.readReal(Parameter::Xdpp).value_or(Xdpp_);
-      Xq_       = parameters.readReal(Parameter::Xq).value_or(Xq_);
-      Xqp_      = parameters.readReal(Parameter::Xqp).value_or(Xqp_);
-      Xqpp_     = parameters.readReal(Parameter::Xqpp).value_or(Xqpp_);
-      Xl_       = parameters.readReal(Parameter::Xl).value_or(Xl_);
-      S10_      = parameters.readReal(Parameter::S10).value_or(S10_);
-      S12_      = parameters.readReal(Parameter::S12).value_or(S12_);
-      mva_base_ = parameters.readReal(Parameter::mva).value_or(mva_base_);
+      ir_ = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_ = initial_values.readReal(InitialValue::ii).value_or(ii_);
+
+      ScalarT* p = p_.getData();
+
+      p[static_cast<size_t>(Parameter::H)]     = parameters.readReal(Parameter::H).value_or(3.0);
+      p[static_cast<size_t>(Parameter::D)]     = parameters.readReal(Parameter::D).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::Ra)]    = parameters.readReal(Parameter::Ra).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::Tdop)]  = parameters.readReal(Parameter::Tdop).value_or(7.0);
+      p[static_cast<size_t>(Parameter::Tdopp)] = parameters.readReal(Parameter::Tdopp).value_or(0.04);
+      p[static_cast<size_t>(Parameter::Tqopp)] = parameters.readReal(Parameter::Tqopp).value_or(0.05);
+      p[static_cast<size_t>(Parameter::Tqop)]  = parameters.readReal(Parameter::Tqop).value_or(0.75);
+      p[static_cast<size_t>(Parameter::Xd)]    = parameters.readReal(Parameter::Xd).value_or(2.1);
+      p[static_cast<size_t>(Parameter::Xdp)]   = parameters.readReal(Parameter::Xdp).value_or(0.2);
+      p[static_cast<size_t>(Parameter::Xdpp)]  = parameters.readReal(Parameter::Xdpp).value_or(0.18);
+      p[static_cast<size_t>(Parameter::Xq)]    = parameters.readReal(Parameter::Xq).value_or(0.5);
+      p[static_cast<size_t>(Parameter::Xqp)]   = parameters.readReal(Parameter::Xqp).value_or(0.5);
+      p[static_cast<size_t>(Parameter::Xqpp)]  = parameters.readReal(Parameter::Xqpp).value_or(0.18);
+      p[static_cast<size_t>(Parameter::Xl)]    = parameters.readReal(Parameter::Xl).value_or(0.15);
+      p[static_cast<size_t>(Parameter::S10)]   = parameters.readReal(Parameter::S10).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::S12)]   = parameters.readReal(Parameter::S12).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::mva)]   = parameters.readReal(Parameter::mva).value_or(100.0);
 
       if (data.buses.contains(Buses::bus))
       {
         bus_id_ = data.buses.at(Buses::bus);
       }
+
+      setDerivedParameters(p);
+    }
+
+    /**
+     * @brief Compute the saturation curve, the reactance ratios and the stator admittance
+     */
+    template <typename scalar_type, typename index_type>
+    __attribute__((always_inline)) inline void Genrou<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+    {
+      ScalarT* d = p + Utilities::enum_size<GenrouParameters>();
+
+      const ScalarT Ra   = p[static_cast<size_t>(GenrouParameters::Ra)];
+      const ScalarT Xd   = p[static_cast<size_t>(GenrouParameters::Xd)];
+      const ScalarT Xdp  = p[static_cast<size_t>(GenrouParameters::Xdp)];
+      const ScalarT Xdpp = p[static_cast<size_t>(GenrouParameters::Xdpp)];
+      const ScalarT Xq   = p[static_cast<size_t>(GenrouParameters::Xq)];
+      const ScalarT Xqp  = p[static_cast<size_t>(GenrouParameters::Xqp)];
+      const ScalarT Xqpp = p[static_cast<size_t>(GenrouParameters::Xqpp)];
+      const ScalarT Xl   = p[static_cast<size_t>(GenrouParameters::Xl)];
+      const ScalarT S10  = p[static_cast<size_t>(GenrouParameters::S10)];
+      const ScalarT S12  = p[static_cast<size_t>(GenrouParameters::S12)];
+
+      ScalarT SA{ZERO<RealT>};
+      ScalarT SB{ZERO<RealT>};
+      if (S12 != ZERO<RealT>)
+      {
+        const ScalarT s112 = std::sqrt(S10 / S12);
+
+        SA = (1.2 * s112 + ONE<RealT>) / (s112 + ONE<RealT>);
+        SB = (1.2 * s112 - ONE<RealT>) / (s112 - ONE<RealT>);
+        if (SB < SA)
+        {
+          SA = SB;
+        }
+        SB = S12 / ((SA - 1.2) * (SA - 1.2));
+      }
+
+      const ScalarT Xd2 = Xdp - Xl;
+      const ScalarT Xq2 = Xqp - Xl;
+
+      d[static_cast<size_t>(GenrouDerivedParameters::SA)]  = SA;
+      d[static_cast<size_t>(GenrouDerivedParameters::SB)]  = SB;
+      d[static_cast<size_t>(GenrouDerivedParameters::Xd1)] = Xd - Xdp;
+      d[static_cast<size_t>(GenrouDerivedParameters::Xd2)] = Xd2;
+      d[static_cast<size_t>(GenrouDerivedParameters::Xd3)] = (Xdp - Xdpp) / (Xd2 * Xd2);
+      d[static_cast<size_t>(GenrouDerivedParameters::Xd4)] = (Xdp - Xdpp) / Xd2;
+      d[static_cast<size_t>(GenrouDerivedParameters::Xd5)] = (Xdpp - Xl) / Xd2;
+      d[static_cast<size_t>(GenrouDerivedParameters::Xq1)] = Xq - Xqp;
+      d[static_cast<size_t>(GenrouDerivedParameters::Xq2)] = Xq2;
+      d[static_cast<size_t>(GenrouDerivedParameters::Xq3)] = (Xqp - Xqpp) / (Xq2 * Xq2);
+      d[static_cast<size_t>(GenrouDerivedParameters::Xq4)] = (Xqp - Xqpp) / Xq2;
+      d[static_cast<size_t>(GenrouDerivedParameters::Xq5)] = (Xqpp - Xl) / Xq2;
+      d[static_cast<size_t>(GenrouDerivedParameters::Xqd)] = (Xq - Xl) / (Xd - Xl);
+      d[static_cast<size_t>(GenrouDerivedParameters::G)]   = Ra / (Ra * Ra + Xqpp * Xqpp);
+      d[static_cast<size_t>(GenrouDerivedParameters::B)]   = -Xqpp / (Ra * Ra + Xqpp * Xqpp);
     }
 
     template <typename scalar_type, typename index_type>
@@ -85,13 +142,13 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
       // Convert monitored terminal values to system base.
       monitor_->set(Variable::ir, [this]
-                    { return this->toSystemBase(y_.getData()[15]); });
+                    { return this->toSystemBase(y_.getData()[15], mva()); });
       monitor_->set(Variable::ii, [this]
-                    { return this->toSystemBase(y_.getData()[16]); });
+                    { return this->toSystemBase(y_.getData()[16], mva()); });
       monitor_->set(Variable::p, [this]
-                    { return this->toSystemBase(Vr() * y_.getData()[15] + Vi() * y_.getData()[16]); });
+                    { return this->toSystemBase(Vr() * y_.getData()[15] + Vi() * y_.getData()[16], mva()); });
       monitor_->set(Variable::q, [this]
-                    { return this->toSystemBase(Vi() * y_.getData()[15] - Vr() * y_.getData()[16]); });
+                    { return this->toSystemBase(Vi() * y_.getData()[15] - Vr() * y_.getData()[16], mva()); });
       monitor_->set(Variable::delta, [this]
                     { return y_.getData()[0]; });
       monitor_->set(Variable::omega, [this]
@@ -184,31 +241,56 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::initialize()
     {
+      const ScalarT* p = p_.getData();
+      const ScalarT* d = p + Utilities::enum_size<GenrouParameters>();
+
+      const RealT Ra   = static_cast<RealT>(p[static_cast<size_t>(GenrouParameters::Ra)]);
+      const RealT Xdp  = static_cast<RealT>(p[static_cast<size_t>(GenrouParameters::Xdp)]);
+      const RealT Xdpp = static_cast<RealT>(p[static_cast<size_t>(GenrouParameters::Xdpp)]);
+      const RealT Xq   = static_cast<RealT>(p[static_cast<size_t>(GenrouParameters::Xq)]);
+      const RealT Xqp  = static_cast<RealT>(p[static_cast<size_t>(GenrouParameters::Xqp)]);
+      const RealT Xqpp = static_cast<RealT>(p[static_cast<size_t>(GenrouParameters::Xqpp)]);
+      const RealT Xl   = static_cast<RealT>(p[static_cast<size_t>(GenrouParameters::Xl)]);
+      const RealT mva  = static_cast<RealT>(p[static_cast<size_t>(GenrouParameters::mva)]);
+
+      const RealT SA  = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::SA)]);
+      const RealT SB  = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::SB)]);
+      const RealT Xd1 = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xd1)]);
+      const RealT Xd2 = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xd2)]);
+      const RealT Xd3 = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xd3)]);
+      const RealT Xd4 = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xd4)]);
+      const RealT Xd5 = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xd5)]);
+      const RealT Xq1 = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xq1)]);
+      const RealT Xq2 = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xq2)]);
+      const RealT Xq4 = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xq4)]);
+      const RealT Xq5 = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xq5)]);
+      const RealT Xqd = static_cast<RealT>(d[static_cast<size_t>(GenrouDerivedParameters::Xqd)]);
+
       // Network Frame Terminal Values
       ScalarT vr = Vr();
       ScalarT vi = Vi();
-      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
-      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
+      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_), mva);
+      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_), mva);
 
       // The subtransient-flux magnitude is invariant under the rotor-frame
       // rotation, so saturation is available directly from network quantities.
-      const ScalarT Vint_r = vr + Ra_ * ir - Xqpp_ * ii;
-      const ScalarT Vint_i = vi + Ra_ * ii + Xqpp_ * ir;
+      const ScalarT Vint_r = vr + Ra * ir - Xqpp * ii;
+      const ScalarT Vint_i = vi + Ra * ii + Xqpp * ir;
       ScalarT       psipp  = std::sqrt(Vint_r * Vint_r + Vint_i * Vint_i);
-      ScalarT       ksat   = SB_ * Math::qramp(psipp - SA_);
+      ScalarT       ksat   = SB * Math::qramp(psipp - SA);
 
-      const ScalarT ksat_prime = ONE<RealT> + Xqd_ * ksat;
-      const ScalarT xsat_delta = ksat_prime * Xdpp_ + Xq_ - Xqpp_;
+      const ScalarT ksat_prime = ONE<RealT> + Xqd * ksat;
+      const ScalarT xsat_delta = ksat_prime * Xdpp + Xq - Xqpp;
 
-      ScalarT delta = std::atan2((vi + Ra_ * ii) * ksat_prime + xsat_delta * ir,
-                                 (vr + Ra_ * ir) * ksat_prime - xsat_delta * ii);
+      ScalarT delta = std::atan2((vi + Ra * ii) * ksat_prime + xsat_delta * ir,
+                                 (vr + Ra * ir) * ksat_prime - xsat_delta * ii);
       ScalarT id    = ir * std::sin(delta) - ii * std::cos(delta);
       ScalarT iq    = ir * std::cos(delta) + ii * std::sin(delta);
-      ScalarT vq    = vr * std::cos(delta) + vi * std::sin(delta) + id * Xqpp_ + iq * Ra_;
-      ScalarT Edp   = (Xq1_ - Xqd_ * (Xqp_ - Xqpp_) * ksat) * iq / ksat_prime;
-      ScalarT psiqp = Edp + Xq2_ * iq;
-      ScalarT psidp = vq - (Xdpp_ - Xl_) * id;
-      ScalarT Eqp   = psidp + (Xdp_ - Xl_) * id;
+      ScalarT vq    = vr * std::cos(delta) + vi * std::sin(delta) + id * Xqpp + iq * Ra;
+      ScalarT Edp   = (Xq1 - Xqd * (Xqp - Xqpp) * ksat) * iq / ksat_prime;
+      ScalarT psiqp = Edp + Xq2 * iq;
+      ScalarT psidp = vq - (Xdpp - Xl) * id;
+      ScalarT Eqp   = psidp + (Xdp - Xl) * id;
 
       ScalarT omega(0.0);
       auto*   y  = y_.getData();
@@ -220,17 +302,17 @@ namespace GridKit
       y[3]           = psidp;
       y[4]           = psiqp;
       y[5]           = Edp;
-      ScalarT psiqpp = -psiqp * Xq4_ - Edp * Xq5_;
-      ScalarT psidpp = psidp * Xd4_ + Eqp * Xd5_;
+      ScalarT psiqpp = -psiqp * Xq4 - Edp * Xq5;
+      ScalarT psidpp = psidp * Xd4 + Eqp * Xd5;
       y[6]           = psiqpp;
       y[7]           = psidpp;
       y[8] = psipp = std::sqrt(psiqpp * psiqpp + psidpp * psidpp);
-      y[9] = ksat = SB_ * Math::qramp(psipp - SA_);
+      y[9] = ksat = SB * Math::qramp(psipp - SA);
       ScalarT vd  = -psiqpp * (ONE<RealT> + omega);
       vq          = psidpp * (ONE<RealT> + omega);
       y[10]       = vd;
       y[11]       = vq;
-      y[12]       = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
+      y[12]       = (psidpp - id * Xdpp) * iq - (psiqpp - iq * Xdpp) * id;
       y[13]       = id;
       y[14]       = iq;
       y[15]       = ir;
@@ -241,13 +323,13 @@ namespace GridKit
 
       // Convert Te to system base for governor PM signal.
       ScalarT Te = y[12];
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
+      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te, mva));
       if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {
         pmech_port.writeValue(pmech_set_);
       }
 
-      efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat);
+      efd_set_ = static_cast<RealT>(Eqp + Xd1 * (id + Xd3 * (Eqp - psidp - Xd2 * id)) + psidpp * ksat);
       if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
       {
         efd_port.writeValue(efd_set_);
@@ -312,8 +394,36 @@ namespace GridKit
         const ScalarT* yp,
         const ScalarT* wb,
         const ScalarT* ws,
-        ScalarT*       f)
+        const ScalarT* p,
+        ScalarT*       f) const
     {
+      const ScalarT* d = p + Utilities::enum_size<GenrouParameters>();
+
+      const ScalarT H     = p[static_cast<size_t>(GenrouParameters::H)];
+      const ScalarT D     = p[static_cast<size_t>(GenrouParameters::D)];
+      const ScalarT Tdop  = p[static_cast<size_t>(GenrouParameters::Tdop)];
+      const ScalarT Tdopp = p[static_cast<size_t>(GenrouParameters::Tdopp)];
+      const ScalarT Tqop  = p[static_cast<size_t>(GenrouParameters::Tqop)];
+      const ScalarT Tqopp = p[static_cast<size_t>(GenrouParameters::Tqopp)];
+      const ScalarT Xdpp  = p[static_cast<size_t>(GenrouParameters::Xdpp)];
+      const ScalarT mva   = p[static_cast<size_t>(GenrouParameters::mva)];
+
+      const ScalarT SA  = d[static_cast<size_t>(GenrouDerivedParameters::SA)];
+      const ScalarT SB  = d[static_cast<size_t>(GenrouDerivedParameters::SB)];
+      const ScalarT Xd1 = d[static_cast<size_t>(GenrouDerivedParameters::Xd1)];
+      const ScalarT Xd2 = d[static_cast<size_t>(GenrouDerivedParameters::Xd2)];
+      const ScalarT Xd3 = d[static_cast<size_t>(GenrouDerivedParameters::Xd3)];
+      const ScalarT Xd4 = d[static_cast<size_t>(GenrouDerivedParameters::Xd4)];
+      const ScalarT Xd5 = d[static_cast<size_t>(GenrouDerivedParameters::Xd5)];
+      const ScalarT Xq1 = d[static_cast<size_t>(GenrouDerivedParameters::Xq1)];
+      const ScalarT Xq2 = d[static_cast<size_t>(GenrouDerivedParameters::Xq2)];
+      const ScalarT Xq3 = d[static_cast<size_t>(GenrouDerivedParameters::Xq3)];
+      const ScalarT Xq4 = d[static_cast<size_t>(GenrouDerivedParameters::Xq4)];
+      const ScalarT Xq5 = d[static_cast<size_t>(GenrouDerivedParameters::Xq5)];
+      const ScalarT Xqd = d[static_cast<size_t>(GenrouDerivedParameters::Xqd)];
+      const ScalarT G   = d[static_cast<size_t>(GenrouDerivedParameters::G)];
+      const ScalarT B   = d[static_cast<size_t>(GenrouDerivedParameters::B)];
+
       /* Read variables */
       ScalarT delta  = y[0];
       ScalarT omega  = y[1];
@@ -346,31 +456,31 @@ namespace GridKit
       ScalarT vi = wb[1];
 
       // Set signal variable aliases
-      ScalarT pmech = this->toComponentBase(ws[0]);
+      ScalarT pmech = this->toComponentBase(ws[0], mva);
       ScalarT efd   = ws[1];
 
       static constexpr auto pi = std::numbers::pi_v<RealT>;
 
       /* 6 Genrou differential equations */
       f[0] = delta_dot - omega * (TWO<RealT> * pi * freq_system_base_);
-      f[1] = omega_dot - (ONE<RealT> / (TWO<RealT> * H_)) * ((pmech - D_ * omega) / (ONE<RealT> + omega) - telec);
-      f[2] = Eqp_dot - (ONE<RealT> / Tdop_) * (efd - (Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat));
-      f[3] = psidp_dot - (ONE<RealT> / Tdopp_) * (Eqp - psidp - Xd2_ * id);
-      f[4] = psiqp_dot - (ONE<RealT> / Tqopp_) * (Edp - psiqp + Xq2_ * iq);
-      f[5] = Edp_dot - (ONE<RealT> / Tqop_) * (-Edp + Xqd_ * psiqpp * ksat + Xq1_ * (iq - Xq3_ * (Edp + iq * Xq2_ - psiqp)));
+      f[1] = omega_dot - (ONE<RealT> / (TWO<RealT> * H)) * ((pmech - D * omega) / (ONE<RealT> + omega) - telec);
+      f[2] = Eqp_dot - (ONE<RealT> / Tdop) * (efd - (Eqp + Xd1 * (id + Xd3 * (Eqp - psidp - Xd2 * id)) + psidpp * ksat));
+      f[3] = psidp_dot - (ONE<RealT> / Tdopp) * (Eqp - psidp - Xd2 * id);
+      f[4] = psiqp_dot - (ONE<RealT> / Tqopp) * (Edp - psiqp + Xq2 * iq);
+      f[5] = Edp_dot - (ONE<RealT> / Tqop) * (-Edp + Xqd * psiqpp * ksat + Xq1 * (iq - Xq3 * (Edp + iq * Xq2 - psiqp)));
 
       /* 11 Genrou algebraic equations */
-      f[6]  = psiqpp - (-psiqp * Xq4_ - Edp * Xq5_);
-      f[7]  = psidpp - (psidp * Xd4_ + Eqp * Xd5_);
+      f[6]  = psiqpp - (-psiqp * Xq4 - Edp * Xq5);
+      f[7]  = psidpp - (psidp * Xd4 + Eqp * Xd5);
       f[8]  = psipp - std::sqrt((psidpp * psidpp) + (psiqpp * psiqpp));
-      f[9]  = ksat - SB_ * Math::qramp(psipp - SA_);
+      f[9]  = ksat - SB * Math::qramp(psipp - SA);
       f[10] = vd + psiqpp * (ONE<RealT> + omega);
       f[11] = vq - psidpp * (ONE<RealT> + omega);
-      f[12] = telec - ((psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id);
+      f[12] = telec - ((psidpp - id * Xdpp) * iq - (psiqpp - iq * Xdpp) * id);
       f[13] = id - (ir * std::sin(delta) - ii * std::cos(delta));
       f[14] = iq - (ir * std::cos(delta) + ii * std::sin(delta));
-      f[15] = ir - (G_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
-      f[16] = ii - (B_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+      f[15] = ir - (G * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+      f[16] = ii - (B * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
 
       return 0;
     }
@@ -384,14 +494,17 @@ namespace GridKit
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
         [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+        const ScalarT*                  p,
+        ScalarT*                        h) const
     {
+      const ScalarT mva = p[static_cast<size_t>(GenrouParameters::mva)];
+
       ScalarT ir = y[15];
       ScalarT ii = y[16];
 
       // Convert current injection to system base for the network.
-      h[0] = this->toSystemBase(ir);
-      h[1] = this->toSystemBase(ii);
+      h[0] = this->toSystemBase(ir, mva);
+      h[1] = this->toSystemBase(ii, mva);
 
       return 0;
     }
@@ -451,8 +564,8 @@ namespace GridKit
       const auto* yp = yp_.getData();
       auto*       f  = f_.getData();
       auto*       h  = h_.getData();
-      evaluateInternalResidual(y, yp, wb, ws, f);
-      evaluateBusResidual(y, yp, wb, h);
+      evaluateInternalResidual(y, yp, wb, ws, p_.getData(), f);
+      evaluateBusResidual(y, yp, wb, p_.getData(), h);
 
       // Genrou contribution to bus algebraic equations
       Ir() += h[0];
@@ -465,37 +578,6 @@ namespace GridKit
       f_.setDataUpdated();
 
       return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    void Genrou<scalar_type, index_type>::setDerivedParameters()
-    {
-      SA_ = 0;
-      SB_ = 0;
-      if (S12_ != 0)
-      {
-        RealT s112 = std::sqrt(S10_ / S12_);
-
-        SA_ = (1.2 * s112 + ONE<RealT>) / (s112 + ONE<RealT>);
-        SB_ = (1.2 * s112 - ONE<RealT>) / (s112 - ONE<RealT>);
-        if (SB_ < SA_)
-          SA_ = SB_;
-        SB_ = S12_ / ((SA_ - 1.2) * (SA_ - 1.2));
-      }
-      Xd1_ = Xd_ - Xdp_;
-      Xd2_ = Xdp_ - Xl_;
-      Xd3_ = (Xdp_ - Xdpp_) / (Xd2_ * Xd2_);
-      Xd4_ = (Xdp_ - Xdpp_) / Xd2_;
-      Xd5_ = (Xdpp_ - Xl_) / Xd2_;
-      Xq1_ = Xq_ - Xqp_;
-      Xq2_ = Xqp_ - Xl_;
-      Xq3_ = (Xqp_ - Xqpp_) / (Xq2_ * Xq2_);
-      Xq4_ = (Xqp_ - Xqpp_) / Xq2_;
-      Xq5_ = (Xqpp_ - Xl_) / Xq2_;
-      Xqd_ = (Xq_ - Xl_) / (Xd_ - Xl_);
-      G_   = Ra_ / (Ra_ * Ra_ + Xqpp_ * Xqpp_);
-      B_   = -Xqpp_ / (Ra_ * Ra_ + Xqpp_ * Xqpp_);
-      this->setComponentBase(mva_base_ * static_cast<RealT>(1.0e6));
     }
   } // namespace PhasorDynamics
 } // namespace GridKit

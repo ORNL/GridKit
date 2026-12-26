@@ -50,28 +50,25 @@ namespace GridKit
        * @tparam index_type Integer index type.
        */
       template <typename scalar_type, typename index_type>
-      class Scrx : public Component<scalar_type, index_type>
+      class Scrx final : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::abs_tol_;
         using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::variable_indices_;
         using Component<scalar_type, index_type>::wb_;
+        using Component<scalar_type, index_type>::p_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
 
-      private:
+      public:
+        using ComponentT         = Component<scalar_type, index_type>;
         using ScalarT            = scalar_type;
         using IdxT               = index_type;
         using RealT              = typename Component<ScalarT, IdxT>::RealT;
@@ -80,8 +77,8 @@ namespace GridKit
         using MonitorT           = Model::VariableMonitor<Scrx, ScrxData>;
         using InternalVariablesT = ScrxInternalVariables;
         using ExternalVariablesT = ScrxExternalVariables;
+        using DerivedParametersT = Utilities::EmptyEnum;
 
-      public:
         explicit Scrx(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -103,12 +100,8 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
-        int evaluateAdjointIntegrand() override final;
-
-        std::vector<RealT*> parameters() override final
-        {
-          return {&Ta_, &Tb_, &K_, &Te_, &Efdmax_, &Efdmin_, nullptr, &Rc_Rfd_};
-        }
+        int evaluateParameterJacobian() override final;
+        int evaluateHessian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -125,7 +118,8 @@ namespace GridKit
             const ScalarT* yp,
             const ScalarT* wb,
             const ScalarT* ws,
-            ScalarT*       f);
+            const ScalarT* p,
+            ScalarT*       f) const override final;
 
       private:
         void initializeParameters(const ModelDataT& data);
@@ -136,14 +130,7 @@ namespace GridKit
 
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
-        RealT Ta_{0};
-        RealT Tb_{0};
-        RealT K_{1};
-        RealT Te_{0};
-        RealT Efdmax_{5};
-        RealT Efdmin_{-5};
         RealT Cswitch_{0};
-        RealT Rc_Rfd_{0};
 
         RealT bypass_lag_{0};
         RealT bypass_lead_lag_{0};

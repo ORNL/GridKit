@@ -58,30 +58,25 @@ namespace GridKit
        * @tparam index_type Integer index type.
        */
       template <typename scalar_type, typename index_type>
-      class Hygov : public Component<scalar_type, index_type>
+      class Hygov final : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::abs_tol_;
         using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
         using Component<scalar_type, index_type>::va_system_base_;
         using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
+        using Component<scalar_type, index_type>::p_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
 
-      private:
+      public:
+        using ComponentT         = Component<scalar_type, index_type>;
         using ScalarT            = scalar_type;
         using IdxT               = index_type;
         using RealT              = typename Component<ScalarT, IdxT>::RealT;
@@ -92,8 +87,8 @@ namespace GridKit
         using MonitorT           = Model::VariableMonitor<Hygov, HygovData>;
         using InternalVariablesT = HygovInternalVariables;
         using ExternalVariablesT = HygovExternalVariables;
+        using DerivedParametersT = Utilities::EmptyEnum;
 
-      public:
         Hygov(const ModelDataT& data);
         ~Hygov();
 
@@ -104,14 +99,10 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
-        int evaluateAdjointIntegrand() override final;
+        int evaluateParameterJacobian() override final;
+        int evaluateHessian() override final;
 
-        std::vector<RealT*> parameters() override final
-        {
-          return {&Trate_, &Rperm_, &Rtemp_, &Tr_, &Tf_, &Tg_, &Velm_, &Gmax_, &Gmin_, &Tw_, &At_, &Dturb_, &Qnl_, &Tn_, &Tnp_, &db1_, &db2_, &Hdam_, &Gv_[0], &Gv_[1], &Gv_[2], &Gv_[3], &Gv_[4], &Gv_[5], &Pgv_[0], &Pgv_[1], &Pgv_[2], &Pgv_[3], &Pgv_[4], &Pgv_[5]};
-        }
-
-        void setDerivedParameters() override final;
+        __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -128,7 +119,8 @@ namespace GridKit
             const ScalarT* yp,
             const ScalarT* wb,
             const ScalarT* ws,
-            ScalarT*       f);
+            const ScalarT* p,
+            ScalarT*       f) const override final;
 
       private:
         void initializeParameters(const ModelDataT& data);
@@ -136,7 +128,7 @@ namespace GridKit
 
         /// Evaluate the nonlinear gate-to-power curve as a fixed sum of
         /// smooth linear segments.
-        __attribute__((always_inline)) inline ScalarT gatePower(ScalarT gate) const;
+        __attribute__((always_inline)) inline ScalarT gatePower(ScalarT gate, const ScalarT* p) const;
 
         /// Steady component-base mechanical power at a gate and dam head.
         RealT initialMechanicalPower(RealT gate, RealT Hdam) const;
@@ -155,30 +147,12 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        /// Points of the gate-to-power curve
+        static constexpr size_t NUM_CURVE_POINTS = 6;
+
         /// Accepted seed distance beyond the achievable-power range edge.
         static constexpr RealT INITIALIZATION_TOLERANCE =
             static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
-
-        RealT                Trate_{ZERO<RealT>};
-        RealT                Rperm_{static_cast<RealT>(0.04)};
-        RealT                Rtemp_{static_cast<RealT>(0.3)};
-        RealT                Tr_{static_cast<RealT>(5.0)};
-        RealT                Tf_{static_cast<RealT>(0.05)};
-        RealT                Tg_{static_cast<RealT>(0.5)};
-        RealT                Velm_{static_cast<RealT>(0.2)};
-        RealT                Gmax_{ONE<RealT>};
-        RealT                Gmin_{ZERO<RealT>};
-        RealT                Tw_{ONE<RealT>};
-        RealT                At_{static_cast<RealT>(1.2)};
-        RealT                Dturb_{static_cast<RealT>(0.5)};
-        RealT                Qnl_{static_cast<RealT>(0.05)};
-        RealT                Tn_{ZERO<RealT>};
-        RealT                Tnp_{ZERO<RealT>};
-        RealT                db1_{ZERO<RealT>};
-        RealT                db2_{ZERO<RealT>};
-        RealT                Hdam_{ONE<RealT>};
-        std::array<RealT, 6> Gv_{};
-        std::array<RealT, 6> Pgv_{};
 
         ScalarT pref_set_{0};
         ScalarT paux_set_{0};

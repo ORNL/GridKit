@@ -17,9 +17,9 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     ConstantSignalSource<scalar_type, index_type>::ConstantSignalSource(const ModelDataT& data)
+      : ComponentT(std::type_identity<ConstantSignalSource>{})
     {
       initializeParameters(data);
-      size_ = 2;
     }
 
     template <typename scalar_type, typename index_type>
@@ -37,14 +37,10 @@ namespace GridKit
 
       const Model::ParameterReader reader(data, "ConstantSignalSource");
 
-      if (const auto sr = reader.readReal(Parameters::Sr))
-      {
-        s_real_ = *sr;
-      }
-      if (const auto si = reader.readReal(Parameters::Si))
-      {
-        s_imag_ = *si;
-      }
+      ScalarT* p = p_.getData();
+
+      p[static_cast<size_t>(Parameters::Sr)] = reader.readReal(Parameters::Sr).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameters::Si)] = reader.readReal(Parameters::Si).value_or(ZERO<RealT>);
     }
 
     /**
@@ -63,6 +59,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int ConstantSignalSource<scalar_type, index_type>::allocate()
     {
+      const ScalarT* p = p_.getData();
+
+      const RealT s_real = static_cast<RealT>(p[static_cast<size_t>(ConstantSignalSourceParameters::Sr)]);
+      const RealT s_imag = static_cast<RealT>(p[static_cast<size_t>(ConstantSignalSourceParameters::Si)]);
+
       using SignalOut = ConstantSignalSourceSignalOutputs;
 
       if (!allocated_)
@@ -81,16 +82,16 @@ namespace GridKit
       }
 
       auto* y = y_.getData();
-      y[0]    = s_real_;
-      y[1]    = s_imag_;
+      y[0]    = s_real;
+      y[1]    = s_imag;
 
       if (auto sr_port = ports_.out.template get<SignalOut::sr>())
       {
-        sr_port.link(&y[0], &this->getVariableIndex(0), &s_real_);
+        sr_port.link(&y[0], &this->getVariableIndex(0), &p_.getData()[0]);
       }
       if (auto si_port = ports_.out.template get<SignalOut::si>())
       {
-        si_port.link(&y[1], &this->getVariableIndex(1), &s_imag_);
+        si_port.link(&y[1], &this->getVariableIndex(1), &p_.getData()[1]);
       }
 
       allocated_ = true;
@@ -106,9 +107,14 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int ConstantSignalSource<scalar_type, index_type>::initialize()
     {
+      const ScalarT* p = p_.getData();
+
+      const RealT s_real = static_cast<RealT>(p[static_cast<size_t>(ConstantSignalSourceParameters::Sr)]);
+      const RealT s_imag = static_cast<RealT>(p[static_cast<size_t>(ConstantSignalSourceParameters::Si)]);
+
       auto* y = y_.getData();
-      y[0]    = s_real_;
-      y[1]    = s_imag_;
+      y[0]    = s_real;
+      y[1]    = s_imag;
       y_.setDataUpdated();
       yp_.setToZero();
 
@@ -135,7 +141,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int ConstantSignalSource<scalar_type, index_type>::evaluateResidual()
     {
-      evaluateInternalResidual(y_.getData(), yp_.getData(), nullptr, f_.getData());
+      evaluateInternalResidual(y_.getData(), yp_.getData(), nullptr, nullptr, p_.getData(), f_.getData());
       f_.setDataUpdated();
       return 0;
     }
@@ -148,10 +154,15 @@ namespace GridKit
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
         [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        f)
+        [[maybe_unused]] const ScalarT* ws,
+        const ScalarT*                  p,
+        ScalarT*                        f) const
     {
-      f[0] = -y[0] + s_real_;
-      f[1] = -y[1] + s_imag_;
+      const ScalarT s_real = p[static_cast<size_t>(ConstantSignalSourceParameters::Sr)];
+      const ScalarT s_imag = p[static_cast<size_t>(ConstantSignalSourceParameters::Si)];
+
+      f[0] = -y[0] + s_real;
+      f[1] = -y[1] + s_imag;
       return 0;
     }
 

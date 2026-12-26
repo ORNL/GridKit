@@ -35,11 +35,11 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Repca<scalar_type, index_type>::Repca(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
+        : ComponentT(std::type_identity<Repca>{}),
+          monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<RepcaInternalVariables>());
       }
 
       /**
@@ -129,14 +129,32 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks Repca<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT dbdlow   = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::dbdlow)]);
+        const RealT dbdupper = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::dbdupper)]);
+        const RealT emax     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::emax)]);
+        const RealT emin     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::emin)]);
+        const RealT Kp       = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Kp)]);
+        const RealT Qmax     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Qmax)]);
+        const RealT Qmin     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Qmin)]);
+        const RealT fdbd1    = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::fdbd1)]);
+        const RealT fdbd2    = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::fdbd2)]);
+        const RealT Ddn      = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Ddn)]);
+        const RealT Dup      = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Dup)]);
+        const RealT femax    = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::femax)]);
+        const RealT femin    = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::femin)]);
+        const RealT Kpg      = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Kpg)]);
+        const RealT Pmax     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Pmax)]);
+        const RealT Pmin     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Pmin)]);
+        const RealT mva      = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::mva)]);
+
         Model::ConfigurationChecks checks("Repca");
 
         bus_ports_.verify(checks);
 
-        const bool valid_component_base = std::isfinite(mva_base_)
-                                          && mva_base_ > ZERO<RealT>
-                                          && std::isfinite(va_component_base_)
-                                          && va_component_base_ > ZERO<RealT>;
+        const bool valid_component_base = std::isfinite(mva)
+                                          && mva > ZERO<RealT>;
         const bool valid_system_base = std::isfinite(va_system_base_)
                                        && va_system_base_ > ZERO<RealT>;
         checks.check(valid_component_base,
@@ -144,8 +162,8 @@ namespace GridKit
         checks.check(valid_system_base, "system power base must be finite and positive");
         if (valid_component_base && valid_system_base)
         {
-          const RealT system_to_component = va_system_base_ / va_component_base_;
-          const RealT component_to_system = va_component_base_ / va_system_base_;
+          const RealT system_to_component = this->toComponentBase(ONE<RealT>, mva);
+          const RealT component_to_system = this->toSystemBase(ONE<RealT>, mva);
           checks.check(std::isfinite(system_to_component)
                            && system_to_component > ZERO<RealT>
                            && std::isfinite(component_to_system)
@@ -153,20 +171,20 @@ namespace GridKit
                        "system/component power-base conversion ratios must be finite and positive");
         }
 
-        checks.check(Kp_ >= ZERO<RealT>, "Kp must be non-negative");
-        checks.check(Kpg_ >= ZERO<RealT>, "Kpg must be non-negative");
-        checks.check(dbdlow_ <= ZERO<RealT> && ZERO<RealT> <= dbdupper_,
+        checks.check(Kp >= ZERO<RealT>, "Kp must be non-negative");
+        checks.check(Kpg >= ZERO<RealT>, "Kpg must be non-negative");
+        checks.check(dbdlow <= ZERO<RealT> && ZERO<RealT> <= dbdupper,
                      "dbdlow <= 0 <= dbdupper is required");
-        checks.check(emin_ <= ZERO<RealT> && ZERO<RealT> <= emax_,
+        checks.check(emin <= ZERO<RealT> && ZERO<RealT> <= emax,
                      "emin <= 0 <= emax is required");
-        checks.check(Qmin_ <= Qmax_, "Qmin must be less than or equal to Qmax");
-        checks.check(fdbd1_ <= ZERO<RealT> && ZERO<RealT> <= fdbd2_,
+        checks.check(Qmin <= Qmax, "Qmin must be less than or equal to Qmax");
+        checks.check(fdbd1 <= ZERO<RealT> && ZERO<RealT> <= fdbd2,
                      "fdbd1 <= 0 <= fdbd2 is required");
-        checks.check(Ddn_ >= ZERO<RealT>, "Ddn must be non-negative");
-        checks.check(Dup_ >= ZERO<RealT>, "Dup must be non-negative");
-        checks.check(femin_ <= ZERO<RealT> && ZERO<RealT> <= femax_,
+        checks.check(Ddn >= ZERO<RealT>, "Ddn must be non-negative");
+        checks.check(Dup >= ZERO<RealT>, "Dup must be non-negative");
+        checks.check(femin <= ZERO<RealT> && ZERO<RealT> <= femax,
                      "femin <= 0 <= femax is required");
-        checks.check(Pmin_ <= Pmax_, "Pmin must be less than or equal to Pmax");
+        checks.check(Pmin <= Pmax, "Pmin must be less than or equal to Pmax");
 
         auto check_required_signal = [&]<RepcaSignalInputs variable>(const char* name)
         {
@@ -225,6 +243,30 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Repca<scalar_type, index_type>::initialize()
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Vfrz     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Vfrz)]);
+        const RealT Rc       = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Rc)]);
+        const RealT Xc       = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Xc)]);
+        const RealT Kc       = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Kc)]);
+        const RealT dbdlow   = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::dbdlow)]);
+        const RealT dbdupper = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::dbdupper)]);
+        const RealT emax     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::emax)]);
+        const RealT emin     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::emin)]);
+        const RealT Kp       = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Kp)]);
+        const RealT Qmax     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Qmax)]);
+        const RealT Qmin     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Qmin)]);
+        const RealT fdbd1    = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::fdbd1)]);
+        const RealT fdbd2    = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::fdbd2)]);
+        const RealT Ddn      = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Ddn)]);
+        const RealT Dup      = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Dup)]);
+        const RealT femax    = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::femax)]);
+        const RealT femin    = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::femin)]);
+        const RealT Kpg      = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Kpg)]);
+        const RealT Pmax     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Pmax)]);
+        const RealT Pmin     = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::Pmin)]);
+        const RealT mva      = static_cast<RealT>(p[static_cast<size_t>(RepcaParameters::mva)]);
+
         const auto VMEAS  = static_cast<size_t>(RepcaInternalVariables::VMEAS);
         const auto QMEAS  = static_cast<size_t>(RepcaInternalVariables::QMEAS);
         const auto XQPI   = static_cast<size_t>(RepcaInternalVariables::XQPI);
@@ -264,8 +306,8 @@ namespace GridKit
 
         const ScalarT qext0_system = y[QEXT];
         const ScalarT pext0_system = y[PEXT];
-        const ScalarT qext0        = this->toComponentBase(qext0_system);
-        const ScalarT pext0        = this->toComponentBase(pext0_system);
+        const ScalarT qext0        = this->toComponentBase(qext0_system, mva);
+        const ScalarT pext0        = this->toComponentBase(pext0_system, mva);
 
         const ScalarT vr = Vr();
         const ScalarT vi = Vi();
@@ -277,8 +319,8 @@ namespace GridKit
             ports_.in.template get<RepcaSignalInputs::p>().readSignal();
         const ScalarT q_system =
             ports_.in.template get<RepcaSignalInputs::q>().readSignal();
-        const ScalarT ir   = this->toComponentBase(ir_system);
-        const ScalarT ii   = this->toComponentBase(ii_system);
+        const ScalarT ir   = this->toComponentBase(ir_system, mva);
+        const ScalarT ii   = this->toComponentBase(ii_system, mva);
         ScalarT       freq = static_cast<ScalarT>(ONE<RealT>);
         if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
         {
@@ -298,26 +340,26 @@ namespace GridKit
           return 1;
         }
 
-        const ScalarT p = this->toComponentBase(p_system);
-        const ScalarT q = this->toComponentBase(q_system);
+        const ScalarT pbranch = this->toComponentBase(p_system, mva);
+        const ScalarT qbranch = this->toComponentBase(q_system, mva);
 
-        const ScalarT vldc_r = vr - Rc_ * ir + Xc_ * ii;
-        const ScalarT vldc_i = vi - Rc_ * ii - Xc_ * ir;
+        const ScalarT vldc_r = vr - Rc * ir + Xc * ii;
+        const ScalarT vldc_i = vi - Rc * ii - Xc * ir;
 
         const ScalarT v0      = std::sqrt(vr * vr + vi * vi);
         const ScalarT vldc0   = std::sqrt(vldc_r * vldc_r + vldc_i * vldc_i);
-        const ScalarT vdroop0 = v0 + Kc_ * q;
+        const ScalarT vdroop0 = v0 + Kc * qbranch;
         const ScalarT vctrl0  = vcomp_on_ * vldc0 + vcomp_off_ * vdroop0;
         const ScalarT vmeas0  = vctrl0;
-        const ScalarT qmeas0  = q;
-        const ScalarT pmeas0  = p;
-        const ScalarT sfrz0   = Math::above(v0, Vfrz_);
+        const ScalarT qmeas0  = qbranch;
+        const ScalarT pmeas0  = pbranch;
+        const ScalarT sfrz0   = Math::above(v0, Vfrz);
 
         const ScalarT zero = static_cast<ScalarT>(ZERO<RealT>);
         ScalarT       erq0{};
         ScalarT       erqdb0{};
-        if (!invertClamp(zero, emin_, emax_, erqdb0)
-            || !invertDeadband(erqdb0, dbdlow_, dbdupper_, erq0))
+        if (!invertClamp(zero, emin, emax, erqdb0)
+            || !invertDeadband(erqdb0, dbdlow, dbdupper, erq0))
         {
           Log::error() << "Repca: reactive error blocks have no finite steady input\n";
           return 1;
@@ -327,34 +369,34 @@ namespace GridKit
         const ScalarT xqlag0  = qpi0;
 
         ScalarT qpi_input0{};
-        if (!invertClamp(qpi0, Qmin_, Qmax_, qpi_input0))
+        if (!invertClamp(qpi0, Qmin, Qmax, qpi_input0))
         {
           Log::error() << "Repca: initial reactive PI output cannot be reproduced within [Qmin, Qmax]\n";
           return 1;
         }
-        const ScalarT xqpi0 = qpi_input0 - Kp_ * erqlim0;
+        const ScalarT xqpi0 = qpi_input0 - Kp * erqlim0;
 
         ScalarT frequency_error0{};
         ScalarT ep0{};
-        if (!invertDeadband(zero, fdbd1_, fdbd2_, frequency_error0)
-            || !invertClamp(zero, femin_, femax_, ep0))
+        if (!invertDeadband(zero, fdbd1, fdbd2, frequency_error0)
+            || !invertClamp(zero, femin, femax, ep0))
         {
           Log::error() << "Repca: active error blocks have no finite steady input\n";
           return 1;
         }
         const ScalarT ef0    = zero;
-        const ScalarT pfreq0 = droop(ef0, Ddn_, Dup_);
+        const ScalarT pfreq0 = droop(ef0, ScalarT{Ddn}, ScalarT{Dup});
         const ScalarT eplim0 = zero;
         const ScalarT pref0  = Freqflag_ ? pext0 : pmeas0;
         const ScalarT ppi0   = pref0;
 
         ScalarT ppi_input0{};
-        if (!invertClamp(ppi0, Pmin_, Pmax_, ppi_input0))
+        if (!invertClamp(ppi0, Pmin, Pmax, ppi_input0))
         {
           Log::error() << "Repca: initial active PI output cannot be reproduced within [Pmin, Pmax]\n";
           return 1;
         }
-        const ScalarT xppi0 = ppi_input0 - Kpg_ * eplim0;
+        const ScalarT xppi0 = ppi_input0 - Kpg * eplim0;
 
         const ScalarT pext_output0 = Freqflag_ ? pext0_system : zero;
         const ScalarT freqref0     = freq + frequency_error0;
@@ -366,17 +408,17 @@ namespace GridKit
         }
         else
         {
-          qref0_system = this->toSystemBase(qmeas0 + erq0);
+          qref0_system = this->toSystemBase(qmeas0 + erq0, mva);
         }
-        const ScalarT pref0_system = p_system + this->toSystemBase(ep0 - pfreq0);
+        const ScalarT pref0_system = p_system + this->toSystemBase(ep0 - pfreq0, mva);
 
         const bool candidates_are_finite =
             is_finite(qext0_system)
             && (!Freqflag_ || is_finite(pext0_system))
             && is_finite(qext0)
             && (!Freqflag_ || is_finite(pext0))
-            && is_finite(p)
-            && is_finite(q)
+            && is_finite(pbranch)
+            && is_finite(qbranch)
             && is_finite(vldc_r)
             && is_finite(vldc_i)
             && is_finite(v0)
@@ -459,7 +501,7 @@ namespace GridKit
         }
 
         if (Freqflag_
-            && (Ddn_ != ZERO<RealT> || Dup_ != ZERO<RealT>)
+            && (Ddn != ZERO<RealT> || Dup != ZERO<RealT>)
             && !ports_.in.template get<RepcaSignalInputs::freq>())
         {
           Log::warning() << "Repca: Freqflag is enabled without a freq signal; "
@@ -631,7 +673,7 @@ namespace GridKit
         const auto* yp = yp_.getData();
         auto*       f  = f_.getData();
 
-        evaluateInternalResidual(y, yp, wb, ws, f);
+        evaluateInternalResidual(y, yp, wb, ws, p_.getData(), f);
         f_.setDataUpdated();
         return 0;
       }
@@ -669,8 +711,43 @@ namespace GridKit
           const ScalarT* yp,
           const ScalarT* wb,
           const ScalarT* ws,
-          ScalarT*       f)
+          const ScalarT* p,
+          ScalarT*       f) const
       {
+        const ScalarT* d = p + Utilities::enum_size<RepcaParameters>();
+
+        const ScalarT Tfltr    = p[static_cast<size_t>(RepcaParameters::Tfltr)];
+        const ScalarT Vfrz     = p[static_cast<size_t>(RepcaParameters::Vfrz)];
+        const ScalarT Rc       = p[static_cast<size_t>(RepcaParameters::Rc)];
+        const ScalarT Xc       = p[static_cast<size_t>(RepcaParameters::Xc)];
+        const ScalarT Kc       = p[static_cast<size_t>(RepcaParameters::Kc)];
+        const ScalarT dbdlow   = p[static_cast<size_t>(RepcaParameters::dbdlow)];
+        const ScalarT dbdupper = p[static_cast<size_t>(RepcaParameters::dbdupper)];
+        const ScalarT emax     = p[static_cast<size_t>(RepcaParameters::emax)];
+        const ScalarT emin     = p[static_cast<size_t>(RepcaParameters::emin)];
+        const ScalarT Kp       = p[static_cast<size_t>(RepcaParameters::Kp)];
+        const ScalarT Qmax     = p[static_cast<size_t>(RepcaParameters::Qmax)];
+        const ScalarT Qmin     = p[static_cast<size_t>(RepcaParameters::Qmin)];
+        const ScalarT Tft      = p[static_cast<size_t>(RepcaParameters::Tft)];
+        const ScalarT Tfv      = p[static_cast<size_t>(RepcaParameters::Tfv)];
+        const ScalarT Tp       = p[static_cast<size_t>(RepcaParameters::Tp)];
+        const ScalarT fdbd1    = p[static_cast<size_t>(RepcaParameters::fdbd1)];
+        const ScalarT fdbd2    = p[static_cast<size_t>(RepcaParameters::fdbd2)];
+        const ScalarT Ddn      = p[static_cast<size_t>(RepcaParameters::Ddn)];
+        const ScalarT Dup      = p[static_cast<size_t>(RepcaParameters::Dup)];
+        const ScalarT femax    = p[static_cast<size_t>(RepcaParameters::femax)];
+        const ScalarT femin    = p[static_cast<size_t>(RepcaParameters::femin)];
+        const ScalarT Kpg      = p[static_cast<size_t>(RepcaParameters::Kpg)];
+        const ScalarT Pmax     = p[static_cast<size_t>(RepcaParameters::Pmax)];
+        const ScalarT Pmin     = p[static_cast<size_t>(RepcaParameters::Pmin)];
+        const ScalarT Tlag     = p[static_cast<size_t>(RepcaParameters::Tlag)];
+        const ScalarT mva      = p[static_cast<size_t>(RepcaParameters::mva)];
+
+        const ScalarT q_feedback_gain = d[static_cast<size_t>(RepcaDerivedParameters::q_feedback_gain)];
+        const ScalarT q_integral_gain = d[static_cast<size_t>(RepcaDerivedParameters::q_integral_gain)];
+        const ScalarT p_feedback_gain = d[static_cast<size_t>(RepcaDerivedParameters::p_feedback_gain)];
+        const ScalarT p_integral_gain = d[static_cast<size_t>(RepcaDerivedParameters::p_integral_gain)];
+
         const auto VMEAS      = static_cast<size_t>(RepcaInternalVariables::VMEAS);
         const auto QMEAS      = static_cast<size_t>(RepcaInternalVariables::QMEAS);
         const auto XQPI       = static_cast<size_t>(RepcaInternalVariables::XQPI);
@@ -720,12 +797,12 @@ namespace GridKit
         const ScalarT erqdb  = y[ERQDB];
         const ScalarT erqlim = y[ERQLIM];
         const ScalarT qpi    = y[QPI];
-        const ScalarT qext   = this->toComponentBase(y[QEXT]);
+        const ScalarT qext   = this->toComponentBase(y[QEXT], mva);
         const ScalarT ef     = y[EF];
         const ScalarT ep     = y[EP];
         const ScalarT eplim  = y[EPLIM];
         const ScalarT ppi    = y[PPI];
-        const ScalarT pext   = this->toComponentBase(y[PEXT]);
+        const ScalarT pext   = this->toComponentBase(y[PEXT], mva);
 
         const ScalarT vmeas_dot = yp[VMEAS];
         const ScalarT qmeas_dot = yp[QMEAS];
@@ -738,48 +815,48 @@ namespace GridKit
         const ScalarT vr = wb[0];
         const ScalarT vi = wb[1];
 
-        const ScalarT ir      = this->toComponentBase(ws[IR]);
-        const ScalarT ii      = this->toComponentBase(ws[II]);
-        const ScalarT p       = this->toComponentBase(ws[P]);
-        const ScalarT q       = this->toComponentBase(ws[Q]);
+        const ScalarT ir      = this->toComponentBase(ws[IR], mva);
+        const ScalarT ii      = this->toComponentBase(ws[II], mva);
+        const ScalarT pbranch = this->toComponentBase(ws[P], mva);
+        const ScalarT qbranch = this->toComponentBase(ws[Q], mva);
         const ScalarT freq    = ws[FREQ];
         const ScalarT freqref = ws[FREQREF];
         const ScalarT vref    = ws[VREF];
-        const ScalarT qref    = this->toComponentBase(ws[QREF]);
-        const ScalarT pref_in = this->toComponentBase(ws[PREF_INPUT]);
+        const ScalarT qref    = this->toComponentBase(ws[QREF], mva);
+        const ScalarT pref_in = this->toComponentBase(ws[PREF_INPUT], mva);
 
-        const ScalarT vldc_r = vr - Rc_ * ir + Xc_ * ii;
-        const ScalarT vldc_i = vi - Rc_ * ii - Xc_ * ir;
-        const ScalarT pfreq  = droop(ef, Ddn_, Dup_);
+        const ScalarT vldc_r = vr - Rc * ir + Xc * ii;
+        const ScalarT vldc_i = vi - Rc * ii - Xc * ir;
+        const ScalarT pfreq  = droop(ef, Ddn, Dup);
 
-        const ScalarT q_pi_rate = q_feedback_gain_ * (qpi - Math::clamp(xqpi, Qmin_, Qmax_))
-                                  + Math::antiwindup(xqpi, q_integral_gain_ * erqlim, Qmin_, Qmax_);
-        const ScalarT p_pi_rate = p_feedback_gain_ * (ppi - Math::clamp(xppi, Pmin_, Pmax_))
-                                  + Math::antiwindup(xppi, p_integral_gain_ * eplim, Pmin_, Pmax_);
+        const ScalarT q_pi_rate = q_feedback_gain * (qpi - Math::clamp(xqpi, Qmin, Qmax))
+                                  + Math::antiwindup(xqpi, q_integral_gain * erqlim, Qmin, Qmax);
+        const ScalarT p_pi_rate = p_feedback_gain * (ppi - Math::clamp(xppi, Pmin, Pmax))
+                                  + Math::antiwindup(xppi, p_integral_gain * eplim, Pmin, Pmax);
 
-        f[VMEAS]      = -vmeas_dot + (vctrl - vmeas) / Tfltr_;
-        f[QMEAS]      = -qmeas_dot + (q - qmeas) / Tfltr_;
+        f[VMEAS]      = -vmeas_dot + (vctrl - vmeas) / Tfltr;
+        f[QMEAS]      = -qmeas_dot + (qbranch - qmeas) / Tfltr;
         f[XQPI]       = -xqpi_dot + sfrz * q_pi_rate;
-        f[XQLAG]      = -xqlag_dot + (qpi - xqlag) / Tfv_;
-        f[PMEAS]      = -pmeas_dot + (p - pmeas) / Tp_;
+        f[XQLAG]      = -xqlag_dot + (qpi - xqlag) / Tfv;
+        f[PMEAS]      = -pmeas_dot + (pbranch - pmeas) / Tp;
         f[XPPI]       = -xppi_dot + p_pi_rate;
-        f[PREF_STATE] = -pref_dot + (ppi - pref) / Tlag_;
+        f[PREF_STATE] = -pref_dot + (ppi - pref) / Tlag;
 
         f[V]      = -v * v + vr * vr + vi * vi;
         f[VLDC]   = -vldc * vldc + vldc_r * vldc_r + vldc_i * vldc_i;
-        f[VDROOP] = -vdroop + v + Kc_ * q;
+        f[VDROOP] = -vdroop + v + Kc * qbranch;
         f[VCTRL]  = -vctrl + vcomp_on_ * vldc + vcomp_off_ * vdroop;
-        f[SFRZ]   = -sfrz + Math::above(v, Vfrz_);
+        f[SFRZ]   = -sfrz + Math::above(v, Vfrz);
         f[ERQ]    = -erq + ref_on_ * (vref - vmeas) + ref_off_ * (qref - qmeas);
-        f[ERQDB]  = -erqdb + Math::deadband2(erq, dbdlow_, dbdupper_);
-        f[ERQLIM] = -erqlim + Math::clamp(erqdb, emin_, emax_);
-        f[QPI]    = -qpi + Math::clamp(Kp_ * erqlim + xqpi, Qmin_, Qmax_);
-        f[QEXT]   = -qext + Math::leadlag(qpi, xqlag, Tft_, Tfv_);
+        f[ERQDB]  = -erqdb + Math::deadband2(erq, dbdlow, dbdupper);
+        f[ERQLIM] = -erqlim + Math::clamp(erqdb, emin, emax);
+        f[QPI]    = -qpi + Math::clamp(Kp * erqlim + xqpi, Qmin, Qmax);
+        f[QEXT]   = -qext + Math::leadlag(qpi, xqlag, Tft, Tfv);
 
-        f[EF]    = -ef + Math::deadband2(freqref - freq, fdbd1_, fdbd2_);
+        f[EF]    = -ef + Math::deadband2(freqref - freq, fdbd1, fdbd2);
         f[EP]    = -ep + freq_on_ * (pref_in - pmeas + pfreq);
-        f[EPLIM] = -eplim + Math::clamp(ep, femin_, femax_);
-        f[PPI]   = -ppi + Math::clamp(Kpg_ * eplim + xppi, Pmin_, Pmax_);
+        f[EPLIM] = -eplim + Math::clamp(ep, femin, femax);
+        f[PPI]   = -ppi + Math::clamp(Kpg * eplim + xppi, Pmin, Pmax);
         f[PEXT]  = -pext + freq_on_ * pref;
 
         return 0;
@@ -799,7 +876,7 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline scalar_type
-      Repca<scalar_type, index_type>::droop(ScalarT error, RealT down, RealT up)
+      Repca<scalar_type, index_type>::droop(ScalarT error, ScalarT down, ScalarT up)
       {
         return error * (down + (up - down) * Math::sigmoid(error));
       }
@@ -820,39 +897,100 @@ namespace GridKit
 
         const Model::ParameterReader reader(data, "Repca");
 
-        mva_base_  = reader.readReal(Params::mva).value_or(mva_base_);
-        VcompFlag_ = reader.readBool(Params::VcompFlag).value_or(VcompFlag_);
-        RefFlag_   = reader.readBool(Params::RefFlag).value_or(RefFlag_);
-        Freqflag_  = reader.readBool(Params::Freqflag).value_or(Freqflag_);
-        Tfltr_     = reader.readNonNegative(Params::Tfltr).value_or(Tfltr_);
-        Vfrz_      = reader.readReal(Params::Vfrz).value_or(Vfrz_);
-        Rc_        = reader.readReal(Params::Rc).value_or(Rc_);
-        Xc_        = reader.readReal(Params::Xc).value_or(Xc_);
-        Kc_        = reader.readReal(Params::Kc).value_or(Kc_);
-        dbdlow_    = reader.readReal(Params::dbdlow).value_or(dbdlow_);
-        dbdupper_  = reader.readReal(Params::dbdupper).value_or(dbdupper_);
-        emax_      = reader.readReal(Params::emax).value_or(emax_);
-        emin_      = reader.readReal(Params::emin).value_or(emin_);
-        Kp_        = reader.readReal(Params::Kp).value_or(Kp_);
-        Ki_        = reader.readReal(Params::Ki).value_or(Ki_);
-        Qmax_      = reader.readReal(Params::Qmax).value_or(Qmax_);
-        Qmin_      = reader.readReal(Params::Qmin).value_or(Qmin_);
-        Tft_       = reader.readNonNegative(Params::Tft).value_or(Tft_);
-        Tfv_       = reader.readNonNegative(Params::Tfv).value_or(Tfv_);
-        Tp_        = reader.readNonNegative(Params::Tp).value_or(Tp_);
-        fdbd1_     = reader.readReal(Params::fdbd1).value_or(fdbd1_);
-        fdbd2_     = reader.readReal(Params::fdbd2).value_or(fdbd2_);
-        Ddn_       = reader.readReal(Params::Ddn).value_or(Ddn_);
-        Dup_       = reader.readReal(Params::Dup).value_or(Dup_);
-        femax_     = reader.readReal(Params::femax).value_or(femax_);
-        femin_     = reader.readReal(Params::femin).value_or(femin_);
-        Kpg_       = reader.readReal(Params::Kpg).value_or(Kpg_);
-        Kig_       = reader.readReal(Params::Kig).value_or(Kig_);
-        Pmax_      = reader.readReal(Params::Pmax).value_or(Pmax_);
-        Pmin_      = reader.readReal(Params::Pmin).value_or(Pmin_);
-        Tlag_      = reader.readNonNegative(Params::Tlag).value_or(Tlag_);
+        ScalarT* p = p_.getData();
 
-        setDerivedParameters();
+        p[static_cast<size_t>(Params::mva)]      = reader.readReal(Params::mva).value_or(100.0);
+        VcompFlag_                               = reader.readBool(Params::VcompFlag).value_or(VcompFlag_);
+        RefFlag_                                 = reader.readBool(Params::RefFlag).value_or(RefFlag_);
+        Freqflag_                                = reader.readBool(Params::Freqflag).value_or(Freqflag_);
+        p[static_cast<size_t>(Params::Tfltr)]    = reader.readNonNegative(Params::Tfltr).value_or(0.05);
+        p[static_cast<size_t>(Params::Vfrz)]     = reader.readReal(Params::Vfrz).value_or(0.7);
+        p[static_cast<size_t>(Params::Rc)]       = reader.readReal(Params::Rc).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Xc)]       = reader.readReal(Params::Xc).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Kc)]       = reader.readReal(Params::Kc).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::dbdlow)]   = reader.readReal(Params::dbdlow).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::dbdupper)] = reader.readReal(Params::dbdupper).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::emax)]     = reader.readReal(Params::emax).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::emin)]     = reader.readReal(Params::emin).value_or(-ONE<RealT>);
+        p[static_cast<size_t>(Params::Kp)]       = reader.readReal(Params::Kp).value_or(10.0);
+        p[static_cast<size_t>(Params::Ki)]       = reader.readReal(Params::Ki).value_or(10.0);
+        p[static_cast<size_t>(Params::Qmax)]     = reader.readReal(Params::Qmax).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::Qmin)]     = reader.readReal(Params::Qmin).value_or(-ONE<RealT>);
+        p[static_cast<size_t>(Params::Tft)]      = reader.readNonNegative(Params::Tft).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Tfv)]      = reader.readNonNegative(Params::Tfv).value_or(3.0);
+        p[static_cast<size_t>(Params::Tp)]       = reader.readNonNegative(Params::Tp).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::fdbd1)]    = reader.readReal(Params::fdbd1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::fdbd2)]    = reader.readReal(Params::fdbd2).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Ddn)]      = reader.readReal(Params::Ddn).value_or(20.0);
+        p[static_cast<size_t>(Params::Dup)]      = reader.readReal(Params::Dup).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::femax)]    = reader.readReal(Params::femax).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::femin)]    = reader.readReal(Params::femin).value_or(-ONE<RealT>);
+        p[static_cast<size_t>(Params::Kpg)]      = reader.readReal(Params::Kpg).value_or(10.0);
+        p[static_cast<size_t>(Params::Kig)]      = reader.readReal(Params::Kig).value_or(10.0);
+        p[static_cast<size_t>(Params::Pmax)]     = reader.readReal(Params::Pmax).value_or(2.0);
+        p[static_cast<size_t>(Params::Pmin)]     = reader.readReal(Params::Pmin).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Tlag)]     = reader.readNonNegative(Params::Tlag).value_or(3.0);
+
+        vcomp_on_  = static_cast<RealT>(VcompFlag_);
+        vcomp_off_ = ONE<RealT> - vcomp_on_;
+        ref_on_    = static_cast<RealT>(RefFlag_);
+        ref_off_   = ONE<RealT> - ref_on_;
+        freq_on_   = static_cast<RealT>(Freqflag_);
+
+        if (p[static_cast<size_t>(RepcaParameters::Tfltr)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(RepcaParameters::Tfv)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(RepcaParameters::Tp)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(RepcaParameters::Tlag)] < TIME_CONSTANT_MINIMUM)
+        {
+          static std::atomic<bool> time_constant_warning_flag_{false};
+          if (!time_constant_warning_flag_.exchange(true))
+          {
+            logTimeConstantWarning();
+          }
+        }
+
+        setDerivedParameters(p);
+      }
+
+      /**
+       * @brief Raise the time constants to their minimum and compute the controller gains
+       */
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline void Repca<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+      {
+        ScalarT* d = p + Utilities::enum_size<RepcaParameters>();
+
+        const ScalarT minimum{TIME_CONSTANT_MINIMUM};
+        p[static_cast<size_t>(RepcaParameters::Tfltr)] = std::max(p[static_cast<size_t>(RepcaParameters::Tfltr)], minimum);
+        p[static_cast<size_t>(RepcaParameters::Tfv)]   = std::max(p[static_cast<size_t>(RepcaParameters::Tfv)], minimum);
+        p[static_cast<size_t>(RepcaParameters::Tp)]    = std::max(p[static_cast<size_t>(RepcaParameters::Tp)], minimum);
+        p[static_cast<size_t>(RepcaParameters::Tlag)]  = std::max(p[static_cast<size_t>(RepcaParameters::Tlag)], minimum);
+
+        const ScalarT Kp  = p[static_cast<size_t>(RepcaParameters::Kp)];
+        const ScalarT Ki  = p[static_cast<size_t>(RepcaParameters::Ki)];
+        const ScalarT Kpg = p[static_cast<size_t>(RepcaParameters::Kpg)];
+        const ScalarT Kig = p[static_cast<size_t>(RepcaParameters::Kig)];
+
+        ScalarT q_feedback_gain{ZERO<RealT>};
+        ScalarT q_integral_gain = Ki;
+        if (Kp > ZERO<RealT>)
+        {
+          q_feedback_gain = Ki / Kp;
+          q_integral_gain = ZERO<RealT>;
+        }
+
+        ScalarT p_feedback_gain{ZERO<RealT>};
+        ScalarT p_integral_gain = Kig;
+        if (Kpg > ZERO<RealT>)
+        {
+          p_feedback_gain = Kig / Kpg;
+          p_integral_gain = ZERO<RealT>;
+        }
+
+        d[static_cast<size_t>(RepcaDerivedParameters::q_feedback_gain)] = q_feedback_gain;
+        d[static_cast<size_t>(RepcaDerivedParameters::q_integral_gain)] = q_integral_gain;
+        d[static_cast<size_t>(RepcaDerivedParameters::p_feedback_gain)] = p_feedback_gain;
+        d[static_cast<size_t>(RepcaDerivedParameters::p_integral_gain)] = p_integral_gain;
       }
 
       /**
@@ -887,55 +1025,6 @@ namespace GridKit
         Log::warning() << "Repca: Tfltr, Tfv, Tp, and Tlag below "
                        << TIME_CONSTANT_MINIMUM
                        << " s are raised to that floor to keep the controller lags well posed\n";
-      }
-
-      /**
-       * @brief Resolve parameter-derived constants
-       *
-       * Raises the explicit controller lags in place, computes the component
-       * power base, and resolves selector masks and PI rate gains.
-       */
-      template <typename scalar_type, typename index_type>
-      void Repca<scalar_type, index_type>::setDerivedParameters()
-      {
-        if (Tfltr_ < TIME_CONSTANT_MINIMUM || Tfv_ < TIME_CONSTANT_MINIMUM
-            || Tp_ < TIME_CONSTANT_MINIMUM || Tlag_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tfltr_ = std::max(Tfltr_, TIME_CONSTANT_MINIMUM);
-        Tfv_   = std::max(Tfv_, TIME_CONSTANT_MINIMUM);
-        Tp_    = std::max(Tp_, TIME_CONSTANT_MINIMUM);
-        Tlag_  = std::max(Tlag_, TIME_CONSTANT_MINIMUM);
-
-        this->setComponentBase(mva_base_ * static_cast<RealT>(1.0e6));
-
-        vcomp_on_  = VcompFlag_ ? ONE<RealT> : ZERO<RealT>;
-        vcomp_off_ = ONE<RealT> - vcomp_on_;
-        ref_on_    = RefFlag_ ? ONE<RealT> : ZERO<RealT>;
-        ref_off_   = ONE<RealT> - ref_on_;
-        freq_on_   = Freqflag_ ? ONE<RealT> : ZERO<RealT>;
-
-        q_feedback_gain_ = ZERO<RealT>;
-        q_integral_gain_ = Ki_;
-        if (Kp_ > ZERO<RealT>)
-        {
-          q_feedback_gain_ = Ki_ / Kp_;
-          q_integral_gain_ = ZERO<RealT>;
-        }
-
-        p_feedback_gain_ = ZERO<RealT>;
-        p_integral_gain_ = Kig_;
-        if (Kpg_ > ZERO<RealT>)
-        {
-          p_feedback_gain_ = Kig_ / Kpg_;
-          p_integral_gain_ = ZERO<RealT>;
-        }
       }
 
       /**

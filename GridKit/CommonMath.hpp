@@ -30,6 +30,8 @@ namespace GridKit
      *
      * @note This form of 1 / (1 + exp(-mu x)) has no overflow, so its second
      * derivatives by Enzyme are finite for every x. Those of tanh are not.
+     * Enzyme needs minutes for nested functions with std::abs, which it splits
+     * in two, so the sign is a constant.
      *
      * @tparam ScalarT - scalar data type
      *
@@ -41,9 +43,9 @@ namespace GridKit
     {
       using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
-      const ScalarT z = MU<RealT> * x;
-      const ScalarT a = std::abs(z);
-      return std::exp(HALF<RealT> * (z - a)) / (ONE<RealT> + std::exp(-a));
+      const ScalarT z    = MU<RealT> * x;
+      const RealT   sign = std::copysign(ONE<RealT>, static_cast<RealT>(z));
+      return HALF<RealT> + sign * (ONE<RealT> / (ONE<RealT> + std::exp(-sign * z)) - HALF<RealT>);
     }
 
     /**
@@ -62,9 +64,10 @@ namespace GridKit
     {
       using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
-      RealT   mu = MU<RealT>;
-      ScalarT a  = std::abs(mu * x);
-      return HALF<RealT> * (x + a / mu) + std::log1p(std::exp(-a)) / mu;
+      const RealT   mu   = MU<RealT>;
+      const ScalarT z    = mu * x;
+      const RealT   sign = std::copysign(ONE<RealT>, static_cast<RealT>(z));
+      return HALF<RealT> * (ONE<RealT> + sign) * x + std::log1p(std::exp(-sign * z)) / mu;
     }
 
     /**
@@ -174,18 +177,19 @@ namespace GridKit
      * passes the input through unchanged outside the band.
      *
      * @tparam ScalarT - scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LowerT - data type of the lower limit
+     * @tparam UpperT - data type of the upper limit
      *
      * @param[in] x - Input signal
      * @param[in] lower - Lower breakpoint
      * @param[in] upper - Upper breakpoint
      * @return Smooth no-offset deadbanded value
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT deadband1(
+    template <class ScalarT, typename LowerT, typename UpperT>
+    __attribute__((always_inline)) inline auto deadband1(
         const ScalarT x,
-        const RealT   lower,
-        const RealT   upper)
+        const LowerT  lower,
+        const UpperT  upper)
     {
       assert(lower <= upper);
       return x * (sigmoid(lower - x) + sigmoid(x - upper));
@@ -198,18 +202,19 @@ namespace GridKit
      * smooth ramp function.
      *
      * @tparam ScalarT - scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LowerT - data type of the lower limit
+     * @tparam UpperT - data type of the upper limit
      *
      * @param[in] x - Input signal
      * @param[in] lower - Lower breakpoint
      * @param[in] upper - Upper breakpoint
      * @return Smooth offset deadbanded value
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT deadband2(
+    template <class ScalarT, typename LowerT, typename UpperT>
+    __attribute__((always_inline)) inline auto deadband2(
         const ScalarT x,
-        const RealT   lower,
-        const RealT   upper)
+        const LowerT  lower,
+        const UpperT  upper)
     {
       assert(lower <= upper);
       return ramp(x - upper) - ramp(-(x - lower));
@@ -221,18 +226,18 @@ namespace GridKit
      * Smooth approximation to min(max(f, -rate), rate).
      *
      * @tparam ScalarT - scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam RateT - data type of the rate limit
      *
      * @param[in] f - Pre-limit derivative or rate signal
      * @param[in] rate - Symmetric positive rate limit
      * @return Slew-rate-limited value of f
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT slew(
+    template <class ScalarT, typename RateT>
+    __attribute__((always_inline)) inline auto slew(
         const ScalarT f,
-        const RealT   rate)
+        const RateT   rate)
     {
-      assert(rate >= ZERO<RealT>);
+      assert(rate >= ZERO<typename GridKit::ScalarTraits<ScalarT>::RealT>);
       return clamp(f, -rate, rate);
     }
 
@@ -244,7 +249,9 @@ namespace GridKit
      * Callers should supply lower < upper; height may be positive or negative.
      *
      * @tparam ScalarT - scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LowerT - data type of the lower limit
+     * @tparam UpperT - data type of the upper limit
+     * @tparam HeightT - data type of the height
      *
      * @param[in] x - Input signal
      * @param[in] lower - Lower breakpoint
@@ -252,12 +259,12 @@ namespace GridKit
      * @param[in] height - Saturated value above the upper breakpoint
      * @return Smooth linear segment contribution
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT linseg(
+    template <class ScalarT, typename LowerT, typename UpperT, typename HeightT>
+    __attribute__((always_inline)) inline auto linseg(
         const ScalarT x,
-        const RealT   lower,
-        const RealT   upper,
-        const RealT   height)
+        const LowerT  lower,
+        const UpperT  upper,
+        const HeightT height)
     {
       assert(lower < upper);
       return height / (upper - lower) * (ramp(x - lower) - ramp(x - upper));
@@ -267,16 +274,16 @@ namespace GridKit
      * @brief Smooth above-limit indicator
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LimitT - data type of the limit
      *
      * @param[in] x - State variable
      * @param[in] limit_min - Minimum limit
      * @return Smooth indicator that x is above limit_min
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT above(
+    template <class ScalarT, typename LimitT>
+    __attribute__((always_inline)) inline auto above(
         const ScalarT x,
-        const RealT   limit_min)
+        const LimitT  limit_min)
     {
       return sigmoid(x - limit_min);
     }
@@ -285,16 +292,16 @@ namespace GridKit
      * @brief Smooth below-limit indicator
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LimitT - data type of the limit
      *
      * @param[in] x - State variable
      * @param[in] limit_max - Maximum limit
      * @return Smooth indicator that x is below limit_max
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT below(
+    template <class ScalarT, typename LimitT>
+    __attribute__((always_inline)) inline auto below(
         const ScalarT x,
-        const RealT   limit_max)
+        const LimitT  limit_max)
     {
       return sigmoid(limit_max - x);
     }
@@ -303,19 +310,22 @@ namespace GridKit
      * @brief Smooth inside-limits indicator
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LowerT - data type of the lower limit
+     * @tparam UpperT - data type of the upper limit
      *
      * @param[in] x - State variable
      * @param[in] limit_min - Minimum limit
      * @param[in] limit_max - Maximum limit
      * @return Smooth indicator that x is inside [limit_min, limit_max]
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT inside(
+    template <class ScalarT, typename LowerT, typename UpperT>
+    __attribute__((always_inline)) inline auto inside(
         const ScalarT x,
-        const RealT   limit_min,
-        const RealT   limit_max)
+        const LowerT  limit_min,
+        const UpperT  limit_max)
     {
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+
       assert(limit_min <= limit_max);
       return above(x, limit_min) + below(x, limit_max) - ONE<RealT>;
     }
@@ -324,18 +334,19 @@ namespace GridKit
      * @brief Smooth outside-limits indicator
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LowerT - data type of the lower limit
+     * @tparam UpperT - data type of the upper limit
      *
      * @param[in] x - State variable
      * @param[in] limit_min - Minimum limit
      * @param[in] limit_max - Maximum limit
      * @return Smooth indicator that x is outside [limit_min, limit_max]
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT outside(
+    template <class ScalarT, typename LowerT, typename UpperT>
+    __attribute__((always_inline)) inline auto outside(
         const ScalarT x,
-        const RealT   limit_min,
-        const RealT   limit_max)
+        const LowerT  limit_min,
+        const UpperT  limit_max)
     {
       assert(limit_min <= limit_max);
       return below(x, limit_min) + above(x, limit_max);
@@ -345,7 +356,8 @@ namespace GridKit
      * @brief Smooth anti-windup indicator for a limited state variable
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LowerT - data type of the lower limit
+     * @tparam UpperT - data type of the upper limit
      *
      * @param[in] x - State variable
      * @param[in] f - Pre-limit derivative of the state variable
@@ -354,13 +366,15 @@ namespace GridKit
      * @return Scalar value in [0, 1]: 1 when dynamics should pass through,
      *         0 when integration should be blocked.
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT indicator(
+    template <class ScalarT, typename LowerT, typename UpperT>
+    __attribute__((always_inline)) inline auto indicator(
         const ScalarT x,
         const ScalarT f,
-        const RealT   limit_min,
-        const RealT   limit_max)
+        const LowerT  limit_min,
+        const UpperT  limit_max)
     {
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+
       assert(limit_min <= limit_max);
 
       ScalarT above_min = above(x, limit_min);
@@ -380,7 +394,8 @@ namespace GridKit
      * and blocks motion that would push further into saturation.
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LowerT - data type of the lower limit
+     * @tparam UpperT - data type of the upper limit
      *
      * @param[in] x - Limited state or limited output signal
      * @param[in] f - Pre-limit derivative
@@ -388,12 +403,12 @@ namespace GridKit
      * @param[in] limit_max - Maximum limit
      * @return Smooth anti-windup limited derivative
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT antiwindup(
+    template <class ScalarT, typename LowerT, typename UpperT>
+    __attribute__((always_inline)) inline auto antiwindup(
         const ScalarT x,
         const ScalarT f,
-        const RealT   limit_min,
-        const RealT   limit_max)
+        const LowerT  limit_min,
+        const UpperT  limit_max)
     {
       return indicator(x, f, limit_min, limit_max) * f;
     }
@@ -402,7 +417,8 @@ namespace GridKit
      * @brief First-order lead-lag control block
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LeadT - data type of the lead time constant
+     * @tparam LagT - data type of the lag time constant
      *
      * @param[in] input - Input signal
      * @param[in] state - Lag state
@@ -410,14 +426,14 @@ namespace GridKit
      * @param[in] t_lag - Nonzero lag time constant
      * @return Lead-lag output for the supplied input and state
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT leadlag(
+    template <class ScalarT, typename LeadT, typename LagT>
+    __attribute__((always_inline)) inline auto leadlag(
         const ScalarT input,
         const ScalarT state,
-        const RealT   t_lead,
-        const RealT   t_lag)
+        const LeadT   t_lead,
+        const LagT    t_lag)
     {
-      assert(t_lag != ZERO<RealT>);
+      assert(t_lag != ZERO<typename GridKit::ScalarTraits<ScalarT>::RealT>);
       return state + (t_lead / t_lag) * (input - state);
     }
   } // namespace Math

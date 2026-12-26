@@ -220,6 +220,12 @@ namespace GridKit
           raw_component.get_to(source);
           sm.function_source.push_back(source);
         }
+        else if (kind == "SignalObjective")
+        {
+          typename SystemModelData<RealT, IdxT>::SignalObjectiveT objective;
+          raw_component.get_to(objective);
+          sm.signal_objective.push_back(objective);
+        }
         else
         {
           Log::error() << "\n\tInvalid device class: \"" << kind << "\". "
@@ -333,6 +339,7 @@ namespace GridKit
       applyDeviceState(devices, sm.stabilizer);
       applyDeviceState(devices, sm.constant_source);
       applyDeviceState(devices, sm.function_source);
+      applyDeviceState(devices, sm.signal_objective);
 
       for (auto& subsystem : sm.subsystems)
       {

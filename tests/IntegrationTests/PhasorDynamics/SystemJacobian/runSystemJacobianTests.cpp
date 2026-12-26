@@ -52,6 +52,7 @@ int main(int argc, const char* argv[])
   for (const auto& case_file : case_files)
   {
     result += test.jacobian(case_file);
+    result += test.parameterJacobian(case_file);
   }
 
   test.printTimings();

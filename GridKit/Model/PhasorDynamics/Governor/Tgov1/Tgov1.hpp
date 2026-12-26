@@ -38,40 +38,35 @@ namespace GridKit
       };
 
       template <typename scalar_type, typename index_type>
-      class Tgov1 : public Component<scalar_type, index_type>
+      class Tgov1 final : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::time_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
-        using Component<scalar_type, index_type>::wb_;
+        using Component<scalar_type, index_type>::p_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
         using Component<scalar_type, index_type>::va_system_base_;
         using Component<scalar_type, index_type>::variable_indices_;
         using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::allocated_;
 
-      private:
-        using ScalarT        = scalar_type;
-        using IdxT           = index_type;
-        using RealT          = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT     = Tgov1Data<RealT, IdxT>;
-        using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-        using SignalNodeT    = SignalNodeSetT::SignalNodeT;
-        using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
-
       public:
+        using ComponentT         = Component<scalar_type, index_type>;
+        using ScalarT            = scalar_type;
+        using IdxT               = index_type;
+        using RealT              = typename Component<ScalarT, IdxT>::RealT;
+        using ModelDataT         = Tgov1Data<RealT, IdxT>;
+        using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
+        using SignalNodeT        = SignalNodeSetT::SignalNodeT;
+        using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
+        using InternalVariablesT = Tgov1InternalVariables;
+        using DerivedParametersT = Utilities::EmptyEnum;
+
         Tgov1(const ModelDataT& data);
         ~Tgov1() = default;
 
@@ -85,38 +80,26 @@ namespace GridKit
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
 
-        // Still to be implemented
         int evaluateJacobian() override final;
-        int evaluateAdjointIntegrand() override final;
+        int evaluateParameterJacobian() override final;
+        int evaluateHessian() override final;
 
-        std::vector<RealT*> parameters() override final
-        {
-          return {&Trate_, &R_, &T1_, &T2_, &T3_, &Pvmax_, &Pvmin_, &Dt_};
-        }
-
-        void setDerivedParameters() override final;
+        __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
         SignalPortsT& getPorts()
         {
           return ports_;
         }
 
-      public:
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* wb,
+            const ScalarT* ws,
+            const ScalarT* p,
+            ScalarT*       f) const override final;
 
       private:
-        // Input parameters
-        RealT Trate_{static_cast<RealT>(100.0)};
-        RealT R_{static_cast<RealT>(0.05)};
-        RealT Pvmin_{ZERO<RealT>};
-        RealT Pvmax_{ONE<RealT>};
-        RealT T1_{static_cast<RealT>(0.5)};
-        RealT T2_{static_cast<RealT>(2.5)};
-        RealT T3_{static_cast<RealT>(7.5)};
-        RealT Dt_{ZERO<RealT>};
-
-        // Input States (which can be parameters)
         ScalarT pref_set_{0};
 
         // Component ports

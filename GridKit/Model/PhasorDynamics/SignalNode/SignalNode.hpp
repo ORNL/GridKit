@@ -71,7 +71,7 @@ namespace GridKit
        * @param[in] parameter    - Parameter that sets the variable, if any
        */
       [[gnu::always_inline]]
-      void link(ScalarT* signal_in, IdxT* global_index, RealT* parameter = nullptr) noexcept
+      void link(ScalarT* signal_in, IdxT* global_index, ScalarT* parameter = nullptr) noexcept
       {
         signal_         = signal_in;
         variable_index_ = global_index;
@@ -113,7 +113,7 @@ namespace GridKit
       ScalarT* signal_{nullptr};
       IdxT     signal_id_{0};
       IdxT*    variable_index_{nullptr};
-      RealT*   parameter_{nullptr};
+      ScalarT* parameter_{nullptr};
       bool     assigned_{false};
     };
 

@@ -12,11 +12,6 @@ namespace GridKit
   {
     namespace Stabilizer
     {
-      /**
-       * @brief Jacobian evaluation not implemented yet
-       *
-       * @return int - error code, 0 = success
-       */
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::evaluateJacobian()
       {
@@ -24,22 +19,16 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Adjoint integrand evaluation not implemented
-       */
       template <typename scalar_type, typename index_type>
-      int Ieeest<scalar_type, index_type>::evaluateAdjointIntegrand()
+      int Ieeest<scalar_type, index_type>::evaluateParameterJacobian()
       {
-        return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
+        throw Utilities::NotImplementedError(__func__);
       }
 
-      /**
-       * @brief Adjoint integrand evaluation not implemented
-       */
       template <typename scalar_type, typename index_type>
-      int Ieeest<scalar_type, index_type>::evaluateAdjointHessian()
+      int Ieeest<scalar_type, index_type>::evaluateHessian()
       {
-        return Component<scalar_type, index_type>::evaluateAdjointHessian();
+        throw Utilities::NotImplementedError(__func__);
       }
 
       // Available template instantiations

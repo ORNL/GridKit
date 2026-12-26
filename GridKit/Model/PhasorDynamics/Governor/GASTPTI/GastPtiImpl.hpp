@@ -35,11 +35,11 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       GastPti<scalar_type, index_type>::GastPti(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
+        : ComponentT(std::type_identity<GastPti>{}),
+          monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<GastPtiInternalVariables>());
       }
 
       /**
@@ -123,27 +123,37 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks GastPti<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT R     = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::R)]);
+        const RealT At    = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::At)]);
+        const RealT Kt    = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Kt)]);
+        const RealT Vmax  = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Vmax)]);
+        const RealT Vmin  = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Vmin)]);
+        const RealT Dturb = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Dturb)]);
+        const RealT Trate = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Trate)]);
+
         const auto PMECH = static_cast<size_t>(GastPtiInternalVariables::PMECH);
 
         Model::ConfigurationChecks checks("GastPti");
 
-        checks.check(std::isfinite(R_) && R_ > ZERO<RealT>, "R must be finite and positive");
-        checks.check(std::isfinite(At_) && At_ >= ZERO<RealT>,
+        checks.check(std::isfinite(R) && R > ZERO<RealT>, "R must be finite and positive");
+        checks.check(std::isfinite(At) && At >= ZERO<RealT>,
                      "At must be finite and non-negative");
-        checks.check(std::isfinite(Kt_) && Kt_ >= ZERO<RealT>,
+        checks.check(std::isfinite(Kt) && Kt >= ZERO<RealT>,
                      "Kt must be finite and non-negative");
 
-        const bool finite_limits = std::isfinite(Vmin_) && std::isfinite(Vmax_);
+        const bool finite_limits = std::isfinite(Vmin) && std::isfinite(Vmax);
         checks.check(finite_limits, "Vmin and Vmax must be finite");
         if (finite_limits)
         {
-          checks.check(Vmin_ <= Vmax_, "Vmin must be less than or equal to Vmax");
+          checks.check(Vmin <= Vmax, "Vmin must be less than or equal to Vmax");
         }
 
-        checks.check(std::isfinite(Dturb_) && Dturb_ >= ZERO<RealT>,
+        checks.check(std::isfinite(Dturb) && Dturb >= ZERO<RealT>,
                      "Dturb must be finite and non-negative");
-        const bool valid_component_base = std::isfinite(va_component_base_)
-                                          && va_component_base_ > ZERO<RealT>;
+        const bool valid_component_base = std::isfinite(Trate)
+                                          && Trate > ZERO<RealT>;
         const bool valid_system_base = std::isfinite(va_system_base_)
                                        && va_system_base_ > ZERO<RealT>;
         checks.check(valid_component_base, "component power base must be finite and positive");
@@ -151,8 +161,8 @@ namespace GridKit
 
         if (valid_component_base && valid_system_base)
         {
-          const RealT system_to_component = va_system_base_ / va_component_base_;
-          const RealT component_to_system = va_component_base_ / va_system_base_;
+          const RealT system_to_component = this->toComponentBase(ONE<RealT>, Trate);
+          const RealT component_to_system = this->toSystemBase(ONE<RealT>, Trate);
           checks.check(std::isfinite(system_to_component)
                            && system_to_component > ZERO<RealT>
                            && std::isfinite(component_to_system)
@@ -248,6 +258,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::initialize()
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT R     = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::R)]);
+        const RealT At    = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::At)]);
+        const RealT Kt    = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Kt)]);
+        const RealT Vmax  = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Vmax)]);
+        const RealT Vmin  = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Vmin)]);
+        const RealT Dturb = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Dturb)]);
+        const RealT Trate = static_cast<RealT>(p[static_cast<size_t>(GastPtiParameters::Trate)]);
+
         const auto XVALVE = static_cast<size_t>(GastPtiInternalVariables::XVALVE);
         const auto XFLOW  = static_cast<size_t>(GastPtiInternalVariables::XFLOW);
         const auto XTEMP  = static_cast<size_t>(GastPtiInternalVariables::XTEMP);
@@ -288,10 +308,10 @@ namespace GridKit
           return 1;
         }
 
-        const ScalarT pmech0       = this->toComponentBase(pmech_system0);
+        const ScalarT pmech0       = this->toComponentBase(pmech_system0, Trate);
         const RealT   pmech0_value = static_cast<RealT>(pmech0);
-        const RealT   xflow0       = pmech0_value + Dturb_ * omega0;
-        const RealT   vtemp0       = At_ + Kt_ * (At_ - xflow0);
+        const RealT   xflow0       = pmech0_value + Dturb * omega0;
+        const RealT   vtemp0       = At + Kt * (At - xflow0);
         if (!std::isfinite(pmech0_value) || !std::isfinite(xflow0)
             || !std::isfinite(vtemp0))
         {
@@ -299,13 +319,13 @@ namespace GridKit
           return 1;
         }
 
-        if (xflow0 < Vmin_ || xflow0 > Vmax_)
+        if (xflow0 < Vmin || xflow0 > Vmax)
         {
           Log::error() << "GastPti: initial fuel flow is outside [Vmin, Vmax]\n";
           return 1;
         }
 
-        const bool valve_active = Vmin_ < Vmax_;
+        const bool valve_active = Vmin < Vmax;
         RealT      vload0       = xflow0;
         RealT      vlv0         = ZERO<RealT>;
         if (valve_active)
@@ -331,8 +351,8 @@ namespace GridKit
           vlv0 = static_cast<RealT>(Math::min(vload0, vtemp0));
         }
 
-        const RealT pref_component0 = vload0 + omega0 / R_;
-        const RealT pref0           = this->toSystemBase(pref_component0);
+        const RealT pref_component0 = vload0 + omega0 / R;
+        const RealT pref0           = this->toSystemBase(pref_component0, Trate);
         if (!std::isfinite(vload0) || !std::isfinite(vlv0)
             || !std::isfinite(pref_component0) || !std::isfinite(pref0))
         {
@@ -464,7 +484,7 @@ namespace GridKit
         const auto* yp = yp_.getData();
         auto*       f  = f_.getData();
 
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        evaluateInternalResidual(y, yp, nullptr, ws, p_.getData(), f);
         f_.setDataUpdated();
         return 0;
       }
@@ -505,8 +525,20 @@ namespace GridKit
           const ScalarT* yp,
           const ScalarT* wb,
           const ScalarT* ws,
-          ScalarT*       f)
+          const ScalarT* p,
+          ScalarT*       f) const
       {
+        const ScalarT R     = p[static_cast<size_t>(GastPtiParameters::R)];
+        const ScalarT T1    = p[static_cast<size_t>(GastPtiParameters::T1)];
+        const ScalarT T2    = p[static_cast<size_t>(GastPtiParameters::T2)];
+        const ScalarT T3    = p[static_cast<size_t>(GastPtiParameters::T3)];
+        const ScalarT At    = p[static_cast<size_t>(GastPtiParameters::At)];
+        const ScalarT Kt    = p[static_cast<size_t>(GastPtiParameters::Kt)];
+        const ScalarT Vmax  = p[static_cast<size_t>(GastPtiParameters::Vmax)];
+        const ScalarT Vmin  = p[static_cast<size_t>(GastPtiParameters::Vmin)];
+        const ScalarT Dturb = p[static_cast<size_t>(GastPtiParameters::Dturb)];
+        const ScalarT Trate = p[static_cast<size_t>(GastPtiParameters::Trate)];
+
         const auto XVALVE = static_cast<size_t>(GastPtiInternalVariables::XVALVE);
         const auto XFLOW  = static_cast<size_t>(GastPtiInternalVariables::XFLOW);
         const auto XTEMP  = static_cast<size_t>(GastPtiInternalVariables::XTEMP);
@@ -533,18 +565,18 @@ namespace GridKit
         const ScalarT xtemp_dot  = yp[XTEMP];
 
         const ScalarT omega = ws[OMEGA];
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
+        const ScalarT pref  = this->toComponentBase(ws[PREF], Trate);
 
         const ScalarT valve_target =
-            Math::antiwindup(xvalve, vlv - xvalve, Vmin_, Vmax_);
+            Math::antiwindup(xvalve, vlv - xvalve, Vmin, Vmax);
 
-        f[XVALVE] = -xvalve_dot + s_valve_ * valve_target / T1_;
-        f[XFLOW]  = -xflow_dot + (-xflow + xvalve) / T2_;
-        f[XTEMP]  = -xtemp_dot + (-xtemp + xflow) / T3_;
-        f[VLOAD]  = -omega + R_ * (pref - vload);
-        f[VTEMP]  = -vtemp + At_ + Kt_ * (At_ - xtemp);
+        f[XVALVE] = -xvalve_dot + s_valve_ * valve_target / T1;
+        f[XFLOW]  = -xflow_dot + (-xflow + xvalve) / T2;
+        f[XTEMP]  = -xtemp_dot + (-xtemp + xflow) / T3;
+        f[VLOAD]  = -omega + R * (pref - vload);
+        f[VTEMP]  = -vtemp + At + Kt * (At - xtemp);
         f[VLV]    = -vlv + Math::min(vload, vtemp);
-        f[PMECH]  = -this->toComponentBase(pmech) + xflow - Dturb_ * omega;
+        f[PMECH]  = -this->toComponentBase(pmech, Trate) + xflow - Dturb * omega;
 
         return 0;
       }
@@ -552,23 +584,6 @@ namespace GridKit
       //
       //  Private methods
       //
-
-      /**
-       * @brief Floor one turbine time constant
-       *
-       * A value below the floor is raised and reported through the return
-       * value.
-       *
-       * @param[in,out] value Time constant to floor.
-       * @return true when the value was raised to the floor.
-       */
-      template <typename scalar_type, typename index_type>
-      bool GastPti<scalar_type, index_type>::floorTimeConstant(RealT& value)
-      {
-        const bool raised = value < TIME_CONSTANT_MINIMUM;
-        value             = std::max(value, TIME_CONSTANT_MINIMUM);
-        return raised;
-      }
 
       /**
        * @brief Read the parameters out of the model data
@@ -585,19 +600,44 @@ namespace GridKit
 
         const Model::ParameterReader reader(data, "GastPti");
 
-        R_     = reader.readReal(Params::R).value_or(R_);
-        T1_    = reader.readNonNegative(Params::T1).value_or(T1_);
-        T2_    = reader.readNonNegative(Params::T2).value_or(T2_);
-        T3_    = reader.readNonNegative(Params::T3).value_or(T3_);
-        At_    = reader.readReal(Params::At).value_or(At_);
-        Kt_    = reader.readReal(Params::Kt).value_or(Kt_);
-        Vmax_  = reader.readReal(Params::Vmax).value_or(Vmax_);
-        Vmin_  = reader.readReal(Params::Vmin).value_or(Vmin_);
-        Dturb_ = reader.readReal(Params::Dturb).value_or(Dturb_);
-        // A missing rating leaves the zero component base that verify() rejects
-        Trate_ = reader.readReal(Params::Trate).value_or(Trate_);
+        ScalarT* p = p_.getData();
 
-        setDerivedParameters();
+        p[static_cast<size_t>(Params::R)]     = reader.readReal(Params::R).value_or(0.05);
+        p[static_cast<size_t>(Params::T1)]    = reader.readNonNegative(Params::T1).value_or(0.4);
+        p[static_cast<size_t>(Params::T2)]    = reader.readNonNegative(Params::T2).value_or(0.1);
+        p[static_cast<size_t>(Params::T3)]    = reader.readNonNegative(Params::T3).value_or(3.0);
+        p[static_cast<size_t>(Params::At)]    = reader.readReal(Params::At).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::Kt)]    = reader.readReal(Params::Kt).value_or(2.0);
+        p[static_cast<size_t>(Params::Vmax)]  = reader.readReal(Params::Vmax).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::Vmin)]  = reader.readReal(Params::Vmin).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Dturb)] = reader.readReal(Params::Dturb).value_or(ZERO<RealT>);
+        // A missing rating leaves the zero component base that verify() rejects
+        p[static_cast<size_t>(Params::Trate)] = reader.readReal(Params::Trate).value_or(ZERO<RealT>);
+
+        if (p[static_cast<size_t>(GastPtiParameters::T1)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(GastPtiParameters::T2)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(GastPtiParameters::T3)] < TIME_CONSTANT_MINIMUM)
+        {
+          static std::atomic<bool> time_constant_warning_flag_{false};
+          if (!time_constant_warning_flag_.exchange(true))
+          {
+            logTimeConstantWarning();
+          }
+        }
+
+        setDerivedParameters(p);
+      }
+
+      /**
+       * @brief Raise the time constants to their minimum
+       */
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline void GastPti<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+      {
+        const ScalarT minimum{TIME_CONSTANT_MINIMUM};
+        p[static_cast<size_t>(GastPtiParameters::T1)] = std::max(p[static_cast<size_t>(GastPtiParameters::T1)], minimum);
+        p[static_cast<size_t>(GastPtiParameters::T2)] = std::max(p[static_cast<size_t>(GastPtiParameters::T2)], minimum);
+        p[static_cast<size_t>(GastPtiParameters::T3)] = std::max(p[static_cast<size_t>(GastPtiParameters::T3)], minimum);
       }
 
       /**
@@ -638,33 +678,6 @@ namespace GridKit
         Log::warning() << "GastPti: T1, T2, and T3 below "
                        << TIME_CONSTANT_MINIMUM
                        << " s are raised to that floor to keep the turbine lags well posed\n";
-      }
-
-      /**
-       * @brief Resolve the parameter-derived constants
-       *
-       * Raises each turbine lag in place so every explicit differential row
-       * retains a nonzero denominator and computes the component power base.
-       */
-      template <typename scalar_type, typename index_type>
-      void GastPti<scalar_type, index_type>::setDerivedParameters()
-      {
-        bool floor_warning = false;
-
-        floor_warning |= floorTimeConstant(T1_);
-        floor_warning |= floorTimeConstant(T2_);
-        floor_warning |= floorTimeConstant(T3_);
-
-        if (floor_warning)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        this->setComponentBase(Trate_ * static_cast<RealT>(1.0e6));
       }
 
       /**

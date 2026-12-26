@@ -24,18 +24,22 @@ namespace GridKit
       VI, ///< \f$V_i\f$
     };
 
+    /// Derived constants of `LoadZIP`
+    enum class LoadZIPDerivedParameters : size_t
+    {
+      alphaZ, ///< \f$\alpha_Z\f$ Constant-impedance fraction
+    };
+
     /*!
      * @brief Implementation of a ZIP load.
      *
      */
     template <typename scalar_type, typename index_type>
-    class LoadZIP : public Component<scalar_type, index_type>
+    class LoadZIP final : public Component<scalar_type, index_type>
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::time_;
-      using Component<scalar_type, index_type>::alpha_;
+      using Component<scalar_type, index_type>::p_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::abs_tol_;
@@ -43,22 +47,21 @@ namespace GridKit
       using Component<scalar_type, index_type>::wb_;
       using Component<scalar_type, index_type>::h_;
       using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
       using Component<scalar_type, index_type>::variable_indices_;
       using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::allocated_;
 
-    private:
-      using ScalarT    = scalar_type;
-      using IdxT       = index_type;
-      using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using BusT       = BusBase<ScalarT, IdxT>;
-      using ModelDataT = LoadZIPData<RealT, IdxT>;
-      using MonitorT   = Model::VariableMonitor<LoadZIP, LoadZIPData>;
-
     public:
+      using ComponentT         = Component<scalar_type, index_type>;
+      using ScalarT            = scalar_type;
+      using IdxT               = index_type;
+      using RealT              = typename Component<ScalarT, IdxT>::RealT;
+      using BusT               = BusBase<ScalarT, IdxT>;
+      using ModelDataT         = LoadZIPData<RealT, IdxT>;
+      using MonitorT           = Model::VariableMonitor<LoadZIP, LoadZIPData>;
+      using InternalVariablesT = LoadZIPInternalVariables;
+      using DerivedParametersT = LoadZIPDerivedParameters;
+
       explicit LoadZIP(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -80,15 +83,10 @@ namespace GridKit
       int setAbsoluteTolerance(RealT rel_tol) override final;
       int evaluateResidual() override final;
       int evaluateJacobian() override final;
-      int evaluateAdjointIntegrand() override final;
-      int evaluateAdjointHessian() override final;
+      int evaluateParameterJacobian() override final;
+      int evaluateHessian() override final;
 
-      std::vector<RealT*> parameters() override final
-      {
-        return {&alphaI_, &alphaP_};
-      }
-
-      void setDerivedParameters() override final;
+      __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
       Model::ConfigurationChecks verify() const override final
       {
@@ -100,14 +98,14 @@ namespace GridKit
     public:
       void setAlphaI(RealT alphaI)
       {
-        alphaI_ = alphaI;
-        setDerivedParameters();
+        p_.getData()[static_cast<size_t>(LoadZIPParameters::alphaI)] = alphaI;
+        this->applyParameters();
       }
 
       void setAlphaP(RealT alphaP)
       {
-        alphaP_ = alphaP;
-        setDerivedParameters();
+        p_.getData()[static_cast<size_t>(LoadZIPParameters::alphaP)] = alphaP;
+        this->applyParameters();
       }
 
     private:
@@ -138,9 +136,18 @@ namespace GridKit
 
     public:
       __attribute__((always_inline)) inline int evaluateBusResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* wb,
+          const ScalarT* p,
+          ScalarT*       h) const override final;
       __attribute__((always_inline)) inline int evaluateInternalResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* wb,
+          const ScalarT* ws,
+          const ScalarT* p,
+          ScalarT*       f) const override final;
 
     private:
       BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
@@ -149,11 +156,8 @@ namespace GridKit
       RealT                               ii_{0};
       /// ZIP anchor voltage, derived from the bus voltage at initialization
       RealT                               Vnom_{1.0};
-      RealT                               alphaI_{0};
-      RealT                               alphaP_{0};
       RealT                               G_{0};
       RealT                               B_{0};
-      RealT                               alphaZ_{1.0};
 
       std::unique_ptr<MonitorT> monitor_;
     };

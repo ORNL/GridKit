@@ -139,5 +139,20 @@ namespace GridKit
       return this->constructCoo();
     }
 
+    /**
+     * @brief The source has no residual and no real parameters
+     */
+    template <typename scalar_type, typename index_type>
+    int FunctionSignalSource<scalar_type, index_type>::evaluateParameterJacobian()
+    {
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int FunctionSignalSource<scalar_type, index_type>::evaluateHessian()
+    {
+      return 0;
+    }
+
   } // namespace PhasorDynamics
 } // namespace GridKit

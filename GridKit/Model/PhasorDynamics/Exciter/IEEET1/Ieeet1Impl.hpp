@@ -36,7 +36,8 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Ieeet1<scalar_type, index_type>::Ieeet1(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
+        : ComponentT(std::type_identity<Ieeet1>{}),
+          monitor_(std::make_unique<MonitorT>(data))
       {
         // Parse data struct into model
         this->initModelParams(data);
@@ -44,7 +45,6 @@ namespace GridKit
         initializeMonitor();
 
         // 9 Internal Variables
-        size_ = 9;
       }
 
       /**
@@ -115,26 +115,36 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks Ieeet1<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Ka    = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Ka)]);
+        const RealT Vrmin = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Vrmin)]);
+        const RealT Vrmax = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Vrmax)]);
+        const RealT E1    = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::E1)]);
+        const RealT E2    = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::E2)]);
+        const RealT Se1   = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Se1)]);
+        const RealT Se2   = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Se2)]);
+
         Model::ConfigurationChecks checks("Ieeet1");
 
         bus_ports_.verify(checks);
 
-        checks.check(Ka_ > ZERO<RealT>, "Ka must be positive");
-        checks.check(Vrmin_ <= Vrmax_, "Vrmin must be less than or equal to Vrmax");
+        checks.check(Ka > ZERO<RealT>, "Ka must be positive");
+        checks.check(Vrmin <= Vrmax, "Vrmin must be less than or equal to Vrmax");
         checks.check(Ispdlim_ == ZERO<RealT> || Ispdlim_ == ONE<RealT>,
                      "Ispdlim must be 0 or 1");
 
         const bool saturation_disabled =
-            Se1_ == ZERO<RealT> && Se2_ == ZERO<RealT>;
+            Se1 == ZERO<RealT> && Se2 == ZERO<RealT>;
 
         if (!saturation_disabled)
         {
-          checks.check(E1_ > ZERO<RealT>, "E1 must be positive when saturation is enabled");
-          checks.check(E2_ > ZERO<RealT>, "E2 must be positive when saturation is enabled");
-          checks.check(Se1_ >= ZERO<RealT>, "Se1 must be non-negative when saturation is enabled");
-          checks.check(Se2_ >= ZERO<RealT>, "Se2 must be non-negative when saturation is enabled");
+          checks.check(E1 > ZERO<RealT>, "E1 must be positive when saturation is enabled");
+          checks.check(E2 > ZERO<RealT>, "E2 must be positive when saturation is enabled");
+          checks.check(Se1 >= ZERO<RealT>, "Se1 must be non-negative when saturation is enabled");
+          checks.check(Se2 >= ZERO<RealT>, "Se2 must be non-negative when saturation is enabled");
 
-          const bool sat_ordered = (E2_ > E1_ && Se2_ > Se1_) || (E2_ < E1_ && Se2_ < Se1_);
+          const bool sat_ordered = (E2 > E1 && Se2 > Se1) || (E2 < E1 && Se2 < Se1);
           checks.check(sat_ordered, "E1/E2 and Se1/Se2 must be ordered consistently");
         }
 
@@ -184,6 +194,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeet1<scalar_type, index_type>::initialize()
       {
+        const ScalarT* p = p_.getData();
+        const ScalarT* d = p + Utilities::enum_size<Ieeet1Parameters>();
+
+        const RealT Ka    = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Ka)]);
+        const RealT Ke    = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Ke)]);
+        const RealT Kf    = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Kf)]);
+        const RealT Tf    = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Tf)]);
+        const RealT Vrmax = static_cast<RealT>(p[static_cast<size_t>(Ieeet1Parameters::Vrmax)]);
+
+        const RealT SA     = static_cast<RealT>(d[static_cast<size_t>(Ieeet1DerivedParameters::SA)]);
+        const RealT SB     = static_cast<RealT>(d[static_cast<size_t>(Ieeet1DerivedParameters::SB)]);
+        RealT       Ke_eff = static_cast<RealT>(d[static_cast<size_t>(Ieeet1DerivedParameters::Ke_eff)]);
+
         if (!this->verifyAndLog())
         {
           Log::error() << "Ieeet1: cannot initialize with invalid configuration\n";
@@ -240,24 +263,25 @@ namespace GridKit
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
         ScalarT efdp = efd0 / (ONE<RealT> + omega * Ispdlim_);
-        ScalarT ksat = SB_ * Math::qramp(efdp - SA_);
-        if (Ke_ == ZERO<RealT>)
+        ScalarT ksat = SB * Math::qramp(efdp - SA);
+        if (Ke == ZERO<RealT>)
         {
-          Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(ksat))
-                    / static_cast<RealT>(efdp);
-          if (!std::isfinite(Ke_eff_))
+          Ke_eff = (Vrmax / 10.0 - static_cast<RealT>(ksat))
+                   / static_cast<RealT>(efdp);
+          if (!std::isfinite(Ke_eff))
           {
             Log::error() << "Ieeet1: derived effective Ke must be finite\n";
             return 1;
           }
+          p_.getData()[Utilities::enum_size<Ieeet1Parameters>() + static_cast<size_t>(Ieeet1DerivedParameters::Ke_eff)] = Ke_eff;
           Log::misc() << "Ieeet1: Ke is zero so effective Ke is derived during initialization\n";
         }
 
         ScalarT ve  = ksat;
-        ScalarT vr  = Ke_eff_ * efdp + ve;
-        ScalarT vtr = vr / Ka_;
+        ScalarT vr  = Ke_eff * efdp + ve;
+        ScalarT vtr = vr / Ka;
         ScalarT vf{0};
-        ScalarT vfx = (Kf_ / Tf_) * efdp;
+        ScalarT vfx = (Kf / Tf) * efdp;
 
         const ScalarT vref = Ec + vtr + vf - vs - uel_on_ * vuel - oel_on_ * voel;
 
@@ -349,8 +373,24 @@ namespace GridKit
           const ScalarT* yp,
           const ScalarT* wb,
           const ScalarT* ws,
-          ScalarT*       f)
+          const ScalarT* p,
+          ScalarT*       f) const
       {
+        const ScalarT* d = p + Utilities::enum_size<Ieeet1Parameters>();
+
+        const ScalarT Tr    = p[static_cast<size_t>(Ieeet1Parameters::Tr)];
+        const ScalarT Ka    = p[static_cast<size_t>(Ieeet1Parameters::Ka)];
+        const ScalarT Ta    = p[static_cast<size_t>(Ieeet1Parameters::Ta)];
+        const ScalarT Te    = p[static_cast<size_t>(Ieeet1Parameters::Te)];
+        const ScalarT Kf    = p[static_cast<size_t>(Ieeet1Parameters::Kf)];
+        const ScalarT Tf    = p[static_cast<size_t>(Ieeet1Parameters::Tf)];
+        const ScalarT Vrmin = p[static_cast<size_t>(Ieeet1Parameters::Vrmin)];
+        const ScalarT Vrmax = p[static_cast<size_t>(Ieeet1Parameters::Vrmax)];
+
+        const ScalarT SA     = d[static_cast<size_t>(Ieeet1DerivedParameters::SA)];
+        const ScalarT SB     = d[static_cast<size_t>(Ieeet1DerivedParameters::SB)];
+        const ScalarT Ke_eff = d[static_cast<size_t>(Ieeet1DerivedParameters::Ke_eff)];
+
         const auto OMEGA = static_cast<size_t>(Ieeet1ExternalVariables::OMEGA);
         const auto VREF  = static_cast<size_t>(Ieeet1ExternalVariables::VREF);
         const auto VS    = static_cast<size_t>(Ieeet1ExternalVariables::VS);
@@ -387,20 +427,20 @@ namespace GridKit
         ScalarT voel  = ws[VOEL];
 
         // The 'pre-limit' derivative of Vr.
-        ScalarT func = (-vr + Ka_ * vtr) / Ta_;
+        ScalarT func = (-vr + Ka * vtr) / Ta;
 
         // Internal Differential Equations
-        f[0] = -vts_dot + (Ec - vts) / Tr_;
-        f[1] = -vr_dot + Math::antiwindup(vr, func, Vrmin_, Vrmax_);
-        f[2] = -efdp_dot + (vr - ve - Ke_eff_ * efdp) / Te_;
-        f[3] = -vfx_dot + vf / Tf_;
+        f[0] = -vts_dot + (Ec - vts) / Tr;
+        f[1] = -vr_dot + Math::antiwindup(vr, func, Vrmin, Vrmax);
+        f[2] = -efdp_dot + (vr - ve - Ke_eff * efdp) / Te;
+        f[3] = -vfx_dot + vf / Tf;
 
         // Internal Algebraic Equations
         f[4] = -vts + vref + vs + uel_on_ * vuel + oel_on_ * voel - vtr - vf;
-        f[5] = -Tf_ * (vf + vfx) + Kf_ * efdp;
+        f[5] = -Tf * (vf + vfx) + Kf * efdp;
         f[6] = -ve + ksat;
         f[7] = -efd + efdp + omega * efdp * Ispdlim_;
-        f[8] = -ksat + SB_ * Math::qramp(efdp - SA_);
+        f[8] = -ksat + SB * Math::qramp(efdp - SA);
 
         return 0;
       }
@@ -496,7 +536,7 @@ namespace GridKit
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
         auto*       f  = f_.getData();
-        evaluateInternalResidual(y, yp, wb, ws, f);
+        evaluateInternalResidual(y, yp, wb, ws, p_.getData(), f);
 
         f_.setDataUpdated();
 
@@ -513,22 +553,93 @@ namespace GridKit
 
         const Model::ParameterReader reader(data, "Ieeet1");
 
-        Tr_      = reader.readNonNegative(Parameter::Tr).value_or(Tr_);
-        Ka_      = reader.readReal(Parameter::Ka).value_or(Ka_);
-        Ta_      = reader.readNonNegative(Parameter::Ta).value_or(Ta_);
-        Ke_      = reader.readReal(Parameter::Ke).value_or(Ke_);
-        Te_      = reader.readNonNegative(Parameter::Te).value_or(Te_);
-        Kf_      = reader.readReal(Parameter::Kf).value_or(Kf_);
-        Tf_      = reader.readNonNegative(Parameter::Tf).value_or(Tf_);
-        Vrmin_   = reader.readReal(Parameter::Vrmin).value_or(Vrmin_);
-        Vrmax_   = reader.readReal(Parameter::Vrmax).value_or(Vrmax_);
-        E1_      = reader.readReal(Parameter::E1).value_or(E1_);
-        E2_      = reader.readReal(Parameter::E2).value_or(E2_);
-        Se1_     = reader.readReal(Parameter::Se1).value_or(Se1_);
-        Se2_     = reader.readReal(Parameter::Se2).value_or(Se2_);
-        Ispdlim_ = reader.readReal(Parameter::Ispdlim).value_or(Ispdlim_);
+        ScalarT* p = p_.getData();
 
-        setDerivedParameters();
+        p[static_cast<size_t>(Parameter::Tr)]    = reader.readNonNegative(Parameter::Tr).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::Ka)]    = reader.readReal(Parameter::Ka).value_or(50.0);
+        p[static_cast<size_t>(Parameter::Ta)]    = reader.readNonNegative(Parameter::Ta).value_or(0.04);
+        p[static_cast<size_t>(Parameter::Ke)]    = reader.readReal(Parameter::Ke).value_or(-0.06);
+        p[static_cast<size_t>(Parameter::Te)]    = reader.readNonNegative(Parameter::Te).value_or(0.6);
+        p[static_cast<size_t>(Parameter::Kf)]    = reader.readReal(Parameter::Kf).value_or(0.09);
+        p[static_cast<size_t>(Parameter::Tf)]    = reader.readNonNegative(Parameter::Tf).value_or(1.46);
+        p[static_cast<size_t>(Parameter::Vrmin)] = reader.readReal(Parameter::Vrmin).value_or(-ONE<RealT>);
+        p[static_cast<size_t>(Parameter::Vrmax)] = reader.readReal(Parameter::Vrmax).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Parameter::E1)]    = reader.readReal(Parameter::E1).value_or(2.8);
+        p[static_cast<size_t>(Parameter::E2)]    = reader.readReal(Parameter::E2).value_or(3.73);
+        p[static_cast<size_t>(Parameter::Se1)]   = reader.readReal(Parameter::Se1).value_or(0.04);
+        p[static_cast<size_t>(Parameter::Se2)]   = reader.readReal(Parameter::Se2).value_or(0.33);
+        Ispdlim_                                 = reader.readReal(Parameter::Ispdlim).value_or(Ispdlim_);
+
+        if (p[static_cast<size_t>(Ieeet1Parameters::Tr)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(Ieeet1Parameters::Ta)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(Ieeet1Parameters::Te)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(Ieeet1Parameters::Tf)] < TIME_CONSTANT_MINIMUM)
+        {
+          static std::atomic<bool> time_constant_warning_flag_{false};
+          if (!time_constant_warning_flag_.exchange(true))
+          {
+            logTimeConstantWarning();
+          }
+        }
+
+        setDerivedParameters(p);
+      }
+
+      /**
+       * @brief Raise the time constants to their minimum and compute the saturation curve
+       */
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline void Ieeet1<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+      {
+        ScalarT* d = p + Utilities::enum_size<Ieeet1Parameters>();
+
+        const ScalarT minimum{TIME_CONSTANT_MINIMUM};
+        p[static_cast<size_t>(Ieeet1Parameters::Tr)] = std::max(p[static_cast<size_t>(Ieeet1Parameters::Tr)], minimum);
+        p[static_cast<size_t>(Ieeet1Parameters::Ta)] = std::max(p[static_cast<size_t>(Ieeet1Parameters::Ta)], minimum);
+        p[static_cast<size_t>(Ieeet1Parameters::Te)] = std::max(p[static_cast<size_t>(Ieeet1Parameters::Te)], minimum);
+        p[static_cast<size_t>(Ieeet1Parameters::Tf)] = std::max(p[static_cast<size_t>(Ieeet1Parameters::Tf)], minimum);
+
+        const ScalarT Ke  = p[static_cast<size_t>(Ieeet1Parameters::Ke)];
+        const ScalarT E1  = p[static_cast<size_t>(Ieeet1Parameters::E1)];
+        const ScalarT E2  = p[static_cast<size_t>(Ieeet1Parameters::E2)];
+        const ScalarT Se1 = p[static_cast<size_t>(Ieeet1Parameters::Se1)];
+        const ScalarT Se2 = p[static_cast<size_t>(Ieeet1Parameters::Se2)];
+
+        ScalarT SA{ZERO<RealT>};
+        ScalarT SB{ZERO<RealT>};
+
+        // A disabled or inconsistent saturation curve keeps zero coefficients;
+        // verify() reports inconsistent data.
+        const bool sat_ordered = (E2 > E1 && Se2 > Se1) || (E2 < E1 && Se2 < Se1);
+        if (E1 > ZERO<RealT> && E2 > ZERO<RealT> && Se1 >= ZERO<RealT> && Se2 >= ZERO<RealT> && sat_ordered)
+        {
+          if (Se1 == ZERO<RealT>)
+          {
+            SA = E1;
+            SB = Se2 * E2 / ((E2 - E1) * (E2 - E1));
+          }
+          else if (Se2 == ZERO<RealT>)
+          {
+            SA = E2;
+            SB = Se1 * E1 / ((E1 - E2) * (E1 - E2));
+          }
+          else
+          {
+            const ScalarT C = std::sqrt(Se2 * E2 / (Se1 * E1));
+
+            SA = (C * E1 - E2) / (C - ONE<RealT>);
+            SB = Se1 * E1 / ((E1 - SA) * (E1 - SA));
+          }
+        }
+
+        d[static_cast<size_t>(Ieeet1DerivedParameters::SA)] = SA;
+        d[static_cast<size_t>(Ieeet1DerivedParameters::SB)] = SB;
+
+        // A zero Ke selects the value derived in initialize()
+        if (Ke != ZERO<RealT>)
+        {
+          d[static_cast<size_t>(Ieeet1DerivedParameters::Ke_eff)] = Ke;
+        }
       }
 
       /**
@@ -545,75 +656,6 @@ namespace GridKit
                        << " s are raised to that floor\n";
       }
 
-      /**
-       * @brief Resolve the parameter-derived constants
-       */
-      template <typename scalar_type, typename index_type>
-      void Ieeet1<scalar_type, index_type>::setDerivedParameters()
-      {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Ta_ < TIME_CONSTANT_MINIMUM
-            || Te_ < TIME_CONSTANT_MINIMUM || Tf_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tr_ = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Ta_ = std::max(Ta_, TIME_CONSTANT_MINIMUM);
-        Te_ = std::max(Te_, TIME_CONSTANT_MINIMUM);
-        Tf_ = std::max(Tf_, TIME_CONSTANT_MINIMUM);
-
-        // A zero Ke selects the value derived in initialize()
-        if (Ke_ != ZERO<RealT>)
-        {
-          Ke_eff_ = Ke_;
-        }
-
-        SA_ = ZERO<RealT>;
-        SB_ = ZERO<RealT>;
-
-        const bool saturation_disabled =
-            Se1_ == ZERO<RealT> && Se2_ == ZERO<RealT>;
-
-        if (saturation_disabled)
-        {
-          return;
-        }
-
-        const bool sat_ordered = (E2_ > E1_ && Se2_ > Se1_) || (E2_ < E1_ && Se2_ < Se1_);
-        if (E1_ <= ZERO<RealT> || E2_ <= ZERO<RealT>
-            || Se1_ < ZERO<RealT> || Se2_ < ZERO<RealT>
-            || !sat_ordered)
-        {
-          return;
-        }
-
-        if (Se1_ == ZERO<RealT>)
-        {
-          const RealT dE = E2_ - E1_;
-          SA_            = E1_;
-          SB_            = Se2_ * E2_ / (dE * dE);
-          return;
-        }
-
-        if (Se2_ == ZERO<RealT>)
-        {
-          const RealT dE = E1_ - E2_;
-          SA_            = E2_;
-          SB_            = Se1_ * E1_ / (dE * dE);
-          return;
-        }
-
-        const RealT C = std::sqrt(Se2_ * E2_ / (Se1_ * E1_));
-
-        // Solution 1 (Aligned with PW)
-        SA_ = (C * E1_ - E2_) / (C - ONE<RealT>);
-        SB_ = Se1_ * E1_ / ((E1_ - SA_) * (E1_ - SA_));
-      }
-
       template <typename scalar_type, typename index_type>
       const Model::VariableMonitorBase* Ieeet1<scalar_type, index_type>::getMonitor() const
       {
@@ -627,7 +669,10 @@ namespace GridKit
         monitor_->set(Variable::efd, [this]
                       { return y_.getData()[7]; });
         monitor_->set(Variable::ksat, [this]
-                      { return SB_ * Math::qramp(y_.getData()[2] - SA_); });
+                      {
+                        const ScalarT* d = p_.getData() + Utilities::enum_size<Ieeet1Parameters>();
+                        return d[static_cast<size_t>(Ieeet1DerivedParameters::SB)]
+                               * Math::qramp(y_.getData()[2] - d[static_cast<size_t>(Ieeet1DerivedParameters::SA)]); });
       }
     } // namespace Exciter
   } // namespace PhasorDynamics

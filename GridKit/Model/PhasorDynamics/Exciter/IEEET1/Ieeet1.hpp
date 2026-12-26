@@ -41,48 +41,51 @@ namespace GridKit
       enum class Ieeet1ExternalVariables : size_t
       {
         OMEGA, ///< Generator speed deviation
-        VREAL, ///< Real bus voltage
-        VIMAG, ///< Imaginary bus voltage
         VREF,  ///< Voltage reference
         VS,    ///< Stabilizer output signal
         VUEL,  ///< Under-excitation limiter signal
         VOEL,  ///< Over-excitation limiter signal
       };
 
+      /// Derived constants of `Ieeet1`
+      enum class Ieeet1DerivedParameters : size_t
+      {
+        SA,     ///< \f$S_A\f$ Saturation threshold
+        SB,     ///< \f$S_B\f$ Saturation coefficient
+        Ke_eff, ///< \f$K_E\f$, or its initial value when \f$K_E = 0\f$
+      };
+
       template <typename scalar_type, typename index_type>
-      class Ieeet1 : public Component<scalar_type, index_type>
+      class Ieeet1 final : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::time_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
         using Component<scalar_type, index_type>::wb_;
+        using Component<scalar_type, index_type>::p_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
         using Component<scalar_type, index_type>::variable_indices_;
         using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::allocated_;
 
-      private:
-        using ScalarT        = scalar_type;
-        using IdxT           = index_type;
-        using RealT          = typename Component<ScalarT, IdxT>::RealT;
-        using BusT           = BusBase<ScalarT, IdxT>;
-        using ModelDataT     = Ieeet1Data<RealT, IdxT>;
-        using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-        using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
-        using MonitorT       = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
-
       public:
+        using ComponentT         = Component<scalar_type, index_type>;
+        using ScalarT            = scalar_type;
+        using IdxT               = index_type;
+        using RealT              = typename Component<ScalarT, IdxT>::RealT;
+        using BusT               = BusBase<ScalarT, IdxT>;
+        using ModelDataT         = Ieeet1Data<RealT, IdxT>;
+        using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
+        using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
+        using MonitorT           = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
+        using InternalVariablesT = Ieeet1InternalVariables;
+        using DerivedParametersT = Ieeet1DerivedParameters;
+
         explicit Ieeet1(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -104,14 +107,10 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
-        int evaluateAdjointIntegrand() override final;
+        int evaluateParameterJacobian() override final;
+        int evaluateHessian() override final;
 
-        std::vector<RealT*> parameters() override final
-        {
-          return {&Tr_, &Ka_, &Ta_, &Ke_, &Te_, &Kf_, &Tf_, &Vrmin_, &Vrmax_, &E1_, &E2_, &Se1_, &Se2_, nullptr};
-        }
-
-        void setDerivedParameters() override final;
+        __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -124,7 +123,12 @@ namespace GridKit
         const Model::VariableMonitorBase* getMonitor() const override;
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* wb,
+            const ScalarT* ws,
+            const ScalarT* p,
+            ScalarT*       f) const override final;
 
       private:
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
@@ -134,27 +138,7 @@ namespace GridKit
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
         // Model Input parameters
-        RealT Tr_{0.0};      ///< Time constant for voltage sensing
-        RealT Ka_{50.0};     ///< Coefficient for voltage regulation
-        RealT Ta_{0.04};     ///< Time constant for voltage regulation
-        RealT Ke_{-0.06};    ///< Coefficient for excitation system
-        RealT Te_{0.6};      ///< Time constant for excitation system
-        RealT Kf_{0.09};     ///< Coefficient for feedback
-        RealT Tf_{1.46};     ///< Time constant for feedback
-        RealT Vrmin_{-1.0};  ///< LL to voltage regulation
-        RealT Vrmax_{1.0};   ///< HH to voltage regulation
-        RealT E1_{2.8};      ///< Saturation parameter
-        RealT E2_{3.73};     ///< Saturation parameter
-        RealT Se1_{0.04};    ///< Saturation parameter
-        RealT Se2_{0.33};    ///< Saturation parameter
         RealT Ispdlim_{0.0}; ///< Speed limit flag indicator
-
-        // Model Derived parameters
-        RealT Ke_eff_{Ke_};
-
-        // Saturation coefficients derived from E1, E2, Se1, and Se2.
-        RealT SA_{0};
-        RealT SB_{0};
 
         // Runtime connection masks keep the summing junction Enzyme sparse-solvable
         RealT uel_on_{0};

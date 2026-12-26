@@ -12,29 +12,22 @@ namespace GridKit
   {
     namespace Controller
     {
-      /**
-       * @brief Evaluate DependencyTracking::Variable Jacobian.
-       *
-       * @note Currently only used for testing.
-       *
-       * DependencyTracking::Variable stores the Jacobian as dependency maps,
-       * updated during calls to evaluateResidual().
-       */
       template <typename scalar_type, typename index_type>
       int Repca<scalar_type, index_type>::evaluateJacobian()
       {
-        this->constructCsr();
-
-        return 0;
+        return this->constructCsr();
       }
 
-      /**
-       * @brief Adjoint integrand evaluation not implemented
-       */
       template <typename scalar_type, typename index_type>
-      int Repca<scalar_type, index_type>::evaluateAdjointIntegrand()
+      int Repca<scalar_type, index_type>::evaluateParameterJacobian()
       {
-        return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
+        throw Utilities::NotImplementedError(__func__);
+      }
+
+      template <typename scalar_type, typename index_type>
+      int Repca<scalar_type, index_type>::evaluateHessian()
+      {
+        throw Utilities::NotImplementedError(__func__);
       }
 
       // Available template instantiations

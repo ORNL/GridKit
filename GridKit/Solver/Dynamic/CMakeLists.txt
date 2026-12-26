@@ -5,8 +5,8 @@
 #    - Cameron Rutherford <cameron.rutherford@pnnl.gov>
 #]]
 
-set(_dynamic_solver_sources Ida.cpp)
-set(_dynamic_solver_headers Ida.hpp DynamicSolver.hpp)
+set(_dynamic_solver_sources AdjointSimulation.cpp Ida.cpp)
+set(_dynamic_solver_headers AdjointSimulation.hpp Ida.hpp DynamicSolver.hpp)
 set(_dynamic_solver_libraries
     PUBLIC
     SUNDIALS::nvecserial

@@ -32,11 +32,11 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Scrx<scalar_type, index_type>::Scrx(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
+        : ComponentT(std::type_identity<Scrx>{}),
+          monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<InternalVariablesT>());
       }
 
       template <typename scalar_type, typename index_type>
@@ -110,11 +110,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks Scrx<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Ta     = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Ta)]);
+        const RealT Tb     = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Tb)]);
+        const RealT K      = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::K)]);
+        const RealT Efdmax = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Efdmax)]);
+        const RealT Efdmin = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Efdmin)]);
+
         Model::ConfigurationChecks checks("Scrx");
 
-        checks.check(Tb_ > ZERO<RealT> || Ta_ == ZERO<RealT>, "Ta must be zero when Tb is zero");
-        checks.check(K_ != ZERO<RealT>, "K must be nonzero");
-        checks.check(Efdmin_ < Efdmax_, "Efdmin must be less than Efdmax");
+        checks.check(Tb > ZERO<RealT> || Ta == ZERO<RealT>, "Ta must be zero when Tb is zero");
+        checks.check(K != ZERO<RealT>, "K must be nonzero");
+        checks.check(Efdmin < Efdmax, "Efdmin must be less than Efdmax");
         checks.check(Cswitch_ == ZERO<RealT> || Cswitch_ == ONE<RealT>, "Cswitch must be 0 or 1");
 
         if (!ports_.in.template get<ScrxSignalInputs::ec>()
@@ -150,6 +158,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::initialize()
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Tb     = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Tb)]);
+        const RealT K      = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::K)]);
+        const RealT Te     = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Te)]);
+        const RealT Efdmax = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Efdmax)]);
+        const RealT Efdmin = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Efdmin)]);
+
         const auto XLL  = static_cast<size_t>(InternalVariablesT::XLL);
         const auto EFDP = static_cast<size_t>(InternalVariablesT::EFDP);
         const auto EV   = static_cast<size_t>(InternalVariablesT::EV);
@@ -188,18 +204,18 @@ namespace GridKit
         }
 
         const RealT efdp = static_cast<RealT>(y[EFD] / msrc);
-        if (!(efdp >= Efdmin_ && efdp <= Efdmax_))
+        if (!(efdp >= Efdmin && efdp <= Efdmax))
         {
           Log::error() << "Scrx: initial Efd' is outside limits\n";
           return 1;
         }
 
-        const bool has_lag = Te_ > ZERO<RealT>;
+        const bool has_lag = Te > ZERO<RealT>;
         bypass_lag_        = static_cast<RealT>(!has_lag);
-        bypass_lead_lag_   = static_cast<RealT>(Tb_ == ZERO<RealT>);
+        bypass_lead_lag_   = static_cast<RealT>(Tb == ZERO<RealT>);
 
         const RealT   drive = has_lag ? efdp : iclamp(efdp);
-        const ScalarT vll{drive / K_};
+        const ScalarT vll{drive / K};
         const ScalarT ev   = vll;
         const ScalarT vref = ev + ec - vuel - vs - voel;
         if (!std::isfinite(static_cast<RealT>(vref)))
@@ -241,14 +257,19 @@ namespace GridKit
       typename Scrx<scalar_type, index_type>::RealT
       Scrx<scalar_type, index_type>::iclamp(RealT output) const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Efdmax = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Efdmax)]);
+        const RealT Efdmin = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Efdmin)]);
+
         const RealT mu  = Math::MU<RealT>;
         const RealT eps = std::numeric_limits<RealT>::epsilon();
 
         // expm1 preserves small margins in 1 - exp(-mu * margin).
         // At either limit the inverse is infinite. Floor the factors at epsilon
         // to keep the drive finite and reproduce the limit to roundoff.
-        const RealT lower = std::max(-std::expm1(-mu * (output - Efdmin_)), eps);
-        const RealT upper = std::max(-std::expm1(-mu * (Efdmax_ - output)), eps);
+        const RealT lower = std::max(-std::expm1(-mu * (output - Efdmin)), eps);
+        const RealT upper = std::max(-std::expm1(-mu * (Efdmax - output)), eps);
         return output + std::log(lower / upper) / mu;
       }
 
@@ -263,9 +284,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::tagDifferentiable()
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Tb = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Tb)]);
+        const RealT Te = static_cast<RealT>(p[static_cast<size_t>(ScrxParameters::Te)]);
+
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[static_cast<size_t>(InternalVariablesT::XLL)]  = Tb_ > ZERO<RealT>;
-        tag_[static_cast<size_t>(InternalVariablesT::EFDP)] = Te_ > ZERO<RealT>;
+        tag_[static_cast<size_t>(InternalVariablesT::XLL)]  = Tb > ZERO<RealT>;
+        tag_[static_cast<size_t>(InternalVariablesT::EFDP)] = Te > ZERO<RealT>;
         return 0;
       }
 
@@ -310,7 +336,7 @@ namespace GridKit
       int Scrx<scalar_type, index_type>::evaluateResidual()
       {
         readInputs();
-        evaluateInternalResidual(y_.getData(), yp_.getData(), wb_.getData(), ws_.getData(), f_.getData());
+        evaluateInternalResidual(y_.getData(), yp_.getData(), wb_.getData(), ws_.getData(), p_.getData(), f_.getData());
         f_.setDataUpdated();
         return 0;
       }
@@ -333,8 +359,16 @@ namespace GridKit
           const ScalarT* yp,
           const ScalarT* wb,
           const ScalarT* ws,
-          ScalarT*       f)
+          const ScalarT* p,
+          ScalarT*       f) const
       {
+        const ScalarT Ta     = p[static_cast<size_t>(ScrxParameters::Ta)];
+        const ScalarT Tb     = p[static_cast<size_t>(ScrxParameters::Tb)];
+        const ScalarT K      = p[static_cast<size_t>(ScrxParameters::K)];
+        const ScalarT Te     = p[static_cast<size_t>(ScrxParameters::Te)];
+        const ScalarT Efdmax = p[static_cast<size_t>(ScrxParameters::Efdmax)];
+        const ScalarT Efdmin = p[static_cast<size_t>(ScrxParameters::Efdmin)];
+
         const auto XLL  = static_cast<size_t>(InternalVariablesT::XLL);
         const auto EFDP = static_cast<size_t>(InternalVariablesT::EFDP);
         const auto EV   = static_cast<size_t>(InternalVariablesT::EV);
@@ -359,14 +393,14 @@ namespace GridKit
 
         const ScalarT xll_dot  = yp[XLL];
         const ScalarT efdp_dot = yp[EFDP];
-        const ScalarT drive    = K_ * vll;
+        const ScalarT drive    = K * vll;
 
-        f[XLL]  = -Tb_ * xll_dot - xll + ev;
-        f[EFDP] = -Te_ * efdp_dot
-                  + (ONE<RealT> - bypass_lag_) * Math::antiwindup(efdp, drive - efdp, Efdmin_, Efdmax_)
-                  + bypass_lag_ * (Math::clamp(drive, Efdmin_, Efdmax_) - efdp);
+        f[XLL]  = -Tb * xll_dot - xll + ev;
+        f[EFDP] = -Te * efdp_dot
+                  + (ONE<RealT> - bypass_lag_) * Math::antiwindup(efdp, drive - efdp, Efdmin, Efdmax)
+                  + bypass_lag_ * (Math::clamp(drive, Efdmin, Efdmax) - efdp);
         f[EV]   = -ev + vref + uel_on_ * vuel + vs + oel_on_ * voel - ec;
-        f[VLL]  = -vll + Math::leadlag(ev, xll, Ta_, Tb_ + bypass_lead_lag_);
+        f[VLL]  = -vll + Math::leadlag(ev, xll, Ta, Tb + bypass_lead_lag_);
         f[MSRC] = -msrc + (ONE<RealT> - Cswitch_) * et + Cswitch_;
         f[EFD]  = -efd + msrc * efdp;
 
@@ -418,14 +452,16 @@ namespace GridKit
 
         const Model::ParameterReader reader(data, "Scrx");
 
-        Ta_      = reader.readNonNegative(Params::Ta).value_or(Ta_);
-        Tb_      = reader.readNonNegative(Params::Tb).value_or(Tb_);
-        K_       = reader.readReal(Params::K).value_or(K_);
-        Te_      = reader.readNonNegative(Params::Te).value_or(Te_);
-        Efdmax_  = reader.readReal(Params::Efdmax).value_or(Efdmax_);
-        Efdmin_  = reader.readReal(Params::Efdmin).value_or(Efdmin_);
-        Cswitch_ = reader.readReal(Params::Cswitch).value_or(Cswitch_);
-        Rc_Rfd_  = reader.readReal(Params::Rc_Rfd).value_or(Rc_Rfd_);
+        ScalarT* p = p_.getData();
+
+        p[static_cast<size_t>(Params::Ta)]     = reader.readNonNegative(Params::Ta).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Tb)]     = reader.readNonNegative(Params::Tb).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::K)]      = reader.readReal(Params::K).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::Te)]     = reader.readNonNegative(Params::Te).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Efdmax)] = reader.readReal(Params::Efdmax).value_or(5.0);
+        p[static_cast<size_t>(Params::Efdmin)] = reader.readReal(Params::Efdmin).value_or(-5.0);
+        Cswitch_                               = reader.readReal(Params::Cswitch).value_or(Cswitch_);
+        p[static_cast<size_t>(Params::Rc_Rfd)] = reader.readReal(Params::Rc_Rfd).value_or(ZERO<RealT>);
       }
 
       /**

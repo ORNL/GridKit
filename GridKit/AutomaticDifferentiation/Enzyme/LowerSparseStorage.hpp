@@ -287,6 +287,36 @@ namespace GridKit
       {
         return (ScalarT) (offset / static_cast<OffsetT>(sizeof(ScalarT)) == static_cast<OffsetT>(col));
       }
+
+      /**
+       * @brief Unused store of the seed `scaled_ident_load`.
+       */
+      template <typename ScalarT, typename IdxT>
+      __attribute__((always_inline)) static void scaled_ident_store(ScalarT, OffsetT, size_t, ScalarT)
+      {
+        assert(0 && "should never store");
+      }
+
+      /**
+       * @brief Column of the identity matrix times `scale`, as a selection
+       *
+       * LLVM merges the seeds of three equal terms into one integer, which
+       * Enzyme cannot solve, unless `scale` is a run-time value.
+       *
+       * @param[in] offset - byte offset of the value
+       * @param[in] col - column of the identity matrix
+       * @param[in] scale - value on the diagonal
+       */
+      template <typename ScalarT, typename IdxT>
+      __attribute__((always_inline)) static ScalarT scaled_ident_load(OffsetT offset, size_t col, ScalarT scale)
+      {
+        ScalarT seed{0.0};
+        if (static_cast<size_t>(offset / static_cast<OffsetT>(sizeof(ScalarT))) == col)
+        {
+          seed = scale;
+        }
+        return seed;
+      }
     } // namespace Sparse
   } // namespace Enzyme
 } // namespace GridKit

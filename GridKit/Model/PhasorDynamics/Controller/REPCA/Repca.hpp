@@ -69,6 +69,15 @@ namespace GridKit
         FREQREF, ///< \f$f^\mathrm{ref}\f$ Optional absolute frequency reference [p.u.]
       };
 
+      /// Derived constants of `Repca`
+      enum class RepcaDerivedParameters : size_t
+      {
+        q_feedback_gain, ///< \f$K_i/K_p\f$, or zero when \f$K_p = 0\f$
+        q_integral_gain, ///< \f$K_i\f$ when \f$K_p = 0\f$, or zero
+        p_feedback_gain, ///< \f$K_{ig}/K_{pg}\f$, or zero when \f$K_{pg} = 0\f$
+        p_integral_gain, ///< \f$K_{ig}\f$ when \f$K_{pg} = 0\f$, or zero
+      };
+
       /**
        * @class Repca
        * @brief WECC renewable plant controller with reactive-power and
@@ -78,30 +87,26 @@ namespace GridKit
        * @tparam index_type Integer index type.
        */
       template <typename scalar_type, typename index_type>
-      class Repca : public Component<scalar_type, index_type>
+      class Repca final : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::abs_tol_;
         using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
         using Component<scalar_type, index_type>::va_system_base_;
         using Component<scalar_type, index_type>::variable_indices_;
         using Component<scalar_type, index_type>::wb_;
+        using Component<scalar_type, index_type>::p_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
 
-      private:
+      public:
+        using ComponentT         = Component<scalar_type, index_type>;
         using ScalarT            = scalar_type;
         using IdxT               = index_type;
         using RealT              = typename Component<ScalarT, IdxT>::RealT;
@@ -113,8 +118,8 @@ namespace GridKit
         using MonitorT           = Model::VariableMonitor<Repca, RepcaData>;
         using InternalVariablesT = RepcaInternalVariables;
         using ExternalVariablesT = RepcaExternalVariables;
+        using DerivedParametersT = RepcaDerivedParameters;
 
-      public:
         static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);
 
         explicit Repca(const ModelDataT& data);
@@ -138,14 +143,10 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
-        int evaluateAdjointIntegrand() override final;
+        int evaluateParameterJacobian() override final;
+        int evaluateHessian() override final;
 
-        std::vector<RealT*> parameters() override final
-        {
-          return {&mva_base_, nullptr, nullptr, nullptr, &Tfltr_, &Vfrz_, &Rc_, &Xc_, &Kc_, &dbdlow_, &dbdupper_, &emax_, &emin_, &Kp_, &Ki_, &Qmax_, &Qmin_, &Tft_, &Tfv_, &Tp_, &fdbd1_, &fdbd2_, &Ddn_, &Dup_, &femax_, &femin_, &Kpg_, &Kig_, &Pmax_, &Pmin_, &Tlag_};
-        }
-
-        void setDerivedParameters() override final;
+        __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -162,11 +163,12 @@ namespace GridKit
             const ScalarT* yp,
             const ScalarT* wb,
             const ScalarT* ws,
-            ScalarT*       f);
+            const ScalarT* p,
+            ScalarT*       f) const override final;
 
       private:
         /// Smooth asymmetric frequency-droop response.
-        static __attribute__((always_inline)) inline ScalarT droop(ScalarT error, RealT down, RealT up);
+        static __attribute__((always_inline)) inline ScalarT droop(ScalarT error, ScalarT down, ScalarT up);
 
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
@@ -187,48 +189,15 @@ namespace GridKit
 
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
-        RealT mva_base_{static_cast<RealT>(100.0)};
-        bool  VcompFlag_{true};
-        bool  RefFlag_{true};
-        bool  Freqflag_{false};
-        RealT Tfltr_{static_cast<RealT>(0.05)};
-        RealT Vfrz_{static_cast<RealT>(0.7)};
-        RealT Rc_{ZERO<RealT>};
-        RealT Xc_{ZERO<RealT>};
-        RealT Kc_{ONE<RealT>};
-        RealT dbdlow_{ZERO<RealT>};
-        RealT dbdupper_{ZERO<RealT>};
-        RealT emax_{ONE<RealT>};
-        RealT emin_{-ONE<RealT>};
-        RealT Kp_{static_cast<RealT>(10.0)};
-        RealT Ki_{static_cast<RealT>(10.0)};
-        RealT Qmax_{ONE<RealT>};
-        RealT Qmin_{-ONE<RealT>};
-        RealT Tft_{ZERO<RealT>};
-        RealT Tfv_{static_cast<RealT>(3.0)};
-        RealT Tp_{ZERO<RealT>};
-        RealT fdbd1_{ZERO<RealT>};
-        RealT fdbd2_{ZERO<RealT>};
-        RealT Ddn_{static_cast<RealT>(20.0)};
-        RealT Dup_{ZERO<RealT>};
-        RealT femax_{ONE<RealT>};
-        RealT femin_{-ONE<RealT>};
-        RealT Kpg_{static_cast<RealT>(10.0)};
-        RealT Kig_{static_cast<RealT>(10.0)};
-        RealT Pmax_{static_cast<RealT>(2.0)};
-        RealT Pmin_{ZERO<RealT>};
-        RealT Tlag_{static_cast<RealT>(3.0)};
+        bool VcompFlag_{true};
+        bool RefFlag_{true};
+        bool Freqflag_{false};
 
         RealT vcomp_on_{ONE<RealT>};
         RealT vcomp_off_{ZERO<RealT>};
         RealT ref_on_{ONE<RealT>};
         RealT ref_off_{ZERO<RealT>};
         RealT freq_on_{ZERO<RealT>};
-
-        RealT q_feedback_gain_{ONE<RealT>};
-        RealT q_integral_gain_{ZERO<RealT>};
-        RealT p_feedback_gain_{ONE<RealT>};
-        RealT p_integral_gain_{ZERO<RealT>};
 
         ScalarT freqref_set_{ONE<RealT>};
         ScalarT vref_set_{ONE<RealT>};

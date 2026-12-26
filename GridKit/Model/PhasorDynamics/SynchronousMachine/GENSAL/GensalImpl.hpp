@@ -23,13 +23,11 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Gensal<scalar_type, index_type>::Gensal(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
+      : ComponentT(std::type_identity<Gensal>{}),
+        monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
-
-      size_ = 14;
-      setDerivedParameters();
     }
 
     template <typename scalar_type, typename index_type>
@@ -47,22 +45,73 @@ namespace GridKit
       const Model::ParameterReader    parameters(data, "Gensal");
       const Model::InitialValueReader initial_values(data, "Gensal");
 
-      ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
-      H_        = parameters.readReal(Parameter::H).value_or(H_);
-      D_        = parameters.readReal(Parameter::D).value_or(D_);
-      Ra_       = parameters.readReal(Parameter::Ra).value_or(Ra_);
-      Tdop_     = parameters.readReal(Parameter::Tdop).value_or(Tdop_);
-      Tdopp_    = parameters.readReal(Parameter::Tdopp).value_or(Tdopp_);
-      Tqopp_    = parameters.readReal(Parameter::Tqopp).value_or(Tqopp_);
-      Xd_       = parameters.readReal(Parameter::Xd).value_or(Xd_);
-      Xdp_      = parameters.readReal(Parameter::Xdp).value_or(Xdp_);
-      Xdpp_     = parameters.readReal(Parameter::Xdpp).value_or(Xdpp_);
-      Xq_       = parameters.readReal(Parameter::Xq).value_or(Xq_);
-      Xl_       = parameters.readReal(Parameter::Xl).value_or(Xl_);
-      S10_      = parameters.readReal(Parameter::S10).value_or(S10_);
-      S12_      = parameters.readReal(Parameter::S12).value_or(S12_);
-      mva_base_ = parameters.readReal(Parameter::mva).value_or(mva_base_);
+      ir_ = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_ = initial_values.readReal(InitialValue::ii).value_or(ii_);
+
+      ScalarT* p = p_.getData();
+
+      p[static_cast<size_t>(Parameter::H)]     = parameters.readReal(Parameter::H).value_or(3.0);
+      p[static_cast<size_t>(Parameter::D)]     = parameters.readReal(Parameter::D).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::Ra)]    = parameters.readReal(Parameter::Ra).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::Tdop)]  = parameters.readReal(Parameter::Tdop).value_or(7.0);
+      p[static_cast<size_t>(Parameter::Tdopp)] = parameters.readReal(Parameter::Tdopp).value_or(0.04);
+      p[static_cast<size_t>(Parameter::Tqopp)] = parameters.readReal(Parameter::Tqopp).value_or(0.05);
+      p[static_cast<size_t>(Parameter::Xd)]    = parameters.readReal(Parameter::Xd).value_or(2.1);
+      p[static_cast<size_t>(Parameter::Xdp)]   = parameters.readReal(Parameter::Xdp).value_or(0.2);
+      p[static_cast<size_t>(Parameter::Xdpp)]  = parameters.readReal(Parameter::Xdpp).value_or(0.18);
+      p[static_cast<size_t>(Parameter::Xq)]    = parameters.readReal(Parameter::Xq).value_or(0.5);
+      p[static_cast<size_t>(Parameter::Xl)]    = parameters.readReal(Parameter::Xl).value_or(0.15);
+      p[static_cast<size_t>(Parameter::S10)]   = parameters.readReal(Parameter::S10).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::S12)]   = parameters.readReal(Parameter::S12).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::mva)]   = parameters.readReal(Parameter::mva).value_or(100.0);
+
+      setDerivedParameters(p);
+    }
+
+    /**
+     * @brief Compute the saturation curve, the reactance ratios and the stator admittance
+     */
+    template <typename scalar_type, typename index_type>
+    __attribute__((always_inline)) inline void Gensal<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+    {
+      ScalarT* d = p + Utilities::enum_size<GensalParameters>();
+
+      const ScalarT Ra   = p[static_cast<size_t>(GensalParameters::Ra)];
+      const ScalarT Xd   = p[static_cast<size_t>(GensalParameters::Xd)];
+      const ScalarT Xdp  = p[static_cast<size_t>(GensalParameters::Xdp)];
+      const ScalarT Xdpp = p[static_cast<size_t>(GensalParameters::Xdpp)];
+      const ScalarT Xq   = p[static_cast<size_t>(GensalParameters::Xq)];
+      const ScalarT Xl   = p[static_cast<size_t>(GensalParameters::Xl)];
+      const ScalarT S10  = p[static_cast<size_t>(GensalParameters::S10)];
+      const ScalarT S12  = p[static_cast<size_t>(GensalParameters::S12)];
+
+      ScalarT SA{ZERO<RealT>};
+      ScalarT SB{ZERO<RealT>};
+      if (S12 != ZERO<RealT>)
+      {
+        const ScalarT s112 = std::sqrt(S10 / S12);
+
+        SA = (1.2 * s112 + ONE<RealT>) / (s112 + ONE<RealT>);
+        SB = (1.2 * s112 - ONE<RealT>) / (s112 - ONE<RealT>);
+        if (SB < SA)
+        {
+          SA = SB;
+        }
+        SB = S12 / ((SA - 1.2) * (SA - 1.2));
+      }
+
+      const ScalarT Xd2 = Xdp - Xl;
+
+      d[static_cast<size_t>(GensalDerivedParameters::SA)]  = SA;
+      d[static_cast<size_t>(GensalDerivedParameters::SB)]  = SB;
+      d[static_cast<size_t>(GensalDerivedParameters::Xd1)] = Xd - Xdp;
+      d[static_cast<size_t>(GensalDerivedParameters::Xd2)] = Xd2;
+      d[static_cast<size_t>(GensalDerivedParameters::Xd3)] = (Xdp - Xdpp) / (Xd2 * Xd2);
+      d[static_cast<size_t>(GensalDerivedParameters::Xd4)] = (Xdp - Xdpp) / Xd2;
+      d[static_cast<size_t>(GensalDerivedParameters::Xd5)] = (Xdpp - Xl) / Xd2;
+      d[static_cast<size_t>(GensalDerivedParameters::Xq2)] = Xq - Xdpp;
+      d[static_cast<size_t>(GensalDerivedParameters::G)]   = Ra / (Ra * Ra + Xdpp * Xdpp);
+      d[static_cast<size_t>(GensalDerivedParameters::B)]   = -Xdpp / (Ra * Ra + Xdpp * Xdpp);
     }
 
     template <typename scalar_type, typename index_type>
@@ -77,13 +126,13 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
       // Convert monitored terminal values to system base.
       monitor_->set(Variable::ir, [this]
-                    { return this->toSystemBase(y_.getData()[12]); });
+                    { return this->toSystemBase(y_.getData()[12], mva()); });
       monitor_->set(Variable::ii, [this]
-                    { return this->toSystemBase(y_.getData()[13]); });
+                    { return this->toSystemBase(y_.getData()[13], mva()); });
       monitor_->set(Variable::p, [this]
-                    { return this->toSystemBase(Vr() * y_.getData()[12] + Vi() * y_.getData()[13]); });
+                    { return this->toSystemBase(Vr() * y_.getData()[12] + Vi() * y_.getData()[13], mva()); });
       monitor_->set(Variable::q, [this]
-                    { return this->toSystemBase(Vi() * y_.getData()[12] - Vr() * y_.getData()[13]); });
+                    { return this->toSystemBase(Vi() * y_.getData()[12] - Vr() * y_.getData()[13], mva()); });
       monitor_->set(Variable::delta, [this]
                     { return y_.getData()[0]; });
       monitor_->set(Variable::omega, [this]
@@ -194,27 +243,43 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::initialize()
     {
+      const ScalarT* p = p_.getData();
+      const ScalarT* d = p + Utilities::enum_size<GensalParameters>();
+
+      const RealT Ra   = static_cast<RealT>(p[static_cast<size_t>(GensalParameters::Ra)]);
+      const RealT Xdpp = static_cast<RealT>(p[static_cast<size_t>(GensalParameters::Xdpp)]);
+      const RealT Xq   = static_cast<RealT>(p[static_cast<size_t>(GensalParameters::Xq)]);
+      const RealT Xl   = static_cast<RealT>(p[static_cast<size_t>(GensalParameters::Xl)]);
+      const RealT mva  = static_cast<RealT>(p[static_cast<size_t>(GensalParameters::mva)]);
+
+      const RealT SA  = static_cast<RealT>(d[static_cast<size_t>(GensalDerivedParameters::SA)]);
+      const RealT SB  = static_cast<RealT>(d[static_cast<size_t>(GensalDerivedParameters::SB)]);
+      const RealT Xd1 = static_cast<RealT>(d[static_cast<size_t>(GensalDerivedParameters::Xd1)]);
+      const RealT Xd2 = static_cast<RealT>(d[static_cast<size_t>(GensalDerivedParameters::Xd2)]);
+      const RealT Xd3 = static_cast<RealT>(d[static_cast<size_t>(GensalDerivedParameters::Xd3)]);
+      const RealT Xq2 = static_cast<RealT>(d[static_cast<size_t>(GensalDerivedParameters::Xq2)]);
+
       // Network frame terminal values
       ScalarT vr = Vr();
       ScalarT vi = Vi();
-      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
-      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
+      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_), mva);
+      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_), mva);
 
-      ScalarT Er    = vr + Ra_ * ir - Xq_ * ii;
-      ScalarT Ei    = vi + Ra_ * ii + Xq_ * ir;
+      ScalarT Er    = vr + Ra * ir - Xq * ii;
+      ScalarT Ei    = vi + Ra * ii + Xq * ir;
       ScalarT delta = std::atan2(Ei, Er);
       ScalarT omega(0.0);
 
       ScalarT id     = ir * std::sin(delta) - ii * std::cos(delta);
       ScalarT iq     = ir * std::cos(delta) + ii * std::sin(delta);
-      ScalarT psiqpp = -Xq2_ * iq;
+      ScalarT psiqpp = -Xq2 * iq;
       ScalarT vd     = -psiqpp * (ONE<RealT> + omega);
-      ScalarT vq     = vr * std::cos(delta) + vi * std::sin(delta) + id * Xdpp_ + iq * Ra_;
+      ScalarT vq     = vr * std::cos(delta) + vi * std::sin(delta) + id * Xdpp + iq * Ra;
       ScalarT psidpp = vq / (ONE<RealT> + omega);
-      ScalarT psidp  = psidpp - (Xdpp_ - Xl_) * id;
-      ScalarT Eqp    = psidp + Xd2_ * id;
-      ScalarT ksat   = SB_ * Math::qramp(Eqp - SA_);
-      ScalarT Te     = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
+      ScalarT psidp  = psidpp - (Xdpp - Xl) * id;
+      ScalarT Eqp    = psidp + Xd2 * id;
+      ScalarT ksat   = SB * Math::qramp(Eqp - SA);
+      ScalarT Te     = (psidpp - id * Xdpp) * iq - (psiqpp - iq * Xdpp) * id;
 
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
@@ -235,13 +300,13 @@ namespace GridKit
       y[13] = ii;
 
       // Convert Te to system base for governor PM signal.
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
+      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te, mva));
       if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
       {
         pmech_port.writeValue(pmech_set_);
       }
 
-      efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + Eqp * ksat);
+      efd_set_ = static_cast<RealT>(Eqp + Xd1 * (id + Xd3 * (Eqp - psidp - Xd2 * id)) + Eqp * ksat);
       if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
       {
         efd_port.writeValue(efd_set_);
@@ -306,8 +371,30 @@ namespace GridKit
         const ScalarT* yp,
         const ScalarT* wb,
         const ScalarT* ws,
-        ScalarT*       f)
+        const ScalarT* p,
+        ScalarT*       f) const
     {
+      const ScalarT* d = p + Utilities::enum_size<GensalParameters>();
+
+      const ScalarT H     = p[static_cast<size_t>(GensalParameters::H)];
+      const ScalarT D     = p[static_cast<size_t>(GensalParameters::D)];
+      const ScalarT Tdop  = p[static_cast<size_t>(GensalParameters::Tdop)];
+      const ScalarT Tdopp = p[static_cast<size_t>(GensalParameters::Tdopp)];
+      const ScalarT Tqopp = p[static_cast<size_t>(GensalParameters::Tqopp)];
+      const ScalarT Xdpp  = p[static_cast<size_t>(GensalParameters::Xdpp)];
+      const ScalarT mva   = p[static_cast<size_t>(GensalParameters::mva)];
+
+      const ScalarT SA  = d[static_cast<size_t>(GensalDerivedParameters::SA)];
+      const ScalarT SB  = d[static_cast<size_t>(GensalDerivedParameters::SB)];
+      const ScalarT Xd1 = d[static_cast<size_t>(GensalDerivedParameters::Xd1)];
+      const ScalarT Xd2 = d[static_cast<size_t>(GensalDerivedParameters::Xd2)];
+      const ScalarT Xd3 = d[static_cast<size_t>(GensalDerivedParameters::Xd3)];
+      const ScalarT Xd4 = d[static_cast<size_t>(GensalDerivedParameters::Xd4)];
+      const ScalarT Xd5 = d[static_cast<size_t>(GensalDerivedParameters::Xd5)];
+      const ScalarT Xq2 = d[static_cast<size_t>(GensalDerivedParameters::Xq2)];
+      const ScalarT G   = d[static_cast<size_t>(GensalDerivedParameters::G)];
+      const ScalarT B   = d[static_cast<size_t>(GensalDerivedParameters::B)];
+
       /* Read variables */
       ScalarT delta  = y[0];
       ScalarT omega  = y[1];
@@ -336,28 +423,28 @@ namespace GridKit
       ScalarT vi = wb[1];
 
       // Set signal variable aliases
-      ScalarT pmech = this->toComponentBase(ws[0]);
+      ScalarT pmech = this->toComponentBase(ws[0], mva);
       ScalarT efd   = ws[1];
 
       static constexpr auto pi = std::numbers::pi_v<RealT>;
 
       /* 5 Gensal differential equations */
       f[0] = delta_dot - omega * (TWO<RealT> * pi * freq_system_base_);
-      f[1] = omega_dot - (ONE<RealT> / (TWO<RealT> * H_)) * ((pmech - D_ * omega) / (ONE<RealT> + omega) - telec);
-      f[2] = Eqp_dot - (ONE<RealT> / Tdop_) * (efd - (Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + Eqp * ksat));
-      f[3] = psidp_dot - (ONE<RealT> / Tdopp_) * (Eqp - psidp - Xd2_ * id);
-      f[4] = psiqpp_dot - (ONE<RealT> / Tqopp_) * (-psiqpp - Xq2_ * iq);
+      f[1] = omega_dot - (ONE<RealT> / (TWO<RealT> * H)) * ((pmech - D * omega) / (ONE<RealT> + omega) - telec);
+      f[2] = Eqp_dot - (ONE<RealT> / Tdop) * (efd - (Eqp + Xd1 * (id + Xd3 * (Eqp - psidp - Xd2 * id)) + Eqp * ksat));
+      f[3] = psidp_dot - (ONE<RealT> / Tdopp) * (Eqp - psidp - Xd2 * id);
+      f[4] = psiqpp_dot - (ONE<RealT> / Tqopp) * (-psiqpp - Xq2 * iq);
 
       /* 9 Gensal algebraic equations */
-      f[5]  = psidpp - (psidp * Xd4_ + Eqp * Xd5_);
-      f[6]  = ksat - SB_ * Math::qramp(Eqp - SA_);
+      f[5]  = psidpp - (psidp * Xd4 + Eqp * Xd5);
+      f[6]  = ksat - SB * Math::qramp(Eqp - SA);
       f[7]  = vd + psiqpp * (ONE<RealT> + omega);
       f[8]  = vq - psidpp * (ONE<RealT> + omega);
-      f[9]  = telec - ((psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id);
+      f[9]  = telec - ((psidpp - id * Xdpp) * iq - (psiqpp - iq * Xdpp) * id);
       f[10] = id - (ir * std::sin(delta) - ii * std::cos(delta));
       f[11] = iq - (ir * std::cos(delta) + ii * std::sin(delta));
-      f[12] = ir - (G_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
-      f[13] = ii - (B_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+      f[12] = ir - (G * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+      f[13] = ii - (B * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
 
       return 0;
     }
@@ -371,14 +458,17 @@ namespace GridKit
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
         [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+        const ScalarT*                  p,
+        ScalarT*                        h) const
     {
+      const ScalarT mva = p[static_cast<size_t>(GensalParameters::mva)];
+
       ScalarT ir = y[12];
       ScalarT ii = y[13];
 
       // Convert current injection to system base for the network.
-      h[0] = this->toSystemBase(ir);
-      h[1] = this->toSystemBase(ii);
+      h[0] = this->toSystemBase(ir, mva);
+      h[1] = this->toSystemBase(ii, mva);
 
       return 0;
     }
@@ -438,8 +528,8 @@ namespace GridKit
       const auto* yp = yp_.getData();
       auto*       f  = f_.getData();
       auto*       h  = h_.getData();
-      evaluateInternalResidual(y, yp, wb, ws, f);
-      evaluateBusResidual(y, yp, wb, h);
+      evaluateInternalResidual(y, yp, wb, ws, p_.getData(), f);
+      evaluateBusResidual(y, yp, wb, p_.getData(), h);
 
       // Gensal contribution to bus algebraic equations
       Ir() += h[0];
@@ -452,34 +542,6 @@ namespace GridKit
       f_.setDataUpdated();
 
       return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    void Gensal<scalar_type, index_type>::setDerivedParameters()
-    {
-      SA_ = 0;
-      SB_ = 0;
-      if (S12_ != 0)
-      {
-        RealT s112 = std::sqrt(S10_ / S12_);
-
-        SA_ = (1.2 * s112 + ONE<RealT>) / (s112 + ONE<RealT>);
-        SB_ = (1.2 * s112 - ONE<RealT>) / (s112 - ONE<RealT>);
-        if (SB_ < SA_)
-        {
-          SA_ = SB_;
-        }
-        SB_ = S12_ / ((SA_ - 1.2) * (SA_ - 1.2));
-      }
-      Xd1_ = Xd_ - Xdp_;
-      Xd2_ = Xdp_ - Xl_;
-      Xd3_ = (Xdp_ - Xdpp_) / (Xd2_ * Xd2_);
-      Xd4_ = (Xdp_ - Xdpp_) / Xd2_;
-      Xd5_ = (Xdpp_ - Xl_) / Xd2_;
-      Xq2_ = Xq_ - Xdpp_;
-      G_   = Ra_ / (Ra_ * Ra_ + Xdpp_ * Xdpp_);
-      B_   = -Xdpp_ / (Ra_ * Ra_ + Xdpp_ * Xdpp_);
-      this->setComponentBase(mva_base_ * static_cast<RealT>(1.0e6));
     }
   } // namespace PhasorDynamics
 } // namespace GridKit

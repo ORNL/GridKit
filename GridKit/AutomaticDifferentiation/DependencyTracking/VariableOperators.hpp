@@ -414,6 +414,16 @@ namespace std
 
   IMPL_FUN_2(atan2, GridKit::DependencyTracking::atan2_derivative1, GridKit::DependencyTracking::atan2_derivative2)
 
+  /// Hypotenuse with a constant second leg
+  inline GridKit::DependencyTracking::Variable hypot(const GridKit::DependencyTracking::Variable& x, double y)
+  {
+    const double                          val = hypot(x(), y);
+    GridKit::DependencyTracking::Variable res(x);
+    res.setValue(val);
+    res.scaleDependencies(x() / val);
+    return res;
+  }
+
 #undef IMPL_FUN_1
 #undef IMPL_FUN_2
 

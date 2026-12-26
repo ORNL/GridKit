@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <format>
 #include <iostream>
 #include <set>
@@ -270,6 +272,14 @@ namespace GridKit
         source->getPorts().connect(srcdata, signal_nodes_);
       }
 
+      // Add signal objectives
+      for (const auto& objectivedata : data.signal_objective)
+      {
+        auto* objective = new SignalObjective<ScalarT, IdxT>(objectivedata);
+        addComponent(objective, objectivedata.label());
+        objective->getPorts().connect(objectivedata, signal_nodes_);
+      }
+
       // Add subsystems; they may use this system's buses and its external
       // buses. Added after devices, so devices above cannot use subsystem buses.
       if (!data.subsystems.empty())
@@ -378,7 +388,8 @@ namespace GridKit
         throw std::runtime_error("SystemModel allocation failed");
       }
 
-      bindChildren(0);
+      bindChildren(0, 0);
+      p_.resize(size_params_);
 
       // Verify component configuration
       if (!this->verifyAndLog())
@@ -391,6 +402,8 @@ namespace GridKit
       {
         throw std::runtime_error("SystemModel allocation failed");
       }
+
+      allocateAdjoint();
 
       // Sparse-pattern discovery requires an initialized operating point. A failed
       // initialization aborts allocation before residual/Jacobian evaluation or
@@ -418,13 +431,15 @@ namespace GridKit
     }
 
     /**
-     * @brief Set and return the size of this system, including subsystems
+     * @brief Set the number of parameters, and set and return the size of this
+     * system, including subsystems
      */
     template <typename scalar_type, typename index_type>
     typename SystemModel<scalar_type, index_type>::IdxT
     SystemModel<scalar_type, index_type>::computeSize()
     {
-      size_ = 0;
+      size_        = 0;
+      size_params_ = 0;
 
       for (const auto& bus : buses_)
       {
@@ -433,12 +448,14 @@ namespace GridKit
 
       for (const auto& component : components_)
       {
-        size_ += component->size();
+        size_        += component->size();
+        size_params_ += component->sizeParams();
       }
 
       for (const auto& subsystem : subsystems_)
       {
-        size_ += subsystem->computeSize();
+        size_        += subsystem->computeSize();
+        size_params_ += subsystem->sizeParams();
       }
 
       return size_;
@@ -448,11 +465,14 @@ namespace GridKit
      * @brief Bind buses, components and subsystems to this system's vectors
      *
      * @param[in] global_offset - Global index of this system's first variable
+     * @param[in] param_offset  - Position of this system's first parameter in the top-level system
      */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::bindChildren(IdxT global_offset)
+    void SystemModel<scalar_type, index_type>::bindChildren(IdxT global_offset, IdxT param_offset)
     {
-      offset_ = global_offset;
+      offset_         = global_offset;
+      param_offset_   = param_offset;
+      all_components_ = components_;
 
       // New indices invalidate a subsystem's Jacobian.
       if (is_subsystem_)
@@ -522,8 +542,10 @@ namespace GridKit
           component->setVariableIndex(j, global_offset + offset + j);
           component->setResidualIndex(j, global_offset + offset + j);
         }
+        component->setParameterOffset(param_offset);
 
-        offset += component->size();
+        offset       += component->size();
+        param_offset += component->sizeParams();
       }
 
       for (const auto& subsystem : subsystems_)
@@ -535,9 +557,13 @@ namespace GridKit
           throw std::runtime_error("SystemModel allocation failed");
         }
 
-        subsystem->bindChildren(global_offset + offset);
+        subsystem->bindChildren(global_offset + offset, param_offset);
+        all_components_.insert(all_components_.end(),
+                               subsystem->all_components_.begin(),
+                               subsystem->all_components_.end());
 
-        offset += subsystem->size();
+        offset       += subsystem->size();
+        param_offset += subsystem->sizeParams();
       }
 
       if (offset != size_)
@@ -664,7 +690,7 @@ namespace GridKit
 
       if (!is_subsystem_)
       {
-        this->storeParameters();
+        storeParameters();
       }
 
       y_.setDataUpdated();
@@ -857,104 +883,113 @@ namespace GridKit
     }
 
     /**
-     * @brief Addresses of the parameters of every component
+     * @brief Copy the parameters of the components to param()
      */
     template <typename scalar_type, typename index_type>
-    std::vector<typename SystemModel<scalar_type, index_type>::RealT*>
-    SystemModel<scalar_type, index_type>::parameters()
+    void SystemModel<scalar_type, index_type>::storeParameters()
     {
-      std::vector<RealT*> result;
-
-      for (const auto& component : components_)
+      for (auto* component : all_components_)
       {
-        const auto parameters = component->parameters();
-        result.insert(result.end(), parameters.begin(), parameters.end());
+        std::copy_n(component->param().getData(), component->sizeParams(), p_.getData() + component->getParameterOffset());
       }
-
-      for (const auto& subsystem : subsystems_)
-      {
-        const auto parameters = subsystem->parameters();
-        result.insert(result.end(), parameters.begin(), parameters.end());
-      }
-
-      return result;
+      p_.setDataUpdated();
     }
 
     /**
-     * @brief Compute the derived constants of every component
-     */
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::setDerivedParameters()
-    {
-      for (const auto& component : components_)
-      {
-        component->setDerivedParameters();
-      }
-
-      for (const auto& subsystem : subsystems_)
-      {
-        subsystem->setDerivedParameters();
-      }
-    }
-
-    /**
-     * @brief Set the signal whose time integral is the objective
+     * @brief Copy param() to the components and update their derived constants
      *
-     * @pre The system is allocated.
+     * @pre This is the top-level system.
      */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::setObjective(IdxT signal_id)
+    void SystemModel<scalar_type, index_type>::applyParameters()
     {
-      squared_objective_ = false;
-      bindObjective({signal_id});
-    }
-
-    /**
-     * @brief Set the signals whose sum of squares, integrated over time, is the objective
-     *
-     * @pre The system is allocated.
-     */
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::setSquaredObjective(const std::vector<IdxT>& signal_ids)
-    {
-      squared_objective_ = true;
-      bindObjective(signal_ids);
-    }
-
-    /**
-     * @brief Find the objective signals and allocate the adjoint system
-     */
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::bindObjective(const std::vector<IdxT>& signal_ids)
-    {
-      objective_.clear();
-      for (const IdxT signal_id : signal_ids)
+      for (auto* component : all_components_)
       {
-        auto* node = getSignalNode(signal_id);
-        if (!node->linked() || node->getVariableIndex() == INVALID_INDEX<IdxT>)
+        std::copy_n(p_.getData() + component->getParameterOffset(), component->sizeParams(), component->param().getData());
+        component->applyParameters();
+      }
+    }
+
+    /**
+     * @brief Evaluate dF/dp of every component
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateParameterJacobian()
+    {
+      dfdp_.clear();
+      for (auto* component : all_components_)
+      {
+        component->evaluateParameterJacobian();
+        dfdp_.add(component->parameterJacobian());
+      }
+      return 0;
+    }
+
+    /**
+     * @brief Evaluate the Hessian of yB^T F - g of every component
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateHessian()
+    {
+      hessian_.clear();
+      for (auto* component : all_components_)
+      {
+        component->evaluateHessian();
+        hessian_.add(component->hessian());
+      }
+      return 0;
+    }
+
+    /**
+     * @brief Evaluate dg/dy and dg/dp of the components with an integrand
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateIntegrandJacobian()
+    {
+      dgdy_.clear();
+      dgdp_.clear();
+      for (auto* component : objective_components_)
+      {
+        component->evaluateIntegrandJacobian();
+        dgdy_.add(component->integrandJacobian());
+        dgdp_.add(component->integrandParameterJacobian());
+      }
+      return 0;
+    }
+
+    /**
+     * @brief Allocate the adjoint system if a component has an integrand
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::allocateAdjoint()
+    {
+      objective_components_.clear();
+      for (auto* component : all_components_)
+      {
+        if (component->sizeQuadrature() > 0)
         {
-          Log::error() << "Signal " << signal_id << " is not a system variable\n";
-          throw std::runtime_error("SystemModel::bindObjective failed");
+          objective_components_.push_back(component);
         }
-        objective_.push_back(node);
       }
 
-      g_.resize(1);
-      yB_.resize(size_);
-      ypB_.resize(size_);
-      fB_.resize(size_);
-      gB_.resize(this->sizeParams());
-      bindAdjoint(yB_, gB_, 0, 0);
+      if (!objective_components_.empty())
+      {
+        g_.resize(1);
+        yB_.resize(size_);
+        ypB_.resize(size_);
+        fB_.resize(size_);
+        gB_.resize(size_params_);
+        yB_.setToZero();
+        bindAdjoint(yB_, 0);
+      }
     }
 
     /**
-     * @brief Bind the adjoint variables and integrand of every bus and component
+     * @brief Bind the adjoint variables of every bus and component
      */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::bindAdjoint(VectorT& yB, VectorT& gB, IdxT offset, IdxT param_offset)
+    void SystemModel<scalar_type, index_type>::bindAdjoint(VectorT& yB, IdxT offset)
     {
-      param_offset_ = param_offset;
-
       for (const auto& bus : buses_)
       {
         bus->bindAdjoint(yB, offset);
@@ -963,47 +998,30 @@ namespace GridKit
 
       for (const auto& component : components_)
       {
-        component->bindAdjoint(yB, gB, offset, param_offset);
-        offset       += component->size();
-        param_offset += component->sizeParams();
+        component->bindAdjoint(yB, offset);
+        offset += component->size();
       }
 
       for (const auto& subsystem : subsystems_)
       {
-        subsystem->bindAdjoint(yB, gB, offset, param_offset);
-        offset       += subsystem->size();
-        param_offset += subsystem->sizeParams();
+        subsystem->bindAdjoint(yB, offset);
+        offset += subsystem->size();
       }
     }
 
     /**
-     * @brief Number of objectives
-     */
-    template <typename scalar_type, typename index_type>
-    typename SystemModel<scalar_type, index_type>::IdxT
-    SystemModel<scalar_type, index_type>::sizeQuadrature()
-    {
-      return g_.getSize();
-    }
-
-    /**
-     * @brief Evaluate the sum of the objective signals or of their squares
+     * @brief Evaluate the sum of the integrands at the current variables
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateIntegrand()
     {
       ScalarT sum{};
-      for (const auto* node : objective_)
+      for (auto* component : objective_components_)
       {
-        const ScalarT value = node->read();
-        if (squared_objective_)
-        {
-          sum += value * value;
-        }
-        else
-        {
-          sum += value;
-        }
+        // The residual reads the bus voltages and signals of the integrand
+        component->evaluateResidual();
+        component->evaluateIntegrand();
+        sum += component->getIntegrand().getData()[0];
       }
 
       g_.getData()[0] = sum;
@@ -1019,9 +1037,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initializeAdjoint()
     {
-      if (csr_jac_ == nullptr || objective_.empty())
+      if (csr_jac_ == nullptr || objective_components_.empty())
       {
-        Log::error() << "The adjoint system requires a Jacobian and an objective signal\n";
+        Log::error() << "The adjoint system requires a Jacobian and an objective component\n";
         return 1;
       }
 
@@ -1065,6 +1083,7 @@ namespace GridKit
     {
       evaluateResidual();
       evaluateJacobian();
+      evaluateIntegrandJacobian();
 
       const IdxT*    rows = csr_jac_->getRowData();
       const IdxT*    cols = csr_jac_->getColData();
@@ -1081,16 +1100,9 @@ namespace GridKit
           fB[cols[i]] += dfdyp_[i] * ypB[row] - dfdy[i] * yB[row];
         }
       }
-      for (const auto* node : objective_)
+      for (size_t i = 0; i < dgdy_.values.size(); ++i)
       {
-        if (squared_objective_)
-        {
-          fB[node->getVariableIndex()] += TWO<RealT> * node->read();
-        }
-        else
-        {
-          fB[node->getVariableIndex()] += ONE<RealT>;
-        }
+        fB[dgdy_.cols[i]] += dgdy_.values[i];
       }
 
       fB_.setDataUpdated();
@@ -1098,26 +1110,26 @@ namespace GridKit
     }
 
     /**
-     * @brief Evaluate -(dF/dp)^T yB, component by component
+     * @brief Evaluate (dF/dp)^T yB - (dg/dp)^T, whose integral from the final to
+     * the initial time is the gradient
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateAdjointIntegrand()
     {
-      if (!is_subsystem_)
-      {
-        // The components read the bus and signal values of the last residual.
-        evaluateResidual();
-        gB_.setToZero();
-      }
+      evaluateResidual();
+      evaluateParameterJacobian();
+      evaluateIntegrandJacobian();
 
-      for (const auto& component : components_)
+      gB_.setToZero();
+      ScalarT*       gB = gB_.getData();
+      const ScalarT* yB = yB_.getData();
+      for (size_t i = 0; i < dfdp_.values.size(); ++i)
       {
-        component->evaluateAdjointIntegrand();
+        gB[dfdp_.cols[i]] += dfdp_.values[i] * yB[dfdp_.rows[i]];
       }
-
-      for (const auto& subsystem : subsystems_)
+      for (size_t i = 0; i < dgdp_.values.size(); ++i)
       {
-        subsystem->evaluateAdjointIntegrand();
+        gB[dgdp_.cols[i]] -= dgdp_.values[i];
       }
 
       gB_.setDataUpdated();
@@ -1125,64 +1137,45 @@ namespace GridKit
     }
 
     /**
-     * @brief Components of this system and of its subsystems
-     */
-    template <typename scalar_type, typename index_type>
-    std::vector<typename SystemModel<scalar_type, index_type>::ComponentT*>
-    SystemModel<scalar_type, index_type>::collectComponents() const
-    {
-      std::vector<ComponentT*> result = components_;
-      for (const auto& subsystem : subsystems_)
-      {
-        const auto components = subsystem->collectComponents();
-        result.insert(result.end(), components.begin(), components.end());
-      }
-      return result;
-    }
-
-    /**
      * @brief Select the parameters with sensitivities by their positions in param()
      *
-     * @pre The objective is set.
+     * @pre The system is allocated.
      */
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::setSensitivityParameters(const std::vector<IdxT>& parameters)
     {
       sensitivity_parameters_ = parameters;
-      sensitivity_rows_.clear();
-      all_components_ = collectComponents();
+      sensitivity_components_.clear();
 
-      // The adjoint Hessian has a row for each entry of y, yp, and the selected parameters.
+      // The Hessian has a row for each entry of y, yp, and these parameters.
       const IdxT num_rows = 2 * size_ + sizeSensitivity();
       dz_.assign(num_rows * sizeSensitivity(), ScalarT{});
       hdz_.assign(num_rows * sizeSensitivity(), ScalarT{});
 
+      param_indices_.assign(size_params_, INVALID_INDEX<IdxT>);
+      for (IdxT k = 0; k < sizeSensitivity(); ++k)
+      {
+        if (std::isnan(static_cast<RealT>(p_.getData()[parameters[k]])))
+        {
+          throw std::invalid_argument("SystemModel: a flag or an unused parameter has no sensitivity");
+        }
+        param_indices_[parameters[k]] = 2 * size_ + k;
+      }
+
       for (auto* component : all_components_)
       {
-        const IdxT offset      = component->getParameterOffset();
-        const auto real_params = component->parameters();
-
-        std::vector<IdxT> indices;
-        for (IdxT k = 0; k < sizeSensitivity(); ++k)
+        const auto        first = param_indices_.begin() + static_cast<std::ptrdiff_t>(component->getParameterOffset());
+        std::vector<IdxT> indices(first, first + static_cast<std::ptrdiff_t>(component->sizeParams()));
+        if (std::ranges::all_of(indices, [](IdxT index)
+                                { return index == INVALID_INDEX<IdxT>; }))
         {
-          if (parameters[k] >= offset && parameters[k] < offset + real_params.size())
-          {
-            if (real_params[parameters[k] - offset] == nullptr)
-            {
-              throw std::invalid_argument("SystemModel: a flag or an unused parameter has no sensitivity");
-            }
-            indices.resize(real_params.size(), INVALID_INDEX<IdxT>);
-            indices[parameters[k] - offset] = 2 * size_ + k;
-          }
+          indices.clear();
         }
-        component->setAdjointHessianIndices(size_, indices);
-
-        if (!indices.empty())
+        else
         {
-          auto*                jacobian = component->getCooJacobian();
-          const std::set<IdxT> rows(jacobian->getRowData(), jacobian->getRowData() + jacobian->getNnz());
-          sensitivity_rows_.push_back({component, {rows.begin(), rows.end()}});
+          sensitivity_components_.push_back(component);
         }
+        component->setHessianIndices(size_, indices);
       }
     }
 
@@ -1210,7 +1203,6 @@ namespace GridKit
      * @brief Evaluate dF/dy yS + dF/dyp ypS + dF/dp
      *
      * @pre updateTime() has set alpha to zero.
-     * @post yB() is zero.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateSensitivityResidual(const std::vector<const ScalarT*>& yS,
@@ -1237,22 +1229,16 @@ namespace GridKit
         }
       }
 
-      // The adjoint integrand is -(dF/dp)^T yB, so a unit yB gives a row of dF/dp.
-      yB_.setToZero();
-      ScalarT*       yB = yB_.getData();
-      const ScalarT* gB = gB_.getData();
-      for (const auto& [component, component_rows] : sensitivity_rows_)
+      for (auto* component : sensitivity_components_)
       {
-        for (const IdxT row : component_rows)
+        component->evaluateParameterJacobian();
+        const auto& dfdp = component->parameterJacobian();
+        for (size_t i = 0; i < dfdp.values.size(); ++i)
         {
-          gB_.setToZero();
-          yB[row] = ONE<RealT>;
-          component->evaluateAdjointIntegrand();
-          yB[row] = ZERO<RealT>;
-
-          for (size_t k = 0; k < fS.size(); ++k)
+          const IdxT index = param_indices_[dfdp.cols[i]];
+          if (index != INVALID_INDEX<IdxT>)
           {
-            fS[k][row] -= gB[sensitivity_parameters_[k]];
+            fS[index - 2 * size_][dfdp.rows[i]] += dfdp.values[i];
           }
         }
       }
@@ -1261,7 +1247,9 @@ namespace GridKit
 
     /**
      * @brief Evaluate dz^T H dz, where dz has the derivatives of y, yp and p, and
-     * H is the Hessian of g - yB^T F in them
+     * H is the Hessian of yB^T F - g in them
+     *
+     * @pre evaluateAdjointIntegrand() was called at the current variables.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateHessianIntegrand(const std::vector<const ScalarT*>& yS,
@@ -1282,29 +1270,12 @@ namespace GridKit
       }
 
       std::fill(hdz_.begin(), hdz_.end(), ZERO<RealT>);
-      const auto addProduct = [&](size_t row, size_t col, RealT value)
+      evaluateHessian();
+      for (size_t i = 0; i < hessian_.values.size(); ++i)
       {
         for (size_t k = 0; k < n_sens; ++k)
         {
-          hdz_[row * n_sens + k] += value * dz_[col * n_sens + k];
-        }
-      };
-
-      for (auto* component : all_components_)
-      {
-        component->evaluateAdjointHessian();
-        const auto& entries = component->getAdjointHessian();
-        for (size_t i = 0; i < entries.values.size(); ++i)
-        {
-          addProduct(entries.rows[i], entries.cols[i], -entries.values[i]);
-        }
-      }
-
-      if (squared_objective_)
-      {
-        for (const auto* node : objective_)
-        {
-          addProduct(node->getVariableIndex(), node->getVariableIndex(), TWO<RealT>);
+          hdz_[hessian_.rows[i] * n_sens + k] += hessian_.values[i] * dz_[hessian_.cols[i] * n_sens + k];
         }
       }
 

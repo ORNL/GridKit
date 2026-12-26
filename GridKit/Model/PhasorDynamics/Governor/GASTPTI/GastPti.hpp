@@ -48,30 +48,25 @@ namespace GridKit
        * @tparam index_type Integer index type.
        */
       template <typename scalar_type, typename index_type>
-      class GastPti : public Component<scalar_type, index_type>
+      class GastPti final : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::abs_tol_;
         using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
         using Component<scalar_type, index_type>::va_system_base_;
         using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
+        using Component<scalar_type, index_type>::p_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
 
-      private:
+      public:
+        using ComponentT         = Component<scalar_type, index_type>;
         using ScalarT            = scalar_type;
         using IdxT               = index_type;
         using RealT              = typename Component<ScalarT, IdxT>::RealT;
@@ -81,8 +76,8 @@ namespace GridKit
         using ExternalVariablesT = GastPtiExternalVariables;
         using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
         using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
+        using DerivedParametersT = Utilities::EmptyEnum;
 
-      public:
         GastPti(const ModelDataT& data);
         ~GastPti();
 
@@ -93,14 +88,10 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
-        int evaluateAdjointIntegrand() override final;
+        int evaluateParameterJacobian() override final;
+        int evaluateHessian() override final;
 
-        std::vector<RealT*> parameters() override final
-        {
-          return {&R_, &T1_, &T2_, &T3_, &At_, &Kt_, &Vmax_, &Vmin_, &Dturb_, &Trate_};
-        }
-
-        void setDerivedParameters() override final;
+        __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -117,10 +108,10 @@ namespace GridKit
             const ScalarT* yp,
             const ScalarT* wb,
             const ScalarT* ws,
-            ScalarT*       f);
+            const ScalarT* p,
+            ScalarT*       f) const override final;
 
       private:
-        bool floorTimeConstant(RealT& value);
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
 
@@ -129,16 +120,6 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
-        RealT R_{static_cast<RealT>(0.05)};
-        RealT T1_{static_cast<RealT>(0.4)};
-        RealT T2_{static_cast<RealT>(0.1)};
-        RealT T3_{static_cast<RealT>(3.0)};
-        RealT At_{ONE<RealT>};
-        RealT Kt_{static_cast<RealT>(2.0)};
-        RealT Vmax_{ONE<RealT>};
-        RealT Vmin_{ZERO<RealT>};
-        RealT Dturb_{ZERO<RealT>};
-        RealT Trate_{ZERO<RealT>};
         RealT s_valve_{ONE<RealT>};
 
         ScalarT pref_set_{0};

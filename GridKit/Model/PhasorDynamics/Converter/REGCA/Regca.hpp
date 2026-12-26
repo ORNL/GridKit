@@ -50,6 +50,12 @@ namespace GridKit
         QBR,     ///< \f$Q^\mathrm{br}\f$ Branch reactive power on system base
       };
 
+      /// Derived constants of `Regca`
+      enum class RegcaDerivedParameters : size_t
+      {
+        k_base, ///< \f$k_\mathrm{base}\f$ Factor from the system base to the component base
+      };
+
       /// External variables of a `Regca`
       enum class RegcaExternalVariables : size_t
       {
@@ -64,29 +70,26 @@ namespace GridKit
        * @tparam index_type Integer index type.
        */
       template <typename scalar_type, typename index_type>
-      class Regca : public Component<scalar_type, index_type>
+      class Regca final : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::allocated_;
         using Component<scalar_type, index_type>::abs_tol_;
         using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::variable_indices_;
         using Component<scalar_type, index_type>::wb_;
+        using Component<scalar_type, index_type>::p_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
 
-      private:
+      public:
+        using ComponentT         = Component<scalar_type, index_type>;
         using ScalarT            = scalar_type;
         using IdxT               = index_type;
         using RealT              = typename Component<ScalarT, IdxT>::RealT;
@@ -98,8 +101,8 @@ namespace GridKit
         using MonitorT           = Model::VariableMonitor<Regca, RegcaData>;
         using InternalVariablesT = RegcaInternalVariables;
         using ExternalVariablesT = RegcaExternalVariables;
+        using DerivedParametersT = RegcaDerivedParameters;
 
-      public:
         explicit Regca(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -121,14 +124,10 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
-        int evaluateAdjointIntegrand() override final;
+        int evaluateParameterJacobian() override final;
+        int evaluateHessian() override final;
 
-        std::vector<RealT*> parameters() override final
-        {
-          return {&mva_base_, &Tg_, &TM_, &Rqmax_, &Rqmin_, &Rpmax_, nullptr, &IL1_, &VL0_, &VL1_, &VA0_, &VA1_, &Vhvmax_, nullptr, nullptr, nullptr};
-        }
-
-        void setDerivedParameters() override final;
+        __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -141,10 +140,19 @@ namespace GridKit
         const Model::VariableMonitorBase* getMonitor() const override;
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT* y, const ScalarT* yp, const ScalarT* wb, const ScalarT* ws, ScalarT* f);
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* wb,
+            const ScalarT* ws,
+            const ScalarT* p,
+            ScalarT*       f) const override final;
 
         __attribute__((always_inline)) inline int evaluateBusResidual(
-            const ScalarT* y, const ScalarT* yp, const ScalarT* wb, ScalarT* h);
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* wb,
+            const ScalarT* p,
+            ScalarT*       h) const override final;
 
       private:
         void initializeParameters(const ModelDataT& data);
@@ -167,14 +175,14 @@ namespace GridKit
         static __attribute__((always_inline)) inline ScalarT rrpwr(
             const ScalarT x,
             const ScalarT f,
-            const RealT   rate)
+            const ScalarT rate)
         {
           assert(rate >= ZERO<RealT>);
 
-          const ScalarT t     = std::tanh(HALF<RealT> * Math::MU<RealT> * x);
-          const ScalarT abs_t = std::abs(t);
-          const ScalarT w_pos = HALF<RealT> * t * (t + abs_t);
-          const ScalarT w_neg = HALF<RealT> * t * (t - abs_t);
+          const RealT   sign  = std::copysign(ONE<RealT>, static_cast<RealT>(x));
+          const ScalarT t     = TWO<RealT> * Math::sigmoid(x) - ONE<RealT>;
+          const ScalarT w_pos = HALF<RealT> * (ONE<RealT> + sign) * t * t;
+          const ScalarT w_neg = HALF<RealT> * (ONE<RealT> - sign) * t * t;
 
           return f + (ONE<RealT> - w_pos) * Math::ramp(-f - rate)
                  - (ONE<RealT> - w_neg) * Math::ramp(f - rate);
@@ -203,11 +211,8 @@ namespace GridKit
             const ScalarT fmax)
         {
           const ScalarT gap_rate = f - fmax;
-          const ScalarT below    = Math::sigmoid(xmax - x);
 
-          return fmax
-                 + (below + (ONE<RealT> - below) * Math::sigmoid(-gap_rate))
-                       * gap_rate;
+          return f - Math::above(x, xmax) * gap_rate * Math::sigmoid(gap_rate);
         }
 
         ScalarT& Vr();
@@ -228,22 +233,9 @@ namespace GridKit
         RealT ir_{0};
         RealT ii_{0};
 
-        // Input parameters
-        RealT mva_base_{0};
-        RealT Tg_{0};
-        RealT TM_{0};
-        RealT Rqmax_{0};
-        RealT Rqmin_{0};
-        RealT Rpmax_{0};
-        bool  sL_{false};
-        RealT IL1_{0};
-        RealT VL0_{0};
-        RealT VL1_{0};
-        RealT VA0_{0};
-        RealT VA1_{0};
-        RealT Vhvmax_{0};
+        bool sL_{false};
 
-        // Derived parameters
+        // Masks of the LVPL switch
         RealT use_lvpl_{0};
         RealT bypass_lvpl_{1};
 

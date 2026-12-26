@@ -26,11 +26,11 @@ namespace GridKit
 
       template <typename scalar_type, typename index_type>
       Ieeest<scalar_type, index_type>::Ieeest(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
+        : ComponentT(std::type_identity<Ieeest>{}),
+          monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
-        size_ = 12;
       }
 
       template <typename scalar_type, typename index_type>
@@ -45,59 +45,80 @@ namespace GridKit
 
         const Model::ParameterReader reader(data, "Ieeest");
 
-        A1_     = reader.readReal(Parameter::A1).value_or(A1_);
-        A2_     = reader.readReal(Parameter::A2).value_or(A2_);
-        A3_     = reader.readReal(Parameter::A3).value_or(A3_);
-        A4_     = reader.readReal(Parameter::A4).value_or(A4_);
-        A5_     = reader.readReal(Parameter::A5).value_or(A5_);
-        A6_     = reader.readReal(Parameter::A6).value_or(A6_);
-        T1_     = reader.readReal(Parameter::T1).value_or(T1_);
-        T2_     = reader.readReal(Parameter::T2).value_or(T2_);
-        T3_     = reader.readReal(Parameter::T3).value_or(T3_);
-        T4_     = reader.readReal(Parameter::T4).value_or(T4_);
-        T5_     = reader.readReal(Parameter::T5).value_or(T5_);
-        T6_     = reader.readReal(Parameter::T6).value_or(T6_);
-        Ks_     = reader.readReal(Parameter::Ks).value_or(Ks_);
-        Lsmin_  = reader.readReal(Parameter::Lsmin).value_or(Lsmin_);
-        Lsmax_  = reader.readReal(Parameter::Lsmax).value_or(Lsmax_);
-        Vcl_    = reader.readReal(Parameter::Vcl).value_or(Vcl_);
-        Vcu_    = reader.readReal(Parameter::Vcu).value_or(Vcu_);
-        Tdelay_ = reader.readReal(Parameter::Tdelay).value_or(Tdelay_);
+        ScalarT* p = p_.getData();
 
-        setDerivedParameters();
+        p[static_cast<size_t>(Parameter::A1)]     = reader.readReal(Parameter::A1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::A2)]     = reader.readReal(Parameter::A2).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::A3)]     = reader.readReal(Parameter::A3).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::A4)]     = reader.readReal(Parameter::A4).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::A5)]     = reader.readReal(Parameter::A5).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::A6)]     = reader.readReal(Parameter::A6).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::T1)]     = reader.readReal(Parameter::T1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::T2)]     = reader.readReal(Parameter::T2).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Parameter::T3)]     = reader.readReal(Parameter::T3).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::T4)]     = reader.readReal(Parameter::T4).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Parameter::T5)]     = reader.readReal(Parameter::T5).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::T6)]     = reader.readReal(Parameter::T6).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Parameter::Ks)]     = reader.readReal(Parameter::Ks).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Parameter::Lsmin)]  = reader.readReal(Parameter::Lsmin).value_or(-0.1);
+        p[static_cast<size_t>(Parameter::Lsmax)]  = reader.readReal(Parameter::Lsmax).value_or(0.1);
+        p[static_cast<size_t>(Parameter::Vcl)]    = reader.readReal(Parameter::Vcl).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::Vcu)]    = reader.readReal(Parameter::Vcu).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::Tdelay)] = reader.readReal(Parameter::Tdelay).value_or(ZERO<RealT>);
+
+        setDerivedParameters(p);
       }
 
       /**
        * @brief Compute the notch coefficients and block masks
        */
       template <typename scalar_type, typename index_type>
-      void Ieeest<scalar_type, index_type>::setDerivedParameters()
+      __attribute__((always_inline)) inline void Ieeest<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
       {
-        a0_ = 1;
-        a1_ = A1_ + A3_;
-        a2_ = A2_ + A4_ + A1_ * A3_;
-        a3_ = A1_ * A4_ + A2_ * A3_;
-        a4_ = A2_ * A4_;
+        ScalarT* d = p + Utilities::enum_size<IeeestParameters>();
+
+        const ScalarT A1 = p[static_cast<size_t>(IeeestParameters::A1)];
+        const ScalarT A2 = p[static_cast<size_t>(IeeestParameters::A2)];
+        const ScalarT A3 = p[static_cast<size_t>(IeeestParameters::A3)];
+        const ScalarT A4 = p[static_cast<size_t>(IeeestParameters::A4)];
+        const ScalarT T2 = p[static_cast<size_t>(IeeestParameters::T2)];
+        const ScalarT T4 = p[static_cast<size_t>(IeeestParameters::T4)];
+        const ScalarT T6 = p[static_cast<size_t>(IeeestParameters::T6)];
+
+        const ScalarT a2 = A2 + A4 + A1 * A3;
+        const ScalarT a3 = A1 * A4 + A2 * A3;
+        const ScalarT a4 = A2 * A4;
+
+        d[static_cast<size_t>(IeeestDerivedParameters::a1)] = A1 + A3;
+        d[static_cast<size_t>(IeeestDerivedParameters::a2)] = a2;
+        d[static_cast<size_t>(IeeestDerivedParameters::a3)] = a3;
+        d[static_cast<size_t>(IeeestDerivedParameters::a4)] = a4;
 
         // Precompute masks and safe inverse coefficients so the residual stays branch-free.
-        use_notch_    = static_cast<RealT>(a2_ != 0.0 || a3_ != 0.0 || a4_ != 0.0);
-        bypass_notch_ = 1.0 - use_notch_;
+        const ScalarT use_notch     = static_cast<ScalarT>(a2 != ZERO<RealT> || a3 != ZERO<RealT> || a4 != ZERO<RealT>);
+        const ScalarT use_4th_order = static_cast<ScalarT>(a4 != ZERO<RealT>);
+        const ScalarT use_3rd_order = static_cast<ScalarT>(a4 == ZERO<RealT> && a3 != ZERO<RealT>);
+        const ScalarT use_2nd_order = static_cast<ScalarT>(a4 == ZERO<RealT> && a3 == ZERO<RealT> && a2 != ZERO<RealT>);
 
-        use_4th_order_ = static_cast<RealT>(a4_ != 0.0);
-        use_3rd_order_ = static_cast<RealT>(a4_ == 0.0 && a3_ != 0.0);
-        use_2nd_order_ = static_cast<RealT>(a4_ == 0.0 && a3_ == 0.0 && a2_ != 0.0);
-        safe_inv_a4_   = use_4th_order_ / (a4_ + (1.0 - use_4th_order_));
-        safe_inv_a3_   = use_3rd_order_ / (a3_ + (1.0 - use_3rd_order_));
-        safe_inv_a2_   = use_2nd_order_ / (a2_ + (1.0 - use_2nd_order_));
+        d[static_cast<size_t>(IeeestDerivedParameters::use_notch)]     = use_notch;
+        d[static_cast<size_t>(IeeestDerivedParameters::bypass_notch)]  = ONE<RealT> - use_notch;
+        d[static_cast<size_t>(IeeestDerivedParameters::use_4th_order)] = use_4th_order;
+        d[static_cast<size_t>(IeeestDerivedParameters::use_3rd_order)] = use_3rd_order;
+        d[static_cast<size_t>(IeeestDerivedParameters::use_2nd_order)] = use_2nd_order;
+        d[static_cast<size_t>(IeeestDerivedParameters::safe_inv_a4)]   = use_4th_order / (a4 + (ONE<RealT> - use_4th_order));
+        d[static_cast<size_t>(IeeestDerivedParameters::safe_inv_a3)]   = use_3rd_order / (a3 + (ONE<RealT> - use_3rd_order));
+        d[static_cast<size_t>(IeeestDerivedParameters::safe_inv_a2)]   = use_2nd_order / (a2 + (ONE<RealT> - use_2nd_order));
 
-        use_T2_block_    = static_cast<RealT>(T2_ != 0.0);
-        bypass_T2_block_ = 1.0 - use_T2_block_;
+        const ScalarT use_T2_block = static_cast<ScalarT>(T2 != ZERO<RealT>);
+        const ScalarT use_T4_block = static_cast<ScalarT>(T4 != ZERO<RealT>);
+        const ScalarT use_T6_block = static_cast<ScalarT>(T6 != ZERO<RealT>);
 
-        use_T4_block_    = static_cast<RealT>(T4_ != 0.0);
-        bypass_T4_block_ = 1.0 - use_T4_block_;
-
-        use_T6_block_    = static_cast<RealT>(T6_ != 0.0);
-        bypass_T6_block_ = 1.0 - use_T6_block_;
+        d[static_cast<size_t>(IeeestDerivedParameters::use_T2_block)]    = use_T2_block;
+        d[static_cast<size_t>(IeeestDerivedParameters::bypass_T2_block)] = ONE<RealT> - use_T2_block;
+        d[static_cast<size_t>(IeeestDerivedParameters::use_T4_block)]    = use_T4_block;
+        d[static_cast<size_t>(IeeestDerivedParameters::bypass_T4_block)] = ONE<RealT> - use_T4_block;
+        d[static_cast<size_t>(IeeestDerivedParameters::use_T6_block)]    = use_T6_block;
+        d[static_cast<size_t>(IeeestDerivedParameters::bypass_T6_block)] = ONE<RealT> - use_T6_block;
       }
 
       template <typename scalar_type, typename index_type>
@@ -143,6 +164,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks Ieeest<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+        const ScalarT* d = p + Utilities::enum_size<IeeestParameters>();
+
+        const RealT a1 = static_cast<RealT>(d[static_cast<size_t>(IeeestDerivedParameters::a1)]);
+        const RealT a2 = static_cast<RealT>(d[static_cast<size_t>(IeeestDerivedParameters::a2)]);
+        const RealT a3 = static_cast<RealT>(d[static_cast<size_t>(IeeestDerivedParameters::a3)]);
+        const RealT a4 = static_cast<RealT>(d[static_cast<size_t>(IeeestDerivedParameters::a4)]);
+
         Model::ConfigurationChecks checks("Ieeest");
 
         auto input_port = ports_.in.template get<IeeestSignalInputs::input>();
@@ -155,7 +184,7 @@ namespace GridKit
           checks.fail("input signal U attached with no linked source");
         }
 
-        if (a4_ == 0 && a3_ == 0 && a2_ == 0 && a1_ != 0)
+        if (a4 == 0 && a3 == 0 && a2 == 0 && a1 != 0)
         {
           checks.fail("a2, a3, and a4 are all zero - no valid notch filter");
         }
@@ -166,6 +195,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::initialize()
       {
+        const ScalarT* p = p_.getData();
+        const ScalarT* d = p + Utilities::enum_size<IeeestParameters>();
+
+        const RealT Ks    = static_cast<RealT>(p[static_cast<size_t>(IeeestParameters::Ks)]);
+        const RealT Lsmin = static_cast<RealT>(p[static_cast<size_t>(IeeestParameters::Lsmin)]);
+        const RealT Lsmax = static_cast<RealT>(p[static_cast<size_t>(IeeestParameters::Lsmax)]);
+
+        const RealT use_notch       = static_cast<RealT>(d[static_cast<size_t>(IeeestDerivedParameters::use_notch)]);
+        const RealT bypass_T6_block = static_cast<RealT>(d[static_cast<size_t>(IeeestDerivedParameters::bypass_T6_block)]);
+
         if (!this->verifyAndLog())
         {
           Log::error() << "Ieeest: cannot initialize with invalid configuration\n";
@@ -186,7 +225,7 @@ namespace GridKit
 
         ws_.getData()[0] = u;
 
-        y[0] = use_notch_ * u;
+        y[0] = use_notch * u;
         y[4] = u;
         y[5] = u;
         y[6] = u;
@@ -195,8 +234,8 @@ namespace GridKit
         y[9] = u;
 
         // Preserve the current T6 = 0 bypass behavior.
-        y[10] = bypass_T6_block_ * Ks_ * u;
-        y[11] = Math::clamp(y[10], Lsmin_, Lsmax_);
+        y[10] = bypass_T6_block * Ks * u;
+        y[11] = Math::clamp(y[10], Lsmin, Lsmax);
 
         // For DependencyTracking::Variable, set variable numbers
         if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
@@ -213,13 +252,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::tagDifferentiable()
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT T2 = static_cast<RealT>(p[static_cast<size_t>(IeeestParameters::T2)]);
+        const RealT T4 = static_cast<RealT>(p[static_cast<size_t>(IeeestParameters::T4)]);
+        const RealT T6 = static_cast<RealT>(p[static_cast<size_t>(IeeestParameters::T6)]);
+
         tag_[0]  = true;
         tag_[1]  = true;
         tag_[2]  = true;
         tag_[3]  = true;
-        tag_[4]  = (T2_ != 0.0);
-        tag_[5]  = (T4_ != 0.0);
-        tag_[6]  = (T6_ != 0.0);
+        tag_[4]  = (T2 != 0.0);
+        tag_[5]  = (T4 != 0.0);
+        tag_[6]  = (T6 != 0.0);
         tag_[7]  = false;
         tag_[8]  = false;
         tag_[9]  = false;
@@ -254,8 +299,41 @@ namespace GridKit
           const ScalarT*                  yp,
           [[maybe_unused]] const ScalarT* wb,
           const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT*                  p,
+          ScalarT*                        f) const
       {
+        const ScalarT* d = p + Utilities::enum_size<IeeestParameters>();
+
+        const ScalarT A5    = p[static_cast<size_t>(IeeestParameters::A5)];
+        const ScalarT A6    = p[static_cast<size_t>(IeeestParameters::A6)];
+        const ScalarT T1    = p[static_cast<size_t>(IeeestParameters::T1)];
+        const ScalarT T2    = p[static_cast<size_t>(IeeestParameters::T2)];
+        const ScalarT T3    = p[static_cast<size_t>(IeeestParameters::T3)];
+        const ScalarT T4    = p[static_cast<size_t>(IeeestParameters::T4)];
+        const ScalarT T5    = p[static_cast<size_t>(IeeestParameters::T5)];
+        const ScalarT T6    = p[static_cast<size_t>(IeeestParameters::T6)];
+        const ScalarT Ks    = p[static_cast<size_t>(IeeestParameters::Ks)];
+        const ScalarT Lsmin = p[static_cast<size_t>(IeeestParameters::Lsmin)];
+        const ScalarT Lsmax = p[static_cast<size_t>(IeeestParameters::Lsmax)];
+
+        const ScalarT a1              = d[static_cast<size_t>(IeeestDerivedParameters::a1)];
+        const ScalarT a2              = d[static_cast<size_t>(IeeestDerivedParameters::a2)];
+        const ScalarT a3              = d[static_cast<size_t>(IeeestDerivedParameters::a3)];
+        const ScalarT use_notch       = d[static_cast<size_t>(IeeestDerivedParameters::use_notch)];
+        const ScalarT bypass_notch    = d[static_cast<size_t>(IeeestDerivedParameters::bypass_notch)];
+        const ScalarT use_4th_order   = d[static_cast<size_t>(IeeestDerivedParameters::use_4th_order)];
+        const ScalarT use_3rd_order   = d[static_cast<size_t>(IeeestDerivedParameters::use_3rd_order)];
+        const ScalarT use_2nd_order   = d[static_cast<size_t>(IeeestDerivedParameters::use_2nd_order)];
+        const ScalarT safe_inv_a4     = d[static_cast<size_t>(IeeestDerivedParameters::safe_inv_a4)];
+        const ScalarT safe_inv_a3     = d[static_cast<size_t>(IeeestDerivedParameters::safe_inv_a3)];
+        const ScalarT safe_inv_a2     = d[static_cast<size_t>(IeeestDerivedParameters::safe_inv_a2)];
+        const ScalarT use_T2_block    = d[static_cast<size_t>(IeeestDerivedParameters::use_T2_block)];
+        const ScalarT bypass_T2_block = d[static_cast<size_t>(IeeestDerivedParameters::bypass_T2_block)];
+        const ScalarT use_T4_block    = d[static_cast<size_t>(IeeestDerivedParameters::use_T4_block)];
+        const ScalarT bypass_T4_block = d[static_cast<size_t>(IeeestDerivedParameters::bypass_T4_block)];
+        const ScalarT use_T6_block    = d[static_cast<size_t>(IeeestDerivedParameters::use_T6_block)];
+        const ScalarT bypass_T6_block = d[static_cast<size_t>(IeeestDerivedParameters::bypass_T6_block)];
+
         ScalarT x1  = y[0];
         ScalarT x2  = y[1];
         ScalarT x3  = y[2];
@@ -279,25 +357,25 @@ namespace GridKit
 
         ScalarT u = ws[0];
 
-        const ScalarT x2_rhs = (use_4th_order_ + use_3rd_order_) * x3
-                               + use_2nd_order_ * (-a0_ * x1 - a1_ * x2 + u) * safe_inv_a2_;
+        const ScalarT x2_rhs = (use_4th_order + use_3rd_order) * x3
+                               + use_2nd_order * (-x1 - a1 * x2 + u) * safe_inv_a2;
 
-        const RealT t2 = T2_ + bypass_T2_block_;
-        const RealT t4 = T4_ + bypass_T4_block_;
+        const ScalarT t2 = T2 + bypass_T2_block;
+        const ScalarT t4 = T4 + bypass_T4_block;
 
-        f[0] = -x1_dot + use_notch_ * x2;
+        f[0] = -x1_dot + use_notch * x2;
         f[1] = -x2_dot + x2_rhs;
-        f[2] = -x3_dot + use_4th_order_ * x4
-               + use_3rd_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 + u) * safe_inv_a3_;
-        f[3]  = -x4_dot + use_4th_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 - a3_ * x4 + u) * safe_inv_a4_;
-        f[4]  = -use_T2_block_ * x5_dot + (v4 - x5) / t2;
-        f[5]  = -use_T4_block_ * x6_dot + (v5 - x6) / t4;
-        f[6]  = -T6_ * x7_dot - x7 + v6;
-        f[7]  = -v4 + bypass_notch_ * u + use_notch_ * (x1 + A5_ * x2 + A6_ * x2_rhs);
-        f[8]  = -v5 + use_T2_block_ * Math::leadlag(v4, x5, T1_, t2) + bypass_T2_block_ * v4;
-        f[9]  = -v6 + use_T4_block_ * Math::leadlag(v5, x6, T3_, t4) + bypass_T4_block_ * v5;
-        f[10] = use_T6_block_ * (-T6_ * v7 + Ks_ * T5_ * (v6 - x7)) + bypass_T6_block_ * (Ks_ * v6 - v7);
-        f[11] = -vss + Math::clamp(v7, Lsmin_, Lsmax_);
+        f[2] = -x3_dot + use_4th_order * x4
+               + use_3rd_order * (-x1 - a1 * x2 - a2 * x3 + u) * safe_inv_a3;
+        f[3]  = -x4_dot + use_4th_order * (-x1 - a1 * x2 - a2 * x3 - a3 * x4 + u) * safe_inv_a4;
+        f[4]  = -use_T2_block * x5_dot + (v4 - x5) / t2;
+        f[5]  = -use_T4_block * x6_dot + (v5 - x6) / t4;
+        f[6]  = -T6 * x7_dot - x7 + v6;
+        f[7]  = -v4 + bypass_notch * u + use_notch * (x1 + A5 * x2 + A6 * x2_rhs);
+        f[8]  = -v5 + use_T2_block * Math::leadlag(v4, x5, T1, t2) + bypass_T2_block * v4;
+        f[9]  = -v6 + use_T4_block * Math::leadlag(v5, x6, T3, t4) + bypass_T4_block * v5;
+        f[10] = use_T6_block * (-T6 * v7 + Ks * T5 * (v6 - x7)) + bypass_T6_block * (Ks * v6 - v7);
+        f[11] = -vss + Math::clamp(v7, Lsmin, Lsmax);
 
         return 0;
       }
@@ -331,7 +409,7 @@ namespace GridKit
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
         auto*       f  = f_.getData();
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        evaluateInternalResidual(y, yp, nullptr, ws, p_.getData(), f);
         f_.setDataUpdated();
 
         return 0;

@@ -20,6 +20,7 @@
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZIP/LoadZIP.hpp>
+#include <GridKit/Model/PhasorDynamics/Objective/SignalObjective.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
@@ -102,6 +103,9 @@ namespace GridKit
         visit(std::type_identity<FunctionSignalSource<ScalarT, IdxT>>{},
               std::type_identity<FunctionSignalSourceData<RealT, IdxT>>{},
               FUNCTION_SIGNAL_SOURCE_MANIFEST);
+        visit(std::type_identity<SignalObjective<ScalarT, IdxT>>{},
+              std::type_identity<SignalObjectiveData<RealT, IdxT>>{},
+              SIGNAL_OBJECTIVE_MANIFEST);
       }
     };
   } // namespace PhasorDynamics

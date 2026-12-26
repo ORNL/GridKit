@@ -160,6 +160,7 @@ are specified:
   [SexsPti](Exciter/SEXS-PTI/README.md) | the SEXS-PTI simplified exciter model
   [Ieeest](Stabilizer/IEEEST/README.md) | the IEEEST stabilizer model
   [ConstantSignalSource](SignalSource/README.md) | Constant complex signal source
+  [SignalObjective](Objective/README.md) | Integrand of the objective in the deviation of a signal
 
 ### Subsystems
 

@@ -1,11 +1,17 @@
 #pragma once
 
+#include <concepts>
+#include <cstddef>
+#include <limits>
+#include <type_traits>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelData.hpp>
+#include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -15,8 +21,29 @@ namespace GridKit
   {
     using Log = ::GridKit::Utilities::Logger;
 
+    template <class scalar_type, typename index_type>
+    class Component;
+
+    /**
+     * @brief Layout of a component model: enumerations of its variables,
+     * parameters and derived constants, and `final`, so Enzyme calls the
+     * kernels directly
+     */
+    template <typename ModelT, typename ScalarT, typename IdxT>
+    concept ComponentKernels =
+        std::derived_from<ModelT, Component<ScalarT, IdxT>>
+        && std::is_final_v<ModelT>
+        && ModelData<typename ModelT::ModelDataT>
+        && Utilities::SizedEnum<typename ModelT::InternalVariablesT>
+        && Utilities::SizedEnum<typename ModelT::DerivedParametersT>;
+
     /**
      * @brief Component model implementation base class.
+     *
+     * The kernels read their arguments only: the internal variables `y` and
+     * their derivatives `yp`, the bus voltages `wb`, the signals `ws`, and the
+     * parameters `p`, which the derived constants follow. So all derivatives
+     * come from the kernels.
      */
     template <class scalar_type, typename index_type>
     class Component : public Model::Evaluator<scalar_type, index_type>
@@ -28,8 +55,6 @@ namespace GridKit
       using CsrMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using VectorT    = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
-
-      Component() = default;
 
       virtual ~Component()
       {
@@ -201,62 +226,81 @@ namespace GridKit
         return 0;
       }
 
+      //
+      // Kernels
+      //
+
       /**
-       * @brief Addresses of the real parameters, by `Parameters` value
+       * @brief Compute the derived constants
        *
-       * The entry of a flag, a selector or an unused parameter is null.
+       * @param[in,out] p - Parameters, which the derived constants follow
        */
-      virtual std::vector<RealT*> parameters()
-      {
-        return {};
-      }
-
-      /// Compute the constants derived from the parameters
-      virtual void setDerivedParameters()
+      virtual void setDerivedParameters([[maybe_unused]] ScalarT* p) const
       {
       }
 
+      /**
+       * @brief Residual `f` of the internal variables
+       */
+      virtual int evaluateInternalResidual([[maybe_unused]] const ScalarT* y,
+                                           [[maybe_unused]] const ScalarT* yp,
+                                           [[maybe_unused]] const ScalarT* wb,
+                                           [[maybe_unused]] const ScalarT* ws,
+                                           [[maybe_unused]] const ScalarT* p,
+                                           [[maybe_unused]] ScalarT*       f) const
+      {
+        return 0;
+      }
+
+      /**
+       * @brief Contributions `h` to the residuals of the buses, in port order
+       */
+      virtual int evaluateBusResidual([[maybe_unused]] const ScalarT* y,
+                                      [[maybe_unused]] const ScalarT* yp,
+                                      [[maybe_unused]] const ScalarT* wb,
+                                      [[maybe_unused]] const ScalarT* p,
+                                      [[maybe_unused]] ScalarT*       h) const
+      {
+        return 0;
+      }
+
+      /**
+       * @brief Contribution `g` to the integrand of the objective
+       */
+      virtual int evaluateInternalIntegrand([[maybe_unused]] const ScalarT* y,
+                                            [[maybe_unused]] const ScalarT* yp,
+                                            [[maybe_unused]] const ScalarT* wb,
+                                            [[maybe_unused]] const ScalarT* ws,
+                                            [[maybe_unused]] const ScalarT* p,
+                                            [[maybe_unused]] ScalarT*       g) const
+      {
+        return 0;
+      }
+
+      //
+      // Parameters
+      //
+
+      /// Number of parameters, without the derived constants
       IdxT sizeParams() override final
       {
-        return static_cast<IdxT>(parameters().size());
-      }
-
-      /// Copy the parameters to `param()`
-      void storeParameters()
-      {
-        param_.resize(sizeParams());
-        param_.setToZero();
-
-        auto* param = param_.getData();
-        for (const auto* parameter : parameters())
-        {
-          if (parameter != nullptr)
-          {
-            *param = *parameter;
-          }
-          ++param;
-        }
-        param_.setDataUpdated();
+        return size_params_;
       }
 
       /**
-       * @brief Set the parameters to `param()` and update their derived constants
+       * @brief Update the derived constants after a change of `param()`
        *
        * @pre No parameter changes to or from a value that disables a block of
        * its model. Such a change requires initialize().
        */
-      void applyParameters()
+      virtual void applyParameters()
       {
-        const auto* param = param_.getData();
-        for (auto* parameter : parameters())
-        {
-          if (parameter != nullptr)
-          {
-            *parameter = static_cast<RealT>(*param);
-          }
-          ++param;
-        }
-        setDerivedParameters();
+        setDerivedParameters(p_.getData());
+      }
+
+      void setParameterOffset(IdxT param_offset)
+      {
+        param_offset_ = param_offset;
       }
 
       /// Position of this component's first parameter in the system `param()`
@@ -265,20 +309,9 @@ namespace GridKit
         return param_offset_;
       }
 
-      /**
-       * @brief Bind the adjoint variables and integrand to the system vectors
-       *
-       * @param[in] yB           - System adjoint variables
-       * @param[in] gB           - System adjoint integrand
-       * @param[in] offset       - Position of this component's variables
-       * @param[in] param_offset - Position of this component's parameters
-       */
-      virtual void bindAdjoint(VectorT& yB, VectorT& gB, IdxT offset, IdxT param_offset)
-      {
-        param_offset_ = param_offset;
-        yB_.setData(yB.getData() + offset, size_, memory::HOST);
-        gB_.setData(gB.getData() + param_offset, sizeParams(), memory::HOST);
-      }
+      //
+      // Derivatives
+      //
 
       /// Entries of a sparse matrix, where repeated entries add
       struct CooEntries
@@ -288,6 +321,13 @@ namespace GridKit
           rows.push_back(row);
           cols.push_back(col);
           values.push_back(value);
+        }
+
+        void add(const CooEntries& other)
+        {
+          rows.insert(rows.end(), other.rows.begin(), other.rows.end());
+          cols.insert(cols.end(), other.cols.begin(), other.cols.end());
+          values.insert(values.end(), other.values.begin(), other.values.end());
         }
 
         void clear()
@@ -303,37 +343,82 @@ namespace GridKit
       };
 
       /**
-       * @brief Set the position of this component in the system adjoint Hessian,
-       * whose rows are y, yp, and the parameters with sensitivities
+       * @brief Set the position of this component in the system Hessian, whose
+       * rows are y, yp, and the parameters with sensitivities
        *
        * @param[in] yp_offset - Row of the first derivative
        * @param[in] param_indices - Row of each parameter, INVALID_INDEX without sensitivities
        */
-      void setAdjointHessianIndices(IdxT yp_offset, const std::vector<IdxT>& param_indices)
+      void setHessianIndices(IdxT yp_offset, const std::vector<IdxT>& param_indices)
       {
         yp_offset_     = yp_offset;
         param_indices_ = param_indices;
       }
 
-      /// Evaluate the Hessian of yB^T F in y, yp, and the parameters
-      virtual int evaluateAdjointHessian()
-      {
-        throw NotImplementedError(__func__);
-      }
+      /**
+       * @brief Evaluate dF/dp into `parameterJacobian()`
+       *
+       * @pre evaluateResidual() was called at the current variables.
+       */
+      virtual int evaluateParameterJacobian() = 0;
 
-      const CooEntries& getAdjointHessian() const
-      {
-        return adjoint_hessian_;
-      }
+      /**
+       * @brief Evaluate the Hessian of yB^T F - g into `hessian()`
+       *
+       * @pre evaluateResidual() was called at the current variables.
+       */
+      virtual int evaluateHessian() = 0;
 
-      /// Add -(dF/dp)^T yB to the adjoint integrand
-      int evaluateAdjointIntegrand() override
+      /**
+       * @brief Evaluate dg/dy and dg/dp into `integrandJacobian()` and
+       * `integrandParameterJacobian()`
+       *
+       * @pre evaluateResidual() was called at the current variables.
+       */
+      virtual int evaluateIntegrandJacobian()
       {
-        if (sizeParams() > 0)
-        {
-          throw NotImplementedError(__func__);
-        }
         return 0;
+      }
+
+      const CooEntries& parameterJacobian() const
+      {
+        return dfdp_;
+      }
+
+      const CooEntries& hessian() const
+      {
+        return hessian_;
+      }
+
+      const CooEntries& integrandJacobian() const
+      {
+        return dgdy_;
+      }
+
+      const CooEntries& integrandParameterJacobian() const
+      {
+        return dgdp_;
+      }
+
+      /// Number of contributions to the integrand of the objective
+      IdxT sizeQuadrature() override
+      {
+        return g_.getSize();
+      }
+
+      /// Evaluate the integrand at the bus voltages and signals of the last residual
+      int evaluateIntegrand() override
+      {
+        g_.setToZero();
+        evaluateInternalIntegrand(y_.getData(), yp_.getData(), wb_.getData(), ws_.getData(), p_.getData(), g_.getData());
+        g_.setDataUpdated();
+        return 0;
+      }
+
+      /// Bind the adjoint variables to the system vector
+      virtual void bindAdjoint(VectorT& yB, IdxT offset)
+      {
+        yB_.setData(yB.getData() + offset, size_, memory::HOST);
       }
 
       VectorT& yB() override
@@ -358,12 +443,12 @@ namespace GridKit
 
       VectorT& param() override
       {
-        return param_;
+        return p_;
       }
 
       const VectorT& param() const override
       {
-        return param_;
+        return p_;
       }
 
       VectorT& getIntegrand() override
@@ -451,7 +536,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set system frequency and power bases.
+       * @brief Set system frequency and power bases, and the derived constants.
        *
        * @param[in] freq_system_base - System frequency base in Hz.
        * @param[in] va_system_base - System power base in VA.
@@ -460,6 +545,7 @@ namespace GridKit
       {
         freq_system_base_ = freq_system_base;
         va_system_base_   = va_system_base;
+        setDerivedParameters(p_.getData());
       }
 
       virtual int setGridKitComponentID(IdxT) = 0;
@@ -488,6 +574,39 @@ namespace GridKit
       }
 
     protected:
+      /// A system, or a component without variables or kernels
+      Component() = default;
+
+      /// Sizes of `ModelT`, whose parameters are NaN until they are set
+      template <ComponentKernels<scalar_type, index_type> ModelT>
+      explicit Component(std::type_identity<ModelT>)
+        : size_(static_cast<IdxT>(Utilities::enum_size<typename ModelT::InternalVariablesT>())),
+          size_params_(static_cast<IdxT>(Utilities::enum_size<typename ModelT::ModelDataT::Parameters>()))
+      {
+        p_.resize(size_params_ + static_cast<IdxT>(Utilities::enum_size<typename ModelT::DerivedParametersT>()));
+        p_.setToConst(static_cast<ScalarT>(std::numeric_limits<RealT>::quiet_NaN()));
+      }
+
+      // Enzyme derivatives of the derived model
+
+      template <ComponentKernels<scalar_type, index_type> ModelT>
+      int evaluateJacobian(const ModelT& model);
+
+      template <ComponentKernels<scalar_type, index_type> ModelT>
+      int evaluateParameterJacobian(const ModelT& model);
+
+      template <ComponentKernels<scalar_type, index_type> ModelT>
+      int evaluateHessian(const ModelT& model);
+
+      template <ComponentKernels<scalar_type, index_type> ModelT>
+      int evaluateIntegrandJacobian(const ModelT& model);
+
+      template <ComponentKernels<scalar_type, index_type> ModelT>
+      void gatherIndices(const ModelT& model, IdxT* variables, IdxT* residuals) const;
+
+      template <ComponentKernels<scalar_type, index_type> ModelT>
+      void gather(ScalarT* z) const;
+
       /**
        * @brief Log every problem verify() reports.
        *
@@ -503,21 +622,18 @@ namespace GridKit
         return checks.passed();
       }
 
-      void setComponentBase(RealT va_component_base)
+      /// Convert a value on the system base to the base `mva`
+      template <typename ValueT, typename BaseT>
+      [[gnu::always_inline]] inline auto toComponentBase(const ValueT value, const BaseT mva) const
       {
-        va_component_base_ = va_component_base;
+        return value * (va_system_base_ / (mva * VA_PER_MVA));
       }
 
-      template <typename value_type>
-      value_type toComponentBase(value_type value) const
+      /// Convert a value on the base `mva` to the system base
+      template <typename ValueT, typename BaseT>
+      [[gnu::always_inline]] inline auto toSystemBase(const ValueT value, const BaseT mva) const
       {
-        return value * (va_system_base_ / va_component_base_);
-      }
-
-      template <typename value_type>
-      value_type toSystemBase(value_type value) const
-      {
-        return value * (va_component_base_ / va_system_base_);
+        return value * ((mva * VA_PER_MVA) / va_system_base_);
       }
 
       /**
@@ -757,6 +873,7 @@ namespace GridKit
       }
 
       IdxT              size_{0};
+      IdxT              size_params_{0};
       IdxT              nnz_{0};
       /// Global (system-level) variable indices
       std::vector<IdxT> variable_indices_;
@@ -788,11 +905,14 @@ namespace GridKit
       VectorT fB_;
       VectorT gB_;
 
-      VectorT              param_;
-      IdxT                 param_offset_{0};
-      IdxT                 yp_offset_{0};
-      std::vector<IdxT>    param_indices_;
-      CooEntries           adjoint_hessian_;
+      IdxT              param_offset_{0};
+      IdxT              yp_offset_{0};
+      std::vector<IdxT> param_indices_;
+      CooEntries        dfdp_;
+      CooEntries        hessian_;
+      CooEntries        dgdy_;
+      CooEntries        dgdp_;
+
       std::vector<ScalarT> param_up_{};
       std::vector<ScalarT> param_lo_{};
 
@@ -806,23 +926,21 @@ namespace GridKit
       VectorT           ws_;
       /// Global indices of attached external signals
       std::vector<IdxT> ws_indices_;
+      /// Parameters, then the derived constants
+      VectorT           p_;
 
       RealT time_{0};
       RealT alpha_{0};
 
       RealT freq_system_base_{60.0};
       RealT va_system_base_{100.0e6};
-      RealT va_component_base_{0};
+
+      static constexpr RealT VA_PER_MVA = 1.0e6;
 
       using NotImplementedError = GridKit::Utilities::NotImplementedError;
 
     public:
       // TODO: evaluate how this complies with xSDK guidelines
-
-      [[noreturn]] IdxT sizeQuadrature() override
-      {
-        throw NotImplementedError(__func__);
-      }
 
       [[noreturn]] VectorT& param_up() override
       {
@@ -844,17 +962,17 @@ namespace GridKit
         throw NotImplementedError(__func__);
       }
 
-      [[noreturn]] int evaluateIntegrand() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
       [[noreturn]] int initializeAdjoint() override
       {
         throw NotImplementedError(__func__);
       }
 
       [[noreturn]] int evaluateAdjointResidual() override
+      {
+        throw NotImplementedError(__func__);
+      }
+
+      [[noreturn]] int evaluateAdjointIntegrand() override
       {
         throw NotImplementedError(__func__);
       }

@@ -12,9 +12,6 @@ namespace GridKit
   {
     namespace Exciter
     {
-      /**
-       * @brief Report that a separate Jacobian is unavailable in the plain build.
-       */
       template <typename scalar_type, typename index_type>
       int Esdc1a<scalar_type, index_type>::evaluateJacobian()
       {
@@ -22,22 +19,16 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Adjoint integrand evaluation not implemented
-       */
       template <typename scalar_type, typename index_type>
-      int Esdc1a<scalar_type, index_type>::evaluateAdjointIntegrand()
+      int Esdc1a<scalar_type, index_type>::evaluateParameterJacobian()
       {
-        return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
+        throw Utilities::NotImplementedError(__func__);
       }
 
-      /**
-       * @brief Adjoint integrand evaluation not implemented
-       */
       template <typename scalar_type, typename index_type>
-      int Esdc1a<scalar_type, index_type>::evaluateAdjointHessian()
+      int Esdc1a<scalar_type, index_type>::evaluateHessian()
       {
-        return Component<scalar_type, index_type>::evaluateAdjointHessian();
+        throw Utilities::NotImplementedError(__func__);
       }
 
       template class Esdc1a<double, long int>;

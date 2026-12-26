@@ -23,7 +23,7 @@ namespace GridKit
       using SignalNodeT = SignalNode<ScalarT, IdxT>;
 
       /// Link a signal variable, providing its index to the signal node.
-      void link(ScalarT* signal_var, IdxT* global_index, RealT* parameter = nullptr)
+      void link(ScalarT* signal_var, IdxT* global_index, ScalarT* parameter = nullptr)
       {
         assert(this->connected());
         this->signal_node_->link(signal_var, global_index, parameter);

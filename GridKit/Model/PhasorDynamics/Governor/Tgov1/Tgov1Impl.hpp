@@ -36,9 +36,6 @@ namespace GridKit
           const ModelDataT& data)
       {
         initializeParameters(data);
-
-        size_ = 3;
-        setDerivedParameters();
       }
 
       /**
@@ -56,14 +53,39 @@ namespace GridKit
 
         const Model::ParameterReader reader(data, "Tgov1");
 
-        Trate_ = reader.readReal(Parameter::Trate).value_or(Trate_);
-        R_     = reader.readReal(Parameter::R).value_or(R_);
-        Pvmin_ = reader.readReal(Parameter::Pvmin).value_or(Pvmin_);
-        Pvmax_ = reader.readReal(Parameter::Pvmax).value_or(Pvmax_);
-        T1_    = reader.readNonNegative(Parameter::T1).value_or(T1_);
-        T2_    = reader.readReal(Parameter::T2).value_or(T2_);
-        T3_    = reader.readNonNegative(Parameter::T3).value_or(T3_);
-        Dt_    = reader.readReal(Parameter::Dt).value_or(Dt_);
+        ScalarT* p = p_.getData();
+
+        p[static_cast<size_t>(Parameter::Trate)] = reader.readReal(Parameter::Trate).value_or(100.0);
+        p[static_cast<size_t>(Parameter::R)]     = reader.readReal(Parameter::R).value_or(0.05);
+        p[static_cast<size_t>(Parameter::Pvmin)] = reader.readReal(Parameter::Pvmin).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Parameter::Pvmax)] = reader.readReal(Parameter::Pvmax).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Parameter::T1)]    = reader.readNonNegative(Parameter::T1).value_or(0.5);
+        p[static_cast<size_t>(Parameter::T2)]    = reader.readReal(Parameter::T2).value_or(2.5);
+        p[static_cast<size_t>(Parameter::T3)]    = reader.readNonNegative(Parameter::T3).value_or(7.5);
+        p[static_cast<size_t>(Parameter::Dt)]    = reader.readReal(Parameter::Dt).value_or(ZERO<RealT>);
+
+        if (p[static_cast<size_t>(Tgov1Parameters::T1)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(Tgov1Parameters::T3)] < TIME_CONSTANT_MINIMUM)
+        {
+          static std::atomic<bool> time_constant_warning_flag_{false};
+          if (!time_constant_warning_flag_.exchange(true))
+          {
+            logTimeConstantWarning();
+          }
+        }
+
+        setDerivedParameters(p);
+      }
+
+      /**
+       * @brief Raise the time constants to their minimum
+       */
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline void Tgov1<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+      {
+        const ScalarT minimum{TIME_CONSTANT_MINIMUM};
+        p[static_cast<size_t>(Tgov1Parameters::T1)] = std::max(p[static_cast<size_t>(Tgov1Parameters::T1)], minimum);
+        p[static_cast<size_t>(Tgov1Parameters::T3)] = std::max(p[static_cast<size_t>(Tgov1Parameters::T3)], minimum);
       }
 
       /**
@@ -77,24 +99,6 @@ namespace GridKit
       {
         Log::warning() << "Tgov1: T1 and T3 below " << TIME_CONSTANT_MINIMUM
                        << " s are raised to that floor\n";
-      }
-
-      template <typename scalar_type, typename index_type>
-      void Tgov1<scalar_type, index_type>::setDerivedParameters()
-      {
-        if (T1_ < TIME_CONSTANT_MINIMUM || T3_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        T1_ = std::max(T1_, TIME_CONSTANT_MINIMUM);
-        T3_ = std::max(T3_, TIME_CONSTANT_MINIMUM);
-
-        this->setComponentBase(Trate_ * static_cast<RealT>(1.0e6));
       }
 
       /**
@@ -157,12 +161,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks Tgov1<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Trate = static_cast<RealT>(p[static_cast<size_t>(Tgov1Parameters::Trate)]);
+        const RealT R     = static_cast<RealT>(p[static_cast<size_t>(Tgov1Parameters::R)]);
+        const RealT Pvmax = static_cast<RealT>(p[static_cast<size_t>(Tgov1Parameters::Pvmax)]);
+        const RealT Pvmin = static_cast<RealT>(p[static_cast<size_t>(Tgov1Parameters::Pvmin)]);
+
         Model::ConfigurationChecks checks("Tgov1");
 
-        checks.check(Trate_ > ZERO<RealT>, "Trate must be positive");
+        checks.check(Trate > ZERO<RealT>, "Trate must be positive");
         checks.check(va_system_base_ > ZERO<RealT>, "system power base must be positive");
-        checks.check(R_ != ZERO<RealT>, "R must be nonzero");
-        checks.check(Pvmin_ <= Pvmax_, "Pvmin must be less than or equal to Pvmax");
+        checks.check(R != ZERO<RealT>, "R must be nonzero");
+        checks.check(Pvmin <= Pvmax, "Pvmin must be less than or equal to Pvmax");
         checks.check(ports_.out.template get<Tgov1SignalOutputs::pmech>().connected(),
                      "pmech output signal must be assigned");
 
@@ -188,6 +199,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::initialize()
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Trate = static_cast<RealT>(p[static_cast<size_t>(Tgov1Parameters::Trate)]);
+        const RealT R     = static_cast<RealT>(p[static_cast<size_t>(Tgov1Parameters::R)]);
+        const RealT Pvmax = static_cast<RealT>(p[static_cast<size_t>(Tgov1Parameters::Pvmax)]);
+        const RealT Pvmin = static_cast<RealT>(p[static_cast<size_t>(Tgov1Parameters::Pvmin)]);
+        const RealT Dt    = static_cast<RealT>(p[static_cast<size_t>(Tgov1Parameters::Dt)]);
+
         if (!this->verifyAndLog())
         {
           Log::error() << "Tgov1: cannot initialize with invalid configuration\n";
@@ -207,13 +226,13 @@ namespace GridKit
         }
 
         const ScalarT pmech0 = y[PM];
-        const ScalarT pm0    = this->toComponentBase(pmech0);
-        const ScalarT pv0    = pm0 + Dt_ * omega0;
-        const ScalarT pref   = this->toSystemBase(omega0 + R_ * pv0);
+        const ScalarT pm0    = this->toComponentBase(pmech0, Trate);
+        const ScalarT pv0    = pm0 + Dt * omega0;
+        const ScalarT pref   = this->toSystemBase(omega0 + R * pv0, Trate);
 
         const RealT pv0_value       = static_cast<RealT>(pv0);
         const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
-        if (pv0_value < Pvmin_ - limit_tolerance || pv0_value > Pvmax_ + limit_tolerance)
+        if (pv0_value < Pvmin - limit_tolerance || pv0_value > Pvmax + limit_tolerance)
         {
           Log::error() << "Tgov1: initial valve position is outside [Pvmin, Pvmax]. "
                           "Check initial dispatch and valve limits\n";
@@ -283,8 +302,18 @@ namespace GridKit
           const ScalarT*                  yp,
           [[maybe_unused]] const ScalarT* wb,
           const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT*                  p,
+          ScalarT*                        f) const
       {
+        const ScalarT Trate = p[static_cast<size_t>(Tgov1Parameters::Trate)];
+        const ScalarT R     = p[static_cast<size_t>(Tgov1Parameters::R)];
+        const ScalarT T1    = p[static_cast<size_t>(Tgov1Parameters::T1)];
+        const ScalarT T2    = p[static_cast<size_t>(Tgov1Parameters::T2)];
+        const ScalarT T3    = p[static_cast<size_t>(Tgov1Parameters::T3)];
+        const ScalarT Pvmax = p[static_cast<size_t>(Tgov1Parameters::Pvmax)];
+        const ScalarT Pvmin = p[static_cast<size_t>(Tgov1Parameters::Pvmin)];
+        const ScalarT Dt    = p[static_cast<size_t>(Tgov1Parameters::Dt)];
+
         const auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
         const auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);
         const auto PM    = static_cast<size_t>(Tgov1InternalVariables::PM);
@@ -300,12 +329,12 @@ namespace GridKit
         const ScalarT pv_dot    = yp[PV];
 
         const ScalarT omega = ws[DELTAOMEGA];
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
-        const ScalarT pturb = Math::leadlag(pv, xturb, T2_, T3_);
+        const ScalarT pref  = this->toComponentBase(ws[PREF], Trate);
+        const ScalarT pturb = Math::leadlag(pv, xturb, T2, T3);
 
-        f[XTURB] = -xturb_dot + (pv - xturb) / T3_;
-        f[PV]    = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R_, Pvmin_, Pvmax_) / T1_;
-        f[PM]    = -this->toComponentBase(pmech) + pturb - Dt_ * omega;
+        f[XTURB] = -xturb_dot + (pv - xturb) / T3;
+        f[PV]    = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R, Pvmin, Pvmax) / T1;
+        f[PM]    = -this->toComponentBase(pmech, Trate) + pturb - Dt * omega;
 
         return 0;
       }
@@ -363,7 +392,7 @@ namespace GridKit
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
         auto*       f  = f_.getData();
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        evaluateInternalResidual(y, yp, nullptr, ws, p_.getData(), f);
 
         f_.setDataUpdated();
 

@@ -37,11 +37,11 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Regca<scalar_type, index_type>::Regca(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
+        : ComponentT(std::type_identity<Regca>{}),
+          monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<RegcaInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
@@ -61,37 +61,6 @@ namespace GridKit
         Log::warning() << "Regca: Tg and TM below " << TIME_CONSTANT_MINIMUM
                        << " s are raised to that floor to keep the current-control "
                        << "and voltage-sensor lags well posed\n";
-      }
-
-      /**
-       * @brief Resolve parameter-derived constants and limiter selections.
-       *
-       * The time constants are raised to the well-posedness floor. Complementary
-       * LVPL masks keep the residual branchless.
-       */
-      template <typename scalar_type, typename index_type>
-      void Regca<scalar_type, index_type>::setDerivedParameters()
-      {
-        if (Tg_ < TIME_CONSTANT_MINIMUM || TM_ < TIME_CONSTANT_MINIMUM)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        Tg_          = std::max(Tg_, TIME_CONSTANT_MINIMUM);
-        TM_          = std::max(TM_, TIME_CONSTANT_MINIMUM);
-        use_lvpl_    = ZERO<RealT>;
-        bypass_lvpl_ = ONE<RealT>;
-        if (sL_)
-        {
-          use_lvpl_    = ONE<RealT>;
-          bypass_lvpl_ = ZERO<RealT>;
-        }
-
-        this->setComponentBase(mva_base_ * static_cast<RealT>(1.0e6));
       }
 
       /**
@@ -168,23 +137,54 @@ namespace GridKit
         const Model::ParameterReader    parameters(data, "Regca");
         const Model::InitialValueReader initial_values(data, "Regca");
 
-        ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
-        mva_base_ = parameters.readReal(Params::mva).value_or(mva_base_);
-        Tg_       = parameters.readNonNegative(Params::Tg).value_or(Tg_);
-        TM_       = parameters.readNonNegative(Params::TM).value_or(TM_);
-        Rqmax_    = parameters.readReal(Params::Rqmax).value_or(Rqmax_);
-        Rqmin_    = parameters.readReal(Params::Rqmin).value_or(Rqmin_);
-        Rpmax_    = parameters.readReal(Params::Rpmax).value_or(Rpmax_);
-        sL_       = parameters.readBool(Params::sL).value_or(sL_);
-        IL1_      = parameters.readReal(Params::IL1).value_or(IL1_);
-        VL0_      = parameters.readReal(Params::VL0).value_or(VL0_);
-        VL1_      = parameters.readReal(Params::VL1).value_or(VL1_);
-        VA0_      = parameters.readReal(Params::VA0).value_or(VA0_);
-        VA1_      = parameters.readReal(Params::VA1).value_or(VA1_);
-        Vhvmax_   = parameters.readReal(Params::Vhvmax).value_or(Vhvmax_);
+        ir_ = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_ = initial_values.readReal(InitialValue::ii).value_or(ii_);
 
-        setDerivedParameters();
+        ScalarT* p = p_.getData();
+
+        p[static_cast<size_t>(Params::mva)]    = parameters.readReal(Params::mva).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Tg)]     = parameters.readNonNegative(Params::Tg).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::TM)]     = parameters.readNonNegative(Params::TM).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Rqmax)]  = parameters.readReal(Params::Rqmax).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Rqmin)]  = parameters.readReal(Params::Rqmin).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Rpmax)]  = parameters.readReal(Params::Rpmax).value_or(ZERO<RealT>);
+        sL_                                    = parameters.readBool(Params::sL).value_or(sL_);
+        p[static_cast<size_t>(Params::IL1)]    = parameters.readReal(Params::IL1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::VL0)]    = parameters.readReal(Params::VL0).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::VL1)]    = parameters.readReal(Params::VL1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::VA0)]    = parameters.readReal(Params::VA0).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::VA1)]    = parameters.readReal(Params::VA1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Vhvmax)] = parameters.readReal(Params::Vhvmax).value_or(ZERO<RealT>);
+
+        use_lvpl_    = static_cast<RealT>(sL_);
+        bypass_lvpl_ = ONE<RealT> - use_lvpl_;
+
+        if (p[static_cast<size_t>(RegcaParameters::Tg)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(RegcaParameters::TM)] < TIME_CONSTANT_MINIMUM)
+        {
+          static std::atomic<bool> time_constant_warning_flag_{false};
+          if (!time_constant_warning_flag_.exchange(true))
+          {
+            logTimeConstantWarning();
+          }
+        }
+
+        setDerivedParameters(p);
+      }
+
+      /**
+       * @brief Raise the time constants to their minimum
+       */
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline void Regca<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+      {
+        const ScalarT minimum{TIME_CONSTANT_MINIMUM};
+        p[static_cast<size_t>(RegcaParameters::Tg)] = std::max(p[static_cast<size_t>(RegcaParameters::Tg)], minimum);
+        p[static_cast<size_t>(RegcaParameters::TM)] = std::max(p[static_cast<size_t>(RegcaParameters::TM)], minimum);
+
+        ScalarT* d = p + Utilities::enum_size<RegcaParameters>();
+
+        d[static_cast<size_t>(RegcaDerivedParameters::k_base)] = this->toComponentBase(ONE<RealT>, p[static_cast<size_t>(RegcaParameters::mva)]);
       }
 
       /**
@@ -313,15 +313,26 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks Regca<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Rpmax  = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::Rpmax)]);
+        const RealT IL1    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::IL1)]);
+        const RealT VL0    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::VL0)]);
+        const RealT VL1    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::VL1)]);
+        const RealT VA0    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::VA0)]);
+        const RealT VA1    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::VA1)]);
+        const RealT Vhvmax = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::Vhvmax)]);
+        const RealT mva    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::mva)]);
+
         Model::ConfigurationChecks checks("Regca");
 
         bus_ports_.verify(checks);
 
-        checks.check(mva_base_ > ZERO<RealT>, "mva must be positive");
-        checks.check(Rpmax_ >= ZERO<RealT>, "Rpmax must be non-negative");
-        checks.check(IL1_ >= ZERO<RealT>, "IL1 must be non-negative");
-        checks.check(ZERO<RealT> <= VL0_ && VL0_ < VL1_, "VL0/VL1 must satisfy 0 <= VL0 < VL1");
-        checks.check(ZERO<RealT> <= VA0_ && VA0_ < VA1_ && VA1_ < Vhvmax_,
+        checks.check(mva > ZERO<RealT>, "mva must be positive");
+        checks.check(Rpmax >= ZERO<RealT>, "Rpmax must be non-negative");
+        checks.check(IL1 >= ZERO<RealT>, "IL1 must be non-negative");
+        checks.check(ZERO<RealT> <= VL0 && VL0 < VL1, "VL0/VL1 must satisfy 0 <= VL0 < VL1");
+        checks.check(ZERO<RealT> <= VA0 && VA0 < VA1 && VA1 < Vhvmax,
                      "VA0/VA1/Vhvmax must satisfy 0 <= VA0 < VA1 < Vhvmax");
 
         if (ports_.in.template get<RegcaSignalInputs::ipcmd>())
@@ -361,6 +372,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::initialize()
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Rqmax  = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::Rqmax)]);
+        const RealT Rqmin  = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::Rqmin)]);
+        const RealT IL1    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::IL1)]);
+        const RealT VL0    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::VL0)]);
+        const RealT VL1    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::VL1)]);
+        const RealT VA0    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::VA0)]);
+        const RealT VA1    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::VA1)]);
+        const RealT Vhvmax = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::Vhvmax)]);
+        const RealT mva    = static_cast<RealT>(p[static_cast<size_t>(RegcaParameters::mva)]);
+
         const auto VM      = static_cast<size_t>(RegcaInternalVariables::VM);
         const auto IQ      = static_cast<size_t>(RegcaInternalVariables::IQ);
         const auto IP      = static_cast<size_t>(RegcaInternalVariables::IP);
@@ -382,30 +405,30 @@ namespace GridKit
           Log::error() << "Regca: terminal voltage magnitude must be positive at initialization\n";
           return 1;
         }
-        if (vt < VA1_)
+        if (vt < VA1)
         {
           Log::error()
               << "Regca: terminal voltage magnitude must be at least VA1 at initialization\n";
           return 1;
         }
-        if (vt >= Vhvmax_)
+        if (vt >= Vhvmax)
         {
           Log::error()
               << "Regca: terminal voltage magnitude must be below Vhvmax at initialization\n";
           return 1;
         }
 
-        const ScalarT ir = static_cast<ScalarT>(ir_);
-        const ScalarT ii = static_cast<ScalarT>(ii_);
-        const ScalarT p  = vr * ir + vi * ii;
-        const ScalarT q  = vi * ir - vr * ii;
+        const ScalarT ir      = static_cast<ScalarT>(ir_);
+        const ScalarT ii      = static_cast<ScalarT>(ii_);
+        const ScalarT pbranch = vr * ir + vi * ii;
+        const ScalarT qbranch = vi * ir - vr * ii;
 
         // Resolve the component-base active current through the LVACM
         // network-interface gain.
-        const ScalarT lvacm = Math::linseg(vt, VA0_, VA1_, ONE<RealT>);
-        const ScalarT ip    = this->toComponentBase(p / vt) / lvacm;
-        const ScalarT il    = Math::linseg(vt, VL0_, VL1_, IL1_)
-                           + KL_ * Math::ramp(vt - VL1_);
+        const ScalarT lvacm = Math::linseg(vt, VA0, VA1, ONE<RealT>);
+        const ScalarT ip    = this->toComponentBase(pbranch / vt, mva) / lvacm;
+        const ScalarT il    = Math::linseg(vt, VL0, VL1, IL1)
+                           + KL_ * Math::ramp(vt - VL1);
 
         if (sL_ && ip > il)
         {
@@ -415,9 +438,9 @@ namespace GridKit
         const ScalarT ipcmd = ip;
 
         // Invert the HVRCM ceiling and preserve Q.
-        const RealT   margin  = Vhvmax_ - static_cast<RealT>(vt);
+        const RealT   margin  = Vhvmax - static_cast<RealT>(vt);
         const ScalarT iqextra = static_cast<ScalarT>(margin - iramp(margin));
-        const ScalarT qnet    = this->toComponentBase(q / vt);
+        const ScalarT qnet    = this->toComponentBase(qbranch / vt, mva);
         const ScalarT iqcmd   = qnet + iqextra;
 
         y[VM]      = vt;
@@ -428,20 +451,20 @@ namespace GridKit
         y[IL]      = il;
         y[IR]      = ir;
         y[II]      = ii;
-        y[PBR]     = p;
-        y[QBR]     = q;
+        y[PBR]     = pbranch;
+        y[QBR]     = qbranch;
 
-        ipcmd_set_ = static_cast<RealT>(this->toSystemBase(ipcmd));
-        iqcmd_set_ = static_cast<RealT>(this->toSystemBase(iqcmd));
+        ipcmd_set_ = static_cast<RealT>(this->toSystemBase(ipcmd, mva));
+        iqcmd_set_ = static_cast<RealT>(this->toSystemBase(iqcmd, mva));
 
         // The sign of the initial reactive power selects the recovery-rate limit.
         use_rqmax_ = ZERO<RealT>;
         use_rqmin_ = ZERO<RealT>;
-        if (q > EPSILON && Rqmax_ > ZERO<RealT>)
+        if (qbranch > EPSILON && Rqmax > ZERO<RealT>)
         {
           use_rqmax_ = ONE<RealT>;
         }
-        else if (q < -EPSILON && Rqmin_ < ZERO<RealT>)
+        else if (qbranch < -EPSILON && Rqmin < ZERO<RealT>)
         {
           use_rqmin_ = ONE<RealT>;
         }
@@ -515,8 +538,25 @@ namespace GridKit
           const ScalarT* yp,
           const ScalarT* wb,
           const ScalarT* ws,
-          ScalarT*       f)
+          const ScalarT* p,
+          ScalarT*       f) const
       {
+        const ScalarT* d = p + Utilities::enum_size<RegcaParameters>();
+
+        const ScalarT Tg     = p[static_cast<size_t>(RegcaParameters::Tg)];
+        const ScalarT TM     = p[static_cast<size_t>(RegcaParameters::TM)];
+        const ScalarT Rqmax  = p[static_cast<size_t>(RegcaParameters::Rqmax)];
+        const ScalarT Rqmin  = p[static_cast<size_t>(RegcaParameters::Rqmin)];
+        const ScalarT Rpmax  = p[static_cast<size_t>(RegcaParameters::Rpmax)];
+        const ScalarT IL1    = p[static_cast<size_t>(RegcaParameters::IL1)];
+        const ScalarT VL0    = p[static_cast<size_t>(RegcaParameters::VL0)];
+        const ScalarT VL1    = p[static_cast<size_t>(RegcaParameters::VL1)];
+        const ScalarT VA0    = p[static_cast<size_t>(RegcaParameters::VA0)];
+        const ScalarT VA1    = p[static_cast<size_t>(RegcaParameters::VA1)];
+        const ScalarT Vhvmax = p[static_cast<size_t>(RegcaParameters::Vhvmax)];
+
+        const ScalarT k_base = d[static_cast<size_t>(RegcaDerivedParameters::k_base)];
+
         const auto VM      = static_cast<size_t>(RegcaInternalVariables::VM);
         const auto IQ      = static_cast<size_t>(RegcaInternalVariables::IQ);
         const auto IP      = static_cast<size_t>(RegcaInternalVariables::IP);
@@ -549,27 +589,27 @@ namespace GridKit
         const ScalarT vr = wb[0];
         const ScalarT vi = wb[1];
 
-        const ScalarT ipcmd = this->toComponentBase(ws[IPCMD]);
-        const ScalarT iqcmd = this->toComponentBase(ws[IQCMD]);
+        const ScalarT ipcmd = k_base * ws[IPCMD];
+        const ScalarT iqcmd = k_base * ws[IQCMD];
 
         // Form the unconstrained current derivatives, then apply the REGCA
         // recovery rate limits in p.u./s.
-        const ScalarT fq = (iqcmd - iq) / Tg_;
-        const ScalarT fp = (ipcmd - ip) / Tg_;
+        const ScalarT fq = (iqcmd - iq) / Tg;
+        const ScalarT fp = (ipcmd - ip) / Tg;
 
         // At zero initial Q both corrections vanish, leaving fq unrestricted.
-        const ScalarT iq_rate = fq + use_rqmax_ * (Math::min(fq, Rqmax_) - fq)
-                                + use_rqmin_ * (Math::max(fq, Rqmin_) - fq);
-        const ScalarT fp_limited = rrpwr(ip, fp, Rpmax_);
+        const ScalarT iq_rate = fq + use_rqmax_ * (Math::min(fq, Rqmax) - fq)
+                                + use_rqmin_ * (Math::max(fq, Rqmin) - fq);
+        const ScalarT fp_limited = rrpwr(ip, fp, Rpmax);
 
         // The LVPL ceiling moves with sensed voltage. Its rate is the exact
         // chain rule (inside() is the linseg slope mask and ramp' = sigmoid);
         // a pinned Ip tracks the moving ceiling.
-        const ScalarT vm_rate = (vt - vm) / TM_;
-        const ScalarT il_rate = (IL1_ / (VL1_ - VL0_) * Math::inside(vm, VL0_, VL1_)
-                                 + KL_ * Math::sigmoid(vm - VL1_))
+        const ScalarT vm_rate = (vt - vm) / TM;
+        const ScalarT il_rate = (IL1 / (VL1 - VL0) * Math::inside(vm, VL0, VL1)
+                                 + KL_ * Math::sigmoid(vm - VL1))
                                 * vm_rate;
-        const ScalarT lvacm = Math::linseg(vt, VA0_, VA1_, ONE<RealT>);
+        const ScalarT lvacm = Math::linseg(vt, VA0, VA1, ONE<RealT>);
         const ScalarT qnet  = iq - iqextra;
 
         f[VM] = -vm_dot + vm_rate;
@@ -577,11 +617,11 @@ namespace GridKit
         f[IP] = -ip_dot + bypass_lvpl_ * fp_limited
                 + use_lvpl_ * awmax(ip, fp_limited, il, il_rate);
         f[VT]      = -vt * vt + vr * vr + vi * vi;
-        f[IR]      = -this->toComponentBase(vt * ir) + vi * qnet + vr * ip * lvacm;
-        f[II]      = -this->toComponentBase(vt * ii) - vr * qnet + vi * ip * lvacm;
-        f[IQEXTRA] = -Math::min(iqextra, Vhvmax_ - vt);
-        f[IL]      = -il + Math::linseg(vm, VL0_, VL1_, IL1_)
-                + KL_ * Math::ramp(vm - VL1_);
+        f[IR]      = -k_base * vt * ir + vi * qnet + vr * ip * lvacm;
+        f[II]      = -k_base * vt * ii - vr * qnet + vi * ip * lvacm;
+        f[IQEXTRA] = -Math::min(iqextra, Vhvmax - vt);
+        f[IL]      = -il + Math::linseg(vm, VL0, VL1, IL1)
+                + KL_ * Math::ramp(vm - VL1);
         f[PBR] = -pbr + vr * ir + vi * ii;
         f[QBR] = -qbr + vi * ir - vr * ii;
 
@@ -603,7 +643,8 @@ namespace GridKit
           const ScalarT*                  y,
           [[maybe_unused]] const ScalarT* yp,
           [[maybe_unused]] const ScalarT* wb,
-          ScalarT*                        h)
+          [[maybe_unused]] const ScalarT* p,
+          ScalarT*                        h) const
       {
         const auto IR = static_cast<size_t>(RegcaInternalVariables::IR);
         const auto II = static_cast<size_t>(RegcaInternalVariables::II);
@@ -675,8 +716,8 @@ namespace GridKit
         auto*       f  = f_.getData();
         auto*       h  = h_.getData();
 
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        evaluateBusResidual(y, yp, wb, h);
+        evaluateInternalResidual(y, yp, wb, ws, p_.getData(), f);
+        evaluateBusResidual(y, yp, wb, p_.getData(), h);
         f_.setDataUpdated();
 
         Ir() += h[0];

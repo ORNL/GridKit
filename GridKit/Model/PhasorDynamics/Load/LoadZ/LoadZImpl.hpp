@@ -22,18 +22,41 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     LoadZ<scalar_type, index_type>::LoadZ(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
+      : ComponentT(std::type_identity<LoadZ>{}),
+        monitor_(std::make_unique<MonitorT>(data))
+    {
+      initializeParameters(data);
+      initializeMonitor();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void LoadZ<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
       using Parameter = typename ModelDataT::Parameters;
 
       const Model::ParameterReader reader(data, "LoadZ");
 
-      R_ = reader.readReal(Parameter::R).value_or(R_);
-      X_ = reader.readReal(Parameter::X).value_or(X_);
+      ScalarT* p = p_.getData();
 
-      size_ = 2;
-      setDerivedParameters();
-      initializeMonitor();
+      p[static_cast<size_t>(Parameter::R)] = reader.readReal(Parameter::R).value_or(0.1);
+      p[static_cast<size_t>(Parameter::X)] = reader.readReal(Parameter::X).value_or(0.01);
+
+      setDerivedParameters(p);
+    }
+
+    /**
+     * @brief Compute the admittance
+     */
+    template <typename scalar_type, typename index_type>
+    __attribute__((always_inline)) inline void LoadZ<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+    {
+      ScalarT* d = p + Utilities::enum_size<LoadZParameters>();
+
+      const ScalarT R = p[static_cast<size_t>(LoadZParameters::R)];
+      const ScalarT X = p[static_cast<size_t>(LoadZParameters::X)];
+
+      d[static_cast<size_t>(LoadZDerivedParameters::g)] = R / (R * R + X * X);
+      d[static_cast<size_t>(LoadZDerivedParameters::b)] = -X / (R * R + X * X);
     }
 
     template <typename scalar_type, typename index_type>
@@ -91,10 +114,16 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::initialize()
     {
+      const ScalarT* p = p_.getData();
+      const ScalarT* d = p + Utilities::enum_size<LoadZParameters>();
+
+      const RealT g = static_cast<RealT>(d[static_cast<size_t>(LoadZDerivedParameters::g)]);
+      const RealT b = static_cast<RealT>(d[static_cast<size_t>(LoadZDerivedParameters::b)]);
+
       ScalarT vr = Vr();
       ScalarT vi = Vi();
-      ScalarT ir = -(g_ * vr - b_ * vi);
-      ScalarT ii = -(b_ * vr + g_ * vi);
+      ScalarT ir = -(g * vr - b * vi);
+      ScalarT ii = -(b * vr + g * vi);
 
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
@@ -156,7 +185,8 @@ namespace GridKit
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
         [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+        [[maybe_unused]] const ScalarT* p,
+        ScalarT*                        h) const
     {
       const ScalarT Ir = y[0];
       const ScalarT Ii = y[1];
@@ -175,14 +205,21 @@ namespace GridKit
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
         const ScalarT*                  wb,
-        ScalarT*                        f)
+        [[maybe_unused]] const ScalarT* ws,
+        const ScalarT*                  p,
+        ScalarT*                        f) const
     {
+      const ScalarT* d = p + Utilities::enum_size<LoadZParameters>();
+
+      const ScalarT g = d[static_cast<size_t>(LoadZDerivedParameters::g)];
+      const ScalarT b = d[static_cast<size_t>(LoadZDerivedParameters::b)];
+
       const ScalarT Vr = wb[0];
       const ScalarT Vi = wb[1];
       const ScalarT Ir = y[0];
       const ScalarT Ii = y[1];
-      f[0]             = Ir + g_ * Vr - b_ * Vi;
-      f[1]             = Ii + b_ * Vr + g_ * Vi;
+      f[0]             = Ir + g * Vr - b * Vi;
+      f[1]             = Ii + b * Vr + g * Vi;
 
       return 0;
     }
@@ -202,8 +239,8 @@ namespace GridKit
       const auto* yp = yp_.getData();
       auto*       f  = f_.getData();
       auto*       h  = h_.getData();
-      evaluateInternalResidual(y, yp, wb, f);
-      evaluateBusResidual(y, yp, wb, h);
+      evaluateInternalResidual(y, yp, wb, nullptr, p_.getData(), f);
+      evaluateBusResidual(y, yp, wb, p_.getData(), h);
       Ir() += h[0];
       Ii() += h[1];
       if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
@@ -213,17 +250,6 @@ namespace GridKit
       f_.setDataUpdated();
 
       return 0;
-    }
-
-    /**
-     * @brief Derived parameters
-     *
-     */
-    template <typename scalar_type, typename index_type>
-    void LoadZ<scalar_type, index_type>::setDerivedParameters()
-    {
-      b_ = -X_ / (R_ * R_ + X_ * X_);
-      g_ = R_ / (R_ * R_ + X_ * X_);
     }
 
     template <typename scalar_type, typename index_type>

@@ -82,18 +82,7 @@ namespace GridKit
 
         try
         {
-          auto data = PhasorDynamics::parseSystemModelData(case_file);
-
-          // Initial state from the sibling state file, where the case has one
-          std::filesystem::path state_file = case_file;
-          state_file.replace_extension().replace_extension(".state.json");
-          if (std::filesystem::exists(state_file))
-          {
-            PhasorDynamics::applyState(state_file, data);
-          }
-
-          // No monitor output
-          data.monitor_sink.clear();
+          const auto data = parseCase(case_file);
 
           // Jacobian via Enzyme
           JacobianT enzyme_jacobian = EnzymeJacobian(data);
@@ -115,6 +104,73 @@ namespace GridKit
         }
 
         return success.report(("jacobian " + case_name).c_str());
+      }
+
+      /**
+       * @brief Checks the derivatives of the system residual in all parameters
+       * of the case in `case_file`, away from its initial state.
+       */
+      TestOutcome parameterJacobian(const std::filesystem::path& case_file)
+      {
+        TestStatus success = true;
+
+        const std::string case_name = case_file.stem().stem().string();
+
+        try
+        {
+          const auto data = parseCase(case_file);
+
+          PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
+          system.allocate();
+          perturbVariables(system);
+          system.evaluateResidual();
+          system.evaluateParameterJacobian();
+
+          JacobianT   enzyme(system.size());
+          const auto& entries = system.parameterJacobian();
+          for (size_t i = 0; i < entries.values.size(); ++i)
+          {
+            enzyme[entries.rows[i]][entries.cols[i]] += entries.values[i];
+          }
+
+          PhasorDynamics::SystemModel<DependencyTracking::Variable, IdxT> tracked(data);
+          tracked.allocate();
+          tracked.initialize();
+          perturbVariables(tracked);
+
+          // The parameters follow y and yp
+          const size_t offset = 2 * tracked.size();
+          for (IdxT i = 0; i < tracked.sizeParams(); ++i)
+          {
+            tracked.param().getData()[i].setVariableNumber(offset + i);
+          }
+          tracked.applyParameters();
+          tracked.evaluateResidual();
+
+          for (IdxT row = 0; row < system.size(); ++row)
+          {
+            for (const auto& [index, derivative] : tracked.getResidual().getData()[row].getDependencies())
+            {
+              if (index >= offset)
+              {
+                success *= isEqual(enzyme[row][index - offset], derivative, PARAMETER_TOLERANCE);
+                enzyme[row].erase(index - offset);
+              }
+            }
+            // An entry without a dependency is zero
+            for (const auto& [index, derivative] : enzyme[row])
+            {
+              success *= isEqual(derivative, ZERO<RealT>, PARAMETER_TOLERANCE);
+            }
+          }
+        }
+        catch (const std::exception& error)
+        {
+          Log::error() << case_name << ": " << error.what() << '\n';
+          success = false;
+        }
+
+        return success.report(("parameterJacobian " + case_name).c_str());
       }
 
       /**
@@ -189,6 +245,40 @@ namespace GridKit
       }
 
     private:
+      static constexpr RealT PARAMETER_TOLERANCE = 1.0e-10;
+
+      static ModelDataT parseCase(const std::filesystem::path& case_file)
+      {
+        auto data = PhasorDynamics::parseSystemModelData(case_file);
+
+        // Initial state from the sibling state file, where the case has one
+        std::filesystem::path state_file = case_file;
+        state_file.replace_extension().replace_extension(".state.json");
+        if (std::filesystem::exists(state_file))
+        {
+          PhasorDynamics::applyState(state_file, data);
+        }
+
+        // No monitor output
+        data.monitor_sink.clear();
+        return data;
+      }
+
+      /// Move the variables off the steady state, so that all terms have derivatives
+      template <typename SystemT>
+      static void perturbVariables(SystemT& system)
+      {
+        constexpr RealT  STEP   = 0.01;
+        constexpr size_t PERIOD = 5;
+
+        for (IdxT i = 0; i < system.size(); ++i)
+        {
+          const RealT change        = STEP * static_cast<RealT>(i % PERIOD);
+          system.y().getData()[i]  += change;
+          system.yp().getData()[i] += change;
+        }
+      }
+
       JacobianT DependencyTrackingJacobian(const ModelDataT& data)
       {
         PhasorDynamics::SystemModel<DependencyTracking::Variable, IdxT> system(data);

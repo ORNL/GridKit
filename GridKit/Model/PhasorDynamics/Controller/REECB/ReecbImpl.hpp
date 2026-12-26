@@ -48,11 +48,11 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Reecb<scalar_type, index_type>::Reecb(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
+        : ComponentT(std::type_identity<Reecb>{}),
+          monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<ReecbInternalVariables>());
       }
 
       /**
@@ -141,20 +141,49 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks Reecb<scalar_type, index_type>::verify() const
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Trv   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Trv)]);
+        const RealT Tp    = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Tp)]);
+        const RealT Vref0 = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vref0)]);
+        const RealT Vdip  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vdip)]);
+        const RealT Vup   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vup)]);
+        const RealT dbd1  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::dbd1)]);
+        const RealT dbd2  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::dbd2)]);
+        const RealT kqv   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::kqv)]);
+        const RealT Iql1  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Iql1)]);
+        const RealT Iqh1  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Iqh1)]);
+        const RealT Qmax  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Qmax)]);
+        const RealT Qmin  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Qmin)]);
+        const RealT Kqp   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Kqp)]);
+        const RealT Kqi   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Kqi)]);
+        const RealT Vmax  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vmax)]);
+        const RealT Vmin  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vmin)]);
+        const RealT Kvp   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Kvp)]);
+        const RealT Kvi   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Kvi)]);
+        const RealT Tiq   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Tiq)]);
+        const RealT Tpord = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Tpord)]);
+        const RealT dPmax = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::dPmax)]);
+        const RealT dPmin = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::dPmin)]);
+        const RealT Pmax  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Pmax)]);
+        const RealT Pmin  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Pmin)]);
+        const RealT Imax  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Imax)]);
+        const RealT mva   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::mva)]);
+
         Model::ConfigurationChecks checks("Reecb");
 
         bus_ports_.verify(checks);
 
-        const bool valid_component_base = std::isfinite(va_component_base_)
-                                          && va_component_base_ > ZERO<RealT>;
+        const bool valid_component_base = std::isfinite(mva)
+                                          && mva > ZERO<RealT>;
         const bool valid_system_base = std::isfinite(va_system_base_)
                                        && va_system_base_ > ZERO<RealT>;
         checks.check(valid_component_base, "component power base must be finite and positive");
         checks.check(valid_system_base, "system power base must be finite and positive");
         if (valid_component_base && valid_system_base)
         {
-          const RealT system_to_component = va_system_base_ / va_component_base_;
-          const RealT component_to_system = va_component_base_ / va_system_base_;
+          const RealT system_to_component = this->toComponentBase(ONE<RealT>, mva);
+          const RealT component_to_system = this->toSystemBase(ONE<RealT>, mva);
           checks.check(std::isfinite(system_to_component)
                            && system_to_component > ZERO<RealT>
                            && std::isfinite(component_to_system)
@@ -162,70 +191,70 @@ namespace GridKit
                        "system/component power-base conversion ratios must be finite and positive");
         }
 
-        checks.check(std::isfinite(Trv_), "Trv must be finite");
-        checks.check(std::isfinite(Tp_), "Tp must be finite");
-        checks.check(std::isfinite(Vref0_), "Vref0 must be finite");
+        checks.check(std::isfinite(Trv), "Trv must be finite");
+        checks.check(std::isfinite(Tp), "Tp must be finite");
+        checks.check(std::isfinite(Vref0), "Vref0 must be finite");
 
-        const bool finite_voltage_thresholds = std::isfinite(Vdip_) && std::isfinite(Vup_);
+        const bool finite_voltage_thresholds = std::isfinite(Vdip) && std::isfinite(Vup);
         checks.check(finite_voltage_thresholds, "Vdip and Vup must be finite");
         if (finite_voltage_thresholds)
         {
-          checks.check(Vdip_ < Vup_, "Vdip must be less than Vup");
+          checks.check(Vdip < Vup, "Vdip must be less than Vup");
         }
 
-        const bool finite_voltage_deadband = std::isfinite(dbd1_) && std::isfinite(dbd2_);
+        const bool finite_voltage_deadband = std::isfinite(dbd1) && std::isfinite(dbd2);
         checks.check(finite_voltage_deadband, "dbd1 and dbd2 must be finite");
         if (finite_voltage_deadband)
         {
-          checks.check(dbd1_ <= ZERO<RealT> && ZERO<RealT> <= dbd2_, "dbd1 <= 0 <= dbd2 is required");
+          checks.check(dbd1 <= ZERO<RealT> && ZERO<RealT> <= dbd2, "dbd1 <= 0 <= dbd2 is required");
         }
 
-        checks.check(std::isfinite(kqv_) && kqv_ >= ZERO<RealT>, "kqv must be finite and non-negative");
+        checks.check(std::isfinite(kqv) && kqv >= ZERO<RealT>, "kqv must be finite and non-negative");
 
-        const bool finite_injection_limits = std::isfinite(Iql1_) && std::isfinite(Iqh1_);
+        const bool finite_injection_limits = std::isfinite(Iql1) && std::isfinite(Iqh1);
         checks.check(finite_injection_limits, "Iql1 and Iqh1 must be finite");
         if (finite_injection_limits)
         {
-          checks.check(Iql1_ <= Iqh1_, "Iql1 must be less than or equal to Iqh1");
+          checks.check(Iql1 <= Iqh1, "Iql1 must be less than or equal to Iqh1");
         }
 
-        const bool finite_reactive_limits = std::isfinite(Qmin_) && std::isfinite(Qmax_);
+        const bool finite_reactive_limits = std::isfinite(Qmin) && std::isfinite(Qmax);
         checks.check(finite_reactive_limits, "Qmin and Qmax must be finite");
         if (finite_reactive_limits)
         {
-          checks.check(Qmin_ <= Qmax_, "Qmin must be less than or equal to Qmax");
+          checks.check(Qmin <= Qmax, "Qmin must be less than or equal to Qmax");
         }
 
-        checks.check(std::isfinite(Kqp_) && Kqp_ >= ZERO<RealT>, "Kqp must be finite and non-negative");
-        checks.check(std::isfinite(Kqi_) && Kqi_ >= ZERO<RealT>, "Kqi must be finite and non-negative");
+        checks.check(std::isfinite(Kqp) && Kqp >= ZERO<RealT>, "Kqp must be finite and non-negative");
+        checks.check(std::isfinite(Kqi) && Kqi >= ZERO<RealT>, "Kqi must be finite and non-negative");
 
-        const bool finite_voltage_limits = std::isfinite(Vmin_) && std::isfinite(Vmax_);
+        const bool finite_voltage_limits = std::isfinite(Vmin) && std::isfinite(Vmax);
         checks.check(finite_voltage_limits, "Vmin and Vmax must be finite");
         if (finite_voltage_limits)
         {
-          checks.check(Vmin_ <= Vmax_, "Vmin must be less than or equal to Vmax");
+          checks.check(Vmin <= Vmax, "Vmin must be less than or equal to Vmax");
         }
 
-        checks.check(std::isfinite(Kvp_) && Kvp_ >= ZERO<RealT>, "Kvp must be finite and non-negative");
-        checks.check(std::isfinite(Kvi_) && Kvi_ >= ZERO<RealT>, "Kvi must be finite and non-negative");
-        checks.check(std::isfinite(Tiq_), "Tiq must be finite");
-        checks.check(std::isfinite(Tpord_), "Tpord must be finite");
+        checks.check(std::isfinite(Kvp) && Kvp >= ZERO<RealT>, "Kvp must be finite and non-negative");
+        checks.check(std::isfinite(Kvi) && Kvi >= ZERO<RealT>, "Kvi must be finite and non-negative");
+        checks.check(std::isfinite(Tiq), "Tiq must be finite");
+        checks.check(std::isfinite(Tpord), "Tpord must be finite");
 
-        const bool finite_ramp_limits = std::isfinite(dPmin_) && std::isfinite(dPmax_);
+        const bool finite_ramp_limits = std::isfinite(dPmin) && std::isfinite(dPmax);
         checks.check(finite_ramp_limits, "dPmin and dPmax must be finite");
         if (finite_ramp_limits)
         {
-          checks.check(dPmin_ < ZERO<RealT> && ZERO<RealT> < dPmax_, "dPmin < 0 < dPmax is required");
+          checks.check(dPmin < ZERO<RealT> && ZERO<RealT> < dPmax, "dPmin < 0 < dPmax is required");
         }
 
-        const bool finite_active_limits = std::isfinite(Pmin_) && std::isfinite(Pmax_);
+        const bool finite_active_limits = std::isfinite(Pmin) && std::isfinite(Pmax);
         checks.check(finite_active_limits, "Pmin and Pmax must be finite");
         if (finite_active_limits)
         {
-          checks.check(Pmin_ <= Pmax_, "Pmin must be less than or equal to Pmax");
+          checks.check(Pmin <= Pmax, "Pmin must be less than or equal to Pmax");
         }
 
-        checks.check(std::isfinite(Imax_) && Imax_ > ZERO<RealT>, "Imax must be finite and positive");
+        checks.check(std::isfinite(Imax) && Imax > ZERO<RealT>, "Imax must be finite and positive");
 
         auto check_optional_signal = [&]<ReecbSignalInputs variable>(const char* name)
         {
@@ -303,6 +332,29 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       bool Reecb<scalar_type, index_type>::buildInitialPoint(InitialPoint& point)
       {
+        const ScalarT* p = p_.getData();
+
+        const RealT Vref0 = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vref0)]);
+        const RealT Vdip  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vdip)]);
+        const RealT Vup   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vup)]);
+        const RealT dbd1  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::dbd1)]);
+        const RealT dbd2  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::dbd2)]);
+        const RealT kqv   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::kqv)]);
+        const RealT Iql1  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Iql1)]);
+        const RealT Iqh1  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Iqh1)]);
+        const RealT Qmax  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Qmax)]);
+        const RealT Qmin  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Qmin)]);
+        const RealT Kqp   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Kqp)]);
+        const RealT Kqi   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Kqi)]);
+        const RealT Vmax  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vmax)]);
+        const RealT Vmin  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Vmin)]);
+        const RealT Kvp   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Kvp)]);
+        const RealT Kvi   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Kvi)]);
+        const RealT Pmax  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Pmax)]);
+        const RealT Pmin  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Pmin)]);
+        const RealT Imax  = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::Imax)]);
+        const RealT mva   = static_cast<RealT>(p[static_cast<size_t>(ReecbParameters::mva)]);
+
         const auto VMEAS  = static_cast<size_t>(ReecbInternalVariables::VMEAS);
         const auto PMEAS  = static_cast<size_t>(ReecbInternalVariables::PMEAS);
         const auto XPIQ   = static_cast<size_t>(ReecbInternalVariables::XPIQ);
@@ -336,16 +388,16 @@ namespace GridKit
 
         const RealT ipcmd0_system = static_cast<RealT>(y[IPCMD]);
         const RealT iqcmd0_system = static_cast<RealT>(y[IQCMD]);
-        const RealT ipcmd0        = this->toComponentBase(ipcmd0_system);
-        const RealT iqcmd0        = this->toComponentBase(iqcmd0_system);
+        const RealT ipcmd0        = this->toComponentBase(ipcmd0_system, mva);
+        const RealT iqcmd0        = this->toComponentBase(iqcmd0_system, mva);
         const RealT vr0           = static_cast<RealT>(Vr());
         const RealT vi0           = static_cast<RealT>(Vi());
         const RealT vt0           = std::sqrt(vr0 * vr0 + vi0 * vi0);
         const RealT vmeas0        = vt0;
         const RealT vmeas_safe0   = Math::max(vmeas0, VMEAS_MINIMUM);
 
-        RealT pe0_system   = this->toSystemBase(ipcmd0 * vmeas_safe0);
-        RealT qgen0_system = this->toSystemBase(iqcmd0 * vmeas_safe0);
+        RealT pe0_system   = this->toSystemBase(ipcmd0 * vmeas_safe0, mva);
+        RealT qgen0_system = this->toSystemBase(iqcmd0 * vmeas_safe0, mva);
 
         if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
         {
@@ -356,12 +408,12 @@ namespace GridKit
           qgen0_system = static_cast<RealT>(qgen_port.readSignal());
         }
 
-        const RealT pmeas0 = this->toComponentBase(pe0_system);
-        const RealT qgen0  = this->toComponentBase(qgen0_system);
+        const RealT pmeas0 = this->toComponentBase(pe0_system, mva);
+        const RealT qgen0  = this->toComponentBase(qgen0_system, mva);
         RealT       vref0  = vmeas0;
         if (Vref0_given_)
         {
-          vref0 = Vref0_;
+          vref0 = Vref0;
         }
 
         if (!std::isfinite(vr0) || !std::isfinite(vi0) || !std::isfinite(vt0) || !std::isfinite(vmeas_safe0)
@@ -383,22 +435,22 @@ namespace GridKit
           return false;
         }
 
-        const RealT verr0 = Math::deadband2(vref0 - vmeas0, dbd1_, dbd2_);
-        const RealT iqv0  = Math::clamp(kqv_ * verr0, Iql1_, Iqh1_);
+        const RealT verr0 = Math::deadband2(vref0 - vmeas0, dbd1, dbd2);
+        const RealT iqv0  = Math::clamp(kqv * verr0, Iql1, Iqh1);
 
         RealT high0 = std::abs(iqcmd0);
         if (Pqflag_)
         {
           high0 = ipcmd0;
         }
-        const RealT ilcap0 = sqrtramp(circleSquare(Imax_, high0));
+        const RealT ilcap0 = sqrtramp(circleSquare(Imax, high0));
 
-        RealT iqmax0 = Imax_;
+        RealT iqmax0 = Imax;
         RealT ipmax0 = ilcap0;
         if (Pqflag_)
         {
           iqmax0 = ilcap0;
-          ipmax0 = Imax_;
+          ipmax0 = Imax;
         }
 
         RealT ipraw0 = ZERO<RealT>;
@@ -412,19 +464,19 @@ namespace GridKit
 
         const RealT iqctl0 = iqraw0 - iqv0;
         const RealT pord0  = vmeas_safe0 * ipraw0;
-        if (pord0 < Pmin_ - INITIALIZATION_TOLERANCE || pord0 > Pmax_ + INITIALIZATION_TOLERANCE)
+        if (pord0 < Pmin - INITIALIZATION_TOLERANCE || pord0 > Pmax + INITIALIZATION_TOLERANCE)
         {
           Log::error() << "Reecb: initial active-power order is outside [Pmin, Pmax]\n";
           return false;
         }
-        const RealT pref0_system = this->toSystemBase(pord0);
+        const RealT pref0_system = this->toSystemBase(pord0, mva);
 
         RealT qtarget0 = ZERO<RealT>;
         if (!QFlag_)
         {
           qtarget0 = iqctl0 * vmeas_safe0;
         }
-        else if (VFlag_ && !iclamp(qgen0, Qmin_, Qmax_, qtarget0))
+        else if (VFlag_ && !iclamp(qgen0, Qmin, Qmax, qtarget0))
         {
           Log::error() << "Reecb: initial reactive power cannot be reproduced within [Qmin, Qmax]\n";
           return false;
@@ -436,7 +488,7 @@ namespace GridKit
 
         if (QFlag_ && !VFlag_)
         {
-          if (!iclamp(vmeas0, Vmin_, Vmax_, qext0_port))
+          if (!iclamp(vmeas0, Vmin, Vmax, qext0_port))
           {
             Log::error() << "Reecb: initial terminal voltage cannot be reproduced within [Vmin, Vmax]\n";
             return false;
@@ -462,24 +514,24 @@ namespace GridKit
         }
         else
         {
-          qext0_port = this->toSystemBase(qtarget0);
-          qref0      = this->toComponentBase(qext0_port);
+          qext0_port = this->toSystemBase(qtarget0, mva);
+          qref0      = this->toComponentBase(qext0_port, mva);
         }
 
-        const RealT eq0   = Math::clamp(qref0, Qmin_, Qmax_) - qgen0;
+        const RealT eq0   = Math::clamp(qref0, Qmin, Qmax) - qgen0;
         RealT       xpiq0 = ZERO<RealT>;
         if (QFlag_ && VFlag_)
         {
           RealT vpiq_input0 = ZERO<RealT>;
-          if (!iclamp(vmeas0, Vmin_, Vmax_, vpiq_input0))
+          if (!iclamp(vmeas0, Vmin, Vmax, vpiq_input0))
           {
             Log::error() << "Reecb: initial terminal voltage cannot be reproduced within [Vmin, Vmax]\n";
             return false;
           }
-          xpiq0 = vpiq_input0 - Kqp_ * eq0;
+          xpiq0 = vpiq_input0 - Kqp * eq0;
         }
 
-        const RealT vpiq0 = Math::clamp(Kqp_ * eq0 + xpiq0, Vmin_, Vmax_);
+        const RealT vpiq0 = Math::clamp(Kqp * eq0 + xpiq0, Vmin, Vmax);
         RealT       epiv0 = ZERO<RealT>;
         RealT       qv0   = ZERO<RealT>;
         RealT       xpiv0 = ZERO<RealT>;
@@ -492,12 +544,12 @@ namespace GridKit
           }
           else
           {
-            epiv0 = Math::clamp(qext0_port, Vmin_, Vmax_) - vmeas0;
+            epiv0 = Math::clamp(qext0_port, Vmin, Vmax) - vmeas0;
           }
 
           if (iqmax0 <= INITIALIZATION_TOLERANCE)
           {
-            xpiv0 = -Kvp_ * epiv0;
+            xpiv0 = -Kvp * epiv0;
           }
           else
           {
@@ -507,7 +559,7 @@ namespace GridKit
               Log::error() << "Reecb: voltage-controller current cannot be reproduced by its limiter\n";
               return false;
             }
-            xpiv0 = iqctl_input0 - Kvp_ * epiv0;
+            xpiv0 = iqctl_input0 - Kvp * epiv0;
           }
         }
         else
@@ -515,22 +567,22 @@ namespace GridKit
           qv0 = qref0 / vmeas_safe0;
         }
 
-        const RealT sdip0  = Math::inside(vt0, Vdip_, Vup_);
+        const RealT sdip0  = Math::inside(vt0, Vdip, Vup);
         RealT       qrate0 = ZERO<RealT>;
         if (QFlag_ && VFlag_)
         {
-          qrate0 = sdip0 * Math::antiwindup(Kqp_ * eq0 + xpiq0, Kqi_ * eq0, Vmin_, Vmax_);
+          qrate0 = sdip0 * Math::antiwindup(Kqp * eq0 + xpiq0, Kqi * eq0, Vmin, Vmax);
         }
 
-        const ScalarT vstate0{Kvp_ * epiv0 + xpiv0};
-        const ScalarT vderiv0{Kvi_ * epiv0};
+        const ScalarT vstate0{Kvp * epiv0 + xpiv0};
+        const ScalarT vderiv0{Kvi * epiv0};
         RealT         vrate0 = ZERO<RealT>;
         if (QFlag_)
         {
           vrate0 = sdip0 * static_cast<RealT>(awband(vstate0, vderiv0, ScalarT{iqmax0}));
         }
 
-        const RealT iqbase0     = Math::clamp(Kvp_ * epiv0 + xpiv0, -iqmax0, iqmax0);
+        const RealT iqbase0     = Math::clamp(Kvp * epiv0 + xpiv0, -iqmax0, iqmax0);
         RealT       iqraw_check = qv0 + iqv0;
         if (QFlag_)
         {
@@ -618,7 +670,7 @@ namespace GridKit
 
         if (!Vref0_given_)
         {
-          Vref0_ = point.vref;
+          p_.getData()[static_cast<size_t>(ReecbParameters::Vref0)] = point.vref;
         }
 
         pe_set_     = static_cast<RealT>(point.signals[PE]);
@@ -769,7 +821,7 @@ namespace GridKit
         wb[0]    = Vr();
         wb[1]    = Vi();
 
-        evaluateInternalResidual(y_.getData(), yp_.getData(), wb, ws, f_.getData());
+        evaluateInternalResidual(y_.getData(), yp_.getData(), wb, ws, p_.getData(), f_.getData());
         f_.setDataUpdated();
         return 0;
       }
@@ -804,8 +856,39 @@ namespace GridKit
           const ScalarT* yp,
           const ScalarT* wb,
           const ScalarT* ws,
-          ScalarT*       f)
+          const ScalarT* p,
+          ScalarT*       f) const
       {
+        const ScalarT* d = p + Utilities::enum_size<ReecbParameters>();
+
+        const ScalarT Trv   = p[static_cast<size_t>(ReecbParameters::Trv)];
+        const ScalarT Tp    = p[static_cast<size_t>(ReecbParameters::Tp)];
+        const ScalarT Vref0 = p[static_cast<size_t>(ReecbParameters::Vref0)];
+        const ScalarT Vdip  = p[static_cast<size_t>(ReecbParameters::Vdip)];
+        const ScalarT Vup   = p[static_cast<size_t>(ReecbParameters::Vup)];
+        const ScalarT dbd1  = p[static_cast<size_t>(ReecbParameters::dbd1)];
+        const ScalarT dbd2  = p[static_cast<size_t>(ReecbParameters::dbd2)];
+        const ScalarT kqv   = p[static_cast<size_t>(ReecbParameters::kqv)];
+        const ScalarT Iql1  = p[static_cast<size_t>(ReecbParameters::Iql1)];
+        const ScalarT Iqh1  = p[static_cast<size_t>(ReecbParameters::Iqh1)];
+        const ScalarT Qmax  = p[static_cast<size_t>(ReecbParameters::Qmax)];
+        const ScalarT Qmin  = p[static_cast<size_t>(ReecbParameters::Qmin)];
+        const ScalarT Kqp   = p[static_cast<size_t>(ReecbParameters::Kqp)];
+        const ScalarT Kqi   = p[static_cast<size_t>(ReecbParameters::Kqi)];
+        const ScalarT Vmax  = p[static_cast<size_t>(ReecbParameters::Vmax)];
+        const ScalarT Vmin  = p[static_cast<size_t>(ReecbParameters::Vmin)];
+        const ScalarT Kvp   = p[static_cast<size_t>(ReecbParameters::Kvp)];
+        const ScalarT Kvi   = p[static_cast<size_t>(ReecbParameters::Kvi)];
+        const ScalarT Tiq   = p[static_cast<size_t>(ReecbParameters::Tiq)];
+        const ScalarT Tpord = p[static_cast<size_t>(ReecbParameters::Tpord)];
+        const ScalarT dPmax = p[static_cast<size_t>(ReecbParameters::dPmax)];
+        const ScalarT dPmin = p[static_cast<size_t>(ReecbParameters::dPmin)];
+        const ScalarT Pmax  = p[static_cast<size_t>(ReecbParameters::Pmax)];
+        const ScalarT Pmin  = p[static_cast<size_t>(ReecbParameters::Pmin)];
+        const ScalarT Imax  = p[static_cast<size_t>(ReecbParameters::Imax)];
+
+        const ScalarT k_base = d[static_cast<size_t>(ReecbDerivedParameters::k_base)];
+
         const auto VMEAS  = static_cast<size_t>(ReecbInternalVariables::VMEAS);
         const auto PMEAS  = static_cast<size_t>(ReecbInternalVariables::PMEAS);
         const auto XPIQ   = static_cast<size_t>(ReecbInternalVariables::XPIQ);
@@ -868,48 +951,48 @@ namespace GridKit
         const ScalarT vr = wb[0];
         const ScalarT vi = wb[1];
 
-        const ScalarT pe     = this->toComponentBase(ws[PE]);
-        const ScalarT qgen   = this->toComponentBase(ws[QGEN]);
+        const ScalarT pe     = k_base * ws[PE];
+        const ScalarT qgen   = k_base * ws[QGEN];
         const ScalarT extref = ws[QEXT];
         const ScalarT pfaref = ws[PFAREF];
-        const ScalarT pref   = this->toComponentBase(ws[PREF]);
-        const ScalarT iqcmd  = this->toComponentBase(iqcmd_system);
-        const ScalarT ipcmd  = this->toComponentBase(ipcmd_system);
+        const ScalarT pref   = k_base * ws[PREF];
+        const ScalarT iqcmd  = k_base * iqcmd_system;
+        const ScalarT ipcmd  = k_base * ipcmd_system;
 
-        const ScalarT verr        = Math::deadband2(Vref0_ - vmeas, dbd1_, dbd2_);
-        const ScalarT q_pi_state  = Kqp_ * eq + xpiq;
-        const ScalarT v_pi_state  = Kvp_ * epiv + xpiv;
-        const ScalarT fpord       = (pref - pord) / Tpord_;
+        const ScalarT verr        = Math::deadband2(Vref0 - vmeas, dbd1, dbd2);
+        const ScalarT q_pi_state  = Kqp * eq + xpiq;
+        const ScalarT v_pi_state  = Kvp * epiv + xpiv;
+        const ScalarT fpord       = (pref - pord) / Tpord;
         // Select before the factored square to avoid 0 * inf on the inactive path.
-        const ScalarT high        = pq_on_ * ipcmd + pq_off_ * iqcmd;
-        const ScalarT capacity    = sqrtramp(circleSquare(Imax_, high));
-        const ScalarT iq_limit    = pq_on_ * capacity + pq_off_ * Imax_;
-        const ScalarT ip_limit    = pq_on_ * Imax_ + pq_off_ * capacity;
-        const ScalarT q_pi_rate   = q_pi_on_ * sdip * Math::antiwindup(q_pi_state, Kqi_ * eq, Vmin_, Vmax_);
-        const ScalarT v_pi_rate   = q_on_ * sdip * awband(v_pi_state, Kvi_ * epiv, iq_limit);
-        const ScalarT qv_rate     = q_off_ * sdip * (qref / vsafe - qv) / Tiq_;
-        const ScalarT pord_rate   = sdip * Math::antiwindup(pord, rpord, Pmin_, Pmax_);
-        const ScalarT iqv_target  = Math::clamp(kqv_ * verr, Iql1_, Iqh1_);
+        const ScalarT high        = k_base * (pq_on_ * ipcmd_system + pq_off_ * iqcmd_system);
+        const ScalarT capacity    = sqrtramp(circleSquare(Imax, high));
+        const ScalarT iq_limit    = pq_on_ * capacity + pq_off_ * Imax;
+        const ScalarT ip_limit    = pq_on_ * Imax + pq_off_ * capacity;
+        const ScalarT q_pi_rate   = q_pi_on_ * sdip * Math::antiwindup(q_pi_state, Kqi * eq, Vmin, Vmax);
+        const ScalarT v_pi_rate   = q_on_ * sdip * awband(v_pi_state, Kvi * epiv, iq_limit);
+        const ScalarT qv_rate     = q_off_ * sdip * (qref / vsafe - qv) / Tiq;
+        const ScalarT pord_rate   = sdip * Math::antiwindup(pord, rpord, Pmin, Pmax);
+        const ScalarT iqv_target  = Math::clamp(kqv * verr, Iql1, Iqh1);
         // The Volt/VAr channel is a system-base reactive power unless
         // direct-voltage mode selects it as a terminal-voltage reference,
         // which takes no power-base conversion.
-        const ScalarT qref_target = q_ref_on_ * (pf_on_ * pmeas * std::tan(pfaref) + pf_off_ * this->toComponentBase(extref));
+        const ScalarT qref_target = q_ref_on_ * (pf_on_ * pmeas * std::tan(pfaref) + pf_off_ * k_base * extref);
 
-        f[VMEAS]  = -vmeas_dot + (vt - vmeas) / Trv_;
-        f[PMEAS]  = -pmeas_dot + (pe - pmeas) / Tp_;
+        f[VMEAS]  = -vmeas_dot + (vt - vmeas) / Trv;
+        f[PMEAS]  = -pmeas_dot + (pe - pmeas) / Tp;
         f[XPIQ]   = -xpiq_dot + q_pi_rate;
         f[XPIV]   = -xpiv_dot + v_pi_rate;
         f[QV]     = -qv_dot + qv_rate;
         f[PORD]   = -pord_dot + pord_rate;
         f[VT]     = -vt * vt + vr * vr + vi * vi;
         f[VSAFE]  = -vsafe + Math::max(vmeas, VMEAS_MINIMUM);
-        f[SDIP]   = -sdip + Math::inside(vt, Vdip_, Vup_);
+        f[SDIP]   = -sdip + Math::inside(vt, Vdip, Vup);
         f[IQV]    = -iqv + iqv_target;
         f[QREF]   = -qref + qref_target;
-        f[EQ]     = -eq + Math::clamp(qref, Qmin_, Qmax_) - qgen;
-        f[VPIQ]   = -vpiq + Math::clamp(q_pi_state, Vmin_, Vmax_);
-        f[EPIV]   = -epiv + q_pi_on_ * vpiq + v_ref_on_ * Math::clamp(extref, Vmin_, Vmax_) - q_on_ * vmeas;
-        f[RPORD]  = -rpord + aslew(fpord, dPmin_, dPmax_);
+        f[EQ]     = -eq + Math::clamp(qref, Qmin, Qmax) - qgen;
+        f[VPIQ]   = -vpiq + Math::clamp(q_pi_state, Vmin, Vmax);
+        f[EPIV]   = -epiv + q_pi_on_ * vpiq + v_ref_on_ * Math::clamp(extref, Vmin, Vmax) - q_on_ * vmeas;
+        f[RPORD]  = -rpord + aslew(fpord, dPmin, dPmax);
         f[ILCAP]  = -ilcap + capacity;
         f[IQMAX]  = -iqmax + iq_limit;
         f[IPMAX]  = -ipmax + ip_limit;
@@ -935,7 +1018,7 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       [[gnu::always_inline]] inline scalar_type
-      Reecb<scalar_type, index_type>::aslew(ScalarT rate, RealT lower, RealT upper)
+      Reecb<scalar_type, index_type>::aslew(ScalarT rate, ScalarT lower, ScalarT upper)
       {
         assert(lower < ZERO<RealT> && ZERO<RealT> < upper);
         return rate
@@ -971,10 +1054,8 @@ namespace GridKit
        * @brief Smooth nonnegative root of a current-circle squared radius
        *
        * Softens both the hinge and root so the current-circle row remains
-       * differentiable as the circle opens and closes. The scaled norm replaces
-       * `std::hypot`, which is unavailable for dependency-tracking scalars, and
-       * avoids squaring a large argument. The conjugate avoids subtractive
-       * cancellation without branching on the differentiable value.
+       * differentiable as the circle opens and closes. `std::hypot` avoids
+       * squaring a large argument.
        *
        * @tparam ValueT Differentiable scalar or plain real.
        * @param[in] x Argument.
@@ -985,22 +1066,8 @@ namespace GridKit
       [[gnu::always_inline]] inline ValueT
       Reecb<scalar_type, index_type>::sqrtramp(ValueT x)
       {
-        const RealT root_width = ONE<RealT> / Math::MU<RealT>;
-        const RealT knee       = CURRENT_CIRCLE_KNEE;
-
-        const ValueT absolute    = std::abs(x);
-        const ValueT normalizer  = absolute + knee;
-        const ValueT scaled_x    = absolute / normalizer;
-        const ValueT scaled_knee = knee / normalizer;
-        const ValueT magnitude   = normalizer
-                                 * std::sqrt(scaled_x * scaled_x
-                                             + scaled_knee * scaled_knee);
-        const ValueT half_sum = HALF<RealT> * magnitude
-                                + HALF<RealT> * absolute;
-        const ValueT conjugate = QUARTER<RealT> * knee * (knee / half_sum);
-        const ValueT hinged    = HALF<RealT> * x
-                              + HALF<RealT> * absolute
-                              + conjugate;
+        const RealT  root_width = ONE<RealT> / Math::MU<RealT>;
+        const ValueT hinged     = HALF<RealT> * (x + std::hypot(x, CURRENT_CIRCLE_KNEE));
         // Divide through by MU to avoid overflow for large finite circles.
         return hinged / std::sqrt(hinged + root_width * root_width);
       }
@@ -1015,29 +1082,11 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       template <typename ValueT>
       [[gnu::always_inline]] inline ValueT
-      Reecb<scalar_type, index_type>::circleSquare(RealT limit, ValueT high)
+      Reecb<scalar_type, index_type>::circleSquare(ValueT limit, ValueT high)
       {
         return ((HALF<RealT> * limit - HALF<RealT> * high)
                 * (HALF<RealT> * limit + HALF<RealT> * high))
                * FOUR<RealT>;
-      }
-
-      /**
-       * @brief Floor one explicit controller lag
-       *
-       * A value below 1 ms is raised and reported through the return value,
-       * preserving an explicit Hessenberg residual and avoiding division by
-       * zero.
-       *
-       * @param[in,out] value Time constant to floor.
-       * @return true when the value was raised to the floor.
-       */
-      template <typename scalar_type, typename index_type>
-      bool Reecb<scalar_type, index_type>::floorTimeConstant(RealT& value)
-      {
-        const bool raised = value < TIME_CONSTANT_MINIMUM;
-        value             = std::max(value, TIME_CONSTANT_MINIMUM);
-        return raised;
       }
 
       /**
@@ -1055,44 +1104,41 @@ namespace GridKit
 
         const Model::ParameterReader reader(data, "Reecb");
 
-        Vref0_given_ = false;
-
         // A missing rating leaves the zero component base that verify() rejects
-        mva_base_ = reader.readReal(Params::mva).value_or(mva_base_);
 
-        PfFlag_ = reader.readBool(Params::PfFlag).value_or(PfFlag_);
-        VFlag_  = reader.readBool(Params::VFlag).value_or(VFlag_);
-        QFlag_  = reader.readBool(Params::QFlag).value_or(QFlag_);
-        Pqflag_ = reader.readBool(Params::Pqflag).value_or(Pqflag_);
-        Trv_    = reader.readNonNegative(Params::Trv).value_or(Trv_);
-        Tp_     = reader.readNonNegative(Params::Tp).value_or(Tp_);
-        if (const auto vref0 = reader.readReal(Params::Vref0))
-        {
-          Vref0_       = *vref0;
-          Vref0_given_ = true;
-        }
-        Vdip_  = reader.readReal(Params::Vdip).value_or(Vdip_);
-        Vup_   = reader.readReal(Params::Vup).value_or(Vup_);
-        dbd1_  = reader.readReal(Params::dbd1).value_or(dbd1_);
-        dbd2_  = reader.readReal(Params::dbd2).value_or(dbd2_);
-        kqv_   = reader.readReal(Params::kqv).value_or(kqv_);
-        Iql1_  = reader.readReal(Params::Iql1).value_or(Iql1_);
-        Iqh1_  = reader.readReal(Params::Iqh1).value_or(Iqh1_);
-        Qmax_  = reader.readReal(Params::Qmax).value_or(Qmax_);
-        Qmin_  = reader.readReal(Params::Qmin).value_or(Qmin_);
-        Kqp_   = reader.readReal(Params::Kqp).value_or(Kqp_);
-        Kqi_   = reader.readReal(Params::Kqi).value_or(Kqi_);
-        Vmax_  = reader.readReal(Params::Vmax).value_or(Vmax_);
-        Vmin_  = reader.readReal(Params::Vmin).value_or(Vmin_);
-        Kvp_   = reader.readReal(Params::Kvp).value_or(Kvp_);
-        Kvi_   = reader.readReal(Params::Kvi).value_or(Kvi_);
-        Tiq_   = reader.readNonNegative(Params::Tiq).value_or(Tiq_);
-        Tpord_ = reader.readNonNegative(Params::Tpord).value_or(Tpord_);
-        dPmax_ = reader.readReal(Params::dPmax).value_or(dPmax_);
-        dPmin_ = reader.readReal(Params::dPmin).value_or(dPmin_);
-        Pmax_  = reader.readReal(Params::Pmax).value_or(Pmax_);
-        Pmin_  = reader.readReal(Params::Pmin).value_or(Pmin_);
-        Imax_  = reader.readReal(Params::Imax).value_or(Imax_);
+        ScalarT* p = p_.getData();
+
+        p[static_cast<size_t>(Params::mva)] = reader.readReal(Params::mva).value_or(ZERO<RealT>);
+
+        PfFlag_                               = reader.readBool(Params::PfFlag).value_or(PfFlag_);
+        VFlag_                                = reader.readBool(Params::VFlag).value_or(VFlag_);
+        QFlag_                                = reader.readBool(Params::QFlag).value_or(QFlag_);
+        Pqflag_                               = reader.readBool(Params::Pqflag).value_or(Pqflag_);
+        p[static_cast<size_t>(Params::Trv)]   = reader.readNonNegative(Params::Trv).value_or(0.02);
+        p[static_cast<size_t>(Params::Tp)]    = reader.readNonNegative(Params::Tp).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Vref0)] = reader.readReal(Params::Vref0).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Vdip)]  = reader.readReal(Params::Vdip).value_or(0.85);
+        p[static_cast<size_t>(Params::Vup)]   = reader.readReal(Params::Vup).value_or(1.15);
+        p[static_cast<size_t>(Params::dbd1)]  = reader.readReal(Params::dbd1).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::dbd2)]  = reader.readReal(Params::dbd2).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::kqv)]   = reader.readReal(Params::kqv).value_or(5.0);
+        p[static_cast<size_t>(Params::Iql1)]  = reader.readReal(Params::Iql1).value_or(-1.1);
+        p[static_cast<size_t>(Params::Iqh1)]  = reader.readReal(Params::Iqh1).value_or(1.1);
+        p[static_cast<size_t>(Params::Qmax)]  = reader.readReal(Params::Qmax).value_or(0.436);
+        p[static_cast<size_t>(Params::Qmin)]  = reader.readReal(Params::Qmin).value_or(-0.436);
+        p[static_cast<size_t>(Params::Kqp)]   = reader.readReal(Params::Kqp).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Kqi)]   = reader.readReal(Params::Kqi).value_or(0.1);
+        p[static_cast<size_t>(Params::Vmax)]  = reader.readReal(Params::Vmax).value_or(1.1);
+        p[static_cast<size_t>(Params::Vmin)]  = reader.readReal(Params::Vmin).value_or(0.9);
+        p[static_cast<size_t>(Params::Kvp)]   = reader.readReal(Params::Kvp).value_or(18.0);
+        p[static_cast<size_t>(Params::Kvi)]   = reader.readReal(Params::Kvi).value_or(5.0);
+        p[static_cast<size_t>(Params::Tiq)]   = reader.readNonNegative(Params::Tiq).value_or(0.02);
+        p[static_cast<size_t>(Params::Tpord)] = reader.readNonNegative(Params::Tpord).value_or(0.02);
+        p[static_cast<size_t>(Params::dPmax)] = reader.readReal(Params::dPmax).value_or(99.0);
+        p[static_cast<size_t>(Params::dPmin)] = reader.readReal(Params::dPmin).value_or(-99.0);
+        p[static_cast<size_t>(Params::Pmax)]  = reader.readReal(Params::Pmax).value_or(ONE<RealT>);
+        p[static_cast<size_t>(Params::Pmin)]  = reader.readReal(Params::Pmin).value_or(ZERO<RealT>);
+        p[static_cast<size_t>(Params::Imax)]  = reader.readReal(Params::Imax).value_or(1.3);
 
         if (PfFlag_ && QFlag_)
         {
@@ -1100,7 +1146,48 @@ namespace GridKit
                          << "this is an atypical control configuration\n";
         }
 
-        setDerivedParameters();
+        Vref0_given_ = reader.readReal(Params::Vref0).has_value();
+
+        pf_on_    = static_cast<RealT>(PfFlag_);
+        pf_off_   = ONE<RealT> - pf_on_;
+        q_on_     = static_cast<RealT>(QFlag_);
+        q_off_    = ONE<RealT> - q_on_;
+        q_pi_on_  = static_cast<RealT>(QFlag_ && VFlag_);
+        v_ref_on_ = static_cast<RealT>(QFlag_ && !VFlag_);
+        q_ref_on_ = ONE<RealT> - v_ref_on_;
+        pq_on_    = static_cast<RealT>(Pqflag_);
+        pq_off_   = ONE<RealT> - pq_on_;
+
+        if (p[static_cast<size_t>(ReecbParameters::Trv)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(ReecbParameters::Tp)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(ReecbParameters::Tiq)] < TIME_CONSTANT_MINIMUM
+            || p[static_cast<size_t>(ReecbParameters::Tpord)] < TIME_CONSTANT_MINIMUM)
+        {
+          static std::atomic<bool> time_constant_warning_flag_{false};
+          if (!time_constant_warning_flag_.exchange(true))
+          {
+            logTimeConstantWarning();
+          }
+        }
+
+        setDerivedParameters(p);
+      }
+
+      /**
+       * @brief Raise the time constants to their minimum
+       */
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline void Reecb<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+      {
+        const ScalarT minimum{TIME_CONSTANT_MINIMUM};
+        p[static_cast<size_t>(ReecbParameters::Trv)]   = std::max(p[static_cast<size_t>(ReecbParameters::Trv)], minimum);
+        p[static_cast<size_t>(ReecbParameters::Tp)]    = std::max(p[static_cast<size_t>(ReecbParameters::Tp)], minimum);
+        p[static_cast<size_t>(ReecbParameters::Tiq)]   = std::max(p[static_cast<size_t>(ReecbParameters::Tiq)], minimum);
+        p[static_cast<size_t>(ReecbParameters::Tpord)] = std::max(p[static_cast<size_t>(ReecbParameters::Tpord)], minimum);
+
+        ScalarT* d = p + Utilities::enum_size<ReecbParameters>();
+
+        d[static_cast<size_t>(ReecbDerivedParameters::k_base)] = this->toComponentBase(ONE<RealT>, p[static_cast<size_t>(ReecbParameters::mva)]);
       }
 
       /**
@@ -1133,68 +1220,6 @@ namespace GridKit
         Log::warning() << "Reecb: any of Trv, Tp, Tiq, or Tpord below "
                        << TIME_CONSTANT_MINIMUM
                        << " s is raised to that floor to keep the controller lags well posed\n";
-      }
-
-      /**
-       * @brief Resolve parameter-derived constants and selector masks
-       *
-       * Raises explicit controller lags in place, computes the component power
-       * base and resolves selector masks.
-       */
-      template <typename scalar_type, typename index_type>
-      void Reecb<scalar_type, index_type>::setDerivedParameters()
-      {
-        bool floor_warning = false;
-
-        floor_warning |= floorTimeConstant(Trv_);
-        floor_warning |= floorTimeConstant(Tp_);
-        floor_warning |= floorTimeConstant(Tiq_);
-        floor_warning |= floorTimeConstant(Tpord_);
-
-        if (floor_warning)
-        {
-          static std::atomic<bool> time_constant_warning_flag_{false};
-          if (!time_constant_warning_flag_.exchange(true))
-          {
-            logTimeConstantWarning();
-          }
-        }
-
-        this->setComponentBase(mva_base_ * static_cast<RealT>(1.0e6));
-
-        pf_on_ = ZERO<RealT>;
-        if (PfFlag_)
-        {
-          pf_on_ = ONE<RealT>;
-        }
-        pf_off_ = ONE<RealT> - pf_on_;
-
-        q_on_ = ZERO<RealT>;
-        if (QFlag_)
-        {
-          q_on_ = ONE<RealT>;
-        }
-        q_off_ = ONE<RealT> - q_on_;
-
-        q_pi_on_ = ZERO<RealT>;
-        if (QFlag_ && VFlag_)
-        {
-          q_pi_on_ = ONE<RealT>;
-        }
-
-        v_ref_on_ = ZERO<RealT>;
-        if (QFlag_ && !VFlag_)
-        {
-          v_ref_on_ = ONE<RealT>;
-        }
-        q_ref_on_ = ONE<RealT> - v_ref_on_;
-
-        pq_on_ = ZERO<RealT>;
-        if (Pqflag_)
-        {
-          pq_on_ = ONE<RealT>;
-        }
-        pq_off_ = ONE<RealT> - pq_on_;
       }
 
       /**

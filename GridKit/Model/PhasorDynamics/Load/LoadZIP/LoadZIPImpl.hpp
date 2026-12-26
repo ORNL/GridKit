@@ -19,11 +19,11 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     LoadZIP<scalar_type, index_type>::LoadZIP(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
+      : ComponentT(std::type_identity<LoadZIP>{}),
+        monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
-      size_ = 2;
     }
 
     template <typename scalar_type, typename index_type>
@@ -40,12 +40,26 @@ namespace GridKit
       const Model::ParameterReader    parameters(data, "LoadZIP");
       const Model::InitialValueReader initial_values(data, "LoadZIP");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
-      alphaI_ = parameters.readReal(Parameter::alphaI).value_or(alphaI_);
-      alphaP_ = parameters.readReal(Parameter::alphaP).value_or(alphaP_);
+      ir_ = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_ = initial_values.readReal(InitialValue::ii).value_or(ii_);
 
-      setDerivedParameters();
+      ScalarT* p = p_.getData();
+
+      p[static_cast<size_t>(Parameter::alphaI)] = parameters.readReal(Parameter::alphaI).value_or(ZERO<RealT>);
+      p[static_cast<size_t>(Parameter::alphaP)] = parameters.readReal(Parameter::alphaP).value_or(ZERO<RealT>);
+
+      setDerivedParameters(p);
+    }
+
+    /**
+     * @brief Compute the constant-impedance fraction
+     */
+    template <typename scalar_type, typename index_type>
+    __attribute__((always_inline)) inline void LoadZIP<scalar_type, index_type>::setDerivedParameters(ScalarT* p) const
+    {
+      ScalarT* d = p + Utilities::enum_size<LoadZIPParameters>();
+
+      d[static_cast<size_t>(LoadZIPDerivedParameters::alphaZ)] = ONE<RealT> - p[static_cast<size_t>(LoadZIPParameters::alphaI)] - p[static_cast<size_t>(LoadZIPParameters::alphaP)];
     }
 
     /**
@@ -169,7 +183,8 @@ namespace GridKit
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
         [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
+        [[maybe_unused]] const ScalarT* p,
+        ScalarT*                        h) const
     {
       const ScalarT Ir = y[0];
       const ScalarT Ii = y[1];
@@ -194,8 +209,8 @@ namespace GridKit
       const auto* yp = yp_.getData();
       auto*       f  = f_.getData();
       auto*       h  = h_.getData();
-      evaluateInternalResidual(y, yp, wb, f);
-      evaluateBusResidual(y, yp, wb, h);
+      evaluateInternalResidual(y, yp, wb, nullptr, p_.getData(), f);
+      evaluateBusResidual(y, yp, wb, p_.getData(), h);
       Ir() += h[0];
       Ii() += h[1];
       if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
@@ -216,8 +231,17 @@ namespace GridKit
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
         const ScalarT*                  wb,
-        ScalarT*                        f)
+        [[maybe_unused]] const ScalarT* ws,
+        const ScalarT*                  p,
+        ScalarT*                        f) const
     {
+      const ScalarT* d = p + Utilities::enum_size<LoadZIPParameters>();
+
+      const ScalarT alphaI = p[static_cast<size_t>(LoadZIPParameters::alphaI)];
+      const ScalarT alphaP = p[static_cast<size_t>(LoadZIPParameters::alphaP)];
+
+      const ScalarT alphaZ = d[static_cast<size_t>(LoadZIPDerivedParameters::alphaZ)];
+
       const ScalarT Vr    = wb[0];
       const ScalarT Vi    = wb[1];
       const ScalarT Ir    = y[0];
@@ -225,22 +249,12 @@ namespace GridKit
       const RealT   Vnom2 = Vnom_ * Vnom_;
       const ScalarT V2    = Vr * Vr + Vi * Vi;
       const ScalarT V     = std::sqrt(V2);
-      const ScalarT zip   = alphaZ_ + alphaI_ * Vnom_ / V + alphaP_ * Vnom2 / V2;
+      const ScalarT zip   = alphaZ + alphaI * Vnom_ / V + alphaP * Vnom2 / V2;
 
       f[0] = Ir + (G_ * Vr - B_ * Vi) * zip;
       f[1] = Ii + (G_ * Vi + B_ * Vr) * zip;
 
       return 0;
-    }
-
-    /**
-     * @brief Derived parameters
-     *
-     */
-    template <typename scalar_type, typename index_type>
-    void LoadZIP<scalar_type, index_type>::setDerivedParameters()
-    {
-      alphaZ_ = ONE<RealT> - alphaI_ - alphaP_;
     }
 
     template <typename scalar_type, typename index_type>

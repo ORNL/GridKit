@@ -38,41 +38,45 @@ namespace GridKit
       EFD, ///< \f$E_{fd}\f$ field voltage
     };
 
+    /// Derived constants of `GenClassical`
+    enum class GenClassicalDerivedParameters : size_t
+    {
+      G, ///< \f$G\f$ Stator conductance
+      B, ///< \f$B\f$ Stator susceptance
+    };
+
     template <typename scalar_type, typename index_type>
-    class GenClassical : public Component<scalar_type, index_type>
+    class GenClassical final : public Component<scalar_type, index_type>
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::size_;
       using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::time_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::wb_;
+      using Component<scalar_type, index_type>::p_;
       using Component<scalar_type, index_type>::ws_;
       using Component<scalar_type, index_type>::ws_indices_;
       using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
       using Component<scalar_type, index_type>::freq_system_base_;
       using Component<scalar_type, index_type>::variable_indices_;
       using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::allocated_;
 
-    private:
-      using ScalarT      = scalar_type;
-      using IdxT         = index_type;
-      using RealT        = typename Component<ScalarT, IdxT>::RealT;
-      using BusT         = BusBase<ScalarT, IdxT>;
-      using ModelDataT   = GenClassicalData<RealT, IdxT>;
-      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
-      using MonitorT     = Model::VariableMonitor<GenClassical, GenClassicalData>;
-
     public:
+      using ComponentT         = Component<scalar_type, index_type>;
+      using ScalarT            = scalar_type;
+      using IdxT               = index_type;
+      using RealT              = typename Component<ScalarT, IdxT>::RealT;
+      using BusT               = BusBase<ScalarT, IdxT>;
+      using ModelDataT         = GenClassicalData<RealT, IdxT>;
+      using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
+      using MonitorT           = Model::VariableMonitor<GenClassical, GenClassicalData>;
+      using InternalVariablesT = GenClassicalInternalVariables;
+      using DerivedParametersT = GenClassicalDerivedParameters;
+
       explicit GenClassical(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -99,14 +103,10 @@ namespace GridKit
 
       // Still to be implemented
       int evaluateJacobian() override final;
-      int evaluateAdjointIntegrand() override final;
+      int evaluateParameterJacobian() override final;
+      int evaluateHessian() override final;
 
-      std::vector<RealT*> parameters() override final
-      {
-        return {&H_, &D_, &Ra_, &Xdp_, &mva_base_};
-      }
-
-      void setDerivedParameters() override final;
+      __attribute__((always_inline)) inline void setDerivedParameters(ScalarT* p) const override final;
 
       SignalPortsT& getPorts()
       {
@@ -119,6 +119,12 @@ namespace GridKit
       void initializeParameters(const ModelDataT& data);
       /// Associate variable getter functions with enum values
       void initializeMonitor();
+
+      /// Machine rating [MVA]
+      RealT mva() const
+      {
+        return static_cast<RealT>(p_.getData()[static_cast<size_t>(GenClassicalParameters::mva)]);
+      }
 
       ScalarT& Vr()
       {
@@ -142,9 +148,18 @@ namespace GridKit
 
     public:
       __attribute__((always_inline)) inline int evaluateInternalResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* wb,
+          const ScalarT* ws,
+          const ScalarT* p,
+          ScalarT*       f) const override final;
       __attribute__((always_inline)) inline int evaluateBusResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* wb,
+          const ScalarT* p,
+          ScalarT*       h) const override final;
 
     private:
       /* Identification */
@@ -156,17 +171,6 @@ namespace GridKit
       /* Initial terminal current on system base */
       RealT ir_{0.0};
       RealT ii_{0.0};
-
-      /* Input parameters */
-      RealT H_{3.0};
-      RealT D_{0.0};
-      RealT Ra_{0.0};
-      RealT Xdp_{0.2};
-      RealT mva_base_{100.0};
-
-      /* Derived parameters */
-      RealT G_;
-      RealT B_;
 
       /* Setpoints for control variables (determined at initialization) */
       ScalarT pmech_set_{0.0};
