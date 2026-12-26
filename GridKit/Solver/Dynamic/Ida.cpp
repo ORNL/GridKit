@@ -7,6 +7,7 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 
 #include <idas/idas.h>
 #include <idas/idas_ls.h>
@@ -214,7 +215,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::getDefaultInitialCondition()
     {
-      model_->initialize();
+      if (model_->initialize() != 0)
+      {
+        throw std::runtime_error("Model initialization failed");
+      }
 
       copyVec(model_->y(), yy_);
       copyVec(model_->yp(), yp_);

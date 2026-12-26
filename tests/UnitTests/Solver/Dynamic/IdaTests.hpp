@@ -1,4 +1,5 @@
 #include <cmath>
+#include <stdexcept>
 
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
@@ -445,6 +446,22 @@ namespace GridKit
     class IdaTests
     {
     public:
+      TestOutcome failedInitialization()
+      {
+        struct FailedModel final : Model::NullEvaluator<ScalarT, IdxT>
+        {
+          int initialize() override
+          {
+            return 1;
+          }
+        } model;
+
+        Ida<ScalarT, IdxT> ida(&model);
+        TestStatus         success = throws<std::runtime_error>([&]
+                                                        { ida.configureSimulation(); });
+        return success.report(__func__);
+      }
+
       TestOutcome callback()
       {
         const unsigned n_steps = 100;

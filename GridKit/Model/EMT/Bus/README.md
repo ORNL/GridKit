@@ -1,10 +1,9 @@
 # Bus Model
 
-`Bus` represents an $N$-phase bus in instantaneous phase coordinates. It owns
-the bus voltage and contributes the current-balance residual to
-the assembled DAE. $\mathcal{D}$ denotes the set of connected devices.
-Bus voltage and its residual are algebraic when no connected model contributes
-a voltage derivative; see [assembly](../README.md#assembly).
+`Bus` represents a polyphase bus with $N$ instantaneous phase voltages.
+Each phase has one current balance that sums the injections from the set
+of connected devices $\mathcal{D}$. The [assembled system](../README.md#assembly)
+determines which phase voltages and current balances are differential.
 
 ## Block Diagram
 
@@ -17,11 +16,15 @@ Figure 1: Bus model
 Symbol | Units | JSON | Description | Note
 ------ | ----- | ---- | ----------- | ----
 $N$ | [-] | `N` | Number of phases | Required, positive integer
+$V^\mathrm{base}$ | [kV] | `kv` | Base voltage | Required, positive
 
 ### Parameter Validation
 
 ```math
-N \in \mathbb{Z}_{>0}
+\begin{aligned}
+N &\in \mathbb{Z}_{>0} \\
+V^\mathrm{base} &\in \mathbb{R}_{>0}
+\end{aligned}
 ```
 
 ### Model Derived Parameters
@@ -30,10 +33,7 @@ None.
 
 ## Model Ports
 
-Symbol | Port | Type | Units | Description | Note
------- | ---- | ---- | ----- | ----------- | ----
-$\mathbf{i}_d$ | `i` | Input | [A] | Current from connected device $d$ | One port per $d \in \mathcal{D}$, $\mathbf{i}_d \in \mathbb{R}^N$
-$\mathbf{v}$ | `v` | Output | [V] | Bus voltage supplied to connected devices | $\mathbf{v} \in \mathbb{R}^N$
+None.
 
 ## Submodels
 
@@ -55,11 +55,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}$ | [V] | Bus voltage vector | $\mathbf{v} \in \mathbb{R}^N$
+$v_n$ | [V] | Phase voltage | A residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_n$ | [V] | Phase voltage | No residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 ### External Variables
 
@@ -75,15 +77,18 @@ None.
 
 ### Internal Equations
 
-#### Differential
-
 ```math
 0 = \sum_{d \in \mathcal{D}} \mathbf{i}_d
 ```
 
+#### Differential
+
+Phase $n$ has a differential current balance if any injection $i_{d,n}$
+contains a derivative.
+
 #### Algebraic
 
-None.
+The same balance is algebraic if it contains no derivatives.
 
 ### External Equations
 
@@ -91,7 +96,8 @@ None.
 
 ## Initialization
 
-None.
+Supply the phase voltages `v` in volts. The current injections must sum to
+zero in each phase.
 
 ## Monitors
 

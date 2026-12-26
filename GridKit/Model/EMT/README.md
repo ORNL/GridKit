@@ -19,30 +19,99 @@ and reusable operators in instantaneous phase coordinates.
 - $\mathrm{j}$ denotes the imaginary unit and is not used as an index.
 - The Model Variables section lists DAE variables owned directly by the model.
   Each scalar internal variable corresponds to one local residual row;
-  external variables are owned elsewhere. Submodel-owned variables are not
-  repeated by the parent.
-- Wiring introduces aliases or derived signals, not DAE variables or residual
-  rows. Ports and monitors may expose either without changing ownership.
-- Equation headings follow the assembled DAE row classification; connected
-  models may add derivative terms to a residual that contains none locally.
+  external variables are owned elsewhere. The memory states of an operator
+  are listed in its README and not repeated by the model.
+- At a bus, a model reads the bus voltage and adds its current to the
+  current balance of the bus. A model that only reads the voltage adds no
+  current.
+- A signal output is an internal variable of the model. A signal input reads
+  its value and never its derivative.
+- A signal input that the case leaves out is a system input, not a solver
+  variable. The state file gives its value.
+- A monitor is an internal variable, or a value that the model computes from
+  the variables it reads. A computed monitor adds no variable.
+- The system tags a variable as differential if any residual uses its
+  derivative. An equation is differential if its assembled row contains
+  any derivative.
 
 ## Assembly
 
-Bus voltage is algebraic unless a connected model contributes a voltage
-derivative to the bus current-balance.
+A device can contribute the derivative of one phase voltage to the
+current balance of another phase.
+
+Models exchange signals through `Model::Signal`. A signal refers to variables
+that its source owns, so it adds no variable and no equation.
+
+Bus voltages are the only external variables whose derivatives enter a
+residual, and EMT does not require Hessenberg form. `tagDifferentiable`
+identifies the variables whose derivatives enter the assembled residual. The
+DAE index depends on the interconnection.
 
 ## Initialization
 
-EMT models are initialized using real-valued, instantaneous phase-coordinate
-quantities in $\mathbb{R}^N$. RMS or phasor calculations, when used by an
-upstream initialization workflow, are outside the EMT model specification.
+Apply the [state file](INPUT_FORMAT.md#state-file) to the case before
+constructing the system.
 
-Initial differential states, algebraic variables, derivatives, and discrete
-inputs must be consistent with the assembled EMT equations at $t_0$. Models
-that require additional history document that requirement locally.
+```cpp
+auto data = GridKit::EMT::parseSystemModelData(case_file);
+GridKit::EMT::applyState(state_file, data);
+GridKit::EMT::SystemModel<double, size_t> system(data);
+if (system.allocate() != 0 || system.initialize() != 0)
+{
+  return 1;
+}
+```
+
+`applyState` checks the fields, dimensions and required history against the
+case before replacing the previous values. Constructors retain those values.
+`SystemModel::initialize` resets time to zero. Each component restores its
+own variables and history from its saved values and the initial voltages of
+its buses. No component needs another component to initialize first.
+
+The system checks that connected ports agree before initializing the models.
+It then checks the signal outputs, phase current balances and assembled residual.
+
+## Modeling checklist
+
+Each model is implemented in four files:
+- `MyModel.hpp`: internal variables and declaration.
+- `MyModelData.hpp`: parameters, buses, signal inputs, signal outputs,
+  monitorable variables and initial values. The `MYMODEL_MANIFEST` lists
+  their units, symbols and descriptions.
+- `MyModelImpl.hpp`: constructor, `initializeMonitor`, `verify`, `initialize`,
+  tolerances and kernels.
+- `MyModelDependencyTracking.cpp`: forwards `allocate`, and
+  `evaluateResidual` and `evaluateJacobian` where they apply, to `Component`.
+
+To add a model:
+1. Write its README in the PhasorDynamics section order.
+2. In the constructor, read the parameters, call `setLayout` once, then store
+   each offset the kernels use.
+3. Write `internalResidual`, and `externalResidual` for a model with buses,
+   with the arguments defined in `ComponentImpl.hpp`. Kernels index only with
+   the stored offsets.
+4. Name the internal variable of each signal output in `SIGNAL_OUTPUTS`, and
+   bind each monitor with `setMonitor` in `initializeMonitor`, which the
+   constructor calls after `setLayout`. In `validateInitialValues`, check
+   the name and size of each public signal input and output and require any
+   history the model cannot derive. The enclosing model supplies the inputs
+   of its private submodels.
+   For a real output whose derivative follows from the model equations,
+   return `InitialDerivative::model` from `initialDerivative(output)`.
+   Phasors always prescribe both the value and its derivative.
+5. Override `tagDifferentiable` if a residual uses a derivative, and
+   `setAbsoluteTolerance` to scale variables by their physical bases.
+   Use parameters and system bases directly so the result is independent
+   of the order in which other components set their tolerances.
+6. Associate the model with its `MANIFEST` and add it to the model list in
+   `ComponentLibrary.hpp`.
+7. Add `MyModelTests.hpp` and `runMyModelTests.cpp` in `tests/UnitTests/EMT`:
+   the residual at a state without zeros and ones, and
+   `jacobianMatchesResidual`.
 
 ## Contents
 
+- [Input Format](INPUT_FORMAT.md)
 - [Bus](Bus/README.md)
 - [Components](Component/README.md)
 - [Operators](Operators/README.md)

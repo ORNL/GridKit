@@ -1,0 +1,60 @@
+/**
+ * @file ComponentLibrary.hpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief EMT models that a case can name.
+ */
+
+#pragma once
+
+#include <format>
+#include <stdexcept>
+#include <type_traits>
+#include <variant>
+
+#include <GridKit/Model/EMT/Bus/Bus.hpp>
+#include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
+
+namespace GridKit
+{
+  namespace EMT
+  {
+    template <typename... Models>
+    struct ModelList
+    {
+      using ModelDataT     = std::variant<typename Models::ModelDataT...>;
+      using InitialValuesT = std::variant<decltype(Models::ModelDataT::initial_values)...>;
+
+      /// Calls `visit` with each library model and its manifest
+      template <typename VisitorT>
+      static void forEach(VisitorT&& visit)
+      {
+        (visit(std::type_identity<Models>{}, Models::MANIFEST), ...);
+      }
+    };
+
+    /// Register each case model once, together with its data and state types.
+    template <typename ScalarT, typename IdxT>
+    struct ComponentLibrary : ModelList<Bus<ScalarT, IdxT>, LoadZ<ScalarT, IdxT>>
+    {
+      /// Calls `visitor` with `component` as its library model
+      template <typename VisitorT>
+      static void visit(Component<ScalarT, IdxT>& component, VisitorT&& visitor)
+      {
+        bool visited = false;
+        ComponentLibrary::forEach(
+            [&]<typename ModelT>(std::type_identity<ModelT>, const auto&)
+            {
+              if (auto* model = modelCast<ModelT>(&component))
+              {
+                visitor(*model);
+                visited = true;
+              }
+            });
+        if (!visited)
+        {
+          throw std::logic_error(std::format("{}: unregistered EMT model", component.id()));
+        }
+      }
+    };
+  } // namespace EMT
+} // namespace GridKit
