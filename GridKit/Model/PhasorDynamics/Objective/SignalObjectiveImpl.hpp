@@ -13,6 +13,9 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
+    SignalObjective<scalar_type, index_type>::~SignalObjective() = default;
+
+    template <typename scalar_type, typename index_type>
     void SignalObjective<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
       using Parameters = typename ModelDataT::Parameters;
@@ -36,9 +39,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SignalObjective<scalar_type, index_type>::allocate()
     {
-      ws_.resize(1);
-      ws_.setToZero();
-      ws_indices_.assign(1, INVALID_INDEX<IdxT>);
       g_.resize(1);
 
       allocated_ = true;

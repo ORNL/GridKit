@@ -56,6 +56,12 @@ namespace GridKit
       using CooMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using VectorT    = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
 
+      // Whether the kernels are nonlinear in x = (y, yp, wb, ws), and in the
+      // parameters and derived constants. Enzyme does not compile a Hessian
+      // that is identically zero.
+      static constexpr bool NONLINEAR_VARIABLES  = true;
+      static constexpr bool NONLINEAR_PARAMETERS = true;
+
       virtual ~Component()
       {
         if (J_rows_buffer_ != nullptr)
@@ -355,6 +361,9 @@ namespace GridKit
         param_indices_ = param_indices;
       }
 
+      /// Evaluate dF/dy + alpha dF/dyp into the COO Jacobian
+      virtual int evaluateJacobian() override = 0;
+
       /**
        * @brief Evaluate dF/dp into `parameterJacobian()`
        *
@@ -577,7 +586,7 @@ namespace GridKit
       /// A system, or a component without variables or kernels
       Component() = default;
 
-      /// Sizes of `ModelT`, whose parameters are NaN until they are set
+      /// Storage of `ModelT`, whose parameters are NaN until they are set
       template <ComponentKernels<scalar_type, index_type> ModelT>
       explicit Component(std::type_identity<ModelT>)
         : size_(static_cast<IdxT>(Utilities::enum_size<typename ModelT::InternalVariablesT>())),
@@ -585,6 +594,13 @@ namespace GridKit
       {
         p_.resize(size_params_ + static_cast<IdxT>(Utilities::enum_size<typename ModelT::DerivedParametersT>()));
         p_.setToConst(static_cast<ScalarT>(std::numeric_limits<RealT>::quiet_NaN()));
+
+        const auto num_bus     = 2 * Utilities::enum_size<typename ModelT::ModelDataT::Buses>();
+        const auto num_signals = Utilities::enum_size<typename ModelT::ModelDataT::SignalInputs>();
+        wb_.resize(static_cast<IdxT>(num_bus));
+        h_.resize(static_cast<IdxT>(num_bus));
+        ws_.resize(static_cast<IdxT>(num_signals));
+        ws_indices_.assign(num_signals, INVALID_INDEX<IdxT>);
       }
 
       // Enzyme derivatives of the derived model

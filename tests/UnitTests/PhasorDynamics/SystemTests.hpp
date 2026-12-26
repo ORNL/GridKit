@@ -127,6 +127,16 @@ namespace GridKit
         {
           return this->constructCoo();
         }
+
+        int evaluateParameterJacobian() override final
+        {
+          return 0;
+        }
+
+        int evaluateHessian() override final
+        {
+          return 0;
+        }
       };
 
     public:

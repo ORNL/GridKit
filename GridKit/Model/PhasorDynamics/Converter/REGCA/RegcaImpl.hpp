@@ -255,16 +255,6 @@ namespace GridKit
         variable_indices_.resize(size);
         residual_indices_.resize(size);
 
-        wb_.resize(2);
-        wb_.setToZero();
-        h_.resize(2);
-        h_.setToZero();
-
-        auto signal_size = Utilities::enum_size<RegcaExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         for (IdxT j = 0; j < size_; ++j)
         {
           this->setVariableIndex(j, j);
@@ -619,7 +609,8 @@ namespace GridKit
         f[VT]      = -vt * vt + vr * vr + vi * vi;
         f[IR]      = -k_base * vt * ir + vi * qnet + vr * ip * lvacm;
         f[II]      = -k_base * vt * ii - vr * qnet + vi * ip * lvacm;
-        f[IQEXTRA] = -Math::min(iqextra, Vhvmax - vt);
+        // In this order, the derivative in iqextra does not round to zero
+        f[IQEXTRA] = -Math::min(Vhvmax - vt, iqextra);
         f[IL]      = -il + Math::linseg(vm, VL0, VL1, IL1)
                 + KL_ * Math::ramp(vm - VL1);
         f[PBR] = -pbr + vr * ir + vi * ii;

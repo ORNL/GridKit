@@ -68,7 +68,7 @@ namespace GridKit
         using DerivedParametersT = Utilities::EmptyEnum;
 
         Tgov1(const ModelDataT& data);
-        ~Tgov1() = default;
+        ~Tgov1();
 
         int setGridKitComponentID(IdxT) override final;
         int allocate() override final;

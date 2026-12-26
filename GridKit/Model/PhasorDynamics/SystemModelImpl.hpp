@@ -1469,7 +1469,8 @@ namespace GridKit
     void SystemModel<scalar_type, index_type>::setSystemBase(
         RealT freq_system_base, RealT va_system_base)
     {
-      ComponentT::setSystemBase(freq_system_base, va_system_base);
+      this->freq_system_base_ = freq_system_base;
+      this->va_system_base_   = va_system_base;
 
       for (auto* component : components_)
       {

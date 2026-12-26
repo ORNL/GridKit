@@ -43,7 +43,7 @@ namespace GridKit
       using DerivedParametersT = Utilities::EmptyEnum;
 
       SignalObjective(const ModelDataT& data);
-      ~SignalObjective() = default;
+      ~SignalObjective();
 
       int setGridKitComponentID(IdxT) override final;
       int allocate() override final;

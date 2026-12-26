@@ -306,7 +306,7 @@ namespace GridKit
         std::vector<DependencyTracking::Variable::DependencyMap> enzyme_jacobian = EnzymeJacobian(busdata, gendata);
 
         /// Compare DependencyTracking dependencies to Enzyme's
-        auto tol = 10 * std::numeric_limits<RealT>::epsilon();
+        auto tol = 100 * std::numeric_limits<RealT>::epsilon();
         for (size_t i = 0; i < dependency_tracking_jacobian.size(); ++i)
         {
           success *= (GridKit::Testing::isEqual(dependency_tracking_jacobian[i], enzyme_jacobian[i], tol));

@@ -82,14 +82,6 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<ExternalVariablesT>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         if (auto port = ports_.out.template get<ScrxSignalOutputs::efd>())
         {
           port.link(&y_.getData()[EFD], &this->getVariableIndex(static_cast<IdxT>(EFD)));

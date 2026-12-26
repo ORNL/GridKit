@@ -68,13 +68,6 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        wb_.resize(2);
-
-        const auto signal_size = Utilities::enum_size<SexsPtiExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         if (auto efd_port = ports_.out.template get<SexsPtiSignalOutputs::efd>())
         {
           efd_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));

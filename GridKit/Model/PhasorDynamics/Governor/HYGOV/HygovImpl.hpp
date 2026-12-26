@@ -86,11 +86,6 @@ namespace GridKit
         variable_indices_.resize(size);
         residual_indices_.resize(size);
 
-        const auto signal_size = Utilities::enum_size<HygovExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         for (IdxT j = 0; j < size_; ++j)
         {
           this->setVariableIndex(j, j);

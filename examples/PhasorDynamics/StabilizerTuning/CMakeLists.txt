@@ -17,5 +17,6 @@ if(GRIDKIT_ENABLE_ENZYME AND GRIDKIT_ENABLE_IPOPT)
   set_property(TARGET StabilizerTuning PROPERTY LINKER_LANGUAGE Fortran)
   install(TARGETS StabilizerTuning RUNTIME DESTINATION bin)
 
+  add_subdirectory(ACTIVSg2000)
   add_subdirectory(IEEE39)
 endif()

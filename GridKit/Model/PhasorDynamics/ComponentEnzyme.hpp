@@ -15,6 +15,7 @@
 #include <numeric>
 
 #include <GridKit/AutomaticDifferentiation/Enzyme/D2LDx2.hpp>
+#include <GridKit/AutomaticDifferentiation/Enzyme/D2LDxDp.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/DfDx.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/DgDx.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/DqDp.hpp>
@@ -26,7 +27,7 @@ namespace GridKit
   {
     /**
      * @brief Kernels of a component as functions of its local variables
-     * z = (y, yp, wb, ws, q), where q has the parameters and the derived constants
+     * x = (y, yp, wb, ws), and q = the parameters and the derived constants
      */
     template <typename ModelT>
     struct LocalModel
@@ -52,6 +53,22 @@ namespace GridKit
 
       const ModelT* model;
     };
+
+    /// Kernels of a component as functions of x for constant q
+    template <typename ModelT>
+    struct LocalVariables
+    {
+      LocalModel<ModelT>              local;
+      const typename ModelT::ScalarT* q;
+    };
+
+    /// Kernels of a component as functions of q for constant x
+    template <typename ModelT>
+    struct LocalParameters
+    {
+      LocalModel<ModelT>              local;
+      const typename ModelT::ScalarT* x;
+    };
   } // namespace PhasorDynamics
 
   namespace Enzyme
@@ -64,13 +81,13 @@ namespace GridKit
       {
         using LocalT = PhasorDynamics::LocalModel<ModelT>;
 
-        static constexpr std::size_t NUM_INPUTS = LocalT::SIZE;
+        static constexpr std::size_t NUM_PARAMETERS = LocalT::NUM_CONSTANTS;
 
         template <typename ScalarT>
-        [[gnu::always_inline]] inline static ScalarT eval(const LocalT* local, const ScalarT* z)
+        [[gnu::always_inline]] inline static ScalarT eval(const LocalT* local, const ScalarT* x, const ScalarT* q)
         {
           ScalarT g{};
-          local->model->evaluateInternalIntegrand(z, z + LocalT::YP, z + LocalT::WB, z + LocalT::WS, z + LocalT::Q, &g);
+          local->model->evaluateInternalIntegrand(x, x + LocalT::YP, x + LocalT::WB, x + LocalT::WS, q, &g);
           return g;
         }
       };
@@ -84,10 +101,66 @@ namespace GridKit
         static constexpr std::size_t NUM_OUTPUTS = LocalT::NUM_RESIDUALS;
 
         template <typename ScalarT>
-        [[gnu::always_inline]] inline static void eval(const LocalT* local, const ScalarT* z, ScalarT* residual)
+        [[gnu::always_inline]] inline static void eval(const LocalT* local, const ScalarT* x, const ScalarT* q, ScalarT* residual)
         {
-          local->model->evaluateInternalResidual(z, z + LocalT::YP, z + LocalT::WB, z + LocalT::WS, z + LocalT::Q, residual);
-          local->model->evaluateBusResidual(z, z + LocalT::YP, z + LocalT::WB, z + LocalT::Q, residual + LocalT::NUM_VARIABLES);
+          local->model->evaluateInternalResidual(x, x + LocalT::YP, x + LocalT::WB, x + LocalT::WS, q, residual);
+          local->model->evaluateBusResidual(x, x + LocalT::YP, x + LocalT::WB, q, residual + LocalT::NUM_VARIABLES);
+        }
+      };
+
+      template <typename ModelT>
+      struct ModelWrapper<PhasorDynamics::LocalVariables<ModelT>, MemberFunctions::Objective>
+      {
+        using LocalT = PhasorDynamics::LocalModel<ModelT>;
+
+        static constexpr std::size_t NUM_INPUTS = LocalT::Q;
+
+        template <typename ScalarT>
+        [[gnu::always_inline]] inline static ScalarT eval(const PhasorDynamics::LocalVariables<ModelT>* variables, const ScalarT* x)
+        {
+          return ModelWrapper<LocalT, MemberFunctions::Objective>::eval(&variables->local, x, variables->q);
+        }
+      };
+
+      template <typename ModelT>
+      struct ModelWrapper<PhasorDynamics::LocalVariables<ModelT>, MemberFunctions::Constraints>
+      {
+        using LocalT = PhasorDynamics::LocalModel<ModelT>;
+
+        static constexpr std::size_t NUM_OUTPUTS = LocalT::NUM_RESIDUALS;
+
+        template <typename ScalarT>
+        [[gnu::always_inline]] inline static void eval(const PhasorDynamics::LocalVariables<ModelT>* variables, const ScalarT* x, ScalarT* residual)
+        {
+          ModelWrapper<LocalT, MemberFunctions::Constraints>::eval(&variables->local, x, variables->q, residual);
+        }
+      };
+
+      template <typename ModelT>
+      struct ModelWrapper<PhasorDynamics::LocalParameters<ModelT>, MemberFunctions::Objective>
+      {
+        using LocalT = PhasorDynamics::LocalModel<ModelT>;
+
+        static constexpr std::size_t NUM_INPUTS = LocalT::NUM_CONSTANTS;
+
+        template <typename ScalarT>
+        [[gnu::always_inline]] inline static ScalarT eval(const PhasorDynamics::LocalParameters<ModelT>* parameters, const ScalarT* q)
+        {
+          return ModelWrapper<LocalT, MemberFunctions::Objective>::eval(&parameters->local, parameters->x, q);
+        }
+      };
+
+      template <typename ModelT>
+      struct ModelWrapper<PhasorDynamics::LocalParameters<ModelT>, MemberFunctions::Constraints>
+      {
+        using LocalT = PhasorDynamics::LocalModel<ModelT>;
+
+        static constexpr std::size_t NUM_OUTPUTS = LocalT::NUM_RESIDUALS;
+
+        template <typename ScalarT>
+        [[gnu::always_inline]] inline static void eval(const PhasorDynamics::LocalParameters<ModelT>* parameters, const ScalarT* q, ScalarT* residual)
+        {
+          ModelWrapper<LocalT, MemberFunctions::Constraints>::eval(&parameters->local, parameters->x, q, residual);
         }
       };
     } // namespace Sparse
@@ -133,7 +206,7 @@ namespace GridKit
       }
     }
 
-    /// Local variables z
+    /// Local variables x, then q
     template <typename scalar_type, typename index_type>
     template <ComponentKernels<scalar_type, index_type> ModelT>
     void Component<scalar_type, index_type>::gather(ScalarT* z) const
@@ -165,7 +238,6 @@ namespace GridKit
         J_vals_buffer_                 = new RealT[CAPACITY];
       }
 
-      const LocalT                            local{&model};
       std::array<ScalarT, LocalT::SIZE>       z;
       std::array<IdxT, LocalT::Q>             variables;
       std::array<IdxT, LocalT::NUM_RESIDUALS> residuals;
@@ -182,8 +254,9 @@ namespace GridKit
         }
       }
 
+      const LocalVariables<ModelT> local{{&model}, z.data() + LocalT::Q};
       nnz_ = 0;
-      Enzyme::Sparse::DgDx<LocalT>::eval(
+      Enzyme::Sparse::DgDx<LocalVariables<ModelT>>::eval(
           &local, positions.size(), residuals.data(), positions.data(), z.data(), J_rows_buffer_, J_cols_buffer_, J_vals_buffer_, nnz_);
 
       for (std::size_t k = 0; k < static_cast<std::size_t>(nnz_); ++k)
@@ -212,25 +285,23 @@ namespace GridKit
       dfdp_.clear();
       if constexpr (LocalT::NUM_PARAMETERS > 0)
       {
-        const LocalT                            local{&model};
         std::array<ScalarT, LocalT::SIZE>       z;
         std::array<IdxT, LocalT::Q>             variables;
         std::array<IdxT, LocalT::NUM_RESIDUALS> residuals;
         gather<ModelT>(z.data());
         gatherIndices(model, variables.data(), residuals.data());
 
-        // Only the parameters and the derived constants vary
-        std::array<IdxT, LocalT::SIZE> positions;
-        positions.fill(INVALID_INDEX<IdxT>);
-        std::iota(positions.begin() + LocalT::Q, positions.end(), IdxT{0});
+        std::array<IdxT, LocalT::NUM_CONSTANTS> positions;
+        std::iota(positions.begin(), positions.end(), IdxT{0});
 
-        constexpr std::size_t       CAPACITY = LocalT::NUM_RESIDUALS * LocalT::NUM_CONSTANTS;
-        std::array<IdxT, CAPACITY>  rows;
-        std::array<IdxT, CAPACITY>  cols;
-        std::array<RealT, CAPACITY> values;
-        IdxT                        nnz = 0;
-        Enzyme::Sparse::DgDx<LocalT>::eval(
-            &local, positions.size(), residuals.data(), positions.data(), z.data(), rows.data(), cols.data(), values.data(), nnz);
+        constexpr std::size_t         CAPACITY = LocalT::NUM_RESIDUALS * LocalT::NUM_CONSTANTS;
+        std::array<IdxT, CAPACITY>    rows;
+        std::array<IdxT, CAPACITY>    cols;
+        std::array<RealT, CAPACITY>   values;
+        const LocalParameters<ModelT> local{{&model}, z.data()};
+        IdxT                          nnz = 0;
+        Enzyme::Sparse::DgDx<LocalParameters<ModelT>>::eval(
+            &local, positions.size(), residuals.data(), positions.data(), z.data() + LocalT::Q, rows.data(), cols.data(), values.data(), nnz);
         assert(static_cast<std::size_t>(nnz) <= CAPACITY);
 
         for (std::size_t j = 0; j < LocalT::NUM_PARAMETERS; ++j)
@@ -254,19 +325,24 @@ namespace GridKit
      * @brief Evaluate the Hessian of L = yB^T F - g in y, yp and the parameters
      * with sensitivities
      *
-     * The chain rule through q(p) gives dq/dp^T d2L/dq2 dq/dp and the Hessian of
-     * dL/dq q(p) for a constant dL/dq.
+     * The blocks d2L/dx2, d2L/dx dq and d2L/dq2 for x = (y, yp, wb, ws) have a
+     * sweep each, since one sweep for all variables takes Enzyme too long to
+     * compile. The chain rule through q(p) gives
+     * dq/dp^T d2L/dq2 dq/dp and the Hessian of dL/dq q(p) for a constant dL/dq.
      */
     template <typename scalar_type, typename index_type>
     template <ComponentKernels<scalar_type, index_type> ModelT>
     int Component<scalar_type, index_type>::evaluateHessian(const ModelT& model)
     {
-      using LocalT  = LocalModel<ModelT>;
-      using D2LDx2T = Enzyme::Sparse::D2LDx2<LocalT>;
+      using LocalT      = LocalModel<ModelT>;
+      using VariablesT  = LocalVariables<ModelT>;
+      using ParametersT = LocalParameters<ModelT>;
 
       const LocalT                      local{&model};
       std::array<ScalarT, LocalT::SIZE> z;
       gather<ModelT>(z.data());
+      const ScalarT* x = z.data();
+      const ScalarT* q = z.data() + LocalT::Q;
 
       std::array<IdxT, LocalT::Q>             indices;
       std::array<IdxT, LocalT::NUM_RESIDUALS> residuals;
@@ -292,90 +368,109 @@ namespace GridKit
         }
       }
 
-      // Derivatives of q in each parameter with sensitivities, by row of q
-      std::array<std::array<RealT, LocalT::NUM_PARAMETERS>, LocalT::NUM_CONSTANTS> dqdp{};
-      for (std::size_t j = 0; j < param_indices_.size(); ++j)
-      {
-        if (param_indices_[j] != INVALID_INDEX<IdxT>)
-        {
-          std::array<ScalarT, LocalT::NUM_CONSTANTS> dq;
-          LocalT::DqDpT::eval(&model, j, p_.getData(), dq);
-          for (std::size_t i = 0; i < LocalT::NUM_CONSTANTS; ++i)
-          {
-            dqdp[i][j] = dq[i];
-          }
-        }
-      }
+      constexpr std::size_t CAPACITY = std::max(LocalT::Q * LocalT::Q, LocalT::NUM_CONSTANTS * std::max(LocalT::Q, LocalT::NUM_CONSTANTS));
 
-      std::array<IdxT, LocalT::SIZE> positions;
-      for (std::size_t i = 0; i < LocalT::SIZE; ++i)
-      {
-        bool varies = false;
-        if (i < LocalT::Q)
-        {
-          varies = indices[i] != INVALID_INDEX<IdxT>;
-        }
-        else
-        {
-          varies = std::ranges::any_of(dqdp[i - LocalT::Q], [](RealT value)
-                                       { return value != ZERO<RealT>; });
-        }
-
-        positions[i] = INVALID_INDEX<IdxT>;
-        if (varies)
-        {
-          positions[i] = static_cast<IdxT>(i);
-        }
-      }
-
-      constexpr std::size_t       CAPACITY = LocalT::SIZE * LocalT::SIZE;
       std::array<IdxT, CAPACITY>  rows;
       std::array<IdxT, CAPACITY>  cols;
       std::array<RealT, CAPACITY> values;
       IdxT                        nnz = 0;
-      D2LDx2T::eval(&local, z.size(), positions.data(), z.data(), -ONE<RealT>, lambda.data(), rows.data(), cols.data(), values.data(), nnz);
-      assert(static_cast<std::size_t>(nnz) <= CAPACITY);
-
-      // Visit the global indices that a local variable depends on, with the derivatives
-      const auto visit = [&](IdxT position, auto&& add)
-      {
-        const auto i = static_cast<std::size_t>(position);
-        if (i < LocalT::Q)
-        {
-          add(indices[i], ONE<RealT>);
-          return;
-        }
-        for (std::size_t j = 0; j < param_indices_.size(); ++j)
-        {
-          const RealT weight = dqdp[i - LocalT::Q][j];
-          if (weight != ZERO<RealT>)
-          {
-            add(param_indices_[j], weight);
-          }
-        }
-      };
 
       hessian_.clear();
-      for (std::size_t k = 0; k < static_cast<std::size_t>(nnz); ++k)
+      if constexpr (ModelT::NONLINEAR_VARIABLES)
       {
-        visit(rows[k], [&](IdxT row, RealT row_weight)
-              { visit(cols[k], [&](IdxT col, RealT col_weight)
-                      { hessian_.add(row, col, row_weight * values[k] * col_weight); }); });
+        const VariablesT variables{local, q};
+        Enzyme::Sparse::D2LDx2<VariablesT>::eval(
+            &variables, indices.size(), indices.data(), x, -ONE<RealT>, lambda.data(), rows.data(), cols.data(), values.data(), nnz);
+        for (std::size_t k = 0; k < static_cast<std::size_t>(nnz); ++k)
+        {
+          hessian_.add(rows[k], cols[k], values[k]);
+        }
       }
 
-      if (!param_indices_.empty())
+      if (param_indices_.empty())
       {
-        std::array<ScalarT, LocalT::SIZE> gradient{};
-        D2LDx2T::lagrangianGradient(&local, z.data(), gradient.data(), -ONE<RealT>, lambda.data());
+        return 0;
+      }
 
-        for (std::size_t j = 0; j < param_indices_.size(); ++j)
+      if constexpr (LocalT::NUM_PARAMETERS > 0)
+      {
+        // Derivatives of q in each parameter with sensitivities, by row of q
+        std::array<std::array<RealT, LocalT::NUM_PARAMETERS>, LocalT::NUM_CONSTANTS> dqdp{};
+        for (std::size_t j = 0; j < LocalT::NUM_PARAMETERS; ++j)
+        {
+          if (param_indices_[j] != INVALID_INDEX<IdxT>)
+          {
+            std::array<ScalarT, LocalT::NUM_CONSTANTS> dq;
+            LocalT::DqDpT::eval(&model, j, p_.getData(), dq);
+            for (std::size_t i = 0; i < LocalT::NUM_CONSTANTS; ++i)
+            {
+              dqdp[i][j] = dq[i];
+            }
+          }
+        }
+
+        std::array<IdxT, LocalT::NUM_CONSTANTS> positions;
+        for (std::size_t i = 0; i < LocalT::NUM_CONSTANTS; ++i)
+        {
+          positions[i] = INVALID_INDEX<IdxT>;
+          if (std::ranges::any_of(dqdp[i], [](RealT value)
+                                  { return value != ZERO<RealT>; }))
+          {
+            positions[i] = static_cast<IdxT>(i);
+          }
+        }
+
+        nnz = 0;
+        Enzyme::Sparse::D2LDxDp<LocalT>::eval(
+            &local, indices.size(), positions.data(), indices.data(), x, q, -ONE<RealT>, lambda.data(), rows.data(), cols.data(), values.data(), nnz);
+        for (std::size_t k = 0; k < static_cast<std::size_t>(nnz); ++k)
+        {
+          for (std::size_t j = 0; j < LocalT::NUM_PARAMETERS; ++j)
+          {
+            const RealT weight = dqdp[static_cast<std::size_t>(rows[k])][j];
+            if (weight != ZERO<RealT>)
+            {
+              hessian_.add(param_indices_[j], cols[k], weight * values[k]);
+              hessian_.add(cols[k], param_indices_[j], weight * values[k]);
+            }
+          }
+        }
+
+        if constexpr (ModelT::NONLINEAR_PARAMETERS)
+        {
+          const ParametersT parameters{local, x};
+          nnz = 0;
+          Enzyme::Sparse::D2LDx2<ParametersT>::eval(
+              &parameters, positions.size(), positions.data(), q, -ONE<RealT>, lambda.data(), rows.data(), cols.data(), values.data(), nnz);
+          for (std::size_t k = 0; k < static_cast<std::size_t>(nnz); ++k)
+          {
+            const auto& row_weights = dqdp[static_cast<std::size_t>(rows[k])];
+            const auto& col_weights = dqdp[static_cast<std::size_t>(cols[k])];
+            for (std::size_t i = 0; i < LocalT::NUM_PARAMETERS; ++i)
+            {
+              for (std::size_t j = 0; j < LocalT::NUM_PARAMETERS; ++j)
+              {
+                const RealT weight = row_weights[i] * col_weights[j];
+                if (weight != ZERO<RealT>)
+                {
+                  hessian_.add(param_indices_[i], param_indices_[j], weight * values[k]);
+                }
+              }
+            }
+          }
+        }
+
+        std::array<ScalarT, LocalT::NUM_CONSTANTS> gradient{};
+        Enzyme::Sparse::D2LDxDp<LocalT>::lagrangianGradient(&local, x, q, gradient.data(), -ONE<RealT>, lambda.data());
+
+        for (std::size_t j = 0; j < LocalT::NUM_PARAMETERS; ++j)
         {
           if (param_indices_[j] == INVALID_INDEX<IdxT>)
           {
             continue;
           }
           std::array<ScalarT, LocalT::NUM_PARAMETERS> column;
-          LocalT::DqDpT::hessian(&model, j, p_.getData(), gradient.data() + LocalT::Q, column);
+          LocalT::DqDpT::hessian(&model, j, p_.getData(), gradient.data(), column);
           for (std::size_t i = 0; i < LocalT::NUM_PARAMETERS; ++i)
           {
             if (param_indices_[i] != INVALID_INDEX<IdxT> && column[i] != ZERO<RealT>)
@@ -399,11 +494,21 @@ namespace GridKit
     {
       using LocalT = LocalModel<ModelT>;
 
-      const LocalT                      local{&model};
+      using VariablesT  = LocalVariables<ModelT>;
+      using ParametersT = LocalParameters<ModelT>;
+
       std::array<ScalarT, LocalT::SIZE> z;
-      std::array<RealT, LocalT::SIZE>   gradient;
       gather<ModelT>(z.data());
-      Enzyme::Sparse::DfDx<LocalT>::eval(&local, z.data(), gradient.data());
+      const ScalarT* x = z.data();
+      const ScalarT* q = z.data() + LocalT::Q;
+
+      const LocalT                             local{&model};
+      const VariablesT                         variables{local, q};
+      const ParametersT                        parameters{local, x};
+      std::array<RealT, LocalT::Q>             dgdx;
+      std::array<RealT, LocalT::NUM_CONSTANTS> dgdq;
+      Enzyme::Sparse::DfDx<VariablesT>::eval(&variables, x, dgdx.data());
+      Enzyme::Sparse::DfDx<ParametersT>::eval(&parameters, q, dgdq.data());
 
       std::array<IdxT, LocalT::Q>             indices;
       std::array<IdxT, LocalT::NUM_RESIDUALS> residuals;
@@ -412,9 +517,9 @@ namespace GridKit
       dgdy_.clear();
       for (std::size_t i = 0; i < LocalT::Q; ++i)
       {
-        if (indices[i] != INVALID_INDEX<IdxT> && gradient[i] != ZERO<RealT>)
+        if (indices[i] != INVALID_INDEX<IdxT> && dgdx[i] != ZERO<RealT>)
         {
-          dgdy_.add(0, indices[i], gradient[i]);
+          dgdy_.add(0, indices[i], dgdx[i]);
         }
       }
 
@@ -423,7 +528,7 @@ namespace GridKit
       {
         std::array<ScalarT, LocalT::NUM_CONSTANTS> dq;
         LocalT::DqDpT::eval(&model, j, p_.getData(), dq);
-        dgdp_.add(0, param_offset_ + static_cast<IdxT>(j), std::inner_product(dq.begin(), dq.end(), gradient.begin() + LocalT::Q, ZERO<RealT>));
+        dgdp_.add(0, param_offset_ + static_cast<IdxT>(j), std::inner_product(dq.begin(), dq.end(), dgdq.begin(), ZERO<RealT>));
       }
       return 0;
     }

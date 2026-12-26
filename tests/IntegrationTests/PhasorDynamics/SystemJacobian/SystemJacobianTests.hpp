@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cmath>
 #include <exception>
 #include <filesystem>
 #include <iomanip>
@@ -153,7 +154,11 @@ namespace GridKit
             {
               if (index >= offset)
               {
-                success *= isEqual(enzyme[row][index - offset], derivative, PARAMETER_TOLERANCE);
+                // NaN where there is no derivative, that is sqrt(S10) of a machine with S10 = 0
+                if (!std::isnan(derivative))
+                {
+                  success *= isEqual(enzyme[row][index - offset], derivative, PARAMETER_TOLERANCE);
+                }
                 enzyme[row].erase(index - offset);
               }
             }
@@ -245,7 +250,8 @@ namespace GridKit
       }
 
     private:
-      static constexpr RealT PARAMETER_TOLERANCE = 1.0e-10;
+      /// Largest measured difference: 5e-10, for branches with an impedance near 1e-4
+      static constexpr RealT PARAMETER_TOLERANCE = 1.0e-9;
 
       static ModelDataT parseCase(const std::filesystem::path& case_file)
       {

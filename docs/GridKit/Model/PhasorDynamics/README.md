@@ -13,6 +13,7 @@ Converter <Converter/README>
 Exciter <Exciter/README>
 Governor <Governor/README>
 Load <Load/README>
+Objective <Objective/README>
 Relay <Relay/README>
 SignalNode <SignalNode/README>
 SignalSource <SignalSource/README>

@@ -13,11 +13,11 @@ Ipopt converges in 12 iterations. The objective of the three faults falls to
 
 | Fault | Included | Tuned objective [% of the case] |
 | --- | --- | --- |
-| Bus 16 | Yes | 62.0 |
-| Bus 21 | Yes | 65.2 |
+| Bus 16 | Yes | 62.1 |
+| Bus 21 | Yes | 65.3 |
 | Bus 29 | Yes | 77.7 |
-| Bus 4 | No | 91.2 |
-| Bus 26 | No | 75.6 |
+| Bus 4 | No | 93.5 |
+| Bus 26 | No | 75.9 |
 
 The later swings decay sooner. The first swing hardly changes.
 

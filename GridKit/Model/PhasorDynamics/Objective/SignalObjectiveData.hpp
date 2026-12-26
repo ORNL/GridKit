@@ -32,6 +32,7 @@ namespace GridKit
 
     enum class SignalObjectiveInitialValues : size_t
     {
+      input
     };
 
     template <typename real_type, typename index_type>
@@ -68,7 +69,9 @@ namespace GridKit
         }},
         .outputs        = {},
         .monitors       = {},
-        .initial_values = {},
+        .initial_values = {{
+            {SignalObjectiveInitialValues::input, "unspecified", "Signal of the objective"},
+        }},
     };
 
     static_assert(SIGNAL_OBJECTIVE_MANIFEST.complete());

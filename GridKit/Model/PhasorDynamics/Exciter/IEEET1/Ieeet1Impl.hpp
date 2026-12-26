@@ -90,15 +90,6 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        // Resize bus data
-        wb_.resize(2);
-
-        // Resize signal variable data
-        const auto signal_size = Utilities::enum_size<Ieeet1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         // Set output signals
         if (auto efd_port = ports_.out.template get<Ieeet1SignalOutputs::efd>())
         {

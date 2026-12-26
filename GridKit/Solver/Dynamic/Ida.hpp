@@ -109,6 +109,7 @@ namespace AnalysisManager
       {
         N_VScale(1.0, yy0_, yy_);
         N_VScale(1.0, yp0_, yp_);
+        resetSensitivity();
         return 0;
       }
 
@@ -264,6 +265,8 @@ namespace AnalysisManager
                                             N_Vector  ypB,
                                             N_Vector  rhsQB,
                                             void*     user_data);
+
+      void resetSensitivity();
 
       template <typename PointerT>
       static std::vector<PointerT> getColumns(N_Vector* vectors, IdxT size);

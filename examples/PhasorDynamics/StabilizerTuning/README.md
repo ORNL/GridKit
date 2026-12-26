@@ -15,7 +15,13 @@ models. The events split each simulation into intervals.
 
 | Example | Description |
 | --- | --- |
+| [ACTIVSg2000](ACTIVSg2000/README.md) | The 20 stabilizers that matter most for one bus fault. |
 | [IEEE39](IEEE39/README.md) | Ten stabilizers and three bus faults. |
 
-The Hessian needs the second derivatives of every model in the case. Branch,
-ConstantSignalSource, ESDC1A, GENROU, IEEEST and LoadZIP have them.
+`--stabilizers <n>` tunes only the $n$ stabilizers with the largest gradient at
+the case. One adjoint simulation of each fault gives the gradient of all
+settings, whereas the Hessian takes the sensitivities of each tuned setting.
+
+A setting that is zero in the case is not tuned, except for a lead time constant
+$T_1$ or $T_3$ with a lag $T_2$ or $T_4$, which ranges from zero to ten times
+its lag.

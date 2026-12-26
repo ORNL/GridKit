@@ -3,6 +3,8 @@
  * @brief Objective of consecutive time intervals, with its gradient and Hessian.
  */
 
+#include <cmath>
+
 #include <GridKit/Solver/Dynamic/AdjointSimulation.hpp>
 
 namespace AnalysisManager
@@ -47,6 +49,7 @@ namespace AnalysisManager
       }
       ida->configureAdjoint();
       ida->configureQuadrature();
+      ida->saveInitialCondition();
 
       intervals_.push_back({&model, t0_, tf, INITIAL_STORED_STEPS, std::move(ida)});
       t0_ = tf;
@@ -80,14 +83,13 @@ namespace AnalysisManager
       const Interval* previous = nullptr;
       for (auto& interval : intervals_)
       {
-        simulateForward(interval, previous);
-        while (interval.ida->getNumCheckpoints() > 0)
+        // IDA must store all steps for the sensitivities, and reserves their memory
+        do
         {
-          // IDA must store all steps for the sensitivities
-          const auto num_steps  = static_cast<RealT>(interval.ida->getStats().num_steps_);
-          interval.stored_steps = static_cast<IdxT>(STORED_STEPS_FACTOR * num_steps);
           simulateForward(interval, previous);
-        }
+          const auto num_steps  = static_cast<RealT>(interval.ida->getStats().num_steps_);
+          interval.stored_steps = static_cast<IdxT>(std::ceil(STORED_STEPS_FACTOR * num_steps));
+        } while (interval.ida->getNumCheckpoints() > 0);
         objective_ += interval.ida->getIntegral()[0];
         previous    = &interval;
       }
@@ -129,7 +131,8 @@ namespace AnalysisManager
     }
 
     /**
-     * @brief Start from the end of the previous interval, or else from the state of the model
+     * @brief Start from the end of the previous interval, or else from the state
+     * at addInterval(), which does not depend on later parameters
      */
     template <class ScalarT, typename IdxT>
     void AdjointSimulation<ScalarT, IdxT>::initialize(Interval& interval, const Interval* previous)
@@ -140,7 +143,7 @@ namespace AnalysisManager
       }
       else
       {
-        interval.ida->getDefaultInitialCondition();
+        interval.ida->getSavedInitialCondition();
       }
       interval.ida->initializeSimulation(interval.t0);
       interval.ida->initializeQuadrature();

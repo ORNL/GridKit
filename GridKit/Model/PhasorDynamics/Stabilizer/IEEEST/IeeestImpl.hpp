@@ -147,11 +147,6 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        ws_.resize(1);
-        ws_.setToZero();
-        ws_indices_.resize(1);
-        ws_indices_[0] = INVALID_INDEX<IdxT>;
-
         if (auto output_port = ports_.out.template get<IeeestSignalOutputs::output>())
         {
           output_port.link(&y_.getData()[11], &(this->getVariableIndex(11)));

@@ -10,14 +10,19 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <memory>
+#include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <IpIpoptApplication.hpp>
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
 #include <GridKit/Solver/Optimization/IpoptInterface.hpp>
 #include <GridKit/Utilities/CliArgs/CliArgs.hpp>
@@ -43,37 +48,64 @@ static constexpr std::array SETTINGS{
 /// Largest change of a setting, as a factor of its value in the case
 static constexpr double RANGE = 2.0;
 
+/// Largest lead time constant, as a factor of its lag, where the case has no lead
+static constexpr double LEAD_RATIO = 10.0;
+
 /**
  * @brief Minimize the speed deviations of the faults over the stabilizer settings
  *
- * The variables are the settings relative to those of the case, and the
- * objective is in percent of that of the case.
+ * The variables are the settings relative to those of the case, or to the
+ * largest lead where the case has none. The objective is in percent of that of
+ * the case.
  */
 class StabilizerTuning : public GridKit::Model::OptimizationEvaluator<double, std::size_t>
 {
 public:
-  explicit StabilizerTuning(const std::vector<StudyData>& solver_files)
-    : stabilizers_(solver_files.at(0).model_data.stabilizer)
+  /**
+   * @param[in] solver_files - One for each fault
+   * @param[in] num_stabilizers - Number of stabilizers to tune, those with the largest gradient, or zero for all
+   */
+  StabilizerTuning(const std::vector<StudyData>& solver_files, std::size_t num_stabilizers)
   {
-    std::vector<FaultSimulation::ParameterT> parameters;
-    for (const auto& stabilizer : stabilizers_)
+    const auto& stabilizers = solver_files.at(0).model_data.stabilizer;
+    for (const auto& stabilizer : stabilizers)
     {
-      for (const auto setting : SETTINGS)
-      {
-        parameters.emplace_back(stabilizer.label(), static_cast<std::size_t>(setting));
-      }
+      addVariables(stabilizer);
+    }
+
+    std::vector<FaultSimulation::ParameterT> parameters;
+    for (const auto& variable : variables_)
+    {
+      parameters.emplace_back(variable.label, static_cast<std::size_t>(variable.setting));
     }
 
     for (const auto& solver_file : solver_files)
     {
       faults_.push_back(std::make_unique<FaultSimulation>(solver_file, parameters));
     }
+
+    std::vector<std::size_t> selection(variables_.size());
+    std::iota(selection.begin(), selection.end(), std::size_t{0});
+    if (num_stabilizers > 0 && num_stabilizers < stabilizers.size())
+    {
+      selection = selectVariables(num_stabilizers);
+    }
+    for (auto& fault : faults_)
+    {
+      fault->selectParameters(selection);
+    }
+    std::vector<Variable> selected;
+    for (const std::size_t i : selection)
+    {
+      selected.push_back(variables_[i]);
+    }
+    variables_ = selected;
   }
 
   /// No constraints, and a dense Hessian
   int allocate() override
   {
-    const std::size_t size = stabilizers_.size() * SETTINGS.size();
+    const std::size_t size = variables_.size();
     for (auto* vector : {&x_, &x_lower_, &x_upper_, &gradient_, &z_lower_, &z_upper_})
     {
       vector->resize(size);
@@ -112,10 +144,12 @@ public:
   /// Start from the settings of the case
   int initialize() override
   {
-    case_settings_ = faults_.at(0)->parameterValues();
-    std::fill_n(x_.getData(), size(), 1.0);
-    std::fill_n(x_lower_.getData(), size(), 1.0 / RANGE);
-    std::fill_n(x_upper_.getData(), size(), RANGE);
+    for (std::size_t i = 0; i < size(); ++i)
+    {
+      x_.getData()[i]       = variables_[i].start;
+      x_lower_.getData()[i] = variables_[i].lower;
+      x_upper_.getData()[i] = variables_[i].upper;
+    }
 
     const int err = evaluateObjective();
     scale_        = PERCENT / f_;
@@ -142,9 +176,10 @@ public:
     gradient_.setToZero();
     for (const auto& fault : faults_)
     {
-      for (std::size_t i = 0; i < gradient_.getSize(); ++i)
+      const std::vector<double> gradient = fault->gradient();
+      for (std::size_t i = 0; i < size(); ++i)
       {
-        gradient_.getData()[i] += scale_ * case_settings_[i] * fault->gradient()[i];
+        gradient_.getData()[i] += scale_ * variables_[i].scale * gradient[i];
       }
     }
     return err;
@@ -164,7 +199,7 @@ public:
       {
         for (std::size_t col = 0; col <= row; ++col)
         {
-          *value++ += sigma * scale_ * case_settings_[row] * case_settings_[col] * *entry++;
+          *value++ += sigma * scale_ * variables_[row].scale * variables_[col].scale * *entry++;
         }
       }
     }
@@ -186,17 +221,15 @@ public:
   {
     auto model = nlohmann::ordered_json::parse(std::ifstream(case_file));
 
-    std::size_t               i      = 0;
     const std::vector<double> values = settings();
-    for (const auto& stabilizer : stabilizers_)
+    for (std::size_t i = 0; i < values.size(); ++i)
     {
-      auto device = std::ranges::find_if(model.at("devices"), [&](const auto& entry)
-                                         { return entry.at("class") == stabilizer.device_class
-                                                  && entry.at("id") == stabilizer.disambiguation_string; });
-      for (const auto setting : SETTINGS)
-      {
-        device->at("params")[std::string(magic_enum::enum_name(setting))] = values[i++];
-      }
+      const auto& variable = variables_[i];
+      auto        device   = std::ranges::find_if(model.at("devices"), [&](const auto& entry)
+                                         { return entry.at("class") == variable.device_class
+                                                  && entry.at("id") == variable.id; });
+
+      device->at("params")[std::string(magic_enum::enum_name(variable.setting))] = values[i];
     }
 
     std::ofstream(output_file) << model.dump(2) << '\n';
@@ -205,12 +238,95 @@ public:
 private:
   static constexpr double PERCENT = 100.0;
 
+  /// A setting of a stabilizer, relative to `scale`
+  struct Variable
+  {
+    std::string      label;
+    std::string      device_class;
+    std::string      id;
+    IeeestParameters setting;
+    double           scale;
+    double           start;
+    double           lower;
+    double           upper;
+  };
+
+  /// Settings that are zero in the case stay zero, except for a lead with a lag
+  void addVariables(const GridKit::PhasorDynamics::Stabilizer::IeeestData<double, std::size_t>& stabilizer)
+  {
+    const GridKit::Model::ParameterReader reader(stabilizer, "Ieeest");
+
+    const auto value = [&reader](IeeestParameters setting)
+    { return reader.readReal(setting).value_or(0.0); };
+
+    for (const auto setting : SETTINGS)
+    {
+      Variable variable{stabilizer.label(), stabilizer.device_class, stabilizer.disambiguation_string, setting, value(setting), 1.0, 1.0 / RANGE, RANGE};
+      if (variable.scale == 0.0)
+      {
+        if (setting == IeeestParameters::T1)
+        {
+          variable.scale = LEAD_RATIO * value(IeeestParameters::T2);
+        }
+        else if (setting == IeeestParameters::T3)
+        {
+          variable.scale = LEAD_RATIO * value(IeeestParameters::T4);
+        }
+        variable.start = 0.0;
+        variable.lower = 0.0;
+        variable.upper = 1.0;
+      }
+      if (variable.scale != 0.0)
+      {
+        variables_.push_back(variable);
+      }
+    }
+  }
+
+  /// Variables of the stabilizers with the largest gradient at the case
+  std::vector<std::size_t> selectVariables(std::size_t num_stabilizers)
+  {
+    std::vector<double> gradient(variables_.size(), 0.0);
+    for (auto& fault : faults_)
+    {
+      const std::vector<double> values = fault->evaluateCaseGradient();
+      for (std::size_t i = 0; i < gradient.size(); ++i)
+      {
+        gradient[i] += variables_[i].scale * values[i];
+      }
+    }
+
+    std::map<std::string, double> squares;
+    for (std::size_t i = 0; i < gradient.size(); ++i)
+    {
+      squares[variables_[i].label] += gradient[i] * gradient[i];
+    }
+    std::vector<std::pair<double, std::string>> ranking;
+    for (const auto& [label, square] : squares)
+    {
+      ranking.emplace_back(square, label);
+    }
+    std::ranges::sort(ranking, std::greater{});
+    ranking.resize(num_stabilizers);
+
+    std::vector<std::size_t> selection;
+    for (std::size_t i = 0; i < variables_.size(); ++i)
+    {
+      if (std::ranges::any_of(ranking, [&](const auto& entry)
+                              { return entry.second == variables_[i].label; }))
+      {
+        selection.push_back(i);
+      }
+    }
+    return selection;
+  }
+
   std::vector<double> settings() const
   {
-    std::vector<double> values(case_settings_);
-    for (std::size_t i = 0; i < values.size(); ++i)
+    std::vector<double> values;
+    for (std::size_t i = 0; i < variables_.size(); ++i)
     {
-      values[i] *= x_.getData()[i];
+      values.push_back(variables_[i].scale * x_.getData()[i]);
     }
     return values;
   }
@@ -256,11 +372,10 @@ private:
     return num_failed;
   }
 
-  std::vector<GridKit::PhasorDynamics::Stabilizer::IeeestData<double, std::size_t>> stabilizers_;
-  std::vector<std::unique_ptr<FaultSimulation>>                                     faults_;
+  std::vector<Variable>                         variables_;
+  std::vector<std::unique_ptr<FaultSimulation>> faults_;
 
-  double              scale_{1.0}; ///< To percent of the objective of the case
-  std::vector<double> case_settings_;
+  double              scale_{1.0};          ///< To percent of the objective of the case
   std::vector<double> derivative_settings_; ///< Settings of the current derivatives
 };
 
@@ -279,6 +394,10 @@ int runApplication(int argc, const char* argv[])
                {.name = {"--reference-objective", "-r"},
                 .help = "Tuned objective to check, in percent of that of the case",
                 .type = ArgType::Real},
+               {.name     = {"--stabilizers", "-n"},
+                .help     = "Number of stabilizers to tune, those with the largest gradient, or 0 for all",
+                .type     = ArgType::Integer,
+                .defaults = 0},
                {.name     = {"--solver-tolerance"},
                 .help     = "Ipopt convergence tolerance, in percent of the objective of the case",
                 .type     = ArgType::Real,
@@ -301,7 +420,7 @@ int runApplication(int argc, const char* argv[])
     return 1;
   }
 
-  StabilizerTuning tuning(solver_files);
+  StabilizerTuning tuning(solver_files, static_cast<std::size_t>(args["stabilizers"].as<int>()));
   if (tuning.allocate() != 0 || tuning.initialize() != 0)
   {
     return 1;

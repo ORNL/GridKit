@@ -99,10 +99,6 @@ namespace GridKit
         this->setResidualIndex(j, j);
       }
 
-      // Resize coupling data
-      wb_.resize(2);
-      h_.resize(2);
-
       allocated_ = true;
       return 0;
     }

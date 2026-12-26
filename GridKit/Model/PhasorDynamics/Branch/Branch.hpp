@@ -63,6 +63,9 @@ namespace GridKit
       using InternalVariablesT = Utilities::EmptyEnum;
       using DerivedParametersT = BranchDerivedParameters;
 
+      static constexpr bool NONLINEAR_VARIABLES  = false;
+      static constexpr bool NONLINEAR_PARAMETERS = false;
+
       explicit Branch(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()

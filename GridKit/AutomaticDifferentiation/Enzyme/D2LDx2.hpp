@@ -96,26 +96,6 @@ namespace GridKit
           }
         }
 
-        /// Add the Lagrangian gradient to `gradient`
-        template <typename ScalarT, typename RealT>
-        [[gnu::always_inline]] inline static void lagrangianGradient(const ModelT*  model,
-                                                                     const ScalarT* x,
-                                                                     ScalarT*       gradient,
-                                                                     const RealT    sigma,
-                                                                     const RealT*   lambda)
-        {
-          __enzyme_autodiff<void>((void*) lagrangian<ScalarT, RealT>,
-                                  enzyme_const,
-                                  model,
-                                  enzyme_dup,
-                                  x,
-                                  gradient,
-                                  enzyme_const,
-                                  sigma,
-                                  enzyme_const,
-                                  lambda);
-        }
-
       private:
         using ObjectiveT   = ModelWrapper<ModelT, MemberFunctions::Objective>;
         using ConstraintsT = ModelWrapper<ModelT, MemberFunctions::Constraints>;
@@ -135,6 +115,26 @@ namespace GridKit
             value += lambda[i] * g[i];
           }
           return value;
+        }
+
+        /// Add the Lagrangian gradient to `gradient`, whose tangent alone is used
+        template <typename ScalarT, typename RealT>
+        [[gnu::always_inline]] inline static void lagrangianGradient(const ModelT*  model,
+                                                                     const ScalarT* x,
+                                                                     ScalarT*       gradient,
+                                                                     const RealT    sigma,
+                                                                     const RealT*   lambda)
+        {
+          __enzyme_autodiff<void>((void*) lagrangian<ScalarT, RealT>,
+                                  enzyme_const,
+                                  model,
+                                  enzyme_dup,
+                                  x,
+                                  gradient,
+                                  enzyme_const,
+                                  sigma,
+                                  enzyme_const,
+                                  lambda);
         }
       };
     } // namespace Sparse

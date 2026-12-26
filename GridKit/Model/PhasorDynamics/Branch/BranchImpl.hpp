@@ -69,9 +69,6 @@ namespace GridKit
       variable_indices_.resize(size);
       residual_indices_.resize(size);
 
-      wb_.resize(4);
-      h_.resize(4);
-
       allocated_ = true;
       return 0;
     }

@@ -34,9 +34,13 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Tgov1<scalar_type, index_type>::Tgov1(
           const ModelDataT& data)
+        : ComponentT(std::type_identity<Tgov1>{})
       {
         initializeParameters(data);
       }
+
+      template <typename scalar_type, typename index_type>
+      Tgov1<scalar_type, index_type>::~Tgov1() = default;
 
       /**
        * @brief Helper function to extract and assign model parameters.
@@ -135,12 +139,6 @@ namespace GridKit
           this->setVariableIndex(j, j);
           this->setResidualIndex(j, j);
         }
-
-        // Resize signal variable data
-        const auto signal_size = Utilities::enum_size<Tgov1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
 
         // Set output signals
         if (auto pmech_port = ports_.out.template get<Tgov1SignalOutputs::pmech>())

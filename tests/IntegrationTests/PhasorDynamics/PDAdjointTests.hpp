@@ -6,9 +6,11 @@
 
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Exciter/SCRX/ScrxData.hpp>
@@ -84,8 +86,8 @@ namespace GridKit
         addObjective(data, 1.0, 0.0);
 
         AdjointSystem adjoint(data);
-        adjoint.setParameter("ConstantSignalSource_speed", SourceParams::Sr, speed);
-        adjoint.setParameter("ConstantSignalSource_pref", SourceParams::Sr, pref);
+        adjoint.addStep("ConstantSignalSource_speed", SourceParams::Sr, speed);
+        adjoint.addStep("ConstantSignalSource_pref", SourceParams::Sr, pref);
         adjoint.solve(time);
 
         const RealT gain     = (pref - speed) / R;
@@ -141,7 +143,7 @@ namespace GridKit
           addObjective(data, 1.0, 0.0);
 
           AdjointSystem adjoint(data);
-          adjoint.setParameter("ConstantSignalSource_vref", SourceParams::Sr, vref);
+          adjoint.addStep("ConstantSignalSource_vref", SourceParams::Sr, vref);
           adjoint.solve(time);
 
           const RealT gain     = K * vref;
@@ -181,7 +183,7 @@ namespace GridKit
         addObjective(data, 1.0, 0.0);
 
         AdjointSystem adjoint(data);
-        adjoint.setParameter("ConstantSignalSource_input", SourceParams::Sr, input);
+        adjoint.addStep("ConstantSignalSource_input", SourceParams::Sr, input);
         adjoint.setSensitivityParameters("Ieeest_1", {IeeestParams::Ks, IeeestParams::T1, IeeestParams::T2});
         adjoint.solve(time);
 
@@ -230,7 +232,7 @@ namespace GridKit
         addObjective(data, Kl, Kq, ref);
 
         AdjointSystem adjoint(data);
-        adjoint.setParameter("ConstantSignalSource_input", SourceParams::Sr, input);
+        adjoint.addStep("ConstantSignalSource_input", SourceParams::Sr, input);
         adjoint.setSensitivityParameters("Ieeest_1", {IeeestParams::Ks, IeeestParams::T2});
         adjoint.solve(time);
 
@@ -283,18 +285,15 @@ namespace GridKit
           }
         }
 
+        /// Step a parameter from its value in the data, which gives the initial state
         template <typename Parameter>
-        void setParameter(const std::string& label, Parameter parameter, RealT value)
+        void addStep(const std::string& label, Parameter parameter, RealT value)
         {
-          for (auto& system : systems_)
-          {
-            system->param().getData()[index(label, parameter)] = value;
-            system->applyParameters();
-          }
+          steps_.emplace_back(index(label, parameter), value);
         }
 
         template <typename Parameter>
-        void setSensitivityParameters(const std::string& label, const std::vector<Parameter>& parameters)
+        void setSensitivityParameters(const std::string& label, std::initializer_list<Parameter> parameters)
         {
           std::vector<IdxT> indices;
           for (const auto parameter : parameters)
@@ -311,6 +310,14 @@ namespace GridKit
         {
           simulation_.addInterval(*systems_[0], HALF<RealT> * time);
           simulation_.addInterval(*systems_[1], time);
+          for (auto& system : systems_)
+          {
+            for (const auto& [position, value] : steps_)
+            {
+              system->param().getData()[position] = value;
+            }
+            system->applyParameters();
+          }
           simulation_.evaluateDerivatives();
         }
 
@@ -339,6 +346,7 @@ namespace GridKit
         }
 
         std::array<std::unique_ptr<SystemT>, 2>                     systems_;
+        std::vector<std::pair<IdxT, RealT>>                         steps_;
         AnalysisManager::Sundials::AdjointSimulation<ScalarT, IdxT> simulation_{ZERO<RealT>, SOLVER_TOLERANCE, SOLVER_TOLERANCE, 0};
       };
 

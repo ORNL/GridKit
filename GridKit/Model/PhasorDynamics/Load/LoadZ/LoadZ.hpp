@@ -56,6 +56,9 @@ namespace GridKit
       using InternalVariablesT = LoadZInternalVariables;
       using DerivedParametersT = LoadZDerivedParameters;
 
+      static constexpr bool NONLINEAR_VARIABLES  = false;
+      static constexpr bool NONLINEAR_PARAMETERS = false;
+
       explicit LoadZ(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()

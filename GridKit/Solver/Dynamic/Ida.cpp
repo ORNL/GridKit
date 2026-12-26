@@ -220,15 +220,23 @@ namespace AnalysisManager
 
       copyVec(model_->y(), yy_);
       copyVec(model_->yp(), yp_);
+      resetSensitivity();
 
-      // The initial differential variables do not depend on the parameters.
+      return 0;
+    }
+
+    /**
+     * @brief Set the initial sensitivities to zero, since the initial
+     * differential variables do not depend on the parameters
+     */
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::resetSensitivity()
+    {
       for (IdxT k = 0; k < num_sensitivity_; ++k)
       {
         N_VConst(0.0, yyS_[k]);
         N_VConst(0.0, ypS_[k]);
       }
-
-      return 0;
     }
 
     /**
