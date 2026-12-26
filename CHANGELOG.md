@@ -44,6 +44,7 @@
 - Added the EMT model family with `Bus`, `LoadZ` and the `VectorFit` operator, and `Testing::jacobianMatchesResidual`.
 - EMT models initialize their internal variables from bus voltages, current injections and signal values in a state file.
 - Added the EMT `VoltageSource` and `LineLumped` models.
+- Added Enzyme Jacobians for fixed-layout EMT models and the EMT `Pll` and `Pmu` operators.
 
 ## v0.2
 

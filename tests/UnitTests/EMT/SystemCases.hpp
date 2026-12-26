@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -23,6 +24,7 @@
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Testing/JacobianCheck.hpp>
 #include <GridKit/Testing/Testing.hpp>
+#include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
 {
@@ -103,6 +105,33 @@ namespace GridKit
       {
         return std::ranges::equal(rows, expected, [](RealT row, RealT value)
                                   { return isEqual(row, value); });
+      }
+
+      /// All internal residuals of the device are zero within `tol`
+      template <typename VariablesT, typename DeviceT>
+      static bool atRest(DeviceT& device, RealT tol = std::numeric_limits<RealT>::epsilon())
+      {
+        for (const VariablesT variable : Utilities::enum_values<VariablesT>())
+        {
+          for (const RealT row : device.getResidual(variable))
+          {
+            if (!isEqual(row, ZERO<RealT>, tol))
+            {
+              return false;
+            }
+          }
+        }
+        return true;
+      }
+
+      /// Peak phasors of phases a, b and c of a balanced sinusoid whose phase a is `re + j im`
+      static nlohmann::json balanced(RealT re, RealT im)
+      {
+        constexpr RealT HALF_SQRT3 = HALF<RealT> * std::numbers::sqrt3_v<RealT>;
+
+        return {{re, im},
+                {-HALF<RealT> * re + HALF_SQRT3 * im, -HALF_SQRT3 * re - HALF<RealT> * im},
+                {-HALF<RealT> * re - HALF_SQRT3 * im, HALF_SQRT3 * re - HALF<RealT> * im}};
       }
     };
   } // namespace Testing
