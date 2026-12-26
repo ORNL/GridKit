@@ -24,6 +24,7 @@ int main()
   result += test.differentialVariables();
   result += test.monitors();
   result += test.computedMonitor();
+  result += test.busPhases();
   result += test.openInput();
   result += test.signals();
   result += test.currentSignal();

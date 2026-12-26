@@ -26,9 +26,13 @@ complex values are `[re, im]`, and matrices are arrays of rows.
   ------------|-------------------------------------------------------
   `class`     | Model class
   `id`        | Device id
-  `ports`     | Bus number at each bus port and signal number at each signal port. A signal input left out is a system input
+  `ports`     | Bus number, or `[bus, phase]`, at each bus port and signal number at each signal port. A signal input left out is a system input
   `params`    | Model parameters by README `JSON` name
   `mon`       | Monitors by README name (optional)
+
+A bus number connects every phase of the bus. `[bus, phase]` connects one
+phase, numbered from 1. For example, `"ports": {"bus1": [1, 2], "bus2": 3}` on
+a single-phase device connects phase 2 of bus 1 to the single-phase bus 3.
 
 A signal number has one source and any number of readers. For example,
 `"ports": {"bus": 1, "i": 8}` on a `LoadZ` injects current at bus 1 and

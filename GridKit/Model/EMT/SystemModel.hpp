@@ -152,6 +152,8 @@ namespace GridKit
       template <typename ModelT>
       ModelT& addComponent(std::unique_ptr<ModelT> component);
 
+      const BusT& connectedBus(const PortData<IdxT>& port);
+
       int initializeInputs();
       int checkOutputs() const;
       int checkInitialResidual(std::span<const InitialState> state);
@@ -162,8 +164,9 @@ namespace GridKit
       std::unique_ptr<CsrMatrixT> assemble(IdxT rows, IdxT cols, Assembly& assembly) const;
       int                         refill(CsrMatrixT& matrix, const Assembly& assembly) const;
 
-      std::vector<std::unique_ptr<ComponentT>> components_; ///< Buses, then devices
-      std::map<std::string, BusT*>             system_buses_;
+      std::vector<std::unique_ptr<ComponentT>> components_;   ///< Buses, then devices
+      std::vector<std::unique_ptr<BusT>>       nodes_;        ///< Phases of buses, each a bus of one phase
+      std::map<std::string, BusT*>             system_buses_; ///< Buses by "number" and nodes by "number.phase"
       std::map<std::string, ComponentT*>       devices_;
 
       Model::SignalSet<IdxT>       signals_;       ///< Signal outputs by signal number

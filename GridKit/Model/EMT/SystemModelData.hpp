@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <istream>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,16 +26,31 @@ namespace GridKit
     template <typename RealT, typename IdxT>
     using ModelData = typename ComponentLibrary<RealT, IdxT>::ModelDataT;
 
+    /// Bus or signal at a port
+    template <typename index_type>
+    struct PortData
+    {
+      PortData() = default;
+
+      PortData(index_type bus_or_signal)
+        : number(bus_or_signal)
+      {
+      }
+
+      index_type                number{0};
+      std::optional<index_type> phase; ///< One phase of the bus, from 1, or the whole bus
+    };
+
     /// Bus or device of a case
     template <typename real_type, typename index_type, typename model_data = ModelData<real_type, index_type>>
     struct DeviceData
     {
       using ModelDataT = model_data;
 
-      std::string                       id;
-      ModelDataT                        model; ///< Parameters and initial values of the model
-      std::map<std::string, index_type> ports; ///< Bus number at each bus port, and signal number at each signal port
-      std::vector<std::string>          mon;
+      std::string                                 id;
+      ModelDataT                                  model; ///< Parameters and initial values of the model
+      std::map<std::string, PortData<index_type>> ports; ///< Bus at each bus port, and signal at each signal port
+      std::vector<std::string>                    mon;
     };
 
     template <typename real_type = double, typename index_type = size_t>

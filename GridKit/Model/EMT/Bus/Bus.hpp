@@ -44,6 +44,9 @@ namespace GridKit
 
       explicit Bus(const ModelDataT& data);
 
+      /// Phase `phase` of `bus`, as a bus of one phase that shares its variable
+      Bus(const Bus& bus, IdxT phase);
+
       /// Voltage, for the devices at the bus to read
       SignalT voltage() const
       {

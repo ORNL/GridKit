@@ -38,6 +38,26 @@ namespace GridKit
       }
     }
 
+    /**
+     * @brief One phase of a bus, for the devices that connect to it alone.
+     *
+     * The system gives it the variable and the residual of that phase.
+     *
+     * @param[in] bus Bus that owns the voltage.
+     * @param[in] phase Phase of `bus`, from 0.
+     */
+    template <typename scalar_type, typename index_type>
+    Bus<scalar_type, index_type>::Bus(const Bus& bus, IdxT phase)
+      : num_phases_(1),
+        base_voltage_kv_(bus.base_voltage_kv_)
+    {
+      this->setLayout({num_phases_}, {}, {});
+      if (!bus.v_.values.empty())
+      {
+        v_ = {bus.v_.omega, {bus.v_.values[phase]}};
+      }
+    }
+
     /// Bind each monitor to its value
     template <typename scalar_type, typename index_type>
     void Bus<scalar_type, index_type>::initializeMonitor()

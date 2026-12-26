@@ -58,7 +58,20 @@ namespace GridKit
       const json ports = j.value("ports", json::object());
       for (const auto& [name, number] : ports.items())
       {
-        device.ports[name] = readIndex<IdxT>(number, name);
+        auto& port = device.ports[name];
+        if (number.is_array())
+        {
+          if (number.size() != 2)
+          {
+            throw std::invalid_argument(std::format("{}: port '{}' needs a bus and one of its phases", device.id, name));
+          }
+          port.number = readIndex<IdxT>(number.at(0), name);
+          port.phase  = readIndex<IdxT>(number.at(1), name);
+        }
+        else
+        {
+          port.number = readIndex<IdxT>(number, name);
+        }
       }
       device.mon = j.value("mon", device.mon);
     }

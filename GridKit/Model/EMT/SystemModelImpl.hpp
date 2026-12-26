@@ -154,17 +154,21 @@ namespace GridKit
       ComponentT& component = model;
       component.id_         = device.id;
 
-      for (const auto& [name, number] : device.ports)
+      for (const auto& [name, connection] : device.ports)
       {
         if (Utilities::enum_cast<SignalInputsT>(name) || Utilities::enum_cast<SignalOutputsT>(name))
         {
+          if (connection.phase)
+          {
+            throw std::invalid_argument(std::format("{}: signal port '{}' has no phases", device.id, name));
+          }
           continue;
         }
 
         const auto port = Utilities::enumKey<BusesT>(name, "port", device.id);
-        if (component.connect(static_cast<IdxT>(port), bus(std::to_string(number))) != 0)
+        if (component.connect(static_cast<IdxT>(port), connectedBus(connection)) != 0)
         {
-          throw std::invalid_argument(std::format("{}: port '{}' and bus {} differ in number of phases", device.id, name, number));
+          throw std::invalid_argument(std::format("{}: port '{}' and bus {} differ in number of phases", device.id, name, connection.number));
         }
       }
       for (const auto port : Utilities::enum_values<BusesT>())
@@ -189,7 +193,7 @@ namespace GridKit
           const auto        signal = component.internalSignal(ModelT::SIGNAL_OUTPUTS[static_cast<size_t>(output)]);
           if (const auto port = device.ports.find(name); port != device.ports.end())
           {
-            signals_.add(port->second, signal);
+            signals_.add(port->second.number, signal);
           }
           if (has_state_)
           {
@@ -211,7 +215,7 @@ namespace GridKit
         SignalInput       entry{.component = &component, .input = static_cast<IdxT>(input), .name = Utilities::enum_name(input), .size = component.inputSize(input)};
         if (const auto port = device.ports.find(name); port != device.ports.end())
         {
-          entry.source = port->second;
+          entry.source = port->second.number;
         }
         if (has_state_)
         {
@@ -221,6 +225,33 @@ namespace GridKit
         inputs_.push_back(std::move(entry));
       }
       return model;
+    }
+
+    /// Bus of a port, or one phase of it as a bus of one phase
+    template <typename scalar_type, typename index_type>
+    const typename SystemModel<scalar_type, index_type>::BusT&
+    SystemModel<scalar_type, index_type>::connectedBus(const PortData<IdxT>& port)
+    {
+      const BusT& whole = bus(std::to_string(port.number));
+      if (!port.phase)
+      {
+        return whole;
+      }
+      if (*port.phase == 0 || *port.phase > whole.size_)
+      {
+        throw std::invalid_argument(std::format("EMT::SystemModel: bus {} has no phase {}", port.number, *port.phase));
+      }
+
+      const auto [node, added] = system_buses_.try_emplace(std::format("{}.{}", port.number, *port.phase));
+      if (added)
+      {
+        const IdxT phase      = *port.phase - 1;
+        node->second          = nodes_.emplace_back(std::make_unique<BusT>(whole, phase)).get();
+        ComponentT& component = *node->second;
+        component.id_         = node->first;
+        component.offset_     = whole.balance() + phase;
+      }
+      return *node->second;
     }
 
     /// All outputs are registered before any input is connected.
@@ -632,6 +663,13 @@ namespace GridKit
         }
         component->setSystemBase(this->freq_system_base_, this->va_system_base_);
         component->clock_ = this->clock_;
+      }
+      for (const auto& node : nodes_)
+      {
+        if (node->bind(y_, yp_, f_, abs_tol_, u_) != 0)
+        {
+          return 1;
+        }
       }
       return 0;
     }

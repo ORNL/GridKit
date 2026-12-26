@@ -78,7 +78,7 @@ namespace GridKit
       }
 
       /// Two-phase variable capacitor at bus 1 with signal ports `signals`, whose input is `u` and whose capacitance is `c`
-      static DeviceT capacitorDevice(const char* id, const std::map<std::string, IdxT>& signals, const ValueT& u, const ValueT& c)
+      static DeviceT capacitorDevice(const char* id, const std::map<std::string, EMT::PortData<IdxT>>& signals, const ValueT& u, const ValueT& c)
       {
         DeviceT device;
         device.id                   = id;
@@ -616,6 +616,80 @@ namespace GridKit
           row.push_back(std::stod(line));
         }
         success *= rowsEqual(row, {0.5, 0.25, 2.25, -0.5, 9.0});
+
+        return success.report(__func__);
+      }
+
+      /// Devices at a bus and at single phases of it
+      TestOutcome busPhases()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE    = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 3, "kv": 1.0}}],
+          "devices": [{"class": "LoadZ", "id": "G1", "ports": {"bus": 1},
+                       "params": {"N": 3, "Z": {"D": [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]]}}},
+                      {"class": "LoadZ", "id": "LA", "ports": {"bus": [1, 1]}, "params": {"N": 1, "Z": {"D": [[1.0]]}}},
+                      {"class": "LoadZ", "id": "LB", "ports": {"bus": [1, 2]}, "params": {"N": 1, "Z": {"D": [[1.0]]}}},
+                      {"class": "LoadZ", "id": "LC", "ports": {"bus": [1, 3]}, "params": {"N": 1, "Z": {"D": [[1.0]]}}}]
+        })";
+        const auto            state   = nlohmann::json::parse(R"({
+          "frequency": 60.0,
+          "buses": {"1": {"v": [[0.0, 1.0], [0.0, 2.0], [0.0, 3.0]]}},
+          "devices": {"G1": {"i": [[0.0, 1.0], [0.0, 2.0], [0.0, 3.0]]},
+                      "LA": {"i": [[0.0, -1.0]]}, "LB": {"i": [[0.0, -2.0]]}, "LC": {"i": [[0.0, -3.0]]}}
+        })");
+        const auto            system  = makeSystem(CASE, state);
+        success                      *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        auto& bus                                  = system->bus("1");
+        auto& load                                 = system->device<LoadZT>("LC");
+        success                                   *= system->size() == 9;
+        bus.y(EMT::BusInternalVariables::v)[2]     = 0.25;
+        load.y(EMT::LoadZInternalVariables::i)[0]  = -0.5;
+        success                                   *= system->evaluateResidual() == 0;
+        success                                   *= rowsEqual(load.getResidual(EMT::LoadZInternalVariables::i), {-0.25});
+        success                                   *= rowsEqual(bus.getResidual(EMT::BusInternalVariables::v), {0.0, 0.0, -0.5});
+        success                                   *= rowsEqual(system->bus("1.3").y(EMT::BusInternalVariables::v), {0.25});
+        success                                   *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+
+        // A current that disagrees with the voltage of its phase
+        auto wrong                   = state;
+        wrong["devices"]["LB"]["i"]  = {{0.0, -3.0}};
+        success                     *= makeSystem(CASE, wrong) == nullptr;
+
+        for (const auto& port : {R"([1, 4])", R"([1, 0])", R"([2, 1])", R"([1])", R"([1, 3, 1])", R"([1, 1.5])", R"(1)"})
+        {
+          auto invalid                           = nlohmann::json::parse(CASE);
+          invalid["devices"][1]["ports"]["bus"]  = nlohmann::json::parse(port);
+          success                               *= rejected(invalid.dump().c_str());
+        }
+        auto signal                         = nlohmann::json::parse(CASE);
+        signal["devices"][1]["ports"]["i"]  = {8, 1};
+        success                            *= rejected(signal.dump().c_str());
+
+        // Only the voltage of the connected phase is differential, and the monitor reads its derivative
+        std::istringstream input(R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 2, "kv": 1.0}}],
+          "devices": []
+        })");
+        auto               data = EMT::parseSystemModelData(input);
+        std::istringstream values(R"({"buses": {"1": {"v": [1.0, 2.0]}}, "devices": {}})");
+        EMT::applyState(values, data);
+        auto device               = capacitorDevice("C1", {}, ValueT{.values = {1.5}}, ValueT{.values = {2.25}});
+        device.model.N            = 1;
+        device.ports["bus"].phase = 2;
+        CapacitorSystem capacitor(data, {device});
+        success *= capacitor.allocate() == 0 && capacitor.initialize() == 0 && capacitor.tagDifferentiable() == 0;
+        success *= capacitor.tag() == std::vector<bool>{false, true, false, true};
+        std::ranges::copy(std::vector<RealT>{2.0, -4.0}, capacitor.bus("1").yp(EMT::BusInternalVariables::v).begin());
+        success *= capacitor.capacitor(0).monitored(EMT::VariableCapacitorMonitorableVariables::i).value(0) == 9.0;
 
         return success.report(__func__);
       }
