@@ -27,6 +27,15 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Adjoint integrand evaluation not implemented
+       */
+      template <typename scalar_type, typename index_type>
+      int Ieeet1<scalar_type, index_type>::evaluateAdjointIntegrand()
+      {
+        return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
+      }
+
       // Available template instantiations
       template class Ieeet1<double, long int>;
       template class Ieeet1<double, size_t>;

@@ -138,6 +138,14 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateAdjointIntegrand() override final;
+
+        std::vector<RealT*> parameters() override final
+        {
+          return {&mva_base_, nullptr, nullptr, nullptr, &Tfltr_, &Vfrz_, &Rc_, &Xc_, &Kc_, &dbdlow_, &dbdupper_, &emax_, &emin_, &Kp_, &Ki_, &Qmax_, &Qmin_, &Tft_, &Tfv_, &Tp_, &fdbd1_, &fdbd2_, &Ddn_, &Dup_, &femax_, &femin_, &Kpg_, &Kig_, &Pmax_, &Pmin_, &Tlag_};
+        }
+
+        void setDerivedParameters() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -162,7 +170,6 @@ namespace GridKit
 
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
-        void setDerivedParameters();
 
         bool invertClamp(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
 

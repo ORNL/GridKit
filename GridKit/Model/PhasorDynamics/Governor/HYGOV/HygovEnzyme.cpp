@@ -80,6 +80,28 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Add -(dF/dp)^T yB to the adjoint integrand with Enzyme
+       */
+      template <typename scalar_type, typename index_type>
+      int Hygov<scalar_type, index_type>::evaluateAdjointIntegrand()
+      {
+        using ModelT = GridKit::PhasorDynamics::Governor::Hygov<ScalarT, IdxT>;
+        using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
+
+        GridKit::Enzyme::Sparse::DfDp<ModelT, Fn::InternalResidualWithSignal>::eval(
+            this,
+            static_cast<size_t>(f_.getSize()),
+            y_.getData(),
+            yp_.getData(),
+            nullptr,
+            ws_.getData(),
+            this->yB_.getData(),
+            this->gB_.getData());
+
+        return 0;
+      }
+
       template class Hygov<double, long int>;
       template class Hygov<double, size_t>;
     } // namespace Governor

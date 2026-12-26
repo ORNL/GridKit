@@ -90,6 +90,28 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Add -(dF/dp)^T yB to the adjoint integrand with Enzyme
+       */
+      template <typename scalar_type, typename index_type>
+      int Ieeest<scalar_type, index_type>::evaluateAdjointIntegrand()
+      {
+        using ModelT = GridKit::PhasorDynamics::Stabilizer::Ieeest<ScalarT, IdxT>;
+        using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
+
+        GridKit::Enzyme::Sparse::DfDp<ModelT, Fn::InternalResidualWithSignal>::eval(
+            this,
+            static_cast<size_t>(f_.getSize()),
+            y_.getData(),
+            yp_.getData(),
+            nullptr,
+            ws_.getData(),
+            this->yB_.getData(),
+            this->gB_.getData());
+
+        return 0;
+      }
+
       // Available template instantiations
       template class Ieeest<double, long int>;
       template class Ieeest<double, size_t>;

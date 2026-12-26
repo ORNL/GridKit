@@ -104,6 +104,14 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateAdjointIntegrand() override final;
+
+        std::vector<RealT*> parameters() override final
+        {
+          return {&Trate_, &Rperm_, &Rtemp_, &Tr_, &Tf_, &Tg_, &Velm_, &Gmax_, &Gmin_, &Tw_, &At_, &Dturb_, &Qnl_, &Tn_, &Tnp_, &db1_, &db2_, &Hdam_, &Gv_[0], &Gv_[1], &Gv_[2], &Gv_[3], &Gv_[4], &Gv_[5], &Pgv_[0], &Pgv_[1], &Pgv_[2], &Pgv_[3], &Pgv_[4], &Pgv_[5]};
+        }
+
+        void setDerivedParameters() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -125,7 +133,6 @@ namespace GridKit
       private:
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
-        void setDerivedParameters();
 
         /// Evaluate the nonlinear gate-to-power curve as a fixed sum of
         /// smooth linear segments.
@@ -152,6 +159,7 @@ namespace GridKit
         static constexpr RealT INITIALIZATION_TOLERANCE =
             static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
 
+        RealT                Trate_{ZERO<RealT>};
         RealT                Rperm_{static_cast<RealT>(0.04)};
         RealT                Rtemp_{static_cast<RealT>(0.3)};
         RealT                Tr_{static_cast<RealT>(5.0)};

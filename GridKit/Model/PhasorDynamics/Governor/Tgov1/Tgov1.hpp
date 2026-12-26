@@ -87,6 +87,14 @@ namespace GridKit
 
         // Still to be implemented
         int evaluateJacobian() override final;
+        int evaluateAdjointIntegrand() override final;
+
+        std::vector<RealT*> parameters() override final
+        {
+          return {&Trate_, &R_, &T1_, &T2_, &T3_, &Pvmax_, &Pvmin_, &Dt_};
+        }
+
+        void setDerivedParameters() override final;
 
         SignalPortsT& getPorts()
         {
@@ -116,7 +124,6 @@ namespace GridKit
 
         // Parameter initialization function
         void initializeParameters(const ModelDataT& data);
-        void setDerivedParams();
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();

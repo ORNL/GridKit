@@ -116,6 +116,14 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateAdjointIntegrand() override final;
+
+        std::vector<RealT*> parameters() override final
+        {
+          return {&Tr_, &Ka_, &Ta_, &Tb_, &Tc_, &Vrmax_, &Vrmin_, &Ke_, &Te_, &Kf_, &Tf1_, nullptr, &E1_, &Se1_, &E2_, &Se2_, nullptr, nullptr};
+        }
+
+        void setDerivedParameters() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -137,7 +145,6 @@ namespace GridKit
       private:
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
-        void setDerivedParameters();
 
         static __attribute__((always_inline)) inline ScalarT awmin(
             ScalarT x,

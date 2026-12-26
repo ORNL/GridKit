@@ -32,7 +32,7 @@ namespace GridKit
       X_ = reader.readReal(Parameter::X).value_or(X_);
 
       size_ = 2;
-      setDerivedParams();
+      setDerivedParameters();
       initializeMonitor();
     }
 
@@ -220,7 +220,7 @@ namespace GridKit
      *
      */
     template <typename scalar_type, typename index_type>
-    void LoadZ<scalar_type, index_type>::setDerivedParams()
+    void LoadZ<scalar_type, index_type>::setDerivedParameters()
     {
       b_ = -X_ / (R_ * R_ + X_ * X_);
       g_ = R_ / (R_ * R_ + X_ * X_);

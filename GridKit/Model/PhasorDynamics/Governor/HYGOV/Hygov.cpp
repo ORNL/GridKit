@@ -19,6 +19,15 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Adjoint integrand evaluation not implemented
+       */
+      template <typename scalar_type, typename index_type>
+      int Hygov<scalar_type, index_type>::evaluateAdjointIntegrand()
+      {
+        return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
+      }
+
       template class Hygov<double, long int>;
       template class Hygov<double, size_t>;
     } // namespace Governor

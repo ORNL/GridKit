@@ -201,6 +201,155 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Addresses of the real parameters, by `Parameters` value
+       *
+       * The entry of a flag, a selector or an unused parameter is null.
+       */
+      virtual std::vector<RealT*> parameters()
+      {
+        return {};
+      }
+
+      /// Compute the constants derived from the parameters
+      virtual void setDerivedParameters()
+      {
+      }
+
+      IdxT sizeParams() override final
+      {
+        return static_cast<IdxT>(parameters().size());
+      }
+
+      /// Copy the parameters to `param()`
+      void storeParameters()
+      {
+        param_.resize(sizeParams());
+        param_.setToZero();
+
+        auto* param = param_.getData();
+        for (const auto* parameter : parameters())
+        {
+          if (parameter != nullptr)
+          {
+            *param = *parameter;
+          }
+          ++param;
+        }
+        param_.setDataUpdated();
+      }
+
+      /**
+       * @brief Set the parameters to `param()` and update their derived constants
+       *
+       * @pre No parameter changes to or from a value that disables a block of
+       * its model. Such a change requires initialize().
+       */
+      void applyParameters()
+      {
+        const auto* param = param_.getData();
+        for (auto* parameter : parameters())
+        {
+          if (parameter != nullptr)
+          {
+            *parameter = static_cast<RealT>(*param);
+          }
+          ++param;
+        }
+        setDerivedParameters();
+      }
+
+      /// Position of this component's first parameter in the system `param()`
+      IdxT getParameterOffset() const
+      {
+        return param_offset_;
+      }
+
+      /**
+       * @brief Bind the adjoint variables and integrand to the system vectors
+       *
+       * @param[in] yB           - System adjoint variables
+       * @param[in] gB           - System adjoint integrand
+       * @param[in] offset       - Position of this component's variables
+       * @param[in] param_offset - Position of this component's parameters
+       */
+      virtual void bindAdjoint(VectorT& yB, VectorT& gB, IdxT offset, IdxT param_offset)
+      {
+        param_offset_ = param_offset;
+        yB_.setData(yB.getData() + offset, size_, memory::HOST);
+        gB_.setData(gB.getData() + param_offset, sizeParams(), memory::HOST);
+      }
+
+      /// Add -(dF/dp)^T yB to the adjoint integrand
+      int evaluateAdjointIntegrand() override
+      {
+        if (sizeParams() > 0)
+        {
+          throw NotImplementedError(__func__);
+        }
+        return 0;
+      }
+
+      VectorT& yB() override
+      {
+        return yB_;
+      }
+
+      const VectorT& yB() const override
+      {
+        return yB_;
+      }
+
+      VectorT& ypB() override
+      {
+        return ypB_;
+      }
+
+      const VectorT& ypB() const override
+      {
+        return ypB_;
+      }
+
+      VectorT& param() override
+      {
+        return param_;
+      }
+
+      const VectorT& param() const override
+      {
+        return param_;
+      }
+
+      VectorT& getIntegrand() override
+      {
+        return g_;
+      }
+
+      const VectorT& getIntegrand() const override
+      {
+        return g_;
+      }
+
+      VectorT& getAdjointResidual() override
+      {
+        return fB_;
+      }
+
+      const VectorT& getAdjointResidual() const override
+      {
+        return fB_;
+      }
+
+      VectorT& getAdjointIntegrand() override
+      {
+        return gB_;
+      }
+
+      const VectorT& getAdjointIntegrand() const override
+      {
+        return gB_;
+      }
+
       int setVariableIndex(IdxT local_index, IdxT global_index)
       {
         variable_indices_[static_cast<size_t>(local_index)] = global_index;
@@ -575,7 +724,7 @@ namespace GridKit
       VectorT           f_;
       bool              allocated_{false};
 
-      std::vector<ScalarT> g_;
+      VectorT g_;
 
       IdxT*       J_rows_buffer_{nullptr};
       IdxT*       J_cols_buffer_{nullptr};
@@ -588,12 +737,13 @@ namespace GridKit
       // Adjoint sensitivity members
       //
 
-      std::vector<ScalarT> yB_{};
-      std::vector<ScalarT> ypB_{};
-      std::vector<ScalarT> fB_{};
-      std::vector<ScalarT> gB_{};
+      VectorT yB_;
+      VectorT ypB_;
+      VectorT fB_;
+      VectorT gB_;
 
-      std::vector<ScalarT> param_{};
+      VectorT              param_;
+      IdxT                 param_offset_{0};
       std::vector<ScalarT> param_up_{};
       std::vector<ScalarT> param_lo_{};
 
@@ -621,41 +771,6 @@ namespace GridKit
       // TODO: evaluate how this complies with xSDK guidelines
 
       [[noreturn]] IdxT sizeQuadrature() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] IdxT sizeParams() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] VectorT& yB() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] const VectorT& yB() const override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] VectorT& ypB() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] const VectorT& ypB() const override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] VectorT& param() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] const VectorT& param() const override
       {
         throw NotImplementedError(__func__);
       }
@@ -691,41 +806,6 @@ namespace GridKit
       }
 
       [[noreturn]] int evaluateAdjointResidual() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] int evaluateAdjointIntegrand() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] VectorT& getIntegrand() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] const VectorT& getIntegrand() const override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] VectorT& getAdjointResidual() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] const VectorT& getAdjointResidual() const override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] VectorT& getAdjointIntegrand() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] const VectorT& getAdjointIntegrand() const override
       {
         throw NotImplementedError(__func__);
       }

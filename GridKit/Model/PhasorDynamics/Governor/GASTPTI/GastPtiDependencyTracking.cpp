@@ -30,6 +30,15 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Adjoint integrand evaluation not implemented
+       */
+      template <typename scalar_type, typename index_type>
+      int GastPti<scalar_type, index_type>::evaluateAdjointIntegrand()
+      {
+        return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
+      }
+
       // Available template instantiations
       template class GastPti<DependencyTracking::Variable, long int>;
       template class GastPti<DependencyTracking::Variable, size_t>;

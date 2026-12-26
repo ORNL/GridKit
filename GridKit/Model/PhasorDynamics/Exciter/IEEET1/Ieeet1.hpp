@@ -104,6 +104,14 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateAdjointIntegrand() override final;
+
+        std::vector<RealT*> parameters() override final
+        {
+          return {&Tr_, &Ka_, &Ta_, &Ke_, &Te_, &Kf_, &Tf_, &Vrmin_, &Vrmax_, &E1_, &E2_, &Se1_, &Se2_, nullptr};
+        }
+
+        void setDerivedParameters() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -166,7 +174,6 @@ namespace GridKit
 
         // Parameter initialization function
         void initModelParams(const ModelDataT& data);
-        void setDerivedParameters();
 
         /// Associate variable getter functions with enum values
         void initializeMonitor();

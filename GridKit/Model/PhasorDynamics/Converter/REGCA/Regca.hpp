@@ -121,6 +121,14 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateAdjointIntegrand() override final;
+
+        std::vector<RealT*> parameters() override final
+        {
+          return {&mva_base_, &Tg_, &TM_, &Rqmax_, &Rqmin_, &Rpmax_, nullptr, &IL1_, &VL0_, &VL1_, &VA0_, &VA1_, &Vhvmax_, nullptr, nullptr, nullptr};
+        }
+
+        void setDerivedParameters() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -141,7 +149,6 @@ namespace GridKit
       private:
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
-        void setDerivedParameters();
 
         /**
          * @brief Smooth approximation of the REGCA `rrpwr` rate limiter.

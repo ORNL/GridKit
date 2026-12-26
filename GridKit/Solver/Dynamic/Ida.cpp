@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -563,7 +564,10 @@ namespace AnalysisManager
     {
       int retval = 0;
 
-      model_->initializeAdjoint();
+      if (model_->initializeAdjoint() != 0)
+      {
+        throw SundialsException();
+      }
 
       copyVec(model_->yB(), yyB_);
       copyVec(model_->ypB(), ypB_);
@@ -587,25 +591,7 @@ namespace AnalysisManager
       retval = IDASetUserDataB(solver_, backwardID_, model_);
       checkOutput(retval, "IDASetUserDataB");
 
-      // Allocate Jacobian matrix, if not already
-      if (JacobianMatB_ == nullptr)
-      {
-        JacobianMatB_ = SUNDenseMatrix(static_cast<sunindextype>(model_->size()),
-                                       static_cast<sunindextype>(model_->size()),
-                                       context_);
-        checkAllocation((void*) JacobianMatB_, "SUNDenseMatrix");
-      }
-
-      // Allocate linear solver, if not already
-      if (linearSolverB_ == nullptr)
-      {
-        linearSolverB_ = SUNLinSol_Dense(yyB_, JacobianMatB_, context_);
-        checkAllocation((void*) linearSolverB_, "SUNLinSol_Dense");
-      }
-
-      // Setup linear solver (only dense supported at this time)
-      retval = IDASetLinearSolverB(solver_, backwardID_, linearSolverB_, JacobianMatB_);
-      checkOutput(retval, "IDASetLinearSolverB");
+      configureLinearSolverBackward();
 
       // Also reinitialize quadratures.
       retval = IDAQuadInitB(solver_, backwardID_, this->adjointIntegrand, qB_);
@@ -617,13 +603,21 @@ namespace AnalysisManager
       retval = IDASetQuadErrConB(solver_, backwardID_, SUNTRUE);
       checkOutput(retval, "IDASetQuadErrConB");
 
+      // Algebraic adjoint variables follow from the adjoint residual at tf.
+      retval = IDASetIdB(solver_, backwardID_, tag_);
+      checkOutput(retval, "IDASetIdB");
+
+      retval = IDACalcICB(solver_, backwardID_, t_init_, yy_, yp_);
+      checkOutput(retval, "IDACalcICB");
+
       return retval;
     }
 
     /**
      * @brief Configure linear solver for backward simulation
      *
-     * @note This only supports dense linear solvers at the moment
+     * The backward Jacobian is a negated transpose, which has the forward sparsity
+     * pattern with rows stored as columns.
      *
      * @tparam ScalarT
      * @tparam IdxT
@@ -631,21 +625,44 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::configureLinearSolverBackward()
     {
-      int retval = 0;
+      int  retval = 0;
+      bool sparse = false;
 
-      // Create Jacobian matrix
-      JacobianMatB_ = SUNDenseMatrix(static_cast<sunindextype>(model_->size()),
-                                     static_cast<sunindextype>(model_->size()),
-                                     context_);
-      checkAllocation((void*) JacobianMatB_, "SUNDenseMatrix");
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+      sparse = model_->hasJacobian();
+      if (sparse && JacobianMatB_ == nullptr)
+      {
+        JacobianMatB_ = SUNSparseMatrix(static_cast<sunindextype>(model_->size()),
+                                        static_cast<sunindextype>(model_->size()),
+                                        static_cast<sunindextype>(model_->getCsrJacobian()->getNnz()),
+                                        CSC_MAT,
+                                        context_);
+        checkAllocation((void*) JacobianMatB_, "SUNSparseMatrix");
 
-      // Create linear solver
-      linearSolverB_ = SUNLinSol_Dense(yyB_, JacobianMatB_, context_);
-      checkAllocation((void*) linearSolverB_, "SUNLinSol_Dense");
+        linearSolverB_ = SUNLinSol_KLU(yyB_, JacobianMatB_, context_);
+        checkAllocation((void*) linearSolverB_, "SUNLinSol_KLU");
+      }
+#endif
 
-      // Attach linear solver to IDA
+      if (JacobianMatB_ == nullptr)
+      {
+        JacobianMatB_ = SUNDenseMatrix(static_cast<sunindextype>(model_->size()),
+                                       static_cast<sunindextype>(model_->size()),
+                                       context_);
+        checkAllocation((void*) JacobianMatB_, "SUNDenseMatrix");
+
+        linearSolverB_ = SUNLinSol_Dense(yyB_, JacobianMatB_, context_);
+        checkAllocation((void*) linearSolverB_, "SUNLinSol_Dense");
+      }
+
       retval = IDASetLinearSolverB(solver_, backwardID_, linearSolverB_, JacobianMatB_);
       checkOutput(retval, "IDASetLinearSolverB");
+
+      if (sparse)
+      {
+        retval = IDASetJacFnB(solver_, backwardID_, this->JacB);
+        checkOutput(retval, "IDASetJacFnB");
+      }
 
       return retval;
     }
@@ -809,6 +826,22 @@ namespace AnalysisManager
       std::copy(row_ptrs, row_ptrs + n + 1, sun_row_ptrs);
       std::copy(cols, cols + nnz, sun_cols);
       std::copy(vals, vals + nnz, sun_vals);
+
+      return 0;
+    }
+
+    /**
+     * @brief Backward Jacobian evaluation, -(dF/dy - cj dF/dyp)^T
+     *
+     * The rows of the model Jacobian are the columns of J.
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::JacB(RealT t, RealT cj, N_Vector yy, N_Vector yp, N_Vector, N_Vector, N_Vector rrB, SUNMatrix J, void* user_data, N_Vector tmp1, N_Vector tmp2, N_Vector tmp3)
+    {
+      Jac(t, -cj, yy, yp, rrB, J, user_data, tmp1, tmp2, tmp3);
+
+      RealT* vals = SUNSparseMatrix_Data(J);
+      std::transform(vals, vals + SUNSparseMatrix_NNZ(J), vals, std::negate<RealT>());
 
       return 0;
     }

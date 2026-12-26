@@ -30,6 +30,15 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Adjoint integrand evaluation not implemented
+       */
+      template <typename scalar_type, typename index_type>
+      int Scrx<scalar_type, index_type>::evaluateAdjointIntegrand()
+      {
+        return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
+      }
+
       // Available template instantiations
       template class Scrx<DependencyTracking::Variable, long int>;
       template class Scrx<DependencyTracking::Variable, size_t>;

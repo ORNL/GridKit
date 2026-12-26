@@ -19,13 +19,14 @@ namespace GridKit
     public:
       using ScalarT     = scalar_type;
       using IdxT        = index_type;
+      using RealT       = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using SignalNodeT = SignalNode<ScalarT, IdxT>;
 
       /// Link a signal variable, providing its index to the signal node.
-      void link(ScalarT* signal_var, IdxT* global_index)
+      void link(ScalarT* signal_var, IdxT* global_index, RealT* parameter = nullptr)
       {
         assert(this->connected());
-        this->signal_node_->link(signal_var, global_index);
+        this->signal_node_->link(signal_var, global_index, parameter);
       }
 
     protected:

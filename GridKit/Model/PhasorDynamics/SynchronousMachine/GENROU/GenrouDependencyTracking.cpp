@@ -22,6 +22,15 @@ namespace GridKit
       return 0;
     }
 
+    /**
+     * @brief Adjoint integrand evaluation not implemented
+     */
+    template <typename scalar_type, typename index_type>
+    int Genrou<scalar_type, index_type>::evaluateAdjointIntegrand()
+    {
+      return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
+    }
+
     // Available template instantiations
     template class Genrou<DependencyTracking::Variable, long int>;
     template class Genrou<DependencyTracking::Variable, size_t>;

@@ -11,6 +11,8 @@ namespace GridKit
     /// Internal variables for ConstantSignalSource
     enum class ConstantSignalSourceInternalVariables : size_t
     {
+      SR, ///< Real signal value
+      SI, ///< Imaginary signal value
     };
 
     /// No external variables for ConstantSignalSource
@@ -30,6 +32,17 @@ namespace GridKit
       using Component<scalar_type, index_type>::gridkit_component_id_;
       using Component<scalar_type, index_type>::size_;
       using Component<scalar_type, index_type>::allocated_;
+      using Component<scalar_type, index_type>::y_;
+      using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::f_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::nnz_;
+      using Component<scalar_type, index_type>::variable_indices_;
+      using Component<scalar_type, index_type>::residual_indices_;
+      using Component<scalar_type, index_type>::J_rows_buffer_;
+      using Component<scalar_type, index_type>::J_cols_buffer_;
+      using Component<scalar_type, index_type>::J_vals_buffer_;
 
     private:
       using ScalarT        = scalar_type;
@@ -50,6 +63,15 @@ namespace GridKit
       int setAbsoluteTolerance(RealT) override final;
       int evaluateResidual() override final;
       int evaluateJacobian() override final;
+      int evaluateAdjointIntegrand() override final;
+
+      std::vector<RealT*> parameters() override final
+      {
+        return {&s_real_, &s_imag_};
+      }
+
+      __attribute__((always_inline)) inline int evaluateInternalResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
       Model::ConfigurationChecks verify() const override final;
 
@@ -60,13 +82,9 @@ namespace GridKit
 
     private:
       /// Real part of source value
-      ScalarT s_real_{0.0};
+      RealT s_real_{0.0};
       /// Imaginary part of source value
-      ScalarT s_imag_{0.0};
-
-      // Placeholders for variable indices
-      IdxT sr_index_{INVALID_INDEX<IdxT>};
-      IdxT si_index_{INVALID_INDEX<IdxT>};
+      RealT s_imag_{0.0};
 
       /// Component ports
       SignalPortsT ports_;

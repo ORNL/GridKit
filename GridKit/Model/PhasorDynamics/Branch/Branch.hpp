@@ -76,6 +76,14 @@ namespace GridKit
       virtual int setAbsoluteTolerance(RealT rel_tol) override final;
       virtual int evaluateResidual() override final;
       virtual int evaluateJacobian() override final;
+      virtual int evaluateAdjointIntegrand() override final;
+
+      std::vector<RealT*> parameters() override final
+      {
+        return {&R_, &X_, &G_, &B_, &Gmag_, &Bmag_};
+      }
+
+      void setDerivedParameters() override final;
 
       virtual Model::ConfigurationChecks verify() const override final;
 
@@ -84,37 +92,37 @@ namespace GridKit
       void setR(RealT R)
       {
         R_ = R;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setX(RealT X)
       {
         X_ = X;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setG(RealT G)
       {
         G_ = G;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setB(RealT B)
       {
         B_ = B;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setTap(RealT tap)
       {
         tap_ = tap;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setPhase(RealT phase)
       {
         phase_ = phase;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       const Model::VariableMonitorBase* getMonitor() const override;
@@ -122,7 +130,6 @@ namespace GridKit
     private:
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
-      void setDerivedParams();
       void terminalCurrent1(ScalarT& Ir, ScalarT& Ii);
       void terminalCurrent2(ScalarT& Ir, ScalarT& Ii);
 

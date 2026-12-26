@@ -103,6 +103,64 @@ namespace GridKit
       return 0;
     }
 
+    /**
+     * @brief Add -(dF/dp)^T yB to the adjoint integrand with Enzyme
+     */
+    template <typename scalar_type, typename index_type>
+    int Branch<scalar_type, index_type>::evaluateAdjointIntegrand()
+    {
+      using ModelT = GridKit::PhasorDynamics::Branch<ScalarT, IdxT>;
+      using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
+
+      const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
+      const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
+
+      const ScalarT wb1[] = {Vr1(), Vi1()};
+      const ScalarT wb2[] = {Vr2(), Vi2()};
+
+      GridKit::Enzyme::Sparse::DfDp<ModelT, Fn::BusResidual11>::eval(
+          this,
+          static_cast<size_t>(bus1->size()),
+          y_.getData(),
+          yp_.getData(),
+          wb1,
+          nullptr,
+          bus1->yB().getData(),
+          this->gB_.getData());
+
+      GridKit::Enzyme::Sparse::DfDp<ModelT, Fn::BusResidual12>::eval(
+          this,
+          static_cast<size_t>(bus1->size()),
+          y_.getData(),
+          yp_.getData(),
+          wb2,
+          nullptr,
+          bus1->yB().getData(),
+          this->gB_.getData());
+
+      GridKit::Enzyme::Sparse::DfDp<ModelT, Fn::BusResidual21>::eval(
+          this,
+          static_cast<size_t>(bus2->size()),
+          y_.getData(),
+          yp_.getData(),
+          wb1,
+          nullptr,
+          bus2->yB().getData(),
+          this->gB_.getData());
+
+      GridKit::Enzyme::Sparse::DfDp<ModelT, Fn::BusResidual22>::eval(
+          this,
+          static_cast<size_t>(bus2->size()),
+          y_.getData(),
+          yp_.getData(),
+          wb2,
+          nullptr,
+          bus2->yB().getData(),
+          this->gB_.getData());
+
+      return 0;
+    }
+
     // Available template instantiations
     template class Branch<double, long int>;
     template class Branch<double, size_t>;

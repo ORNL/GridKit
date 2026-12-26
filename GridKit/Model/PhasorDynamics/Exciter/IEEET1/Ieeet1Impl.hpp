@@ -252,10 +252,6 @@ namespace GridKit
           }
           Log::misc() << "Ieeet1: Ke is zero so effective Ke is derived during initialization\n";
         }
-        else
-        {
-          Ke_eff_ = Ke_;
-        }
 
         ScalarT ve  = ksat;
         ScalarT vr  = Ke_eff_ * efdp + ve;
@@ -569,6 +565,12 @@ namespace GridKit
         Ta_ = std::max(Ta_, TIME_CONSTANT_MINIMUM);
         Te_ = std::max(Te_, TIME_CONSTANT_MINIMUM);
         Tf_ = std::max(Tf_, TIME_CONSTANT_MINIMUM);
+
+        // A zero Ke selects the value derived in initialize()
+        if (Ke_ != ZERO<RealT>)
+        {
+          Ke_eff_ = Ke_;
+        }
 
         SA_ = ZERO<RealT>;
         SB_ = ZERO<RealT>;

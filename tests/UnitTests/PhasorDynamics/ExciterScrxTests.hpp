@@ -190,7 +190,7 @@ namespace GridKit
                              {{Internal::XLL, -0.25},
                               {Internal::EFDP, 0.875},
                               {Internal::EV, -0.125},
-                              {Internal::VLL, 0.5},
+                              {Internal::VLL, 0.375},
                               {Internal::MSRC, 0.75},
                               {Internal::EFD, -0.5}},
                              "off-equilibrium residual");

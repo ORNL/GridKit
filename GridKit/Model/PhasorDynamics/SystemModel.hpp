@@ -66,6 +66,12 @@ namespace GridKit
       using Component<scalar_type, index_type>::csr_jac_;
       using Component<scalar_type, index_type>::map_to_csr_;
       using Component<scalar_type, index_type>::allocated_;
+      using Component<scalar_type, index_type>::param_offset_;
+      using Component<scalar_type, index_type>::g_;
+      using Component<scalar_type, index_type>::yB_;
+      using Component<scalar_type, index_type>::ypB_;
+      using Component<scalar_type, index_type>::fB_;
+      using Component<scalar_type, index_type>::gB_;
 
     private:
       using ScalarT        = scalar_type;
@@ -79,6 +85,7 @@ namespace GridKit
       using ComponentT     = Component<ScalarT, IdxT>;
       using BranchT        = Branch<ScalarT, IdxT>;
       using MonitorT       = Model::VariableMonitorController<ScalarT>;
+      using VectorT        = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
 
     public:
       SystemModel();
@@ -110,6 +117,17 @@ namespace GridKit
       int setAbsoluteTolerance(RealT rel_tol) override;
       int evaluateResidual() override;
       int evaluateJacobian() override;
+
+      std::vector<RealT*> parameters() override;
+      void                setDerivedParameters() override;
+
+      void setObjective(IdxT signal_id);
+      void bindAdjoint(VectorT& yB, VectorT& gB, IdxT offset, IdxT param_offset) override;
+      IdxT sizeQuadrature() override;
+      int  evaluateIntegrand() override;
+      int  initializeAdjoint() override;
+      int  evaluateAdjointResidual() override;
+      int  evaluateAdjointIntegrand() override;
 
       void updateTime(RealT t, RealT a) override;
 
@@ -164,6 +182,9 @@ namespace GridKit
       IdxT        offset_{0};           ///< Global index of this system's first variable
       bool        is_subsystem_{false}; ///< Allocated and bound by a parent system
       bool        owns_components_{false};
+
+      SignalNodeT*       objective_{nullptr}; ///< Signal whose time integral is the objective
+      std::vector<RealT> dfdyp_;              ///< dF/dyp on the entries of the Jacobian
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

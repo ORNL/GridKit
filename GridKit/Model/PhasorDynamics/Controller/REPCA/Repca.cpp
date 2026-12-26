@@ -22,6 +22,15 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Adjoint integrand evaluation not implemented
+       */
+      template <typename scalar_type, typename index_type>
+      int Repca<scalar_type, index_type>::evaluateAdjointIntegrand()
+      {
+        return Component<scalar_type, index_type>::evaluateAdjointIntegrand();
+      }
+
       template class Repca<double, long int>;
       template class Repca<double, size_t>;
     } // namespace Controller

@@ -91,6 +91,12 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateAdjointIntegrand() override final;
+
+        std::vector<RealT*> parameters() override final
+        {
+          return {&Ta_, &Tb_, &Te_, &K_, &Efdmax_, &Efdmin_};
+        }
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;

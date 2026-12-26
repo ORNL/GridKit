@@ -172,6 +172,22 @@ namespace GridKit
         return 0;
       }
 
+      VectorT& yB() override
+      {
+        return yB_;
+      }
+
+      const VectorT& yB() const override
+      {
+        return yB_;
+      }
+
+      /// Bind the adjoint variables to the system vector
+      void bindAdjoint(VectorT& yB, IdxT offset)
+      {
+        yB_.setData(yB.getData() + offset, size_, memory::HOST);
+      }
+
       int setVariableIndex(IdxT local_index, IdxT global_index)
       {
         variable_indices_[static_cast<size_t>(local_index)] = global_index;
@@ -296,7 +312,7 @@ namespace GridKit
       // Adjoint sensitivity members
       //
 
-      std::vector<ScalarT> yB_{};
+      VectorT              yB_;
       std::vector<ScalarT> ypB_{};
       std::vector<ScalarT> fB_{};
       std::vector<ScalarT> gB_{};
@@ -321,16 +337,6 @@ namespace GridKit
       }
 
       [[noreturn]] IdxT sizeParams() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] VectorT& yB() override
-      {
-        throw NotImplementedError(__func__);
-      }
-
-      [[noreturn]] const VectorT& yB() const override
       {
         throw NotImplementedError(__func__);
       }

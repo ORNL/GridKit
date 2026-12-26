@@ -66,6 +66,14 @@ namespace GridKit
       int setAbsoluteTolerance(RealT rel_tol) override final;
       int evaluateResidual() override final;
       int evaluateJacobian() override final;
+      int evaluateAdjointIntegrand() override final;
+
+      std::vector<RealT*> parameters() override final
+      {
+        return {&alphaI_, &alphaP_};
+      }
+
+      void setDerivedParameters() override final;
 
       Model::ConfigurationChecks verify() const override final
       {
@@ -78,19 +86,18 @@ namespace GridKit
       void setAlphaI(RealT alphaI)
       {
         alphaI_ = alphaI;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setAlphaP(RealT alphaP)
       {
         alphaP_ = alphaP;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
     private:
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
-      void setDerivedParams();
 
       ScalarT& Vr()
       {

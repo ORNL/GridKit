@@ -662,6 +662,11 @@ namespace GridKit
         status += subsystem->initialize();
       }
 
+      if (!is_subsystem_)
+      {
+        this->storeParameters();
+      }
+
       y_.setDataUpdated();
       yp_.setDataUpdated();
 
@@ -848,6 +853,216 @@ namespace GridKit
 
       f_.setDataUpdated();
 
+      return 0;
+    }
+
+    /**
+     * @brief Addresses of the parameters of every component
+     */
+    template <typename scalar_type, typename index_type>
+    std::vector<typename SystemModel<scalar_type, index_type>::RealT*>
+    SystemModel<scalar_type, index_type>::parameters()
+    {
+      std::vector<RealT*> result;
+
+      for (const auto& component : components_)
+      {
+        const auto parameters = component->parameters();
+        result.insert(result.end(), parameters.begin(), parameters.end());
+      }
+
+      for (const auto& subsystem : subsystems_)
+      {
+        const auto parameters = subsystem->parameters();
+        result.insert(result.end(), parameters.begin(), parameters.end());
+      }
+
+      return result;
+    }
+
+    /**
+     * @brief Compute the derived constants of every component
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::setDerivedParameters()
+    {
+      for (const auto& component : components_)
+      {
+        component->setDerivedParameters();
+      }
+
+      for (const auto& subsystem : subsystems_)
+      {
+        subsystem->setDerivedParameters();
+      }
+    }
+
+    /**
+     * @brief Set the signal whose time integral is the objective
+     *
+     * @pre The system is allocated.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::setObjective(IdxT signal_id)
+    {
+      auto* node = getSignalNode(signal_id);
+      if (!node->linked() || node->getVariableIndex() == INVALID_INDEX<IdxT>)
+      {
+        Log::error() << "Signal " << signal_id << " is not a system variable\n";
+        throw std::runtime_error("SystemModel::setObjective failed");
+      }
+
+      objective_ = node;
+      g_.resize(1);
+      yB_.resize(size_);
+      ypB_.resize(size_);
+      fB_.resize(size_);
+      gB_.resize(this->sizeParams());
+      bindAdjoint(yB_, gB_, 0, 0);
+    }
+
+    /**
+     * @brief Bind the adjoint variables and integrand of every bus and component
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::bindAdjoint(VectorT& yB, VectorT& gB, IdxT offset, IdxT param_offset)
+    {
+      param_offset_ = param_offset;
+
+      for (const auto& bus : buses_)
+      {
+        bus->bindAdjoint(yB, offset);
+        offset += bus->size();
+      }
+
+      for (const auto& component : components_)
+      {
+        component->bindAdjoint(yB, gB, offset, param_offset);
+        offset       += component->size();
+        param_offset += component->sizeParams();
+      }
+
+      for (const auto& subsystem : subsystems_)
+      {
+        subsystem->bindAdjoint(yB, gB, offset, param_offset);
+        offset       += subsystem->size();
+        param_offset += subsystem->sizeParams();
+      }
+    }
+
+    /**
+     * @brief Number of objectives
+     */
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::IdxT
+    SystemModel<scalar_type, index_type>::sizeQuadrature()
+    {
+      return g_.getSize();
+    }
+
+    /**
+     * @brief Evaluate the objective signal
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateIntegrand()
+    {
+      g_.getData()[0] = objective_->read();
+      g_.setDataUpdated();
+      return 0;
+    }
+
+    /**
+     * @brief Set zero terminal values and store dF/dyp
+     *
+     * The Jacobian is dF/dy + alpha dF/dyp with a constant dF/dyp, so dF/dyp is
+     * its change from alpha = 0 to alpha = 1.
+     *
+     * @pre y() and yp() hold the forward solution at the final time.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::initializeAdjoint()
+    {
+      if (csr_jac_ == nullptr || objective_ == nullptr)
+      {
+        Log::error() << "The adjoint system requires a Jacobian and an objective signal\n";
+        return 1;
+      }
+
+      yB_.setToZero();
+      ypB_.setToZero();
+
+      const RealT* jacobian = csr_jac_->getValues();
+
+      evaluateResidual();
+      updateTime(time_, ONE<RealT>);
+      evaluateJacobian();
+      dfdyp_.assign(jacobian, jacobian + csr_jac_->getNnz());
+
+      updateTime(time_, ZERO<RealT>);
+      evaluateJacobian();
+      for (auto& value : dfdyp_)
+      {
+        value -= *jacobian++;
+      }
+      return 0;
+    }
+
+    /**
+     * @brief Evaluate (dF/dyp)^T ypB - (dF/dy)^T yB + (dg/dy)^T
+     *
+     * @pre updateTime() has set alpha to zero.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateAdjointResidual()
+    {
+      evaluateResidual();
+      evaluateJacobian();
+
+      const IdxT*    rows = csr_jac_->getRowData();
+      const IdxT*    cols = csr_jac_->getColData();
+      const RealT*   dfdy = csr_jac_->getValues();
+      const ScalarT* yB   = yB_.getData();
+      const ScalarT* ypB  = ypB_.getData();
+
+      fB_.setToZero();
+      ScalarT* fB = fB_.getData();
+      for (IdxT row = 0; row < size_; ++row)
+      {
+        for (IdxT i = rows[row]; i < rows[row + 1]; ++i)
+        {
+          fB[cols[i]] += dfdyp_[i] * ypB[row] - dfdy[i] * yB[row];
+        }
+      }
+      fB[objective_->getVariableIndex()] += ONE<RealT>;
+
+      fB_.setDataUpdated();
+      return 0;
+    }
+
+    /**
+     * @brief Evaluate -(dF/dp)^T yB, component by component
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateAdjointIntegrand()
+    {
+      if (!is_subsystem_)
+      {
+        // The components read the bus and signal values of the last residual.
+        evaluateResidual();
+        gB_.setToZero();
+      }
+
+      for (const auto& component : components_)
+      {
+        component->evaluateAdjointIntegrand();
+      }
+
+      for (const auto& subsystem : subsystems_)
+      {
+        subsystem->evaluateAdjointIntegrand();
+      }
+
+      gB_.setDataUpdated();
       return 0;
     }
 

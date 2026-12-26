@@ -196,6 +196,7 @@ namespace GridKit
 
         const bool has_lag = Te_ > ZERO<RealT>;
         bypass_lag_        = static_cast<RealT>(!has_lag);
+        bypass_lead_lag_   = static_cast<RealT>(Tb_ == ZERO<RealT>);
 
         const RealT   drive = has_lag ? efdp : iclamp(efdp);
         const ScalarT vll{drive / K_};
@@ -365,7 +366,7 @@ namespace GridKit
                   + (ONE<RealT> - bypass_lag_) * Math::antiwindup(efdp, drive - efdp, Efdmin_, Efdmax_)
                   + bypass_lag_ * (Math::clamp(drive, Efdmin_, Efdmax_) - efdp);
         f[EV]   = -ev + vref + uel_on_ * vuel + vs + oel_on_ * voel - ec;
-        f[VLL]  = Ta_ * xll_dot - vll + xll;
+        f[VLL]  = -vll + Math::leadlag(ev, xll, Ta_, Tb_ + bypass_lead_lag_);
         f[MSRC] = -msrc + (ONE<RealT> - Cswitch_) * et + Cswitch_;
         f[EFD]  = -efd + msrc * efdp;
 

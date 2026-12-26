@@ -63,11 +63,19 @@ namespace GridKit
         return assigned_;
       }
 
+      /**
+       * @brief Link the variable of a signal
+       *
+       * @param[in] signal_in    - Signal variable
+       * @param[in] global_index - Global index of the variable
+       * @param[in] parameter    - Parameter that sets the variable, if any
+       */
       [[gnu::always_inline]]
-      void link(ScalarT* signal_in, IdxT* global_index) noexcept
+      void link(ScalarT* signal_in, IdxT* global_index, RealT* parameter = nullptr) noexcept
       {
         signal_         = signal_in;
         variable_index_ = global_index;
+        parameter_      = parameter;
       }
 
       [[gnu::always_inline]]
@@ -95,12 +103,17 @@ namespace GridKit
       {
         assert(signal_);
         *signal_ = signal_in;
+        if (parameter_ != nullptr)
+        {
+          *parameter_ = static_cast<RealT>(signal_in);
+        }
       }
 
     private:
       ScalarT* signal_{nullptr};
       IdxT     signal_id_{0};
       IdxT*    variable_index_{nullptr};
+      RealT*   parameter_{nullptr};
       bool     assigned_{false};
     };
 

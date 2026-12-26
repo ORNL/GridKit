@@ -34,7 +34,7 @@ namespace GridKit
       initializeMonitor();
 
       size_ = 5;
-      setDerivedParams();
+      setDerivedParameters();
     }
 
     template <typename scalar_type, typename index_type>
@@ -387,7 +387,7 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    void GenClassical<scalar_type, index_type>::setDerivedParams()
+    void GenClassical<scalar_type, index_type>::setDerivedParameters()
     {
       G_ = Ra_ / (Ra_ * Ra_ + Xdp_ * Xdp_);
       B_ = -Xdp_ / (Ra_ * Ra_ + Xdp_ * Xdp_);

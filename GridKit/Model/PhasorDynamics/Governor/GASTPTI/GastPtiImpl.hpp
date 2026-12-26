@@ -595,10 +595,7 @@ namespace GridKit
         Vmin_  = reader.readReal(Params::Vmin).value_or(Vmin_);
         Dturb_ = reader.readReal(Params::Dturb).value_or(Dturb_);
         // A missing rating leaves the zero component base that verify() rejects
-        if (const auto trate = reader.readReal(Params::Trate))
-        {
-          this->setComponentBase(*trate * static_cast<RealT>(1.0e6));
-        }
+        Trate_ = reader.readReal(Params::Trate).value_or(Trate_);
 
         setDerivedParameters();
       }
@@ -647,8 +644,7 @@ namespace GridKit
        * @brief Resolve the parameter-derived constants
        *
        * Raises each turbine lag in place so every explicit differential row
-       * retains a nonzero denominator and resets the valve mask, which
-       * initialize() resolves.
+       * retains a nonzero denominator and computes the component power base.
        */
       template <typename scalar_type, typename index_type>
       void GastPti<scalar_type, index_type>::setDerivedParameters()
@@ -668,7 +664,7 @@ namespace GridKit
           }
         }
 
-        s_valve_ = ONE<RealT>;
+        this->setComponentBase(Trate_ * static_cast<RealT>(1.0e6));
       }
 
       /**

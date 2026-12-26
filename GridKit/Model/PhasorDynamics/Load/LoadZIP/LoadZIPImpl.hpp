@@ -45,7 +45,7 @@ namespace GridKit
       alphaI_ = parameters.readReal(Parameter::alphaI).value_or(alphaI_);
       alphaP_ = parameters.readReal(Parameter::alphaP).value_or(alphaP_);
 
-      setDerivedParams();
+      setDerivedParameters();
     }
 
     /**
@@ -238,7 +238,7 @@ namespace GridKit
      *
      */
     template <typename scalar_type, typename index_type>
-    void LoadZIP<scalar_type, index_type>::setDerivedParams()
+    void LoadZIP<scalar_type, index_type>::setDerivedParameters()
     {
       alphaZ_ = ONE<RealT> - alphaI_ - alphaP_;
     }

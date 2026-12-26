@@ -295,10 +295,6 @@ namespace GridKit
           Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(se0))
                     / static_cast<RealT>(efdp0);
         }
-        else
-        {
-          Ke_eff_ = Ke_;
-        }
 
         const ScalarT vfe0 = Ke_eff_ * efdp0 + se0;
         const ScalarT vr0  = vfe0;
@@ -734,6 +730,12 @@ namespace GridKit
         Te_  = std::max(Te_, TIME_CONSTANT_MINIMUM);
         Tf1_ = std::max(Tf1_, TIME_CONSTANT_MINIMUM);
 
+        // A zero Ke selects the value derived in initialize()
+        if (Ke_ != ZERO<RealT>)
+        {
+          Ke_eff_ = Ke_;
+        }
+
         spd_on_ = ZERO<RealT>;
         if (Spdmlt_)
         {
@@ -752,6 +754,9 @@ namespace GridKit
           lim_on_ = ONE<RealT>;
         }
 
+        SA_ = ZERO<RealT>;
+        SB_ = ZERO<RealT>;
+
         // A disabled or inconsistent saturation curve keeps the zero fit so
         // the coefficients stay finite; verify() reports inconsistent data.
         // The disabled test matches the verify() predicate exactly.
@@ -764,8 +769,6 @@ namespace GridKit
             && sat_ordered;
         if (saturation_disabled || !saturation_consistent)
         {
-          SA_ = ZERO<RealT>;
-          SB_ = ZERO<RealT>;
           return;
         }
 

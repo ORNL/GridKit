@@ -29,7 +29,7 @@ namespace GridKit
       initializeMonitor();
 
       size_ = 14;
-      setDerivedParams();
+      setDerivedParameters();
     }
 
     template <typename scalar_type, typename index_type>
@@ -455,7 +455,7 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    void Gensal<scalar_type, index_type>::setDerivedParams()
+    void Gensal<scalar_type, index_type>::setDerivedParameters()
     {
       SA_ = 0;
       SB_ = 0;

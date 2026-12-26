@@ -118,6 +118,40 @@ namespace GridKit
       return 0;
     }
 
+    /**
+     * @brief Add -(dF/dp)^T yB to the adjoint integrand with Enzyme
+     */
+    template <typename scalar_type, typename index_type>
+    int Genrou<scalar_type, index_type>::evaluateAdjointIntegrand()
+    {
+      using ModelT = GridKit::PhasorDynamics::Genrou<ScalarT, IdxT>;
+      using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
+
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+      GridKit::Enzyme::Sparse::DfDp<ModelT, Fn::InternalResidualWithSignal>::eval(
+          this,
+          static_cast<size_t>(f_.getSize()),
+          y_.getData(),
+          yp_.getData(),
+          wb_.getData(),
+          ws_.getData(),
+          this->yB_.getData(),
+          this->gB_.getData());
+
+      GridKit::Enzyme::Sparse::DfDp<ModelT, Fn::BusResidual>::eval(
+          this,
+          static_cast<size_t>(bus->size()),
+          y_.getData(),
+          yp_.getData(),
+          wb_.getData(),
+          nullptr,
+          bus->yB().getData(),
+          this->gB_.getData());
+
+      return 0;
+    }
+
     // Available template instantiations
     template class Genrou<double, long int>;
     template class Genrou<double, size_t>;

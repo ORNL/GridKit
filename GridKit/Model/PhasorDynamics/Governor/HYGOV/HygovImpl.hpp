@@ -610,10 +610,7 @@ namespace GridKit
         const Model::ParameterReader reader(data, "Hygov");
 
         // A missing rating leaves the zero component base that verify() rejects
-        if (const auto trate = reader.readReal(Params::Trate))
-        {
-          this->setComponentBase(*trate * static_cast<RealT>(1.0e6));
-        }
+        Trate_  = reader.readReal(Params::Trate).value_or(Trate_);
         Rperm_  = reader.readReal(Params::Rperm).value_or(Rperm_);
         Rtemp_  = reader.readReal(Params::Rtemp).value_or(Rtemp_);
         Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);
@@ -694,7 +691,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Resolve the default gate curve and time constants.
+       * @brief Resolve the default gate curve, time constants and component base.
        */
       template <typename scalar_type, typename index_type>
       void Hygov<scalar_type, index_type>::setDerivedParameters()
@@ -738,6 +735,8 @@ namespace GridKit
         Tg_  = std::max(Tg_, TIME_CONSTANT_MINIMUM);
         Tw_  = std::max(Tw_, TIME_CONSTANT_MINIMUM);
         Tnp_ = std::max(Tnp_, TIME_CONSTANT_MINIMUM);
+
+        this->setComponentBase(Trate_ * static_cast<RealT>(1.0e6));
       }
 
       /**

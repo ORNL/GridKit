@@ -132,6 +132,14 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateAdjointIntegrand() override final;
+
+        std::vector<RealT*> parameters() override final
+        {
+          return {&mva_base_, nullptr, nullptr, nullptr, nullptr, &Trv_, &Tp_, &Vref0_, &Vdip_, &Vup_, &dbd1_, &dbd2_, &kqv_, &Iql1_, &Iqh1_, &Qmax_, &Qmin_, &Kqp_, &Kqi_, &Vmax_, &Vmin_, &Kvp_, &Kvi_, &Tiq_, &Tpord_, &dPmax_, &dPmin_, &Pmax_, &Pmin_, &Imax_};
+        }
+
+        void setDerivedParameters() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -178,7 +186,6 @@ namespace GridKit
         bool floorTimeConstant(RealT& value);
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
-        void setDerivedParameters();
 
         static RealT logOneMinusExp(RealT x);
         bool         iclamp(RealT output, RealT lower, RealT upper, RealT& input) const;
@@ -198,6 +205,7 @@ namespace GridKit
         bool  VFlag_{false};
         bool  QFlag_{false};
         bool  Pqflag_{false};
+        RealT mva_base_{0};
         RealT Trv_{0.02};
         RealT Tp_{0};
         RealT Vref0_{0};

@@ -114,6 +114,14 @@ namespace GridKit
 
       // Still to be implemented
       int evaluateJacobian() override final;
+      int evaluateAdjointIntegrand() override final;
+
+      std::vector<RealT*> parameters() override final
+      {
+        return {&H_, &D_, &Ra_, &Tdop_, &Tdopp_, &Tqop_, &Tqopp_, &Xd_, &Xdp_, &Xdpp_, &Xq_, &Xqp_, &Xqpp_, &Xl_, &S10_, &S12_, &mva_base_};
+      }
+
+      void setDerivedParameters() override final;
 
       SignalPortsT& getPorts()
       {
@@ -126,7 +134,6 @@ namespace GridKit
       void initializeParameters(const ModelDataT& data);
       /// Associate variable getter functions with enum values
       void initializeMonitor();
-      void setDerivedParams();
 
       ScalarT& Vr()
       {

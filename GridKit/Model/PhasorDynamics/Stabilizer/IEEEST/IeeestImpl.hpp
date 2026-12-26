@@ -64,6 +64,15 @@ namespace GridKit
         Vcu_    = reader.readReal(Parameter::Vcu).value_or(Vcu_);
         Tdelay_ = reader.readReal(Parameter::Tdelay).value_or(Tdelay_);
 
+        setDerivedParameters();
+      }
+
+      /**
+       * @brief Compute the notch coefficients and block masks
+       */
+      template <typename scalar_type, typename index_type>
+      void Ieeest<scalar_type, index_type>::setDerivedParameters()
+      {
         a0_ = 1;
         a1_ = A1_ + A3_;
         a2_ = A2_ + A4_ + A1_ * A3_;

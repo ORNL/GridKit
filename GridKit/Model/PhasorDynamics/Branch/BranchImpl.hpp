@@ -34,7 +34,7 @@ namespace GridKit
       initializeMonitor();
 
       size_ = 0;
-      setDerivedParams();
+      setDerivedParameters();
     }
 
     /**
@@ -127,7 +127,7 @@ namespace GridKit
       {
         in_service_ = ONE<RealT>;
       }
-      setDerivedParams();
+      setDerivedParameters();
       return 0;
     }
 
@@ -402,7 +402,7 @@ namespace GridKit
      *
      */
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::setDerivedParams()
+    void Branch<scalar_type, index_type>::setDerivedParameters()
     {
       g11_ = RealT{0.0};
       b11_ = RealT{0.0};

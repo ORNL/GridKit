@@ -1058,10 +1058,8 @@ namespace GridKit
         Vref0_given_ = false;
 
         // A missing rating leaves the zero component base that verify() rejects
-        if (const auto mva = reader.readReal(Params::mva))
-        {
-          this->setComponentBase(*mva * static_cast<RealT>(1.0e6));
-        }
+        mva_base_ = reader.readReal(Params::mva).value_or(mva_base_);
+
         PfFlag_ = reader.readBool(Params::PfFlag).value_or(PfFlag_);
         VFlag_  = reader.readBool(Params::VFlag).value_or(VFlag_);
         QFlag_  = reader.readBool(Params::QFlag).value_or(QFlag_);
@@ -1095,6 +1093,12 @@ namespace GridKit
         Pmax_  = reader.readReal(Params::Pmax).value_or(Pmax_);
         Pmin_  = reader.readReal(Params::Pmin).value_or(Pmin_);
         Imax_  = reader.readReal(Params::Imax).value_or(Imax_);
+
+        if (PfFlag_ && QFlag_)
+        {
+          Log::warning() << "Reecb: PfFlag and QFlag are both enabled; "
+                         << "this is an atypical control configuration\n";
+        }
 
         setDerivedParameters();
       }
@@ -1134,7 +1138,8 @@ namespace GridKit
       /**
        * @brief Resolve parameter-derived constants and selector masks
        *
-       * Raises explicit controller lags in place and resolves selector masks.
+       * Raises explicit controller lags in place, computes the component power
+       * base and resolves selector masks.
        */
       template <typename scalar_type, typename index_type>
       void Reecb<scalar_type, index_type>::setDerivedParameters()
@@ -1155,11 +1160,7 @@ namespace GridKit
           }
         }
 
-        if (PfFlag_ && QFlag_)
-        {
-          Log::warning() << "Reecb: PfFlag and QFlag are both enabled; "
-                         << "this is an atypical control configuration\n";
-        }
+        this->setComponentBase(mva_base_ * static_cast<RealT>(1.0e6));
 
         pf_on_ = ZERO<RealT>;
         if (PfFlag_)

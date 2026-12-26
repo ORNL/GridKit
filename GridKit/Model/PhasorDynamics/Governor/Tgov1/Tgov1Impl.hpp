@@ -38,7 +38,7 @@ namespace GridKit
         initializeParameters(data);
 
         size_ = 3;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       /**
@@ -80,7 +80,7 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
-      void Tgov1<scalar_type, index_type>::setDerivedParams()
+      void Tgov1<scalar_type, index_type>::setDerivedParameters()
       {
         if (T1_ < TIME_CONSTANT_MINIMUM || T3_ < TIME_CONSTANT_MINIMUM)
         {
