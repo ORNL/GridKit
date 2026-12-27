@@ -35,9 +35,13 @@ namespace GridKit
     {
     };
 
-    /// Signal outputs supported for a branch
+    /// Current signals in BranchCouplingTerms order.
     enum class BranchSignalOutputs : size_t
     {
+      ir1,
+      ii1,
+      ir2,
+      ii2,
     };
 
     /// Variables able to be monitored for a branch
@@ -111,7 +115,12 @@ namespace GridKit
             {BranchBuses::bus2, "Required bus-2 terminal"},
         }},
         .inputs         = {},
-        .outputs        = {},
+        .outputs        = {{
+            {BranchSignalOutputs::ir1, "Real current into bus 1"},
+            {BranchSignalOutputs::ii1, "Imaginary current into bus 1"},
+            {BranchSignalOutputs::ir2, "Real current into bus 2"},
+            {BranchSignalOutputs::ii2, "Imaginary current into bus 2"},
+        }},
         .monitors       = {{
             {BranchMonitorableVariables::ir1, "p.u.", "Terminal current into bus 1, real component"},
             {BranchMonitorableVariables::ii1, "p.u.", "Terminal current into bus 1, imaginary component"},

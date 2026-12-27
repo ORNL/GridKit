@@ -60,13 +60,39 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * Initialization of the branch model
-     *
-     */
+    template <typename scalar_type, typename index_type>
+    int Branch<scalar_type, index_type>::allocate()
+    {
+      this->allocateVectors();
+
+      auto* h         = h_.getData();
+      auto* h_indices = h_indices_.getData();
+
+      for (auto output : Utilities::enum_values<BranchSignalOutputs>())
+      {
+        if (auto port = ports_.out[output])
+        {
+          const auto i = static_cast<size_t>(output);
+          port.link(&h[i], &h_indices[i]);
+        }
+      }
+
+      return 0;
+    }
+
+    /// Consumers can read the initial currents before the first system residual.
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::initialize()
     {
+      for (auto output : Utilities::enum_values<BranchSignalOutputs>())
+      {
+        if (ports_.out[output])
+        {
+          gather();
+          return evaluateResidual();
+        }
+      }
+
       return 0;
     }
 
@@ -155,8 +181,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::setSignalIndices()
     {
-      h_indices_.setToConst(INVALID_INDEX<IdxT>);
-
       auto* w_indices = w_indices_.getData();
       auto* h_indices = h_indices_.getData();
 
@@ -165,8 +189,17 @@ namespace GridKit
 
       bus1.setVoltageIndices(&w_indices[VR1]);
       bus2.setVoltageIndices(&w_indices[VR2]);
-      std::copy_n(bus1->getResidualIndices().getData(), bus1->size(), &h_indices[IR1]);
-      std::copy_n(bus2->getResidualIndices().getData(), bus2->size(), &h_indices[IR2]);
+
+      // A current used as a signal keeps its own index, even at a shared bus.
+      for (auto output : Utilities::enum_values<BranchSignalOutputs>())
+      {
+        if (!ports_.out[output])
+        {
+          const auto  i   = static_cast<size_t>(output);
+          const auto& bus = i < IR2 ? bus1 : bus2;
+          h_indices[i]    = bus->size() == 0 ? INVALID_INDEX<IdxT> : bus->getResidualIndex(static_cast<IdxT>(i % 2));
+        }
+      }
 
       w_indices_.setDataUpdated();
       h_indices_.setDataUpdated();
