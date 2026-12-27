@@ -128,6 +128,13 @@ namespace GridKit
         {
           parameter = value.get<std::vector<real_type>>();
         }
+        else if (value.is_array() && !value.empty() && value.front().is_array()
+                 && !value.front().empty() && std::ranges::all_of(value, [&](const json& row)
+                                                                  { return row.is_array() && row.size() == value.front().size()
+                                                                           && std::ranges::all_of(row, &json::is_number); }))
+        {
+          parameter = value.get<Matrix<real_type>>();
+        }
         else if (value.is_object())
         {
           parameter = value.get<VectorFitData<real_type, index_type>>();

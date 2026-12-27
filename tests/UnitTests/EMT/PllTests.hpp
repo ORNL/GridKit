@@ -90,7 +90,7 @@ namespace GridKit
         monitorAll(pll);
 
         using OutputT  = EMT::PllSignalOutputs;
-        success       *= outputsMatch<PllT>(pll, {{OutputT::theta, 0}, {OutputT::omega, 2}});
+        success       *= outputsMatch<PllT>(pll, {{OutputT::theta, {0}}, {OutputT::omega, {2}}});
 
         SystemT system(makePllSystem(constant({0.0, 0.0, 0.0, 0.0}), pll));
         success    *= system.allocate() == 0;

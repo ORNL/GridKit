@@ -9,11 +9,14 @@
 
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
+#include <GridKit/Model/EMT/Component/Load/LoadRLC/LoadRLC.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
+#include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pmu/Pmu.hpp>
 #endif
@@ -29,12 +32,15 @@ namespace GridKit
     ComponentRegistry<scalar_type, index_type>::ComponentRegistry()
     {
       add<LineLumped<ScalarT, IdxT>>();
+      add<LoadRLC<ScalarT, IdxT>>();
       add<LoadZ<ScalarT, IdxT>>();
       add<Switch<ScalarT, IdxT>>();
       add<VoltageSource<ScalarT, IdxT>>();
 #ifdef GRIDKIT_ENABLE_ENZYME
+      add<Machine<ScalarT, IdxT>>();
       add<Pll<ScalarT, IdxT>>();
       add<Pmu<ScalarT, IdxT>>();
+      add<Transformer<ScalarT, IdxT>>();
 #endif
     }
 

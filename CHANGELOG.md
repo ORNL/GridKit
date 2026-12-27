@@ -54,6 +54,7 @@
 - Added the EMT `Pll` and `Pmu` operators, and Enzyme Jacobians for EMT models of fixed size.
 - Added the EMT `Switch` model and IDA root handling for opening each phase at its current zero.
 - Added `TransientSimulation` with signal events and reference comparisons, and the ThreeBusBasic EMT example.
+- Added the EMT `LoadRLC`, `Transformer` and `Machine` models.
 
 ## v0.2
 

@@ -157,11 +157,11 @@ namespace GridKit
 
         using OutputT  = EMT::PmuSignalOutputs;
         success       *= outputsMatch<PmuT>(pmu,
-                                            {{OutputT::vrms, 5},
-                                             {OutputT::theta, 3},
-                                             {OutputT::omega, 6},
-                                             {OutputT::p, 1},
-                                             {OutputT::q, 2}});
+                                            {{OutputT::vrms, {5}},
+                                             {OutputT::theta, {3}},
+                                             {OutputT::omega, {6}},
+                                             {OutputT::p, {1}},
+                                             {OutputT::q, {2}}});
 
         load.signal_outputs[EMT::LoadZSignalOutputs::i] = 8;
         pmu.signal_inputs[EMT::PmuSignalInputs::i]      = 8;

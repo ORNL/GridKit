@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <random>
@@ -143,10 +144,10 @@ namespace GridKit
     }
 
     /// Compare entries with their expected values, and print both when they differ.
-    inline bool matches(std::string_view label, std::span<const double> actual, const std::vector<double>& expected)
+    inline bool matches(std::string_view label, std::span<const double> actual, const std::vector<double>& expected, double tol = std::numeric_limits<double>::epsilon())
     {
-      const bool equal = std::ranges::equal(actual, expected, [](double value, double reference)
-                                            { return isEqual(value, reference); });
+      const bool equal = std::ranges::equal(actual, expected, [tol](double value, double reference)
+                                            { return isEqual(value, reference, tol); });
       if (!equal)
       {
         std::ostringstream message;
@@ -165,9 +166,9 @@ namespace GridKit
       return equal;
     }
 
-    inline bool matches(std::string_view label, const VectorT& actual, const std::vector<double>& expected)
+    inline bool matches(std::string_view label, const VectorT& actual, const std::vector<double>& expected, double tol = std::numeric_limits<double>::epsilon())
     {
-      return matches(label, std::span(actual.getData(), actual.getSize()), expected);
+      return matches(label, std::span(actual.getData(), actual.getSize()), expected, tol);
     }
 
     /// Monitor every monitorable variable of a model.
@@ -184,7 +185,8 @@ namespace GridKit
     inline bool monitorsMatch(const SystemT&             system,
                               double                     time,
                               const std::string&         expected_names,
-                              const std::vector<double>& expected_values)
+                              const std::vector<double>& expected_values,
+                              double                     tol = std::numeric_limits<double>::epsilon())
     {
       std::ostringstream                       output;
       Model::VariableMonitorController<double> controller(time);
@@ -199,14 +201,14 @@ namespace GridKit
       std::getline(lines, names);
       std::getline(lines, values);
       return names == expected_names
-             && matches("monitors", Tokenizer<double>(values, ',')(), expected_values);
+             && matches("monitors", Tokenizer<double>(values, ',')(), expected_values, tol);
     }
 
-    /// Each scalar output must link to its declared variable.
+    /// Each output must link to its declared variables in order.
     template <typename model_type>
     bool outputsMatch(
-        const typename model_type::ModelDataT&                                  data,
-        const std::map<typename model_type::ModelDataT::SignalOutputs, size_t>& expected)
+        const typename model_type::ModelDataT&                                               data,
+        const std::map<typename model_type::ModelDataT::SignalOutputs, std::vector<size_t>>& expected)
     {
       using OutputT = typename model_type::ModelDataT::SignalOutputs;
       using SignalT = Signals::SignalConnector<double, size_t>;
@@ -221,13 +223,19 @@ namespace GridKit
       {
         return false;
       }
-      for (const auto& [key, variable] : expected)
+      for (const auto& [key, variables] : expected)
       {
         const auto& signal = signals[key];
-        if (!signal.linked() || signal.variableIndices().size() != 1
-            || signal.getVariableIndex() != model.getVariableIndex(variable))
+        if (!signal.linked() || signal.variableIndices().size() != variables.size())
         {
           return false;
+        }
+        for (size_t i = 0; i < variables.size(); ++i)
+        {
+          if (signal.variableIndices()[i] != model.getVariableIndex(variables[i]))
+          {
+            return false;
+          }
         }
       }
       return true;
@@ -245,10 +253,9 @@ namespace GridKit
     }
 
     /// Compare each Jacobian entry with a central difference of the residual at random states.
-    inline bool jacobianMatchesResidual(SystemT& system)
+    inline bool jacobianMatchesResidual(SystemT& system, double step = 1.0e-4)
     {
       constexpr size_t STATES    = 20;
-      constexpr double STEP      = 1.0e-4;
       constexpr double TOLERANCE = 1.0e-6;
 
       std::mt19937                           generator;
@@ -277,10 +284,10 @@ namespace GridKit
         {
           const double value   = y[column];
           const double rate    = yp[column];
-          const auto   perturb = [&](double step)
+          const auto   perturb = [&](double delta)
           {
-            y[column]  = value + step;
-            yp[column] = rate + alpha * step;
+            y[column]  = value + delta;
+            yp[column] = rate + alpha * delta;
             system.y().setDataUpdated();
             system.yp().setDataUpdated();
             if (system.evaluateResidual() != 0)
@@ -289,16 +296,16 @@ namespace GridKit
             }
           };
 
-          perturb(STEP);
+          perturb(step);
           std::copy_n(f, size, after.begin());
-          perturb(-STEP);
+          perturb(-step);
           y[column]  = value;
           yp[column] = rate;
           system.y().setDataUpdated();
           system.yp().setDataUpdated();
           for (size_t row = 0; row < size; ++row)
           {
-            const double expected = (after[row] - f[row]) / (2.0 * STEP);
+            const double expected = (after[row] - f[row]) / (2.0 * step);
             const double actual   = jacobian[row][column];
             if (!std::isfinite(actual) || !std::isfinite(expected)
                 || std::abs(actual - expected) > TOLERANCE * (1.0 + std::abs(expected)))

@@ -15,8 +15,9 @@ positive number of phases.
 - The derivative of a variable has a negative sign in its own equation, as in
   $0 = -\mathrm{d}x/\mathrm{d}t + f(x)$.
 - $\mathrm{j}$ denotes the imaginary unit and is not used as an index.
-- Per-unit power signals use the system power base. Each model documents
-  its signal units.
+- Per-unit power signals use the system power base. Convert to the device
+  rating inside its equations. The field signals `efd` and `ifd` of a
+  [Machine](Component/Source/Machine/README.md) use the exciter base.
 - A monitor reads live variables or computes a value from them. The work
   vectors `f`, `w` and `h` belong to the last residual evaluation.
 
@@ -105,6 +106,8 @@ too.
   [ComponentEnzyme.hpp](ComponentEnzyme.hpp) in `MyModelEnzyme.cpp`, call
   `evaluateEnzymePartials` and link `GridKit::enzyme` privately. Write each
   kernel output once and use `Math` functions to select between variables.
+  Unroll fixed phase loops as in [Transformer](Component/Transformer/TransformerImpl.hpp)
+  so Enzyme can determine the sparsity pattern.
 - Recompute nonlinear partials at every evaluation. In both paths, call
   `constructCoo()` to combine the partials with the current solver coefficient.
 - Register built-in devices in the `ComponentRegistry` constructor in
