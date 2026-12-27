@@ -10,6 +10,8 @@ Figure 1: One-line diagram of the TwoArea case.[^1]
 
 This case is derived from the Kundur two-area system and includes exciters for use in GridKit.
 
-Simulation and validation studies have not yet been implemented for this case.
+[TwoAreaRelays](TwoAreaRelays.case.json) adds three overcurrent relays and reuses
+[TwoArea.state.json](TwoArea.state.json). The [relay example](../../../examples/PhasorDynamics/DynamicSimulation/Relays/README.md)
+compares the same line outage with and without these relays.
 
 [^1]: PowerWorld, [Simulator Help](https://www.powerworld.com/WebHelp/).

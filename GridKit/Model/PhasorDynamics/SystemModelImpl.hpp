@@ -78,6 +78,7 @@ namespace GridKit
         auto* branch = new BranchT(branchdata);
         addComponent(branch, branchdata.label());
         branch->getBusPorts().connect(branchdata, lookup_bus);
+        branch->getPorts().connect(branchdata, signal_nodes_);
       }
 
       // Add loads
@@ -233,6 +234,20 @@ namespace GridKit
         auto* source = new FunctionSignalSource<ScalarT, IdxT>(srcdata);
         addComponent(source, srcdata.label());
         source->getPorts().connect(srcdata, signal_nodes_);
+      }
+
+      for (const auto& relaydata : data.definite_time_relay)
+      {
+        auto* relay = new Relay::DefiniteTimeRelay<ScalarT, IdxT>(relaydata);
+        addComponent(relay, relaydata.label());
+        relay->getPorts().connect(relaydata, signal_nodes_);
+      }
+
+      for (const auto& relaydata : data.inverse_time_relay)
+      {
+        auto* relay = new Relay::InverseTimeRelay<ScalarT, IdxT>(relaydata);
+        addComponent(relay, relaydata.label());
+        relay->getPorts().connect(relaydata, signal_nodes_);
       }
 
       // Add subsystems; they may use this system's buses and its external
@@ -699,8 +714,10 @@ namespace GridKit
         }
       }
 
+      bool initialize_derivatives = false;
       for (const auto& component : components_)
       {
+        initialize_derivatives |= component->initialize_derivatives_;
         const int status = component->initialize();
         if (status != 0)
         {
@@ -722,6 +739,20 @@ namespace GridKit
       yp_.setDataUpdated();
       w_.setDataUpdated();
       h_.setDataUpdated();
+
+      // Computed inputs depend on the initial states of all their producers.
+      if (initialize_derivatives)
+      {
+        gather();
+        evaluateInternalResidual();
+        for (auto* component : components_)
+        {
+          if (component->initialize_derivatives_)
+          {
+            component->yp_.copyFromExternal(component->f_);
+          }
+        }
+      }
 
       // For DependencyTracking::Variable, set variable numbers at the top level
       if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)

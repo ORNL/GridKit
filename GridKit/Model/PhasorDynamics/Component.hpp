@@ -680,6 +680,7 @@ namespace GridKit
 
       std::vector<bool> tag_;
       bool              allocated_{false};
+      bool              initialize_derivatives_{false}; ///< Seed yp from f(y, 0, w) for equations of the form f = g(y, w) - yp.
 
       std::vector<ScalarT> g_;
 

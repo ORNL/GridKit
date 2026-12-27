@@ -392,6 +392,14 @@ namespace GridKit
       return indicator(x, f, limit_min, limit_max) * f;
     }
 
+    /// Smooth set/reset latch with reset priority.
+    template <class ScalarT>
+    __attribute__((always_inline)) inline ScalarT latch(const ScalarT x, const ScalarT a, const ScalarT b)
+    {
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+      return (ONE<RealT> - b) * (a + (ONE<RealT> - a) * sigmoid(x - HALF<RealT>)) - x;
+    }
+
     /**
      * @brief First-order lead-lag control block
      *

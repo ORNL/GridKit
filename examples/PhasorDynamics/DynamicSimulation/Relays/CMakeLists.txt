@@ -1,0 +1,8 @@
+gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/TwoArea/TwoArea.case.json)
+gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/TwoArea/TwoAreaRelays.case.json)
+gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/TwoArea/TwoArea.state.json)
+gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/Toy/ThreeBusClassicalRelay.case.json)
+gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/Toy/ThreeBusClassical.state.json)
+gridkit_example_add_file(TwoAreaRelays.solver.json)
+gridkit_example_add_file(TwoAreaNoRelays.solver.json)
+gridkit_example_add_file(ThreeBusClassicalRelay.solver.json)

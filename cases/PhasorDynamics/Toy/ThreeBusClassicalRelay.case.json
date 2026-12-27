@@ -1,0 +1,179 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "ThreeBusClassicalRelay",
+    "case_description": "Definite-time overcurrent relay on BR_1_3.",
+    "case_comments": "A short outage of BR_2_3 raises current above pickup and clears before the relay trips. Use ThreeBusClassical.state.json."
+  },
+  "params": {
+    "freq_base": 60.0,
+    "va_base": 100000000.0
+  },
+  "buses": [
+    {
+      "number": 0,
+      "class": "BusInfinite",
+      "name": "1",
+      "params": {
+        "kv": 138.0
+      }
+    },
+    {
+      "number": 1,
+      "class": "Bus",
+      "name": "2",
+      "params": {
+        "kv": 138.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 2,
+      "class": "Bus",
+      "name": "3",
+      "params": {
+        "kv": 138.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    }
+  ],
+  "signals": [
+    {
+      "signal_id": 0,
+      "name": "BR_1_3_ir1"
+    },
+    {
+      "signal_id": 1,
+      "name": "BR_1_3_ii1"
+    },
+    {
+      "signal_id": 2,
+      "name": "BR_1_3_trip"
+    }
+  ],
+  "devices": [
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 0,
+        "bus2": 1
+      },
+      "id": "BR_1_2",
+      "params": {
+        "R": 0.05,
+        "X": 0.21,
+        "G": 0.0,
+        "B": 0.1
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 0,
+        "bus2": 2,
+        "ir1": 0,
+        "ii1": 1,
+        "trip1": 2,
+        "trip2": 2
+      },
+      "id": "BR_1_3",
+      "params": {
+        "R": 0.06,
+        "X": 0.15,
+        "G": 0.0,
+        "B": 0.12
+      },
+      "mon": [
+        "im1"
+      ]
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 1,
+        "bus2": 2
+      },
+      "id": "BR_2_3",
+      "params": {
+        "R": 0.08,
+        "X": 0.27,
+        "G": 0.0,
+        "B": 0.45
+      },
+      "mon": [
+        "im1"
+      ]
+    },
+    {
+      "class": "LoadZ",
+      "ports": {
+        "bus": 2
+      },
+      "id": "load_3_1",
+      "params": {
+        "R": 0.4447197839297772,
+        "X": 0.20330047265361242
+      },
+      "mon": [
+        "p"
+      ]
+    },
+    {
+      "class": "GenClassical",
+      "ports": {
+        "bus": 1
+      },
+      "id": "genrou_2_1",
+      "params": {
+        "H": 2.7,
+        "D": 0.0,
+        "Ra": 0.0,
+        "Xdp": 0.17
+      },
+      "mon": [
+        "speed"
+      ]
+    },
+    {
+      "class": "GenClassical",
+      "ports": {
+        "bus": 2
+      },
+      "id": "genrou_3_1",
+      "params": {
+        "H": 1.6,
+        "D": 0.0,
+        "Ra": 0.0,
+        "Xdp": 0.2
+      },
+      "mon": [
+        "speed"
+      ]
+    },
+    {
+      "class": "DefiniteTimeRelay",
+      "ports": {
+        "mr": 0,
+        "mi": 1,
+        "trip": 2
+      },
+      "id": "OC_1_3",
+      "params": {
+        "Mpickup": 1.25,
+        "Mref": 0.0,
+        "Ttrip": 0.2,
+        "Tr": 0.1,
+        "Ts": 0.01
+      },
+      "mon": [
+        "x",
+        "trip"
+      ]
+    }
+  ]
+}

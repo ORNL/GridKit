@@ -33,11 +33,17 @@ namespace GridKit
     /// Signal inputs supported for a branch
     enum class BranchSignalInputs : size_t
     {
+      trip1,
+      trip2,
     };
 
-    /// Signal outputs supported for a branch
+    /// Current signals in BranchCouplingTerms order.
     enum class BranchSignalOutputs : size_t
     {
+      ir1,
+      ii1,
+      ir2,
+      ii2,
     };
 
     /// Variables able to be monitored for a branch
@@ -62,6 +68,8 @@ namespace GridKit
       ii1,        ///< \f$I_{i1}\f$ Initial imaginary current into bus 1 on system base
       ir2,        ///< \f$I_{r2}\f$ Initial real current into bus 2 on system base
       ii2,        ///< \f$I_{i2}\f$ Initial imaginary current into bus 2 on system base
+      trip1,
+      trip2,
       in_service, ///< Initial service status; defaults to true
       tap,        ///< Initial off-nominal tap magnitude on the bus-1 side [p.u.]; defaults to one
       phase,      ///< Initial phase-shift angle [rad]; defaults to zero
@@ -110,8 +118,16 @@ namespace GridKit
             {BranchBuses::bus1, "Required bus-1 terminal, the tapped side"},
             {BranchBuses::bus2, "Required bus-2 terminal"},
         }},
-        .inputs         = {},
-        .outputs        = {},
+        .inputs         = {{
+            {BranchSignalInputs::trip1, "Optional bus-1 breaker trip command"},
+            {BranchSignalInputs::trip2, "Optional bus-2 breaker trip command"},
+        }},
+        .outputs        = {{
+            {BranchSignalOutputs::ir1, "Real current into bus 1"},
+            {BranchSignalOutputs::ii1, "Imaginary current into bus 1"},
+            {BranchSignalOutputs::ir2, "Real current into bus 2"},
+            {BranchSignalOutputs::ii2, "Imaginary current into bus 2"},
+        }},
         .monitors       = {{
             {BranchMonitorableVariables::ir1, "p.u.", "Terminal current into bus 1, real component"},
             {BranchMonitorableVariables::ii1, "p.u.", "Terminal current into bus 1, imaginary component"},
@@ -129,6 +145,8 @@ namespace GridKit
             {BranchInitialValues::ii1, "p.u.", "Initial imaginary current into bus 1 on system base"},
             {BranchInitialValues::ir2, "p.u.", "Initial real current into bus 2 on system base"},
             {BranchInitialValues::ii2, "p.u.", "Initial imaginary current into bus 2 on system base"},
+            {BranchInitialValues::trip1, "-", "Initial bus-1 breaker trip command"},
+            {BranchInitialValues::trip2, "-", "Initial bus-2 breaker trip command"},
             {BranchInitialValues::in_service, "binary", "Initial service status, defaults to true"},
             {BranchInitialValues::tap, "p.u.", "Initial off-nominal tap magnitude on the bus-1 side, defaults to one"},
             {BranchInitialValues::phase, "rad", "Initial phase-shift angle, defaults to zero"},

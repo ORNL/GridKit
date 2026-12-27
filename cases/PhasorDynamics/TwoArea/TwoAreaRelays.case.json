@@ -1,0 +1,841 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "TwoAreaRelays",
+    "case_description": "Two-area system with three overcurrent relays on the circuits supplying the loads at buses 7 and 8.",
+    "case_comments": "Synthetic cascade example. The settings intentionally allow successive trips. Use TwoArea.state.json."
+  },
+  "params": {
+    "freq_base": 60.0,
+    "va_base": 100000000.0
+  },
+  "buses": [
+    {
+      "number": 1,
+      "class": "Bus",
+      "name": "1",
+      "params": {
+        "kv": 20.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 2,
+      "class": "Bus",
+      "name": "2",
+      "params": {
+        "kv": 20.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 3,
+      "class": "Bus",
+      "name": "12",
+      "params": {
+        "kv": 20.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 4,
+      "class": "Bus",
+      "name": "11",
+      "params": {
+        "kv": 20.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 5,
+      "class": "Bus",
+      "name": "101",
+      "params": {
+        "kv": 230.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 6,
+      "class": "Bus",
+      "name": "102",
+      "params": {
+        "kv": 230.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 7,
+      "class": "Bus",
+      "name": "3",
+      "params": {
+        "kv": 230.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 8,
+      "class": "Bus",
+      "name": "13",
+      "params": {
+        "kv": 230.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 9,
+      "class": "Bus",
+      "name": "112",
+      "params": {
+        "kv": 230.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 10,
+      "class": "Bus",
+      "name": "111",
+      "params": {
+        "kv": 230.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    }
+  ],
+  "signals": [
+    {
+      "signal_id": 0,
+      "name": "1_1_speed"
+    },
+    {
+      "signal_id": 1,
+      "name": "1_1_pmech"
+    },
+    {
+      "signal_id": 2,
+      "name": "2_1_speed"
+    },
+    {
+      "signal_id": 3,
+      "name": "2_1_pmech"
+    },
+    {
+      "signal_id": 4,
+      "name": "3_1_speed"
+    },
+    {
+      "signal_id": 5,
+      "name": "3_1_pmech"
+    },
+    {
+      "signal_id": 6,
+      "name": "4_1_speed"
+    },
+    {
+      "signal_id": 7,
+      "name": "4_1_pmech"
+    },
+    {
+      "signal_id": 8,
+      "name": "1_1_efd"
+    },
+    {
+      "signal_id": 9,
+      "name": "2_1_efd"
+    },
+    {
+      "signal_id": 10,
+      "name": "3_1_efd"
+    },
+    {
+      "signal_id": 11,
+      "name": "4_1_efd"
+    },
+    {
+      "signal_id": 12,
+      "name": "BR_6_7_2_ir1"
+    },
+    {
+      "signal_id": 13,
+      "name": "BR_6_7_2_ii1"
+    },
+    {
+      "signal_id": 14,
+      "name": "BR_6_7_2_trip"
+    },
+    {
+      "signal_id": 15,
+      "name": "BR_8_9_1_ir2"
+    },
+    {
+      "signal_id": 16,
+      "name": "BR_8_9_1_ii2"
+    },
+    {
+      "signal_id": 17,
+      "name": "BR_8_9_1_trip"
+    },
+    {
+      "signal_id": 18,
+      "name": "BR_8_9_2_ir2"
+    },
+    {
+      "signal_id": 19,
+      "name": "BR_8_9_2_ii2"
+    },
+    {
+      "signal_id": 20,
+      "name": "BR_8_9_2_trip"
+    }
+  ],
+  "devices": [
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 1,
+        "bus2": 5
+      },
+      "id": "BR_1_5_1",
+      "params": {
+        "R": 0.001,
+        "X": 0.012,
+        "G": 0.0,
+        "B": 0.0
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 2,
+        "bus2": 6
+      },
+      "id": "BR_2_6_1",
+      "params": {
+        "R": 0.001,
+        "X": 0.012,
+        "G": 0.0,
+        "B": 0.0
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 3,
+        "bus2": 9
+      },
+      "id": "BR_3_9_1",
+      "params": {
+        "R": 0.001,
+        "X": 0.012,
+        "G": 0.0,
+        "B": 0.0
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 4,
+        "bus2": 10
+      },
+      "id": "BR_4_10_1",
+      "params": {
+        "R": 0.001,
+        "X": 0.012,
+        "G": 0.0,
+        "B": 0.0
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 5,
+        "bus2": 6
+      },
+      "id": "BR_5_6_1",
+      "params": {
+        "R": 0.005,
+        "X": 0.05,
+        "G": 0.0,
+        "B": 0.075
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 5,
+        "bus2": 6
+      },
+      "id": "BR_5_6_2",
+      "params": {
+        "R": 0.00501,
+        "X": 0.05001,
+        "G": 0.0,
+        "B": 0.075
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 6,
+        "bus2": 7
+      },
+      "id": "BR_6_7_1",
+      "params": {
+        "R": 0.002,
+        "X": 0.02,
+        "G": 0.0,
+        "B": 0.03
+      },
+      "mon": [
+        "im1"
+      ]
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 6,
+        "bus2": 7,
+        "ir1": 12,
+        "ii1": 13,
+        "trip1": 14,
+        "trip2": 14
+      },
+      "id": "BR_6_7_2",
+      "params": {
+        "R": 0.00201,
+        "X": 0.02001,
+        "G": 0.0,
+        "B": 0.03
+      },
+      "mon": [
+        "im1"
+      ]
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 7,
+        "bus2": 8
+      },
+      "id": "BR_7_8_1",
+      "params": {
+        "R": 0.02201,
+        "X": 0.22001,
+        "G": 0.0,
+        "B": 0.33000001
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 7,
+        "bus2": 8
+      },
+      "id": "BR_7_8_2",
+      "params": {
+        "R": 0.02202,
+        "X": 0.22002,
+        "G": 0.0,
+        "B": 0.33000001
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 7,
+        "bus2": 8
+      },
+      "id": "BR_7_8_3",
+      "params": {
+        "R": 0.022,
+        "X": 0.22,
+        "G": 0.0,
+        "B": 0.33000001
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 8,
+        "bus2": 9,
+        "ir2": 15,
+        "ii2": 16,
+        "trip1": 17,
+        "trip2": 17
+      },
+      "id": "BR_8_9_1",
+      "params": {
+        "R": 0.002,
+        "X": 0.02,
+        "G": 0.0,
+        "B": 0.03
+      },
+      "mon": [
+        "im2"
+      ]
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 8,
+        "bus2": 9,
+        "ir2": 18,
+        "ii2": 19,
+        "trip1": 20,
+        "trip2": 20
+      },
+      "id": "BR_8_9_2",
+      "params": {
+        "R": 0.00201,
+        "X": 0.02001,
+        "G": 0.0,
+        "B": 0.03
+      },
+      "mon": [
+        "im2"
+      ]
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 9,
+        "bus2": 10
+      },
+      "id": "BR_9_10_1",
+      "params": {
+        "R": 0.005,
+        "X": 0.05,
+        "G": 0.0,
+        "B": 0.075
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 9,
+        "bus2": 10
+      },
+      "id": "BR_9_10_2",
+      "params": {
+        "R": 0.00501,
+        "X": 0.05001,
+        "G": 0.0,
+        "B": 0.075
+      }
+    },
+    {
+      "class": "LoadZ",
+      "ports": {
+        "bus": 7
+      },
+      "id": "load_7_2",
+      "params": {
+        "R": 0.07531983137390114,
+        "X": -0.004776538085245143
+      },
+      "mon": [
+        "p"
+      ]
+    },
+    {
+      "class": "LoadZ",
+      "ports": {
+        "bus": 8
+      },
+      "id": "load_8_1",
+      "params": {
+        "R": 0.048901484908512066,
+        "X": -0.002791265675862604
+      },
+      "mon": [
+        "p"
+      ]
+    },
+    {
+      "class": "Genrou",
+      "ports": {
+        "bus": 1,
+        "speed": 0,
+        "pmech": 1,
+        "efd": 8
+      },
+      "id": "1_1",
+      "params": {
+        "H": 6.5,
+        "D": 0.0,
+        "Ra": 0.0,
+        "Tdop": 8.0,
+        "Tdopp": 0.03,
+        "Tqopp": 0.05,
+        "Tqop": 0.40000001,
+        "Xd": 1.79999995,
+        "Xdp": 0.30000001,
+        "Xdpp": 0.25,
+        "Xq": 1.70000005,
+        "Xqp": 0.55000001,
+        "Xqpp": 0.25,
+        "Xl": 0.2,
+        "S10": 0.2227,
+        "S12": 0.39199999,
+        "mva": 900.0
+      },
+      "mon": [
+        "delta",
+        "omega"
+      ]
+    },
+    {
+      "class": "Genrou",
+      "ports": {
+        "bus": 2,
+        "speed": 2,
+        "pmech": 3,
+        "efd": 9
+      },
+      "id": "2_1",
+      "params": {
+        "H": 6.5,
+        "D": 0.0,
+        "Ra": 0.0,
+        "Tdop": 8.0,
+        "Tdopp": 0.03,
+        "Tqopp": 0.05,
+        "Tqop": 0.40000001,
+        "Xd": 1.79999995,
+        "Xdp": 0.30000001,
+        "Xdpp": 0.25,
+        "Xq": 1.70000005,
+        "Xqp": 0.55000001,
+        "Xqpp": 0.25,
+        "Xl": 0.2,
+        "S10": 0.0392,
+        "S12": 0.2227,
+        "mva": 900.0
+      },
+      "mon": [
+        "delta",
+        "omega"
+      ]
+    },
+    {
+      "class": "Genrou",
+      "ports": {
+        "bus": 3,
+        "speed": 4,
+        "pmech": 5,
+        "efd": 10
+      },
+      "id": "3_1",
+      "params": {
+        "H": 6.17500019,
+        "D": 0.0,
+        "Ra": 0.0,
+        "Tdop": 8.0,
+        "Tdopp": 0.03,
+        "Tqopp": 0.05,
+        "Tqop": 0.40000001,
+        "Xd": 1.79999995,
+        "Xdp": 0.30000001,
+        "Xdpp": 0.25,
+        "Xq": 1.70000005,
+        "Xqp": 0.55000001,
+        "Xqpp": 0.25,
+        "Xl": 0.2,
+        "S10": 0.0392,
+        "S12": 0.2227,
+        "mva": 900.0
+      },
+      "mon": [
+        "delta",
+        "omega"
+      ]
+    },
+    {
+      "class": "Genrou",
+      "ports": {
+        "bus": 4,
+        "speed": 6,
+        "pmech": 7,
+        "efd": 11
+      },
+      "id": "4_1",
+      "params": {
+        "H": 6.17500019,
+        "D": 0.0,
+        "Ra": 0.0,
+        "Tdop": 8.0,
+        "Tdopp": 0.03,
+        "Tqopp": 0.05,
+        "Tqop": 0.40000001,
+        "Xd": 1.79999995,
+        "Xdp": 0.30000001,
+        "Xdpp": 0.25,
+        "Xq": 1.70000005,
+        "Xqp": 0.55000001,
+        "Xqpp": 0.25,
+        "Xl": 0.2,
+        "S10": 0.0392,
+        "S12": 0.2227,
+        "mva": 900.0
+      },
+      "mon": [
+        "delta",
+        "omega"
+      ]
+    },
+    {
+      "class": "Tgov1",
+      "ports": {
+        "speed": 0,
+        "pmech": 1
+      },
+      "id": "1_1_tgov1",
+      "params": {
+        "Trate": 900.0,
+        "R": 0.22,
+        "T1": 0.1,
+        "T2": 0.0,
+        "T3": 0.5,
+        "Pvmin": 0.0,
+        "Pvmax": 1.0,
+        "Dt": 10.0
+      }
+    },
+    {
+      "class": "Tgov1",
+      "ports": {
+        "speed": 2,
+        "pmech": 3
+      },
+      "id": "2_1_tgov1",
+      "params": {
+        "Trate": 900.0,
+        "R": 0.22,
+        "T1": 0.1,
+        "T2": 0.0,
+        "T3": 0.5,
+        "Pvmin": 0.0,
+        "Pvmax": 1.0,
+        "Dt": 10.0
+      }
+    },
+    {
+      "class": "Tgov1",
+      "ports": {
+        "speed": 4,
+        "pmech": 5
+      },
+      "id": "3_1_tgov1",
+      "params": {
+        "Trate": 900.0,
+        "R": 0.22,
+        "T1": 0.1,
+        "T2": 0.0,
+        "T3": 0.5,
+        "Pvmin": 0.0,
+        "Pvmax": 1.0,
+        "Dt": 10.0
+      }
+    },
+    {
+      "class": "Tgov1",
+      "ports": {
+        "speed": 6,
+        "pmech": 7
+      },
+      "id": "4_1_tgov1",
+      "params": {
+        "Trate": 900.0,
+        "R": 0.22,
+        "T1": 0.1,
+        "T2": 0.0,
+        "T3": 0.5,
+        "Pvmin": 0.0,
+        "Pvmax": 1.0,
+        "Dt": 10.0
+      }
+    },
+    {
+      "class": "Ieeet1",
+      "ports": {
+        "bus": 1,
+        "speed": 0,
+        "efd": 8
+      },
+      "id": "1_1_ieeet1",
+      "params": {
+        "Tr": 0.0,
+        "Ka": 200.0,
+        "Ta": 1.0,
+        "Ke": 0.0,
+        "Te": 0.0,
+        "Kf": 0.1,
+        "Tf": 1.0,
+        "Vrmin": -3.0,
+        "Vrmax": 3.0,
+        "E1": 0.0,
+        "E2": 0.0,
+        "Se1": 0.0,
+        "Se2": 0.0,
+        "Ispdlim": 0.0
+      }
+    },
+    {
+      "class": "Ieeet1",
+      "ports": {
+        "bus": 2,
+        "speed": 2,
+        "efd": 9
+      },
+      "id": "2_1_ieeet1",
+      "params": {
+        "Tr": 0.0,
+        "Ka": 200.0,
+        "Ta": 1.0,
+        "Ke": 0.0,
+        "Te": 0.0,
+        "Kf": 0.1,
+        "Tf": 1.0,
+        "Vrmin": -3.0,
+        "Vrmax": 3.0,
+        "E1": 0.0,
+        "E2": 0.0,
+        "Se1": 0.0,
+        "Se2": 0.0,
+        "Ispdlim": 0.0
+      }
+    },
+    {
+      "class": "Ieeet1",
+      "ports": {
+        "bus": 3,
+        "speed": 4,
+        "efd": 10
+      },
+      "id": "3_1_ieeet1",
+      "params": {
+        "Tr": 0.0,
+        "Ka": 200.0,
+        "Ta": 1.0,
+        "Ke": 0.0,
+        "Te": 0.0,
+        "Kf": 0.1,
+        "Tf": 1.0,
+        "Vrmin": -3.0,
+        "Vrmax": 3.0,
+        "E1": 0.0,
+        "E2": 0.0,
+        "Se1": 0.0,
+        "Se2": 0.0,
+        "Ispdlim": 0.0
+      }
+    },
+    {
+      "class": "Ieeet1",
+      "ports": {
+        "bus": 4,
+        "speed": 6,
+        "efd": 11
+      },
+      "id": "4_1_ieeet1",
+      "params": {
+        "Tr": 0.0,
+        "Ka": 200.0,
+        "Ta": 1.0,
+        "Ke": 0.0,
+        "Te": 0.0,
+        "Kf": 0.1,
+        "Tf": 1.0,
+        "Vrmin": -3.0,
+        "Vrmax": 3.0,
+        "E1": 0.0,
+        "E2": 0.0,
+        "Se1": 0.0,
+        "Se2": 0.0,
+        "Ispdlim": 0.0
+      }
+    },
+    {
+      "class": "DefiniteTimeRelay",
+      "ports": {
+        "mr": 12,
+        "mi": 13,
+        "trip": 14
+      },
+      "id": "OC_6_7_2",
+      "params": {
+        "Mpickup": 10.0,
+        "Mref": 0.0,
+        "Ttrip": 0.2,
+        "Tr": 0.1,
+        "Ts": 0.01
+      },
+      "mon": [
+        "x",
+        "trip"
+      ]
+    },
+    {
+      "class": "DefiniteTimeRelay",
+      "ports": {
+        "mr": 15,
+        "mi": 16,
+        "trip": 17
+      },
+      "id": "OC_8_9_1",
+      "params": {
+        "Mpickup": 8.5,
+        "Mref": 0.0,
+        "Ttrip": 0.3,
+        "Tr": 0.1,
+        "Ts": 0.01
+      },
+      "mon": [
+        "x",
+        "trip"
+      ]
+    },
+    {
+      "class": "InverseTimeRelay",
+      "ports": {
+        "ir": 18,
+        "ii": 19,
+        "trip": 20
+      },
+      "id": "OC_8_9_2",
+      "params": {
+        "Ipickup": 11.0,
+        "TD": 0.3,
+        "A": 1.0,
+        "B": 0.1,
+        "alpha": 2.0,
+        "tr": 1.0,
+        "Ts": 0.01
+      },
+      "mon": [
+        "x",
+        "trip"
+      ]
+    }
+  ]
+}

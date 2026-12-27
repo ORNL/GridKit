@@ -8,6 +8,7 @@
  */
 
 #include <array>
+#include <complex>
 
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
@@ -60,6 +61,30 @@ namespace GridKit
       return 0;
     }
 
+    template <typename scalar_type, typename index_type>
+    int Branch<scalar_type, index_type>::allocate()
+    {
+      this->allocateVectors();
+      if (ports_.in.template get<BranchSignalInputs::trip1>() || ports_.in.template get<BranchSignalInputs::trip2>())
+      {
+        setDerivedParams();
+      }
+
+      auto* h         = h_.getData();
+      auto* h_indices = h_indices_.getData();
+
+      for (auto output : Utilities::enum_values<BranchSignalOutputs>())
+      {
+        if (auto port = ports_.out[output])
+        {
+          const auto i = static_cast<size_t>(output);
+          port.link(&h[i], &h_indices[i]);
+        }
+      }
+
+      return 0;
+    }
+
     /**
      * Initialization of the branch model
      *
@@ -96,6 +121,17 @@ namespace GridKit
       checks.check(std::isfinite(phase_), "phase must be finite");
       checks.check(R_ * R_ + X_ * X_ > RealT{0.0}, "R and X cannot both be zero");
       checks.check(tap_ > RealT{0.0}, "tap must be positive");
+
+      if (auto port = ports_.in.template get<BranchSignalInputs::trip1>())
+      {
+        checks.check(port.linked(), "trip1 requires a linked source");
+        checks.check(in_service_ == 0 || g11_ != 0 || b11_ != 0, "trip1 requires nonzero Y11");
+      }
+      if (auto port = ports_.in.template get<BranchSignalInputs::trip2>())
+      {
+        checks.check(port.linked(), "trip2 requires a linked source");
+        checks.check(in_service_ == 0 || g22_ != 0 || b22_ != 0, "trip2 requires nonzero Y22");
+      }
 
       return checks;
     }
@@ -144,10 +180,19 @@ namespace GridKit
       const ScalarT Vr2 = w[VR2];
       const ScalarT Vi2 = w[VI2];
 
-      h[IR1] = (g11_ * Vr1 - b11_ * Vi1) + (g12_ * Vr2 - b12_ * Vi2);
-      h[II1] = (b11_ * Vr1 + g11_ * Vi1) + (b12_ * Vr2 + g12_ * Vi2);
-      h[IR2] = (g21_ * Vr1 - b21_ * Vi1) + (g22_ * Vr2 - b22_ * Vi2);
-      h[II2] = (b21_ * Vr1 + g21_ * Vi1) + (b22_ * Vr2 + g22_ * Vi2);
+      const ScalarT ir1 = (g11_ * Vr1 - b11_ * Vi1) + (g12_ * Vr2 - b12_ * Vi2);
+      const ScalarT ii1 = (b11_ * Vr1 + g11_ * Vi1) + (b12_ * Vr2 + g12_ * Vi2);
+      const ScalarT ir2 = (g21_ * Vr1 - b21_ * Vi1) + (g22_ * Vr2 - b22_ * Vi2);
+      const ScalarT ii2 = (b21_ * Vr1 + g21_ * Vi1) + (b22_ * Vr2 + g22_ * Vi2);
+
+      const ScalarT u1  = Math::below(w[TRIP1], HALF<RealT>);
+      const ScalarT u2  = Math::below(w[TRIP2], HALF<RealT>);
+      const ScalarT u12 = u1 * u2;
+
+      h[IR1] = u12 * ir1 + u1 * (ONE<RealT> - u2) * (g1o_ * Vr1 - b1o_ * Vi1);
+      h[II1] = u12 * ii1 + u1 * (ONE<RealT> - u2) * (b1o_ * Vr1 + g1o_ * Vi1);
+      h[IR2] = u12 * ir2 + u2 * (ONE<RealT> - u1) * (g2o_ * Vr2 - b2o_ * Vi2);
+      h[II2] = u12 * ii2 + u2 * (ONE<RealT> - u1) * (b2o_ * Vr2 + g2o_ * Vi2);
 
       return 0;
     }
@@ -155,7 +200,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::setSignalIndices()
     {
-      h_indices_.setToConst(INVALID_INDEX<IdxT>);
+      w_indices_.setToConst(INVALID_INDEX<IdxT>);
 
       auto* w_indices = w_indices_.getData();
       auto* h_indices = h_indices_.getData();
@@ -165,8 +210,26 @@ namespace GridKit
 
       bus1.setVoltageIndices(&w_indices[VR1]);
       bus2.setVoltageIndices(&w_indices[VR2]);
-      std::copy_n(bus1->getResidualIndices().getData(), bus1->size(), &h_indices[IR1]);
-      std::copy_n(bus2->getResidualIndices().getData(), bus2->size(), &h_indices[IR2]);
+
+      if (auto port = ports_.in.template get<BranchSignalInputs::trip1>())
+      {
+        w_indices[TRIP1] = port.getSignalIndex();
+      }
+      if (auto port = ports_.in.template get<BranchSignalInputs::trip2>())
+      {
+        w_indices[TRIP2] = port.getSignalIndex();
+      }
+
+      // Published currents retain their own signal indices, even at a shared bus.
+      for (auto output : Utilities::enum_values<BranchSignalOutputs>())
+      {
+        if (!ports_.out[output])
+        {
+          const auto  i   = static_cast<size_t>(output);
+          const auto& bus = i < IR2 ? bus1 : bus2;
+          h_indices[i]    = bus->size() == 0 ? INVALID_INDEX<IdxT> : bus->getResidualIndex(static_cast<IdxT>(i % 2));
+        }
+      }
 
       w_indices_.setDataUpdated();
       h_indices_.setDataUpdated();
@@ -182,10 +245,21 @@ namespace GridKit
       const auto [vr1, vi1] = bus_ports_.template get<ModelDataT::Buses::bus1>()->getVoltage();
       const auto [vr2, vi2] = bus_ports_.template get<ModelDataT::Buses::bus2>()->getVoltage();
 
-      w[VR1] = vr1;
-      w[VI1] = vi1;
-      w[VR2] = vr2;
-      w[VI2] = vi2;
+      w[VR1]   = vr1;
+      w[VI1]   = vi1;
+      w[VR2]   = vr2;
+      w[VI2]   = vi2;
+      w[TRIP1] = 0;
+      w[TRIP2] = 0;
+
+      if (auto port = ports_.in.template get<BranchSignalInputs::trip1>())
+      {
+        w[TRIP1] = port.readSignal();
+      }
+      if (auto port = ports_.in.template get<BranchSignalInputs::trip2>())
+      {
+        w[TRIP2] = port.readSignal();
+      }
 
       w_.setDataUpdated();
     }
@@ -252,6 +326,11 @@ namespace GridKit
       tap_   = initial_values.readReal(InitialValue::tap).value_or(tap_);
       phase_ = initial_values.readReal(InitialValue::phase).value_or(phase_);
 
+      if (!initial_values.readBool(InitialValue::in_service).value_or(true))
+      {
+        in_service_ = ZERO<RealT>;
+      }
+
       if (data.buses.contains(Buses::bus1))
       {
         bus1_id_ = data.buses.at(Buses::bus1);
@@ -283,8 +362,17 @@ namespace GridKit
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
 
-        const std::array<ScalarT, Utilities::enum_size<BranchExternalVariables>()> w = {vr1, vi1, vr2, vi2};
-        std::array<ScalarT, Utilities::enum_size<BranchCouplingTerms>()>           h;
+        std::array<ScalarT, Utilities::enum_size<BranchExternalVariables>()> w = {vr1, vi1, vr2, vi2};
+        if (auto port = ports_.in.template get<BranchSignalInputs::trip1>())
+        {
+          w[TRIP1] = port.readSignal();
+        }
+        if (auto port = ports_.in.template get<BranchSignalInputs::trip2>())
+        {
+          w[TRIP2] = port.readSignal();
+        }
+
+        std::array<ScalarT, Utilities::enum_size<BranchCouplingTerms>()> h;
 
         evaluateCouplingResidual(y, yp, w.data(), h.data());
         return h;
@@ -377,6 +465,10 @@ namespace GridKit
       b21_ = RealT{0.0};
       g22_ = RealT{0.0};
       b22_ = RealT{0.0};
+      g1o_ = RealT{0.0};
+      b1o_ = RealT{0.0};
+      g2o_ = RealT{0.0};
+      b2o_ = RealT{0.0};
 
       const RealT denom = R_ * R_ + X_ * X_;
       if (denom == RealT{0.0} || tap_ == RealT{0.0})
@@ -414,6 +506,24 @@ namespace GridKit
       b21_ *= in_service_;
       g22_ *= in_service_;
       b22_ *= in_service_;
+
+      // Eliminate the open end at zero current, retaining the connected shunts.
+      const std::complex<RealT> Y11{g11_, b11_};
+      const std::complex<RealT> Y12{g12_, b12_};
+      const std::complex<RealT> Y21{g21_, b21_};
+      const std::complex<RealT> Y22{g22_, b22_};
+      if (ports_.in.template get<BranchSignalInputs::trip2>() && Y22 != ZERO<RealT>)
+      {
+        const auto Y1o = Y11 - Y12 * Y21 / Y22;
+        g1o_           = Y1o.real();
+        b1o_           = Y1o.imag();
+      }
+      if (ports_.in.template get<BranchSignalInputs::trip1>() && Y11 != ZERO<RealT>)
+      {
+        const auto Y2o = Y22 - Y21 * Y12 / Y11;
+        g2o_           = Y2o.real();
+        b2o_           = Y2o.imag();
+      }
     }
 
   } // namespace PhasorDynamics

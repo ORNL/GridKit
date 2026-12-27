@@ -12,6 +12,7 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -28,6 +29,8 @@ namespace GridKit
       VI1,
       VR2,
       VI2,
+      TRIP1,
+      TRIP2,
     };
 
     enum class BranchCouplingTerms : size_t
@@ -67,16 +70,19 @@ namespace GridKit
       using Component<scalar_type, index_type>::J_vals_buffer_;
 
     private:
-      using ScalarT    = scalar_type;
-      using IdxT       = index_type;
-      using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT = BranchData<RealT, IdxT>;
-      using MonitorT   = Model::VariableMonitor<Branch, BranchData>;
+      using ScalarT      = scalar_type;
+      using IdxT         = index_type;
+      using RealT        = typename Component<ScalarT, IdxT>::RealT;
+      using ModelDataT   = BranchData<RealT, IdxT>;
+      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+      using MonitorT     = Model::VariableMonitor<Branch, BranchData>;
 
-      static constexpr auto VR1 = static_cast<size_t>(BranchExternalVariables::VR1);
-      static constexpr auto VI1 = static_cast<size_t>(BranchExternalVariables::VI1);
-      static constexpr auto VR2 = static_cast<size_t>(BranchExternalVariables::VR2);
-      static constexpr auto VI2 = static_cast<size_t>(BranchExternalVariables::VI2);
+      static constexpr auto VR1   = static_cast<size_t>(BranchExternalVariables::VR1);
+      static constexpr auto VI1   = static_cast<size_t>(BranchExternalVariables::VI1);
+      static constexpr auto VR2   = static_cast<size_t>(BranchExternalVariables::VR2);
+      static constexpr auto VI2   = static_cast<size_t>(BranchExternalVariables::VI2);
+      static constexpr auto TRIP1 = static_cast<size_t>(BranchExternalVariables::TRIP1);
+      static constexpr auto TRIP2 = static_cast<size_t>(BranchExternalVariables::TRIP2);
 
       static constexpr auto IR1 = static_cast<size_t>(BranchCouplingTerms::IR1);
       static constexpr auto II1 = static_cast<size_t>(BranchCouplingTerms::II1);
@@ -96,9 +102,15 @@ namespace GridKit
         return bus_ports_;
       }
 
+      SignalPortsT& getPorts()
+      {
+        return ports_;
+      }
+
       virtual ~Branch();
 
       virtual int setGridKitComponentID(IdxT) override final;
+      int         allocate() override final;
       int         setSignalIndices() override final;
       virtual int initialize() override final;
       virtual int tagDifferentiable() override final;
@@ -161,6 +173,7 @@ namespace GridKit
 
     private:
       BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
+      SignalPortsT                        ports_;
       RealT                               R_{0.0};
       RealT                               X_{0.01};
       RealT                               G_{0.0};
@@ -181,6 +194,10 @@ namespace GridKit
       RealT b21_{0.0};
       RealT g22_{0.0};
       RealT b22_{0.0};
+      RealT g1o_{0.0};
+      RealT b1o_{0.0};
+      RealT g2o_{0.0};
+      RealT b2o_{0.0};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

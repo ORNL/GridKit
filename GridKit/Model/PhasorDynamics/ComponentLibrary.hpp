@@ -20,6 +20,8 @@
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZIP/LoadZIP.hpp>
+#include <GridKit/Model/PhasorDynamics/Relay/DefiniteTimeRelay/DefiniteTimeRelay.hpp>
+#include <GridKit/Model/PhasorDynamics/Relay/InverseTimeRelay/InverseTimeRelay.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
@@ -78,6 +80,12 @@ namespace GridKit
         visit(std::type_identity<Governor::Hygov<ScalarT, IdxT>>{},
               std::type_identity<Governor::HygovData<RealT, IdxT>>{},
               Governor::HYGOV_MANIFEST);
+        visit(std::type_identity<Relay::DefiniteTimeRelay<ScalarT, IdxT>>{},
+              std::type_identity<Relay::DefiniteTimeRelayData<RealT, IdxT>>{},
+              Relay::DEFINITE_TIME_RELAY_MANIFEST);
+        visit(std::type_identity<Relay::InverseTimeRelay<ScalarT, IdxT>>{},
+              std::type_identity<Relay::InverseTimeRelayData<RealT, IdxT>>{},
+              Relay::INVERSE_TIME_RELAY_MANIFEST);
         visit(std::type_identity<Stabilizer::Ieeest<ScalarT, IdxT>>{},
               std::type_identity<Stabilizer::IeeestData<RealT, IdxT>>{},
               Stabilizer::IEEEST_MANIFEST);

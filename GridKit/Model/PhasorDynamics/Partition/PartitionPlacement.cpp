@@ -123,6 +123,8 @@ namespace GridKit
       addDevices(data_.scrx);
       addDevices(data_.sexspti);
       addDevices(data_.stabilizer);
+      addDevices(data_.definite_time_relay);
+      addDevices(data_.inverse_time_relay);
       addDevices(data_.constant_source);
       addDevices(data_.function_source);
     }
@@ -216,6 +218,8 @@ namespace GridKit
       top.scrx.clear();
       top.sexspti.clear();
       top.stabilizer.clear();
+      top.definite_time_relay.clear();
+      top.inverse_time_relay.clear();
       top.constant_source.clear();
       top.function_source.clear();
 
@@ -436,6 +440,8 @@ namespace GridKit
       copyDevices(data_.scrx, leaf, system.scrx, device);
       copyDevices(data_.sexspti, leaf, system.sexspti, device);
       copyDevices(data_.stabilizer, leaf, system.stabilizer, device);
+      copyDevices(data_.definite_time_relay, leaf, system.definite_time_relay, device);
+      copyDevices(data_.inverse_time_relay, leaf, system.inverse_time_relay, device);
       copyDevices(data_.constant_source, leaf, system.constant_source, device);
       copyDevices(data_.function_source, leaf, system.function_source, device);
 

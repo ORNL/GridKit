@@ -1,3 +1,4 @@
+add_subdirectory(Relays)
 add_subdirectory(Toy)
 
 if(GRIDKIT_ENABLE_ENZYME)

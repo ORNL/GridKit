@@ -1,0 +1,10 @@
+{
+    "system_model_file": "TwoArea.case.json",
+    "state_file": "TwoArea.state.json",
+    "output_file": "TwoAreaNoRelays.csv",
+    "dt_monitor": 0.001,
+    "tmax": 2.0,
+    "events": [
+        { "time": 0.5, "type": "out_of_service", "device": "BR_6_7_1" }
+    ]
+}

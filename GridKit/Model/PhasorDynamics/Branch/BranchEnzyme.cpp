@@ -28,7 +28,7 @@ namespace GridKit
 
       if (J_rows_buffer_ == nullptr)
       {
-        const auto buffer_size = w_size * h_size;
+        const auto buffer_size = (w_size + 1) * h_size;
 
         J_rows_buffer_ = new IdxT[buffer_size];
         J_cols_buffer_ = new IdxT[buffer_size];
@@ -57,6 +57,26 @@ namespace GridKit
           J_cols_buffer_,
           J_vals_buffer_,
           nnz_);
+
+      // A published current also enters the corresponding bus balance with weight one.
+      const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
+      const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
+      for (auto output : Utilities::enum_values<BranchSignalOutputs>())
+      {
+        if (!ports_.out[output])
+        {
+          continue;
+        }
+        const auto  i   = static_cast<size_t>(output);
+        const auto& bus = i < IR2 ? bus1 : bus2;
+        if (bus->size() != 0 && h_indices[i] != INVALID_INDEX<IdxT>)
+        {
+          J_rows_buffer_[nnz_] = bus->getResidualIndex(static_cast<IdxT>(i % 2));
+          J_cols_buffer_[nnz_] = h_indices[i];
+          J_vals_buffer_[nnz_] = ONE<RealT>;
+          ++nnz_;
+        }
+      }
 
       this->constructCoo();
 

@@ -145,6 +145,10 @@ Name    | Port  | Init  | Description
 `bus2`  | Bus   | Known | Required bus-2 terminal
 `trip1` | Input | Known | Optional bus-1 breaker trip command
 `trip2` | Input | Known | Optional bus-2 breaker trip command
+`ir1`   | Output | Known | Real current into bus 1
+`ii1`   | Output | Known | Imaginary current into bus 1
+`ir2`   | Output | Known | Real current into bus 2
+`ii2`   | Output | Known | Imaginary current into bus 2
 
 Trip commands range from 0 (closed) to 1 (open).
 

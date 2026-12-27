@@ -159,6 +159,8 @@ are specified:
   [Scrx](Exciter/SCRX/README.md) | the SCRX static exciter model
   [SexsPti](Exciter/SEXS-PTI/README.md) | the SEXS-PTI simplified exciter model
   [Ieeest](Stabilizer/IEEEST/README.md) | the IEEEST stabilizer model
+  [DefiniteTimeRelay](Relay/DefiniteTimeRelay/README.md) | definite-time relay with optional lockout
+  [InverseTimeRelay](Relay/InverseTimeRelay/README.md) | inverse-time overcurrent relay with lockout
   [ConstantSignalSource](SignalSource/README.md) | Constant complex signal source
 
 ### Subsystems

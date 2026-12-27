@@ -688,7 +688,7 @@ namespace GridKit
         // Bind the currents in reverse device order, independently of the state offsets.
         typename ComponentT::VectorT empty, w, h;
         success *= infinite_bus.bind(empty, empty, empty, empty, 0) == 0;
-        success *= system.inputSize() == 6;
+        success *= system.inputSize() == 8;
         success *= w.resize(system.inputSize()) == 0;
         success *= h.resize(system.couplingSize()) == 0;
         success *= bus2.bind(system.y(),
@@ -705,7 +705,7 @@ namespace GridKit
         // Reject invalid slices and stale input data before changing any views.
         const auto previous_verbosity = Log::verbosity();
         Log::setVerbosity(Log::Verbosity::NONE);
-        for (const IdxT offset : {IdxT{5}, std::numeric_limits<IdxT>::max()})
+        for (const IdxT offset : {IdxT{7}, std::numeric_limits<IdxT>::max()})
         {
           success *= load.bind(system.y(), system.yp(), w, system.getResidual(), h, system.absoluteTolerance(), 0, offset, 0) != 0;
           success *= load.bind(system.y(), system.yp(), w, system.getResidual(), h, system.absoluteTolerance(), 0, 0, offset) != 0;
@@ -729,8 +729,8 @@ namespace GridKit
         success            *= isEqual(inputs[1], ScalarT{2.0});
         success            *= isEqual(inputs[2], ScalarT{3.0});
         success            *= isEqual(inputs[3], ScalarT{4.0});
-        success            *= isEqual(inputs[4], ScalarT{3.0});
-        success            *= isEqual(inputs[5], ScalarT{4.0});
+        success            *= isEqual(inputs[6], ScalarT{3.0});
+        success            *= isEqual(inputs[7], ScalarT{4.0});
 
         bus2.getResidual().setToConst(1.0);
         load.scatter();
