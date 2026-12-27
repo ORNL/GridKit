@@ -100,10 +100,14 @@ namespace GridKit
         success *= (bus.verify().passed());
 
         // Voltage is read straight from the signals, no evaluation needed
-        success *= isEqual(bus.Vr(), Vr);
-        success *= isEqual(bus.Vi(), Vi);
-        success *= (&bus.Vr() == &Vr);
-        success *= (&bus.Vi() == &Vi);
+        success  *= isEqual(bus.Vr(), Vr);
+        success  *= isEqual(bus.Vi(), Vi);
+        success  *= (&bus.Vr() == &Vr);
+        success  *= (&bus.Vi() == &Vi);
+        success  *= bus.getVoltageIndices()[0] == vr_index;
+        success  *= bus.getVoltageIndices()[1] == vi_index;
+        vi_index  = INVALID_INDEX<IdxT>;
+        success  *= bus.getVoltageIndices()[1] == INVALID_INDEX<IdxT>;
 
         // Voltage follows the signals
         Vr       = 1.17;

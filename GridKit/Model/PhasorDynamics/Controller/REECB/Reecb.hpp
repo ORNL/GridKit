@@ -53,7 +53,7 @@ namespace GridKit
         IPCMD,  ///< \f$I_p^\mathrm{cmd}\f$ Algebraic active-current command output on system base [p.u.]
       };
 
-      /// External signal variables read or initialized by a `Reecb`.
+      /// External variables read or initialized by a `Reecb`.
       enum class ReecbExternalVariables : size_t
       {
         PE,     ///< \f$P_e\f$ Optional Known active-power feedback input on system base [p.u.]
@@ -61,6 +61,8 @@ namespace GridKit
         QEXT,   ///< \f$Q^\mathrm{ext}\f$ Optional Unknown Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
         PFAREF, ///< \f$\phi^\mathrm{ref}\f$ Optional Unknown power-factor angle-reference input [rad]
         PREF,   ///< \f$P^\mathrm{ref}\f$ Optional Unknown active-power reference input on system base [p.u.]
+        VR,     ///< Real bus voltage
+        VI,     ///< Imaginary bus voltage
       };
 
       /**
@@ -88,7 +90,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::va_component_base_;
         using Component<scalar_type, index_type>::va_system_base_;
         using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
@@ -105,6 +106,14 @@ namespace GridKit
         using MonitorT            = Model::VariableMonitor<Reecb, ReecbData>;
         using InternalVariablesT  = ReecbInternalVariables;
         using ExternalVariablesT  = ReecbExternalVariables;
+
+        static constexpr auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
+        static constexpr auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
+        static constexpr auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
+        static constexpr auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
+        static constexpr auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
+        static constexpr auto VR     = static_cast<size_t>(ReecbExternalVariables::VR);
+        static constexpr auto VI     = static_cast<size_t>(ReecbExternalVariables::VI);
 
       public:
         /// Initialization reconstruction tolerance.
@@ -130,11 +139,14 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+
+        void gather() override final;
+
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+        int                        setExternalVariableIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -146,7 +158,6 @@ namespace GridKit
         [[gnu::always_inline]] inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
             const ScalarT* ws,
             ScalarT*       f);
 

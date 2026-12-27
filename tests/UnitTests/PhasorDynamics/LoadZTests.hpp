@@ -196,6 +196,7 @@ namespace GridKit
           bus.setVariableIndex(i, i + load.size()); // Reset bus variable indices
           bus.setResidualIndex(i, i + load.size()); // Reset bus residual indices
         }
+        success *= load.setExternalVariableIndices() == 0;
 
         bus.initialize();
         load.initialize();

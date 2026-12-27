@@ -32,7 +32,7 @@ namespace GridKit
         EFD,  ///< \f$E_{\mathrm{fd}}\f$ Field-voltage output [p.u.]
       };
 
-      /// External signal variables read or initialized by a Scrx exciter.
+      /// External variables read or initialized by a Scrx exciter.
       enum class ScrxExternalVariables : size_t
       {
         EC   = static_cast<size_t>(ScrxSignalInputs::ec),   ///< Compensated terminal voltage [p.u.]
@@ -41,6 +41,8 @@ namespace GridKit
         VUEL = static_cast<size_t>(ScrxSignalInputs::vuel), ///< Under-excitation limiter input [p.u.]
         VS   = static_cast<size_t>(ScrxSignalInputs::vs),   ///< Stabilizer input [p.u.]
         VOEL = static_cast<size_t>(ScrxSignalInputs::voel), ///< Over-excitation limiter input [p.u.]
+        VR,                                                 ///< Real bus voltage
+        VI,                                                 ///< Imaginary bus voltage
       };
 
       /**
@@ -65,7 +67,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
@@ -80,6 +81,15 @@ namespace GridKit
         using MonitorT           = Model::VariableMonitor<Scrx, ScrxData>;
         using InternalVariablesT = ScrxInternalVariables;
         using ExternalVariablesT = ScrxExternalVariables;
+
+        static constexpr auto EC   = static_cast<size_t>(ScrxExternalVariables::EC);
+        static constexpr auto ET   = static_cast<size_t>(ScrxExternalVariables::ET);
+        static constexpr auto VREF = static_cast<size_t>(ScrxExternalVariables::VREF);
+        static constexpr auto VUEL = static_cast<size_t>(ScrxExternalVariables::VUEL);
+        static constexpr auto VS   = static_cast<size_t>(ScrxExternalVariables::VS);
+        static constexpr auto VOEL = static_cast<size_t>(ScrxExternalVariables::VOEL);
+        static constexpr auto VR   = static_cast<size_t>(ScrxExternalVariables::VR);
+        static constexpr auto VI   = static_cast<size_t>(ScrxExternalVariables::VI);
 
       public:
         explicit Scrx(const ModelDataT& data);
@@ -101,11 +111,14 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+
+        void gather() override final;
+
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+        int                        setExternalVariableIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -117,14 +130,12 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
             const ScalarT* ws,
             ScalarT*       f);
 
       private:
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
-        void readInputs();
 
         RealT iclamp(RealT output) const;
 

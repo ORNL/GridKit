@@ -140,15 +140,11 @@ namespace GridKit
         this->setResidualIndex(j, j);
       }
 
-      // Resize bus data
-      wb_.resize(2);
       h_.resize(2);
 
-      // Resize signal variable data
-      ws_.resize(2);
-      ws_indices_.resize(2);
-      ws_indices_[0] = INVALID_INDEX<IdxT>;
-      ws_indices_[1] = INVALID_INDEX<IdxT>;
+      const auto w_size = Utilities::enum_size<GensalExternalVariables>();
+      ws_.resize(static_cast<IdxT>(w_size));
+      ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
       // Set output signals
       if (auto speed_port = ports_.out.template get<GensalSignalOutputs::speed>())
@@ -302,7 +298,6 @@ namespace GridKit
     __attribute__((always_inline)) inline int Gensal<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT* y,
         const ScalarT* yp,
-        const ScalarT* wb,
         const ScalarT* ws,
         ScalarT*       f)
     {
@@ -329,13 +324,10 @@ namespace GridKit
       ScalarT psidp_dot  = yp[3];
       ScalarT psiqpp_dot = yp[4];
 
-      // Set coupling variable aliases
-      ScalarT vr = wb[0];
-      ScalarT vi = wb[1];
-
-      // Set signal variable aliases
-      ScalarT pmech = this->toComponentBase(ws[0]);
-      ScalarT efd   = ws[1];
+      const ScalarT vr    = ws[VR];
+      const ScalarT vi    = ws[VI];
+      const ScalarT pmech = this->toComponentBase(ws[PM]);
+      const ScalarT efd   = ws[EFD];
 
       static constexpr auto pi = std::numbers::pi_v<RealT>;
 
@@ -368,7 +360,7 @@ namespace GridKit
     __attribute__((always_inline)) inline int Gensal<scalar_type, index_type>::evaluateBusResidual(
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
+        [[maybe_unused]] const ScalarT* ws,
         ScalarT*                        h)
     {
       ScalarT ir = y[12];
@@ -382,25 +374,56 @@ namespace GridKit
     }
 
     /**
-     * \brief Set the system variable indices of the connected signal inputs
+     * \brief Set the system variable indices of external inputs
      *
      */
     template <typename scalar_type, typename index_type>
-    int Gensal<scalar_type, index_type>::setSignalIndices()
+    int Gensal<scalar_type, index_type>::setExternalVariableIndices()
     {
-      ws_indices_[0] = INVALID_INDEX<IdxT>;
+      const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const auto [vr, vi] = bus->getVoltageIndices();
+      ws_indices_[VR]     = vr;
+      ws_indices_[VI]     = vi;
+
+      ws_indices_[PM] = INVALID_INDEX<IdxT>;
       if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
       {
-        ws_indices_[0] = pmech_port.signalVariableIndex();
+        ws_indices_[PM] = pmech_port.signalVariableIndex();
       }
 
-      ws_indices_[1] = INVALID_INDEX<IdxT>;
+      ws_indices_[EFD] = INVALID_INDEX<IdxT>;
       if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
       {
-        ws_indices_[1] = efd_port.signalVariableIndex();
+        ws_indices_[EFD] = efd_port.signalVariableIndex();
       }
 
       return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Gensal<scalar_type, index_type>::gather()
+    {
+      auto* ws = ws_.getData();
+
+      // Mechanical Power
+      ws[PM] = pmech_set_;
+      if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
+      {
+        ws[PM] = pmech_port.readSignal();
+      }
+
+      // Exciter Efield
+      ws[EFD] = efd_set_;
+      if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
+      {
+        ws[EFD] = efd_port.readSignal();
+      }
+
+      // Bus voltages
+      ws[VR] = Vr();
+      ws[VI] = Vi();
+
+      ws_.setDataUpdated();
     }
 
     /**
@@ -410,34 +433,16 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::evaluateResidual()
     {
-      auto* ws = ws_.getData();
+      gather();
 
-      // Mechanical Power
-      ws[0] = pmech_set_;
-      if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
-      {
-        ws[0] = pmech_port.readSignal();
-      }
-
-      // Exciter Efield
-      ws[1] = efd_set_;
-      if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
-      {
-        ws[1] = efd_port.readSignal();
-      }
-
-      // Bus voltages
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
-      // Residual evaluation
       const auto* y  = y_.getData();
       const auto* yp = yp_.getData();
+      const auto* ws = ws_.getData();
       auto*       f  = f_.getData();
       auto*       h  = h_.getData();
-      evaluateInternalResidual(y, yp, wb, ws, f);
-      evaluateBusResidual(y, yp, wb, h);
+
+      evaluateInternalResidual(y, yp, ws, f);
+      evaluateBusResidual(y, yp, ws, h);
 
       // Gensal contribution to bus algebraic equations
       Ir() += h[0];

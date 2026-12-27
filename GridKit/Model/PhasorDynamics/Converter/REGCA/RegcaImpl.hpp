@@ -254,15 +254,13 @@ namespace GridKit
         variable_indices_.resize(size);
         residual_indices_.resize(size);
 
-        wb_.resize(2);
-        wb_.setToZero();
         h_.resize(2);
         h_.setToZero();
 
-        auto signal_size = Utilities::enum_size<RegcaExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
+        const auto w_size = Utilities::enum_size<RegcaExternalVariables>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         for (IdxT j = 0; j < size_; ++j)
         {
@@ -503,8 +501,7 @@ namespace GridKit
        *
        * @param[in] y Internal variables.
        * @param[in] yp Internal variable derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Current-command signal values on the system base.
+       * @param[in] ws Current commands and terminal voltage on the system base.
        * @param[out] f Internal residuals.
        */
       template <typename scalar_type, typename index_type>
@@ -512,7 +509,6 @@ namespace GridKit
       Regca<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
           const ScalarT* ws,
           ScalarT*       f)
       {
@@ -526,9 +522,6 @@ namespace GridKit
         const auto IL      = static_cast<size_t>(RegcaInternalVariables::IL);
         const auto PBR     = static_cast<size_t>(RegcaInternalVariables::PBR);
         const auto QBR     = static_cast<size_t>(RegcaInternalVariables::QBR);
-
-        const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
 
         const ScalarT vm      = y[VM];
         const ScalarT iq      = y[IQ];
@@ -545,8 +538,8 @@ namespace GridKit
         const ScalarT iq_dot = yp[IQ];
         const ScalarT ip_dot = yp[IP];
 
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT vr = ws[VR];
+        const ScalarT vi = ws[VI];
 
         const ScalarT ipcmd = this->toComponentBase(ws[IPCMD]);
         const ScalarT iqcmd = this->toComponentBase(ws[IQCMD]);
@@ -594,14 +587,14 @@ namespace GridKit
        *
        * @param[in] y Internal variables.
        * @param[in] yp Internal variable derivatives, unused.
-       * @param[in] wb Terminal-bus voltage components, unused.
+       * @param[in] ws External inputs, unused.
        * @param[out] h Current injected into the terminal bus.
        */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Regca<scalar_type, index_type>::evaluateBusResidual(
           const ScalarT*                  y,
           [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* wb,
+          [[maybe_unused]] const ScalarT* ws,
           ScalarT*                        h)
       {
         const auto IR = static_cast<size_t>(RegcaInternalVariables::IR);
@@ -613,16 +606,18 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of external inputs
        *
        */
       template <typename scalar_type, typename index_type>
-      int Regca<scalar_type, index_type>::setSignalIndices()
+      int Regca<scalar_type, index_type>::setExternalVariableIndices()
       {
-        const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
-
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const auto [vr, vi] = bus->getVoltageIndices();
+        ws_indices_[VR]     = vr;
+        ws_indices_[VI]     = vi;
+
         if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {
           ws_indices_[IPCMD] = ipcmd_port.signalVariableIndex();
@@ -635,21 +630,9 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Evaluate model residuals and accumulate the branch current.
-       *
-       * Refreshes the bus and signal interface buffers, evaluates the internal
-       * and bus residuals, and accumulates the converter current into the terminal
-       * bus. Unattached command ports use the setpoints latched by initialize().
-       *
-       * @pre The terminal-bus residual has been zeroed for this evaluation.
-       */
       template <typename scalar_type, typename index_type>
-      int Regca<scalar_type, index_type>::evaluateResidual()
+      void Regca<scalar_type, index_type>::gather()
       {
-        const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
-
         auto* ws = ws_.getData();
 
         ws[IPCMD] = ipcmd_set_;
@@ -665,17 +648,34 @@ namespace GridKit
           ws[IQCMD] = iqcmd_port.readSignal();
         }
 
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
+        ws[VR] = Vr();
+        ws[VI] = Vi();
+
+        ws_.setDataUpdated();
+      }
+
+      /**
+       * @brief Evaluate model residuals and accumulate the branch current.
+       *
+       * Refreshes the external inputs, evaluates the internal
+       * and bus residuals, and accumulates the converter current into the terminal
+       * bus. Unattached command ports use the setpoints latched by initialize().
+       *
+       * @pre The terminal-bus residual has been zeroed for this evaluation.
+       */
+      template <typename scalar_type, typename index_type>
+      int Regca<scalar_type, index_type>::evaluateResidual()
+      {
+        gather();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
+        const auto* ws = ws_.getData();
         auto*       f  = f_.getData();
         auto*       h  = h_.getData();
 
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        evaluateBusResidual(y, yp, wb, h);
+        evaluateInternalResidual(y, yp, ws, f);
+        evaluateBusResidual(y, yp, ws, h);
         f_.setDataUpdated();
 
         Ir() += h[0];

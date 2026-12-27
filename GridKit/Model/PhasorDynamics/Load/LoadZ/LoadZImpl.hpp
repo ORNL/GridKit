@@ -77,7 +77,9 @@ namespace GridKit
       }
 
       // Resize coupling data
-      wb_.resize(2);
+      const auto w_size = Utilities::enum_size<LoadZExternalVariables>();
+      ws_.resize(static_cast<IdxT>(w_size));
+      ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
       h_.resize(2);
 
       allocated_ = true;
@@ -155,7 +157,7 @@ namespace GridKit
     __attribute__((always_inline)) int LoadZ<scalar_type, index_type>::evaluateBusResidual(
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
+        [[maybe_unused]] const ScalarT* ws,
         ScalarT*                        h)
     {
       const ScalarT Ir = y[0];
@@ -174,17 +176,38 @@ namespace GridKit
     __attribute__((always_inline)) int LoadZ<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
+        const ScalarT*                  ws,
         ScalarT*                        f)
     {
-      const ScalarT Vr = wb[0];
-      const ScalarT Vi = wb[1];
+      const ScalarT Vr = ws[VR];
+      const ScalarT Vi = ws[VI];
       const ScalarT Ir = y[0];
       const ScalarT Ii = y[1];
       f[0]             = Ir + g_ * Vr - b_ * Vi;
       f[1]             = Ii + b_ * Vr + g_ * Vi;
 
       return 0;
+    }
+
+    /// Map terminal voltages to their source variables.
+    template <typename scalar_type, typename index_type>
+    int LoadZ<scalar_type, index_type>::setExternalVariableIndices()
+    {
+      const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const auto [vr, vi] = bus->getVoltageIndices();
+      ws_indices_[VR]     = vr;
+      ws_indices_[VI]     = vi;
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void LoadZ<scalar_type, index_type>::gather()
+    {
+      auto* ws = ws_.getData();
+      ws[VR]   = Vr();
+      ws[VI]   = Vi();
+
+      ws_.setDataUpdated();
     }
 
     /**
@@ -194,16 +217,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::evaluateResidual()
     {
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
+      gather();
 
       const auto* y  = y_.getData();
       const auto* yp = yp_.getData();
+      const auto* ws = ws_.getData();
       auto*       f  = f_.getData();
       auto*       h  = h_.getData();
-      evaluateInternalResidual(y, yp, wb, f);
-      evaluateBusResidual(y, yp, wb, h);
+      evaluateInternalResidual(y, yp, ws, f);
+      evaluateBusResidual(y, yp, ws, h);
       Ir() += h[0];
       Ii() += h[1];
       if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)

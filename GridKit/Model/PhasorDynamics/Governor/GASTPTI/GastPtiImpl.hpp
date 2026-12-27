@@ -87,10 +87,10 @@ namespace GridKit
         variable_indices_.resize(size);
         residual_indices_.resize(size);
 
-        const auto signal_size = Utilities::enum_size<GastPtiExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
+        const auto w_size = Utilities::enum_size<GastPtiExternalVariables>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         for (IdxT j = 0; j < size_; ++j)
         {
@@ -412,11 +412,8 @@ namespace GridKit
        *
        */
       template <typename scalar_type, typename index_type>
-      int GastPti<scalar_type, index_type>::setSignalIndices()
+      int GastPti<scalar_type, index_type>::setExternalVariableIndices()
       {
-        const auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
-
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
         if (auto speed_port = ports_.in.template get<GastPtiSignalInputs::speed>())
         {
@@ -430,21 +427,9 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Evaluate the seven GASTPTI-owned residual rows
-       *
-       * Refreshes the signal interface buffers and evaluates the internal
-       * residual. GASTPTI attaches to no bus, so there is no bus interface to
-       * refresh. An unattached reference port falls back to the value latched
-       * by initialize(); an unattached speed port reads zero deviation.
-       *
-       */
       template <typename scalar_type, typename index_type>
-      int GastPti<scalar_type, index_type>::evaluateResidual()
+      void GastPti<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
-
         auto* ws = ws_.getData();
 
         ws[OMEGA] = ZERO<RealT>;
@@ -459,11 +444,23 @@ namespace GridKit
           ws[PREF] = pref_port.readSignal();
         }
 
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
+        ws_.setDataUpdated();
+      }
 
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+      /**
+       * @brief Evaluate the seven GASTPTI-owned residual rows
+       *
+       * Refreshes the signal interface buffers and evaluates the internal
+       * residual. GASTPTI attaches to no bus, so there is no bus interface to
+       * refresh. An unattached reference port falls back to the value latched
+       * by initialize(); an unattached speed port reads zero deviation.
+       *
+       */
+      template <typename scalar_type, typename index_type>
+      int GastPti<scalar_type, index_type>::evaluateResidual()
+      {
+        gather();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
         f_.setDataUpdated();
         return 0;
       }
@@ -491,7 +488,6 @@ namespace GridKit
        * @param[in] y Internal variables in `GastPtiInternalVariables` order;
        *              each variable uses the base documented by its enum.
        * @param[in] yp Internal derivatives in the same enum order and bases.
-       * @param[in] wb Bus voltage components; unused, GASTPTI attaches to no bus.
        * @param[in] ws External signals in `GastPtiExternalVariables` order:
        *               per-unit speed deviation followed by system-base
        *               active-power reference.
@@ -502,7 +498,6 @@ namespace GridKit
       GastPti<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
           const ScalarT* ws,
           ScalarT*       f)
       {
@@ -513,11 +508,6 @@ namespace GridKit
         const auto VTEMP  = static_cast<size_t>(GastPtiInternalVariables::VTEMP);
         const auto VLV    = static_cast<size_t>(GastPtiInternalVariables::VLV);
         const auto PMECH  = static_cast<size_t>(GastPtiInternalVariables::PMECH);
-
-        const auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
-
-        static_cast<void>(wb);
 
         const ScalarT xvalve = y[XVALVE];
         const ScalarT xflow  = y[XFLOW];

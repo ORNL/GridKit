@@ -62,7 +62,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::time_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
-        using Component<scalar_type, index_type>::wb_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
@@ -81,6 +80,14 @@ namespace GridKit
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
+
+        static constexpr auto OMEGA = static_cast<size_t>(Ieeet1ExternalVariables::OMEGA);
+        static constexpr auto VREAL = static_cast<size_t>(Ieeet1ExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Ieeet1ExternalVariables::VIMAG);
+        static constexpr auto VREF  = static_cast<size_t>(Ieeet1ExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(Ieeet1ExternalVariables::VS);
+        static constexpr auto VUEL  = static_cast<size_t>(Ieeet1ExternalVariables::VUEL);
+        static constexpr auto VOEL  = static_cast<size_t>(Ieeet1ExternalVariables::VOEL);
 
       public:
         explicit Ieeet1(const ModelDataT& data);
@@ -102,11 +109,14 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+
+        void gather() override final;
+
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+        int                        setExternalVariableIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -116,7 +126,7 @@ namespace GridKit
         const Model::VariableMonitorBase* getMonitor() const override;
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+            const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
       private:
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);

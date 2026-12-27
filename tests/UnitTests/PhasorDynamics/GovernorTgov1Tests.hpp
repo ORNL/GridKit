@@ -388,7 +388,7 @@ namespace GridKit
         gen.evaluateResidual();
         gov.evaluateResidual();
 
-        gov.setSignalIndices();
+        gov.setExternalVariableIndices();
         gov.evaluateJacobian();
         gov.constructCsr();
         auto* model_jacobian = gov.getCsrJacobian();

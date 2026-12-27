@@ -25,14 +25,9 @@ namespace GridKit
       enum class MemberFunctions
       {
         InternalResidual,
-        InternalResidualWithSignal,
         BusResidual,
-        BusResidual11, //< Special case for branches that are connected to two buses
-        BusResidual12, //< Special case for branches that are connected to two buses
-        BusResidual21, //< Special case for branches that are connected to two buses
-        BusResidual22, //< Special case for branches that are connected to two buses
-        Objective,     //< Optimization objective
-        Constraints    //< Optimization internal constraints and contributions at the ports
+        Objective,  //< Optimization objective
+        Constraints //< Optimization internal constraints and contributions at the ports
       };
 
       /**
@@ -60,44 +55,16 @@ namespace GridKit
          * @param[in] model - Pointer to the model to be differentiated
          * @param[in] y - Internal variables
          * @param[in] yp - Internal variable derivatives
-         * @param[in] wb - Bus variables
+         * @param[in] w - External inputs
          * @param[out] f - Internal residual
          */
         static void eval(ModelT*        model,
                          const ScalarT* y,
                          const ScalarT* yp,
-                         const ScalarT* wb,
+                         const ScalarT* w,
                          ScalarT*       f)
         {
-          model->evaluateInternalResidual(y, yp, wb, f);
-        }
-      };
-
-      /**
-       * @brief Residual wrapper partial template specialization for InternalResidualWithSignal
-       *
-       */
-      template <typename ModelT>
-      struct ModelWrapper<ModelT, MemberFunctions::InternalResidualWithSignal>
-      {
-        using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
-
-        /**
-         * @param[in] model - Pointer to the model to be differentiated
-         * @param[in] y - Internal variables
-         * @param[in] yp - Internal variable derivatives
-         * @param[in] wb - Bus variables
-         * @param[in] ws - Signal variables
-         * @param[out] f - Internal residual
-         */
-        static void eval(ModelT*        model,
-                         const ScalarT* y,
-                         const ScalarT* yp,
-                         const ScalarT* wb,
-                         const ScalarT* ws,
-                         ScalarT*       f)
-        {
-          model->evaluateInternalResidual(y, yp, wb, ws, f);
+          model->evaluateInternalResidual(y, yp, w, f);
         }
       };
 
@@ -114,121 +81,16 @@ namespace GridKit
          * @param[in] model - Pointer to the model to be differentiated
          * @param[in] y - Internal variables
          * @param[in] yp - Internal variable derivatives
-         * @param[in] wb - Bus variables
+         * @param[in] w - External inputs
          * @param[out] h - Bus residual
          */
         static void eval(ModelT*        model,
                          const ScalarT* y,
                          const ScalarT* yp,
-                         const ScalarT* wb,
+                         const ScalarT* w,
                          ScalarT*       h)
         {
-          model->evaluateBusResidual(y, yp, wb, h);
-        }
-      };
-
-      /**
-       * @brief Residual wrapper partial template specialization for BusResidual11 (branch member function)
-       *
-       */
-      template <typename ModelT>
-      struct ModelWrapper<ModelT, MemberFunctions::BusResidual11>
-      {
-        using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
-
-        /**
-         * @param[in] model - Pointer to the model to be differentiated
-         * @param[in] y - Internal variables
-         * @param[in] yp - Internal variable derivatives
-         * @param[in] wb - Bus variables
-         * @param[out] h - Bus residual
-         */
-        static void eval(ModelT*        model,
-                         const ScalarT* y,
-                         const ScalarT* yp,
-                         const ScalarT* wb,
-                         ScalarT*       h)
-        {
-          model->evaluateBusResidual11(y, yp, wb, h);
-        }
-      };
-
-      /**
-       * @brief Residual wrapper partial template specialization for BusResidual12 (branch member function)
-       *
-       */
-      template <typename ModelT>
-      struct ModelWrapper<ModelT, MemberFunctions::BusResidual12>
-      {
-        using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
-
-        /**
-         * @param[in] model - Pointer to the model to be differentiated
-         * @param[in] y - Internal variables
-         * @param[in] yp - Internal variable derivatives
-         * @param[in] wb - Bus variables
-         * @param[out] h - Bus residual
-         */
-        static void eval(ModelT*        model,
-                         const ScalarT* y,
-                         const ScalarT* yp,
-                         const ScalarT* wb,
-                         ScalarT*       h)
-        {
-          model->evaluateBusResidual12(y, yp, wb, h);
-        }
-      };
-
-      /**
-       * @brief Residual wrapper partial template specialization for BusResidual21 (branch member function)
-       *
-       */
-      template <typename ModelT>
-      struct ModelWrapper<ModelT, MemberFunctions::BusResidual21>
-      {
-        using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
-
-        /**
-         * @param[in] model - Pointer to the model to be differentiated
-              __enzyme_fwddiff<void>((void*) ModelWrapper<ModelT, function>::eval,
-         * @param[in] y - Internal variables
-         * @param[in] yp - Internal variable derivatives
-         * @param[in] wb - Bus variables
-         * @param[out] h - Bus residual
-         */
-        static void eval(ModelT*        model,
-                         const ScalarT* y,
-                         const ScalarT* yp,
-                         const ScalarT* wb,
-                         ScalarT*       h)
-        {
-          model->evaluateBusResidual21(y, yp, wb, h);
-        }
-      };
-
-      /**
-       * @brief Residual wrapper partial template specialization for BusResidual22 (branch member function)
-       *
-       */
-      template <typename ModelT>
-      struct ModelWrapper<ModelT, MemberFunctions::BusResidual22>
-      {
-        using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
-
-        /**
-         * @param[in] model - Pointer to the model to be differentiated
-         * @param[in] y - Internal variables
-         * @param[in] yp - Internal variable derivatives
-         * @param[in] wb - Bus variables
-         * @param[out] h - Bus residual
-         */
-        static void eval(ModelT*        model,
-                         const ScalarT* y,
-                         const ScalarT* yp,
-                         const ScalarT* wb,
-                         ScalarT*       h)
-        {
-          model->evaluateBusResidual22(y, yp, wb, h);
+          model->evaluateBusResidual(y, yp, w, h);
         }
       };
 

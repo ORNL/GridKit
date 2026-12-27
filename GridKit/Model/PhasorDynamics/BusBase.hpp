@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <set>
 #include <vector>
@@ -186,6 +187,16 @@ namespace GridKit
       const std::vector<IdxT>& getVariableIndices() const
       {
         return variable_indices_;
+      }
+
+      /// Global columns of Vr() and Vi(). A fixed voltage has no column.
+      virtual std::array<IdxT, 2> getVoltageIndices() const
+      {
+        if (variable_indices_.empty())
+        {
+          return {INVALID_INDEX<IdxT>, INVALID_INDEX<IdxT>};
+        }
+        return {variable_indices_[0], variable_indices_[1]};
       }
 
       int setResidualIndex(IdxT local_index, IdxT global_index)

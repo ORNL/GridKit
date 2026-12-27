@@ -13,10 +13,13 @@
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -257,6 +260,53 @@ namespace GridKit
       }
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+      /// A branch and load on a voltage inlet depend on the source bus columns.
+      TestOutcome signalVoltageJacobian()
+      {
+        using namespace PhasorDynamics;
+        TestStatus success = true;
+
+        ScalarT                                 zero{0.0};
+        IdxT                                    fixed = INVALID_INDEX<IdxT>;
+        Signals::SignalConnector<ScalarT, IdxT> vr, vi, current;
+        current.link(&zero, &fixed);
+
+        Bus<ScalarT, IdxT>                 bus(0.8, 0.0);
+        BusSignalVoltageOut<ScalarT, IdxT> source(1.0, 0.0);
+        source.getPorts().in[BusSignalInputs::ir].connect(&current);
+        source.getPorts().in[BusSignalInputs::ii].connect(&current);
+        source.getPorts().out[BusSignalOutputs::vr].connect(&vr);
+        source.getPorts().out[BusSignalOutputs::vi].connect(&vi);
+        BusSignalVoltageIn<ScalarT, IdxT> terminal;
+        terminal.getPorts().in[BusSignalInputs::vr].connect(&vr);
+        terminal.getPorts().in[BusSignalInputs::vi].connect(&vi);
+
+        Branch<ScalarT, IdxT> branch(branchData(1.0, 1.0, 0.0, 0.0));
+        branch.getBusPorts()[BranchBuses::bus1].connect(&terminal);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus);
+        LoadZ<ScalarT, IdxT> load(loadZData(1.0, 1.0));
+        load.getBusPorts()[LoadZBuses::bus].connect(&terminal);
+
+        SystemModel<ScalarT, IdxT> system;
+        system.addBus(&bus);
+        system.addBus(&source);
+        system.addBus(&terminal);
+        system.addComponent(&branch);
+        system.addComponent(&load);
+        success *= system.allocate() == 0;
+        success *= system.size() == 6;
+        success *= system.evaluateJacobian() == 0;
+
+        // Columns 0-1 are local, 2-3 supply the voltage, 4-5 are load currents.
+        const auto rows  = MapFromCsr(system.getCsrJacobian());
+        success         *= isEqual(rows[0], {{0, -0.5}, {1, -0.5}, {2, 0.5}, {3, 0.5}});
+        success         *= isEqual(rows[1], {{0, 0.5}, {1, -0.5}, {2, -0.5}, {3, 0.5}});
+        success         *= isEqual(rows[4], {{2, 0.5}, {3, 0.5}, {4, 1.0}});
+        success         *= isEqual(rows[5], {{2, -0.5}, {3, 0.5}, {5, 1.0}});
+
+        return success.report(__func__);
+      }
+
       TestOutcome isolatedBusJacobian()
       {
         TestStatus success = true;

@@ -82,13 +82,10 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<ExternalVariablesT>();
-        ws_.resize(static_cast<IdxT>(signal_size));
+        const auto w_size = Utilities::enum_size<ExternalVariablesT>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         if (auto port = ports_.out.template get<ScrxSignalOutputs::efd>())
         {
@@ -168,17 +165,16 @@ namespace GridKit
         // Separate limiter coefficients keep the summing junction sparse-solvable in Enzyme.
         uel_on_ = static_cast<RealT>(ports_.in.template get<ScrxSignalInputs::vuel>().connected());
         oel_on_ = static_cast<RealT>(ports_.in.template get<ScrxSignalInputs::voel>().connected());
-        readInputs();
+        gather();
 
         auto*         y    = y_.getData();
-        const auto*   wb   = wb_.getData();
         const auto*   ws   = ws_.getData();
-        const ScalarT vt   = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT ec   = ws[static_cast<size_t>(ExternalVariablesT::EC)] + ec_from_bus_ * vt;
-        const ScalarT et   = ws[static_cast<size_t>(ExternalVariablesT::ET)] + et_from_bus_ * vt;
-        const ScalarT vuel = ws[static_cast<size_t>(ExternalVariablesT::VUEL)];
-        const ScalarT vs   = ws[static_cast<size_t>(ExternalVariablesT::VS)];
-        const ScalarT voel = ws[static_cast<size_t>(ExternalVariablesT::VOEL)];
+        const ScalarT vt   = std::sqrt(ws[VR] * ws[VR] + ws[VI] * ws[VI]);
+        const ScalarT ec   = ws[EC] + ec_from_bus_ * vt;
+        const ScalarT et   = ws[ET] + et_from_bus_ * vt;
+        const ScalarT vuel = ws[VUEL];
+        const ScalarT vs   = ws[VS];
+        const ScalarT voel = ws[VOEL];
 
         const ScalarT msrc = (ONE<RealT> - Cswitch_) * et + Cswitch_;
         if (!std::isfinite(static_cast<RealT>(msrc)) || msrc == ZERO<RealT>)
@@ -283,14 +279,22 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of external inputs
        *
        * @return Zero on success.
        * @pre allocate() has completed and the system has numbered its variables.
        */
       template <typename scalar_type, typename index_type>
-      int Scrx<scalar_type, index_type>::setSignalIndices()
+      int Scrx<scalar_type, index_type>::setExternalVariableIndices()
       {
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        if (bus.connected())
+        {
+          const auto [vr, vi] = bus->getVoltageIndices();
+          ws_indices_[VR]     = vr;
+          ws_indices_[VI]     = vi;
+        }
+
         for (auto input : Utilities::enum_values<ScrxSignalInputs>())
         {
           const auto& port                        = ports_.in[input];
@@ -308,8 +312,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::evaluateResidual()
       {
-        readInputs();
-        evaluateInternalResidual(y_.getData(), yp_.getData(), wb_.getData(), ws_.getData(), f_.getData());
+        gather();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
         f_.setDataUpdated();
         return 0;
       }
@@ -321,8 +325,7 @@ namespace GridKit
        *
        * @param[in] y Internal variables in ScrxInternalVariables order.
        * @param[in] yp Internal derivatives in the same order.
-       * @param[in] wb Real and imaginary terminal voltage.
-       * @param[in] ws Signal inputs in ScrxExternalVariables order.
+       * @param[in] ws External inputs in ScrxExternalVariables order.
        * @param[out] f Residuals in ScrxInternalVariables order.
        * @return Zero on success.
        */
@@ -330,7 +333,6 @@ namespace GridKit
       __attribute__((always_inline)) inline int Scrx<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
           const ScalarT* ws,
           ScalarT*       f)
       {
@@ -348,13 +350,13 @@ namespace GridKit
         const ScalarT msrc = y[MSRC];
         const ScalarT efd  = y[EFD];
 
-        const ScalarT vt   = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT ec   = ws[static_cast<size_t>(ExternalVariablesT::EC)] + ec_from_bus_ * vt;
-        const ScalarT et   = ws[static_cast<size_t>(ExternalVariablesT::ET)] + et_from_bus_ * vt;
-        const ScalarT vref = ws[static_cast<size_t>(ExternalVariablesT::VREF)];
-        const ScalarT vuel = ws[static_cast<size_t>(ExternalVariablesT::VUEL)];
-        const ScalarT vs   = ws[static_cast<size_t>(ExternalVariablesT::VS)];
-        const ScalarT voel = ws[static_cast<size_t>(ExternalVariablesT::VOEL)];
+        const ScalarT vt   = std::sqrt(ws[VR] * ws[VR] + ws[VI] * ws[VI]);
+        const ScalarT ec   = ws[EC] + ec_from_bus_ * vt;
+        const ScalarT et   = ws[ET] + et_from_bus_ * vt;
+        const ScalarT vref = ws[VREF];
+        const ScalarT vuel = ws[VUEL];
+        const ScalarT vs   = ws[VS];
+        const ScalarT voel = ws[VOEL];
 
         const ScalarT xll_dot  = yp[XLL];
         const ScalarT efdp_dot = yp[EFDP];
@@ -373,25 +375,23 @@ namespace GridKit
       }
 
       /**
-       * @brief Copy the bus voltage and signal inputs into the local buffers
+       * @brief Copy the bus voltage and signal inputs into ws_
        *
        * @pre allocate() has completed.
        * @post An unconnected `vref` has the reference found by initialize(). Any
        *       other unconnected input is zero.
        */
       template <typename scalar_type, typename index_type>
-      void Scrx<scalar_type, index_type>::readInputs()
+      void Scrx<scalar_type, index_type>::gather()
       {
+        auto* ws = ws_.getData();
         if (const auto& bus = bus_ports_.template get<ScrxBuses::bus>(); bus.connected())
         {
-          auto* wb = wb_.getData();
-          wb[0]    = bus->Vr();
-          wb[1]    = bus->Vi();
+          ws[VR] = bus->Vr();
+          ws[VI] = bus->Vi();
         }
 
-        const auto VREF = static_cast<size_t>(ExternalVariablesT::VREF);
-        auto*      ws   = ws_.getData();
-        ws[VREF]        = vref_;
+        ws[VREF] = vref_;
         for (auto input : Utilities::enum_values<ScrxSignalInputs>())
         {
           if (const auto& port = ports_.in[input])
@@ -399,6 +399,8 @@ namespace GridKit
             ws[static_cast<size_t>(input)] = port.readSignal();
           }
         }
+
+        ws_.setDataUpdated();
       }
 
       /**

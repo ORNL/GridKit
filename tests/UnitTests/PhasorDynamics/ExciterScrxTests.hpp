@@ -527,7 +527,7 @@ namespace GridKit
         {
           fixture.bus.setVariableIndex(i, fixture.scrx.size() + i);
         }
-        success *= (fixture.scrx.setSignalIndices() == 0);
+        success *= (fixture.scrx.setExternalVariableIndices() == 0);
         success *= (fixture.scrx.evaluateResidual() == 0);
         success *= (fixture.scrx.evaluateJacobian() == 0);
         success *= (fixture.scrx.constructCsr() == 0);

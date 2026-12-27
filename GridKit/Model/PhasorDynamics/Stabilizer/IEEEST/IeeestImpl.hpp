@@ -115,10 +115,10 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        ws_.resize(1);
+        const auto w_size = Utilities::enum_size<IeeestExternalVariables>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.resize(1);
-        ws_indices_[0] = INVALID_INDEX<IdxT>;
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         if (auto output_port = ports_.out.template get<IeeestSignalOutputs::output>())
         {
@@ -173,7 +173,7 @@ namespace GridKit
           yp[static_cast<size_t>(i)] = 0.0;
         }
 
-        ws_.getData()[0] = u;
+        ws_.getData()[U] = u;
 
         y[0] = use_notch_ * u;
         y[4] = u;
@@ -239,11 +239,10 @@ namespace GridKit
 
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Ieeest<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* ws,
+          ScalarT*       f)
       {
         ScalarT x1  = y[0];
         ScalarT x2  = y[1];
@@ -266,7 +265,7 @@ namespace GridKit
         ScalarT x6_dot = yp[5];
         ScalarT x7_dot = yp[6];
 
-        ScalarT u = ws[0];
+        ScalarT u = ws[U];
 
         const ScalarT x2_rhs = (use_4th_order_ + use_3rd_order_) * x3
                                + use_2nd_order_ * (-a0_ * x1 - a1_ * x2 + u) * safe_inv_a2_;
@@ -296,31 +295,35 @@ namespace GridKit
        *
        */
       template <typename scalar_type, typename index_type>
-      int Ieeest<scalar_type, index_type>::setSignalIndices()
+      int Ieeest<scalar_type, index_type>::setExternalVariableIndices()
       {
-        ws_indices_[0] = INVALID_INDEX<IdxT>;
+        ws_indices_[U] = INVALID_INDEX<IdxT>;
         if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
         {
-          ws_indices_[0] = input_port.signalVariableIndex();
+          ws_indices_[U] = input_port.signalVariableIndex();
         }
 
         return 0;
       }
 
       template <typename scalar_type, typename index_type>
-      int Ieeest<scalar_type, index_type>::evaluateResidual()
+      void Ieeest<scalar_type, index_type>::gather()
       {
         auto* ws = ws_.getData();
 
         if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
         {
-          ws[0] = input_port.readSignal();
+          ws[U] = input_port.readSignal();
         }
 
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        ws_.setDataUpdated();
+      }
+
+      template <typename scalar_type, typename index_type>
+      int Ieeest<scalar_type, index_type>::evaluateResidual()
+      {
+        gather();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
         f_.setDataUpdated();
 
         return 0;

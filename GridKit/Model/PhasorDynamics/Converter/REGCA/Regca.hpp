@@ -54,6 +54,8 @@ namespace GridKit
       {
         IPCMD, ///< \f$I_p^\mathrm{cmd}\f$ Active-current command on system base
         IQCMD, ///< \f$I_q^\mathrm{cmd}\f$ Reactive-current command on system base
+        VR,    ///< Real bus voltage
+        VI,    ///< Imaginary bus voltage
       };
 
       /**
@@ -79,7 +81,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
@@ -97,6 +98,11 @@ namespace GridKit
         using MonitorT            = Model::VariableMonitor<Regca, RegcaData>;
         using InternalVariablesT  = RegcaInternalVariables;
         using ExternalVariablesT  = RegcaExternalVariables;
+
+        static constexpr auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
+        static constexpr auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
+        static constexpr auto VR    = static_cast<size_t>(RegcaExternalVariables::VR);
+        static constexpr auto VI    = static_cast<size_t>(RegcaExternalVariables::VI);
 
       public:
         explicit Regca(const ModelDataT& data);
@@ -118,11 +124,14 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+
+        void gather() override final;
+
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+        int                        setExternalVariableIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -132,10 +141,10 @@ namespace GridKit
         const Model::VariableMonitorBase* getMonitor() const override;
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT* y, const ScalarT* yp, const ScalarT* wb, const ScalarT* ws, ScalarT* f);
+            const ScalarT* y, const ScalarT* yp, const ScalarT* ws, ScalarT* f);
 
         __attribute__((always_inline)) inline int evaluateBusResidual(
-            const ScalarT* y, const ScalarT* yp, const ScalarT* wb, ScalarT* h);
+            const ScalarT* y, const ScalarT* yp, const ScalarT* ws, ScalarT* h);
 
       private:
         void initializeParameters(const ModelDataT& data);

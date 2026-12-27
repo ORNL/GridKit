@@ -77,7 +77,7 @@ namespace GridKit
       /**
        * @brief Allocate model vectors and wire assigned current-command outputs
        *
-       * Sizes the state, residual, bus, and signal-interface buffers, initializes
+       * Sizes the state, residual, and external input buffers, initializes
        * identity index maps, and points assigned command nodes at the internal
        * system-base states that REECB publishes. Repeated allocation reuses the
        * existing model vectors and signal links.
@@ -98,13 +98,10 @@ namespace GridKit
         variable_indices_.resize(size);
         residual_indices_.resize(size);
 
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<ReecbExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
+        const auto w_size = Utilities::enum_size<ReecbExternalVariables>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         for (IdxT j = 0; j < size_; ++j)
         {
@@ -324,12 +321,6 @@ namespace GridKit
         const auto IQRAW  = static_cast<size_t>(ReecbInternalVariables::IQRAW);
         const auto IQCMD  = static_cast<size_t>(ReecbInternalVariables::IQCMD);
         const auto IPCMD  = static_cast<size_t>(ReecbInternalVariables::IPCMD);
-
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
 
         const auto* y = y_.getData();
 
@@ -602,12 +593,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Reecb<scalar_type, index_type>::commitInitialPoint(const InitialPoint& point)
       {
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
         auto* y = y_.getData();
         // Preserve the owned IQCMD and IPCMD inputs.
         for (size_t entry = 0; entry < point.variables.size(); ++entry)
@@ -682,19 +667,18 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of external inputs
        *
        */
       template <typename scalar_type, typename index_type>
-      int Reecb<scalar_type, index_type>::setSignalIndices()
+      int Reecb<scalar_type, index_type>::setExternalVariableIndices()
       {
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const auto [vr, vi] = bus->getVoltageIndices();
+        ws_indices_[VR]     = vr;
+        ws_indices_[VI]     = vi;
+
         if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
         {
           ws_indices_[PE] = pe_port.signalVariableIndex();
@@ -719,22 +703,9 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Evaluate the model residuals
-       *
-       * Starts from latched values, refreshes attached signals,
-       * refreshes terminal-bus voltage, and evaluates the internal residual.
-       * REECB contributes no bus residual.
-       */
       template <typename scalar_type, typename index_type>
-      int Reecb<scalar_type, index_type>::evaluateResidual()
+      void Reecb<scalar_type, index_type>::gather()
       {
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
         auto* ws = ws_.getData();
 
         ws[PE]     = pe_set_;
@@ -764,11 +735,24 @@ namespace GridKit
           ws[PREF] = pref_port.readSignal();
         }
 
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
+        ws[VR] = Vr();
+        ws[VI] = Vi();
 
-        evaluateInternalResidual(y_.getData(), yp_.getData(), wb, ws, f_.getData());
+        ws_.setDataUpdated();
+      }
+
+      /**
+       * @brief Evaluate the model residuals
+       *
+       * Starts from latched values, refreshes attached signals,
+       * refreshes terminal-bus voltage, and evaluates the internal residual.
+       * REECB contributes no bus residual.
+       */
+      template <typename scalar_type, typename index_type>
+      int Reecb<scalar_type, index_type>::evaluateResidual()
+      {
+        gather();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
         f_.setDataUpdated();
         return 0;
       }
@@ -792,8 +776,7 @@ namespace GridKit
        *
        * @param[in] y Internal variables.
        * @param[in] yp Internal variable derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws External signal values in their documented port units and bases.
+       * @param[in] ws External variables in their documented port units and bases.
        * @param[out] f Internal residuals.
        */
       template <typename scalar_type, typename index_type>
@@ -801,7 +784,6 @@ namespace GridKit
       Reecb<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
           const ScalarT* ws,
           ScalarT*       f)
       {
@@ -827,12 +809,6 @@ namespace GridKit
         const auto IQRAW  = static_cast<size_t>(ReecbInternalVariables::IQRAW);
         const auto IQCMD  = static_cast<size_t>(ReecbInternalVariables::IQCMD);
         const auto IPCMD  = static_cast<size_t>(ReecbInternalVariables::IPCMD);
-
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
 
         const ScalarT vmeas        = y[VMEAS];
         const ScalarT pmeas        = y[PMEAS];
@@ -864,8 +840,8 @@ namespace GridKit
         const ScalarT qv_dot    = yp[QV];
         const ScalarT pord_dot  = yp[PORD];
 
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT vr = ws[VR];
+        const ScalarT vi = ws[VI];
 
         const ScalarT pe     = this->toComponentBase(ws[PE]);
         const ScalarT qgen   = this->toComponentBase(ws[QGEN]);

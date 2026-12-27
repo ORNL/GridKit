@@ -62,16 +62,21 @@ namespace GridKit
         }
       }
 
+      /// Read bus voltages and signals into this component's external inputs.
+      virtual void gather()
+      {
+      }
+
       /// Report configuration problems.
       virtual Model::ConfigurationChecks verify() const = 0;
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs.
+       * @brief Set the system variable indices of external inputs.
        *
        * Called by SystemModel::allocate() after verify(), once all variable
-       * indices are assigned. Unconnected inputs keep INVALID_INDEX.
+       * indices are assigned. Fixed inputs have INVALID_INDEX.
        */
-      virtual int setSignalIndices()
+      virtual int setExternalVariableIndices()
       {
         return 0;
       }
@@ -599,13 +604,11 @@ namespace GridKit
 
       IdxT gridkit_component_id_{0};
 
-      /// Bus interface values seen by the internal residual
-      VectorT           wb_;
       /// External residual equations vector
       VectorT           h_;
-      /// External signal values seen by the internal residual
+      /// External variables, including bus voltages and input signals
       VectorT           ws_;
-      /// Global indices of attached external signals
+      /// Global variable indices of external inputs
       std::vector<IdxT> ws_indices_;
 
       RealT time_{0};

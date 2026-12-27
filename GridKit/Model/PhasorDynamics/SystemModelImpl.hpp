@@ -381,8 +381,8 @@ namespace GridKit
         throw std::runtime_error("SystemModel allocation failed");
       }
 
-      // Signal input indices need all variable indices and a verified configuration
-      if (this->setSignalIndices() != 0)
+      // Map external inputs once all source variables have global indices.
+      if (this->setExternalVariableIndices() != 0)
       {
         throw std::runtime_error("SystemModel allocation failed");
       }
@@ -582,24 +582,20 @@ namespace GridKit
     }
 
     /**
-     * @brief Set signal input indices of all components, including those
-     * in subsystems.
+     * @brief Map external inputs to system variables, including in subsystems.
      *
      * @pre All variable indices are assigned and the configuration is verified.
-     *
-     * Signal connectors belong to one system, so each signal source and its
-     * inputs are in the same subsystem.
      */
     template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::setSignalIndices()
+    int SystemModel<scalar_type, index_type>::setExternalVariableIndices()
     {
       int status = 0;
 
       for (const auto& component : components_)
       {
-        if (component->setSignalIndices() != 0)
+        if (component->setExternalVariableIndices() != 0)
         {
-          Log::error() << "Failed to set signal indices of component "
+          Log::error() << "Failed to set external variable indices of component "
                        << component->getGridKitComponentID() << '\n';
           status = 1;
         }
@@ -607,9 +603,9 @@ namespace GridKit
 
       for (const auto& subsystem : subsystems_)
       {
-        if (subsystem->setSignalIndices() != 0)
+        if (subsystem->setExternalVariableIndices() != 0)
         {
-          Log::error() << "Failed to set signal indices in subsystem "
+          Log::error() << "Failed to set external variable indices in subsystem "
                        << subsystem->getGridKitComponentID() << '\n';
           status = 1;
         }

@@ -85,10 +85,10 @@ namespace GridKit
         variable_indices_.resize(size);
         residual_indices_.resize(size);
 
-        const auto signal_size = Utilities::enum_size<HygovExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
+        const auto w_size = Utilities::enum_size<HygovExternalVariables>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         for (IdxT j = 0; j < size_; ++j)
         {
@@ -424,12 +424,8 @@ namespace GridKit
        *
        */
       template <typename scalar_type, typename index_type>
-      int Hygov<scalar_type, index_type>::setSignalIndices()
+      int Hygov<scalar_type, index_type>::setExternalVariableIndices()
       {
-        const auto OMEGA = static_cast<size_t>(HygovExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(HygovExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);
-
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
         if (auto speed_port = ports_.in.template get<HygovSignalInputs::speed>())
         {
@@ -447,24 +443,9 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Residuals of system equations
-       *
-       * Refreshes the signal interface buffers and evaluates the internal
-       * residual. HYGOV attaches to no bus, so there is no bus interface to
-       * refresh. An unattached reference or auxiliary port falls back to the
-       * value latched by initialize(); an unattached speed port reads zero
-       * deviation.
-       *
-       * @return int 0 on success.
-       */
       template <typename scalar_type, typename index_type>
-      int Hygov<scalar_type, index_type>::evaluateResidual()
+      void Hygov<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(HygovExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(HygovExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);
-
         auto* ws = ws_.getData();
 
         ws[OMEGA] = ZERO<RealT>;
@@ -484,11 +465,25 @@ namespace GridKit
           ws[PAUX] = paux_port.readSignal();
         }
 
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
+        ws_.setDataUpdated();
+      }
 
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+      /**
+       * @brief Residuals of system equations
+       *
+       * Refreshes the signal interface buffers and evaluates the internal
+       * residual. HYGOV attaches to no bus, so there is no bus interface to
+       * refresh. An unattached reference or auxiliary port falls back to the
+       * value latched by initialize(); an unattached speed port reads zero
+       * deviation.
+       *
+       * @return int 0 on success.
+       */
+      template <typename scalar_type, typename index_type>
+      int Hygov<scalar_type, index_type>::evaluateResidual()
+      {
+        gather();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
         f_.setDataUpdated();
         return 0;
       }
@@ -516,7 +511,6 @@ namespace GridKit
        *
        * @param[in] y Internal variables.
        * @param[in] yp Internal variable derivatives.
-       * @param[in] wb Bus voltage components; unused, HYGOV attaches to no bus.
        * @param[in] ws External signal values on system base.
        * @param[out] f Internal residuals.
        * @return int 0 on success.
@@ -524,11 +518,10 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int
       Hygov<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* ws,
+          ScalarT*       f)
       {
         const auto XN      = static_cast<size_t>(HygovInternalVariables::XN);
         const auto XF      = static_cast<size_t>(HygovInternalVariables::XF);
@@ -542,10 +535,6 @@ namespace GridKit
         const auto PGV     = static_cast<size_t>(HygovInternalVariables::PGV);
         const auto H       = static_cast<size_t>(HygovInternalVariables::H);
         const auto PMECH   = static_cast<size_t>(HygovInternalVariables::PMECH);
-
-        const auto OMEGA = static_cast<size_t>(HygovExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(HygovExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);
 
         const ScalarT xn      = y[XN];
         const ScalarT xf      = y[XF];

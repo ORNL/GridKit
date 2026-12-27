@@ -14,6 +14,7 @@ int main()
   result += test.modelVectorsAliasSystemStorage();
 #ifdef GRIDKIT_ENABLE_ENZYME
   result += test.jacobian();
+  result += test.signalVoltageJacobian();
   result += test.isolatedBusJacobian();
 #endif
 

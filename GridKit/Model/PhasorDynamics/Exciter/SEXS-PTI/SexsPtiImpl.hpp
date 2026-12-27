@@ -66,12 +66,10 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        wb_.resize(2);
-
-        const auto signal_size = Utilities::enum_size<SexsPtiExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
+        const auto w_size = Utilities::enum_size<SexsPtiExternalVariables>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         if (auto efd_port = ports_.out.template get<SexsPtiSignalOutputs::efd>())
         {
@@ -243,22 +241,16 @@ namespace GridKit
       __attribute__((always_inline)) inline int SexsPti<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
           const ScalarT* ws,
           ScalarT*       f)
       {
-        const auto VREF = static_cast<size_t>(SexsPtiExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(SexsPtiExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
-
         ScalarT xll     = y[0];
         ScalarT efd     = y[1];
         ScalarT vtr     = y[2];
         ScalarT xll_dot = yp[0];
         ScalarT efd_dot = yp[1];
 
-        ScalarT Ec   = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+        ScalarT Ec   = std::sqrt(ws[VR] * ws[VR] + ws[VI] * ws[VI]);
         ScalarT vref = ws[VREF];
         ScalarT vs   = ws[VS];
         ScalarT vuel = ws[VUEL];
@@ -275,18 +267,18 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of external inputs
        *
        */
       template <typename scalar_type, typename index_type>
-      int SexsPti<scalar_type, index_type>::setSignalIndices()
+      int SexsPti<scalar_type, index_type>::setExternalVariableIndices()
       {
-        const auto VREF = static_cast<size_t>(SexsPtiExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(SexsPtiExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
-
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const auto [vr, vi] = bus->getVoltageIndices();
+        ws_indices_[VR]     = vr;
+        ws_indices_[VI]     = vi;
+
         if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
         {
           ws_indices_[VREF] = vref_port.signalVariableIndex();
@@ -308,13 +300,8 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
-      int SexsPti<scalar_type, index_type>::evaluateResidual()
+      void SexsPti<scalar_type, index_type>::gather()
       {
-        const auto VREF = static_cast<size_t>(SexsPtiExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(SexsPtiExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
-
         auto* ws = ws_.getData();
 
         // Attached signals are read live; unattached ones keep the latched value.
@@ -340,16 +327,19 @@ namespace GridKit
           ws[VOEL] = voel_port.readSignal();
         }
 
-        auto* wb  = wb_.getData();
-        auto  bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        auto bus = bus_ports_.template get<ModelDataT::Buses::bus>();
 
-        wb[0] = bus->Vr();
-        wb[1] = bus->Vi();
+        ws[VR] = bus->Vr();
+        ws[VI] = bus->Vi();
 
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-        evaluateInternalResidual(y, yp, wb, ws, f);
+        ws_.setDataUpdated();
+      }
+
+      template <typename scalar_type, typename index_type>
+      int SexsPti<scalar_type, index_type>::evaluateResidual()
+      {
+        gather();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
 
         f_.setDataUpdated();
 

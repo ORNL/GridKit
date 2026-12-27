@@ -64,7 +64,7 @@ namespace GridKit
       /**
        * @brief Allocate model vectors and wire assigned command outputs
        *
-       * Sizes the state, residual, bus, and signal-interface buffers, initializes
+       * Sizes the state, residual, and external input buffers, initializes
        * identity index maps, and points assigned `qext` and `pext` nodes at
        * the internal system-base states that REPCA publishes. Repeated
        * allocation reuses the existing model vectors and signal links.
@@ -85,13 +85,10 @@ namespace GridKit
         variable_indices_.resize(size);
         residual_indices_.resize(size);
 
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<RepcaExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
+        const auto w_size = Utilities::enum_size<RepcaExternalVariables>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         for (IdxT j = 0; j < size_; ++j)
         {
@@ -523,23 +520,18 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of external inputs
        *
        */
       template <typename scalar_type, typename index_type>
-      int Repca<scalar_type, index_type>::setSignalIndices()
+      int Repca<scalar_type, index_type>::setExternalVariableIndices()
       {
-        const auto IR      = static_cast<size_t>(RepcaExternalVariables::IR);
-        const auto II      = static_cast<size_t>(RepcaExternalVariables::II);
-        const auto P       = static_cast<size_t>(RepcaExternalVariables::P);
-        const auto Q       = static_cast<size_t>(RepcaExternalVariables::Q);
-        const auto FREQ    = static_cast<size_t>(RepcaExternalVariables::FREQ);
-        const auto VREF    = static_cast<size_t>(RepcaExternalVariables::VREF);
-        const auto PREF    = static_cast<size_t>(RepcaExternalVariables::PREF);
-        const auto QREF    = static_cast<size_t>(RepcaExternalVariables::QREF);
-        const auto FREQREF = static_cast<size_t>(RepcaExternalVariables::FREQREF);
-
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const auto [vr, vi] = bus->getVoltageIndices();
+        ws_indices_[VR]     = vr;
+        ws_indices_[VI]     = vi;
+
         ws_indices_[IR] = ports_.in.template get<RepcaSignalInputs::ir>().signalVariableIndex();
         ws_indices_[II] = ports_.in.template get<RepcaSignalInputs::ii>().signalVariableIndex();
         ws_indices_[P]  = ports_.in.template get<RepcaSignalInputs::p>().signalVariableIndex();
@@ -554,7 +546,7 @@ namespace GridKit
         }
         if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
         {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
+          ws_indices_[W_PREF] = pref_port.signalVariableIndex();
         }
         if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
         {
@@ -568,30 +560,13 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Evaluate the REPCA-owned residual rows
-       *
-       * Refreshes required bus and measurement inputs, starts optional
-       * references from the values latched by initialize(), then overwrites
-       * them from attached signals. REPCA contributes no bus residual.
-       */
       template <typename scalar_type, typename index_type>
-      int Repca<scalar_type, index_type>::evaluateResidual()
+      void Repca<scalar_type, index_type>::gather()
       {
-        const auto IR      = static_cast<size_t>(RepcaExternalVariables::IR);
-        const auto II      = static_cast<size_t>(RepcaExternalVariables::II);
-        const auto P       = static_cast<size_t>(RepcaExternalVariables::P);
-        const auto Q       = static_cast<size_t>(RepcaExternalVariables::Q);
-        const auto FREQ    = static_cast<size_t>(RepcaExternalVariables::FREQ);
-        const auto VREF    = static_cast<size_t>(RepcaExternalVariables::VREF);
-        const auto PREF    = static_cast<size_t>(RepcaExternalVariables::PREF);
-        const auto QREF    = static_cast<size_t>(RepcaExternalVariables::QREF);
-        const auto FREQREF = static_cast<size_t>(RepcaExternalVariables::FREQREF);
-
         auto* ws = ws_.getData();
 
         ws[VREF]    = vref_set_;
-        ws[PREF]    = pref_set_;
+        ws[W_PREF]  = pref_set_;
         ws[QREF]    = qref_set_;
         ws[FREQ]    = static_cast<ScalarT>(ONE<RealT>);
         ws[FREQREF] = freqref_set_;
@@ -611,7 +586,7 @@ namespace GridKit
         }
         if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
         {
-          ws[PREF] = pref_port.readSignal();
+          ws[W_PREF] = pref_port.readSignal();
         }
         if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
         {
@@ -622,15 +597,24 @@ namespace GridKit
           ws[FREQREF] = freqref_port.readSignal();
         }
 
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
+        ws[VR] = Vr();
+        ws[VI] = Vi();
 
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
+        ws_.setDataUpdated();
+      }
 
-        evaluateInternalResidual(y, yp, wb, ws, f);
+      /**
+       * @brief Evaluate the REPCA-owned residual rows
+       *
+       * Refreshes required bus and measurement inputs, starts optional
+       * references from the values latched by initialize(), then overwrites
+       * them from attached signals. REPCA contributes no bus residual.
+       */
+      template <typename scalar_type, typename index_type>
+      int Repca<scalar_type, index_type>::evaluateResidual()
+      {
+        gather();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
         f_.setDataUpdated();
         return 0;
       }
@@ -656,8 +640,7 @@ namespace GridKit
        * @param[in] y Internal variables in `RepcaInternalVariables` order and
        *              on the bases documented by their enums.
        * @param[in] yp Internal derivatives in the same enum order and bases.
-       * @param[in] wb Regulated-bus real and imaginary voltage components.
-       * @param[in] ws External signals in `RepcaExternalVariables` order.
+       * @param[in] ws External variables in `RepcaExternalVariables` order.
        * @param[out] f Caller-provided residual output buffer in
        *               `RepcaInternalVariables` order.
        */
@@ -666,7 +649,6 @@ namespace GridKit
       Repca<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
           const ScalarT* ws,
           ScalarT*       f)
       {
@@ -692,16 +674,6 @@ namespace GridKit
         const auto EPLIM      = static_cast<size_t>(RepcaInternalVariables::EPLIM);
         const auto PPI        = static_cast<size_t>(RepcaInternalVariables::PPI);
         const auto PEXT       = static_cast<size_t>(RepcaInternalVariables::PEXT);
-
-        const auto IR         = static_cast<size_t>(RepcaExternalVariables::IR);
-        const auto II         = static_cast<size_t>(RepcaExternalVariables::II);
-        const auto P          = static_cast<size_t>(RepcaExternalVariables::P);
-        const auto Q          = static_cast<size_t>(RepcaExternalVariables::Q);
-        const auto FREQ       = static_cast<size_t>(RepcaExternalVariables::FREQ);
-        const auto VREF       = static_cast<size_t>(RepcaExternalVariables::VREF);
-        const auto PREF_INPUT = static_cast<size_t>(RepcaExternalVariables::PREF);
-        const auto QREF       = static_cast<size_t>(RepcaExternalVariables::QREF);
-        const auto FREQREF    = static_cast<size_t>(RepcaExternalVariables::FREQREF);
 
         const ScalarT vmeas  = y[VMEAS];
         const ScalarT qmeas  = y[QMEAS];
@@ -734,8 +706,8 @@ namespace GridKit
         const ScalarT xppi_dot  = yp[XPPI];
         const ScalarT pref_dot  = yp[PREF_STATE];
 
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT vr = ws[VR];
+        const ScalarT vi = ws[VI];
 
         const ScalarT ir      = this->toComponentBase(ws[IR]);
         const ScalarT ii      = this->toComponentBase(ws[II]);
@@ -745,7 +717,7 @@ namespace GridKit
         const ScalarT freqref = ws[FREQREF];
         const ScalarT vref    = ws[VREF];
         const ScalarT qref    = this->toComponentBase(ws[QREF]);
-        const ScalarT pref_in = this->toComponentBase(ws[PREF_INPUT]);
+        const ScalarT pref_in = this->toComponentBase(ws[W_PREF]);
 
         const ScalarT vldc_r = vr - Rc_ * ir + Xc_ * ii;
         const ScalarT vldc_i = vi - Rc_ * ii - Xc_ * ir;
