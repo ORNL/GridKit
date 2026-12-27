@@ -8,6 +8,7 @@
 
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -104,6 +105,21 @@ namespace GridKit
 
       void updateTime(RealT t, RealT a) override;
 
+      /// New values for an open signal input at an event.
+      struct InputChange
+      {
+        std::string        label;
+        std::string        input;
+        std::vector<RealT> values;
+      };
+
+      bool set(std::span<const InputChange> changes);
+      bool set(const std::string& label, const std::string& input, const std::vector<RealT>& values);
+
+      IdxT sizeRoots() override;
+      int  evaluateRoots(const ScalarT* y, RealT* roots) override;
+      void applyRoots(const std::vector<bool>& crossed) override;
+
       BusT*       getBus(IdxT bus_id) const;
       ComponentT* getComponent(const std::string& label) const;
 
@@ -123,6 +139,8 @@ namespace GridKit
 
       std::unique_ptr<CsrMatrixT>                csr_jac_;
       Signals::SignalConnectorSet<ScalarT, IdxT> signals_;
+
+      std::map<IdxT, IdxT> pending_openings_; ///< Command in w to current in y, one per waiting phase
 
       std::vector<IdxT> map_to_csr_; ///< CSR value of each COO entry, in component order
 

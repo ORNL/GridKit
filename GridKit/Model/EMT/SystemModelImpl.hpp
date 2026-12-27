@@ -10,6 +10,7 @@
 #include <cmath>
 #include <format>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -281,6 +282,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
     {
+      pending_openings_.clear();
       updateTime(ZERO<RealT>, ZERO<RealT>);
 
       for (const auto& bus : buses_)
@@ -608,6 +610,124 @@ namespace GridKit
         throw std::invalid_argument(std::format("Unknown bus {}", bus_id));
       }
       return it->second;
+    }
+
+    /// Set one open input and report whether its value jumps.
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::set(const std::string& label, const std::string& input, const std::vector<RealT>& values)
+    {
+      const InputChange change{label, input, values};
+      return set(std::span(&change, 1));
+    }
+
+    /**
+     * @brief Apply all input changes at one time in file order.
+     * @param[in] changes Values in terminal order, keyed by device label and input name.
+     * @return Whether a jump requires consistent initial conditions.
+     * @throws std::invalid_argument for an invalid input or value, before changing any input.
+     */
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::set(std::span<const InputChange> changes)
+    {
+      if (!this->allocated_)
+      {
+        throw std::logic_error("Allocate the system before setting inputs");
+      }
+
+      struct Entry
+      {
+        IdxT                input;
+        RealT               value;
+        std::optional<IdxT> current;
+      };
+
+      std::vector<Entry> entries;
+      for (const auto& [label, input, values] : changes)
+      {
+        const auto* device = getComponent(label);
+        const auto  block  = device->openInput(input);
+        if (!block || block->size != values.size())
+        {
+          throw std::invalid_argument(std::format("{}: no open input '{}' of size {}", label, input, values.size()));
+        }
+        for (IdxT phase = 0; phase < block->size; ++phase)
+        {
+          const RealT value = values[phase];
+          if (!std::isfinite(value))
+          {
+            throw std::invalid_argument(std::format("{}: '{}' requires finite values", label, input));
+          }
+          std::optional<IdxT> current;
+          if (block->opening_current)
+          {
+            if (value != ZERO<RealT> && value != ONE<RealT>)
+            {
+              throw std::invalid_argument(std::format("{}: '{}' takes 0 or 1", label, input));
+            }
+            current = device->getVariableIndex(*block->opening_current + phase);
+          }
+          entries.push_back({block->offset + phase, value, current});
+        }
+      }
+
+      bool  jump = false;
+      auto* w    = w_.getData();
+      for (const auto& [input, value, current] : entries)
+      {
+        const bool opens = current && value == ONE<RealT>;
+        if (opens && w[input] == ZERO<RealT> && y_.getData()[*current] != ZERO<RealT>)
+        {
+          pending_openings_[input] = *current;
+          continue;
+        }
+        pending_openings_.erase(input);
+        jump     |= !opens && w[input] != value;
+        w[input]  = value;
+      }
+      w_.setDataUpdated();
+      return jump;
+    }
+
+    /// One root per phase waiting to open.
+    template <typename scalar_type, typename index_type>
+    auto SystemModel<scalar_type, index_type>::sizeRoots() -> IdxT
+    {
+      return static_cast<IdxT>(pending_openings_.size());
+    }
+
+    /// Evaluate each waiting current at the solver's trial state.
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateRoots(const ScalarT* y, RealT* roots)
+    {
+      for (const auto& [input, current] : pending_openings_)
+      {
+        *roots++ = y[current];
+      }
+      return 0;
+    }
+
+    /// Open the phases at their current zeros without changing the continuous state.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::applyRoots(const std::vector<bool>& crossed)
+    {
+      if (crossed.size() != pending_openings_.size())
+      {
+        throw std::invalid_argument("Expected one root indicator per pending opening");
+      }
+      size_t root = 0;
+      for (auto it = pending_openings_.begin(); it != pending_openings_.end();)
+      {
+        if (crossed[root++])
+        {
+          w_.getData()[it->first] = ONE<RealT>;
+          it                      = pending_openings_.erase(it);
+        }
+        else
+        {
+          ++it;
+        }
+      }
+      w_.setDataUpdated();
     }
 
     /// Return pointer to a device by label (device class and case-file ID, e.g. "LoadZ_LD1")

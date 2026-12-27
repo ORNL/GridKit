@@ -13,6 +13,8 @@ int main()
   result += test.dtMonitorSuppressesEpsilonFinalStep();
   result += test.fixedStep();
   result += test.suppressAlgebraicErrors();
+  result += test.algebraicStateAtStop();
+  result += test.restart();
   result += test.consistentICType();
 
   return result.summary();

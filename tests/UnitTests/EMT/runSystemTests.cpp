@@ -12,6 +12,7 @@ int main()
   result += test.terminalMapping();
   result += test.externalVariables();
   result += test.signals();
+  result += test.events();
   result += test.monitors();
   result += test.registry();
   result += test.caseFile();

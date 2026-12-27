@@ -49,8 +49,9 @@ namespace GridKit
       /// Offset and width of a signal in the corresponding vector.
       struct SignalBlock
       {
-        IdxT offset{};
-        IdxT size{};
+        IdxT                offset{};
+        IdxT                size{};
+        std::optional<IdxT> opening_current{}; ///< First local current variable for a switch command
       };
 
       /// Return the block in the system input vector for an open input.

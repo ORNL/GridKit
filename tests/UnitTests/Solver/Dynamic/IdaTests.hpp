@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
@@ -370,6 +372,56 @@ namespace GridKit
       RealT t_{};
     };
 
+    /// A cubic constraint that sin(100 t) satisfies, and the times of the monitor output.
+    template <class ScalarT, typename IdxT>
+    class CubicConstraintEvaluator : public AlgebraicErrorControlEvaluator<ScalarT, IdxT>
+    {
+    protected:
+      using NullEvaluator<ScalarT, IdxT>::y_;
+      using NullEvaluator<ScalarT, IdxT>::yp_;
+      using NullEvaluator<ScalarT, IdxT>::f_;
+
+    public:
+      using RealT = typename NullEvaluator<ScalarT, IdxT>::RealT;
+
+      int evaluateResidual() override
+      {
+        static constexpr RealT OMEGA = 100.0;
+        const RealT            x     = std::sin(OMEGA * time_);
+        const auto*            y     = y_.getData();
+        auto*                  f     = f_.getData();
+
+        f[0] = yp_.getData()[0];
+        f[1] = y[1] + y[1] * y[1] * y[1] - x - x * x * x;
+        f_.setDataUpdated();
+        return 0;
+      }
+
+      void updateTime(RealT t, [[maybe_unused]] RealT a) override
+      {
+        time_ = t;
+      }
+
+      bool monitoring() const override
+      {
+        return true;
+      }
+
+      void printMonitoredVariables() const override
+      {
+        output_times_.push_back(time_);
+      }
+
+      const std::vector<RealT>& outputTimes() const
+      {
+        return output_times_;
+      }
+
+    private:
+      RealT                      time_{};
+      mutable std::vector<RealT> output_times_;
+    };
+
     template <class ScalarT, typename IdxT>
     class ConsistentICTypeEvaluator : public NullEvaluator<ScalarT, IdxT>
     {
@@ -573,6 +625,64 @@ namespace GridKit
         const auto suppressed_steps   = countSteps(true);
 
         success *= (suppressed_steps < unsuppressed_steps);
+
+        return success.report(__func__);
+      }
+
+      /// With algebraic error suppression, Newton must still satisfy the constraint at each stop.
+      TestOutcome algebraicStateAtStop()
+      {
+        static constexpr double REL_TOL = 1.0e-2;
+        TestStatus              success = true;
+
+        const auto largestError = [](auto& model)
+        {
+          Ida<ScalarT, IdxT> ida(&model);
+          ida.setSuppressAlgebraicErrors(true);
+          ida.setTolerance(REL_TOL);
+          ida.configureSimulation();
+          ida.initializeSimulation(0.0, false);
+
+          double error = 0.0;
+          for (const double time : {0.1, 0.2, 0.3, 0.4})
+          {
+            ida.setStopTime(time);
+            ida.runSimulation(time);
+            error = std::max(error, std::abs(model.y().getData()[1] - std::sin(100.0 * time)));
+          }
+          return error;
+        };
+
+        // The current matrix solves a linear constraint to rounding, at most 3.2e-15, and Newton a nonlinear one to the tolerance.
+        Model::AlgebraicErrorControlEvaluator<ScalarT, IdxT> linear;
+        Model::CubicConstraintEvaluator<ScalarT, IdxT>       cubic;
+        success *= largestError(linear) <= 1.0e-14;
+        success *= largestError(cubic) <= REL_TOL;
+
+        return success.report(__func__);
+      }
+
+      /// A restart takes the values of the model and writes them, the output times count from it, and the statistics go on.
+      TestOutcome restart()
+      {
+        TestStatus success = true;
+
+        Model::CubicConstraintEvaluator<ScalarT, IdxT> model;
+        Ida<ScalarT, IdxT>                             ida(&model);
+        ida.setSuppressAlgebraicErrors(true);
+        ida.setTolerance(1.0e-2);
+        ida.configureSimulation();
+        ida.initializeSimulation(0.0, false);
+        ida.runSimulation(0.5, 0.25);
+
+        const auto num_steps    = ida.getStats().num_steps_;
+        model.y().getData()[0]  = 2.0;
+        success                *= ida.restartSimulation(false) == 0;
+        success                *= ida.getStats().num_steps_ == num_steps;
+
+        ida.runSimulation(1.0, 0.375);
+        success *= model.y().getData()[0] == 2.0;
+        success *= model.outputTimes() == std::vector<ScalarT>{0.0, 0.25, 0.5, 0.5, 0.875, 1.0};
 
         return success.report(__func__);
       }

@@ -7,9 +7,11 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 
 #include <idas/idas.h>
 #include <idas/idas_ls.h>
+#include <sunnonlinsol/sunnonlinsol_newton.h>
 
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -48,6 +50,73 @@ namespace AnalysisManager
       deleteSimulation();
       deleteBackwardSimulation();
       SUNContext_Free(&context_);
+    }
+
+    /// Refresh the Newton matrix at a stop so a restart preserves the algebraic constraints.
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::NewtonSolver::solve(SUNNonlinearSolver solver, N_Vector y0, N_Vector y, N_Vector weights, sunrealtype tol, sunbooleantype setup, void* mem)
+    {
+      const auto& newton = *static_cast<NewtonSolver*>(static_cast<SUNNonlinearSolverContent_Newton>(solver->content)->ctest_data);
+      if (!setup && std::isfinite(newton.stop_time))
+      {
+        sunrealtype time;
+        sunrealtype step;
+        if (IDAGetCurrentTime(mem, &time) != IDA_SUCCESS || IDAGetCurrentStep(mem, &step) != IDA_SUCCESS)
+        {
+          return SUN_ERR_OP_FAIL;
+        }
+        // Use the same roundoff allowance as IDA at a stop time.
+        constexpr sunrealtype ROUNDOFF = 100 * std::numeric_limits<sunrealtype>::epsilon();
+        setup                          = std::abs(time - newton.stop_time) <= ROUNDOFF * (std::abs(time) + std::abs(step));
+      }
+      return SUNNonlinSolSolve_Newton(solver, y0, y, weights, tol, setup, mem);
+    }
+
+    /**
+     * @brief Convergence test of the Newton iteration from the rate of its updates.
+     *
+     * The first update converges when its norm is within the tolerance, so a
+     * linear step takes one iteration. A later update converges when the
+     * error that the rate predicts is within the tolerance, and an iteration
+     * whose rate exceeds 0.9 fails so that the step is retried.
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::NewtonSolver::convergenceTest(SUNNonlinearSolver solver, N_Vector, N_Vector delta, sunrealtype tol, N_Vector weights, void* data)
+    {
+      static constexpr sunrealtype MAX_RATE = 0.9;
+
+      int iteration;
+      if (SUNNonlinSolGetCurIter(solver, &iteration) != SUN_SUCCESS)
+      {
+        return SUN_ERR_OP_FAIL;
+      }
+
+      auto& newton = *static_cast<NewtonSolver*>(data);
+      newton.norm  = N_VWrmsNorm(delta, weights);
+      if (!std::isfinite(newton.norm))
+      {
+        return SUN_NLS_CONV_RECVR;
+      }
+      if (iteration == 0)
+      {
+        newton.first_norm = newton.norm;
+        if (newton.norm <= tol)
+        {
+          return SUN_SUCCESS;
+        }
+        return SUN_NLS_CONTINUE;
+      }
+
+      const auto rate = std::pow(newton.norm / newton.first_norm, sunrealtype{1} / iteration);
+      if (rate > MAX_RATE)
+      {
+        return SUN_NLS_CONV_RECVR;
+      }
+      if (rate * newton.norm <= (1 - rate) * tol)
+      {
+        return SUN_SUCCESS;
+      }
+      return SUN_NLS_CONTINUE;
     }
 
     /**
@@ -97,6 +166,20 @@ namespace AnalysisManager
       checkOutput(retval, "IDASetId");
 
       setIDAOptions(solver_, time_step_, rel_tol_, abs_tol_override_, max_steps_, max_order_, suppress_alg_);
+
+      // Without the algebraic variables in the error test, the Newton iteration alone bounds their error, and only at the steps
+      if (time_step_ == 0 && suppress_alg_)
+      {
+        auto& newton  = newton_solver_;
+        newton.solver = SUNNonlinSol_Newton(yy_, context_);
+        checkAllocation(newton.solver, "SUNNonlinSol_Newton");
+        checkOutput(IDASetNonlinearSolver(solver_, newton.solver), "IDASetNonlinearSolver");
+        checkOutput(SUNNonlinSolSetConvTestFn(newton.solver, NewtonSolver::convergenceTest, &newton),
+                    "SUNNonlinSolSetConvTestFn");
+        checkOutput(SUNNonlinSolSetGetUpdateNormFn(newton.solver, NewtonSolver::getUpdateNorm, &newton),
+                    "SUNNonlinSolSetGetUpdateNormFn");
+        newton.solver->ops->solve = NewtonSolver::solve;
+      }
 
       // Set up linear solver
       return this->configureLinearSolver();
@@ -214,7 +297,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::getDefaultInitialCondition()
     {
-      model_->initialize();
+      if (model_->initialize() != 0)
+      {
+        throw std::runtime_error("Model initialization failed");
+      }
 
       copyVec(model_->y(), yy_);
       copyVec(model_->yp(), yp_);
@@ -237,31 +323,98 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::initializeSimulation(RealT t0, bool findConsistent)
     {
-      int retval = 0;
+      t_init_         = t0;
+      time_           = t0;
+      previous_stats_ = {};
+      return restart(findConsistent);
+    }
 
-      t_init_ = t0;
+    /**
+     * @brief Resume from the values of the model at the time that the
+     *        integration reached, after a group of events.
+     *
+     * @param[in] findConsistent Whether the events change a value at once.
+     * @return Return code.
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::restartSimulation(bool findConsistent)
+    {
+      t_init_ = time_;
+      return resume(findConsistent);
+    }
 
-      // Need to reinitialize IDA to set to get correct initial conditions
-      retval = IDAReInit(solver_, t0, yy_, yp_);
+    /**
+     * @brief Restart from the values of the model.
+     *
+     * Where no value jumps, the integration goes on with its last step. The
+     * step IDA would choose is small enough to turn the error of the
+     * interpolated state into voltages that stop the Newton iteration.
+     *
+     * @param[in] jump Whether a value jumps, so that the state needs
+     *                 consistent initial conditions.
+     * @return The status of the last IDA call.
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::resume(bool jump)
+    {
+      copyVec(model_->y(), yy_);
+      copyVec(model_->yp(), yp_);
+      previous_stats_ = getStats();
+
+      RealT step = 0;
+      if (!jump)
+      {
+        checkOutput(IDAGetLastStep(solver_, &step), "IDAGetLastStep");
+      }
+      checkOutput(IDASetInitStep(solver_, step), "IDASetInitStep");
+      return restart(jump);
+    }
+
+    /**
+     * @brief Restart the integration at the present time from the solution vectors.
+     *
+     * The monitor output times keep their origin, so a restart within a
+     * simulation does not move them.
+     *
+     * @param[in] findConsistent Whether IDA computes consistent initial conditions.
+     * @return The status of the last IDA call.
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::restart(bool findConsistent)
+    {
+      root_ = false;
+
+      int retval = IDAReInit(solver_, time_, yy_, yp_);
       checkOutput(retval, "IDAReInit");
+
+      // IDA keeps a stop time that a root reached first
+      if (newton_solver_.stop_time <= time_ + timeTolerance(time_))
+      {
+        checkOutput(IDAClearStopTime(solver_), "IDAClearStopTime");
+        newton_solver_.stop_time = std::numeric_limits<RealT>::infinity();
+      }
+
+      // The roots of the model may change between restarts
+      retval = IDARootInit(solver_, static_cast<int>(model_->sizeRoots()), Roots);
+      checkOutput(retval, "IDARootInit");
 
       // Find a consistent set of initial conditions for DAE
       if (findConsistent)
       {
         const int consistentICType = getIDAConsistentICType();
-        retval                     = IDACalcIC(solver_, consistentICType, t0 + 0.1);
+        retval                     = IDACalcIC(solver_, consistentICType, time_ + 0.1);
         checkOutput(retval, "IDACalcIC");
 
         retval = IDAGetConsistentIC(solver_, yy_, yp_);
         checkOutput(retval, "IDAGetConsistentIC");
-
-        copyVec(yy_, model_->y());
-        copyVec(yp_, model_->yp());
       }
 
+      if (findConsistent || model_->monitoring())
+      {
+        updateModelState(time_);
+      }
       if (model_->monitoring())
       {
-        updateModelState(t0);
         model_->printMonitoredVariables();
       }
 
@@ -277,6 +430,7 @@ namespace AnalysisManager
     void Ida<ScalarT, IdxT>::setStopTime(RealT time)
     {
       checkOutput(IDASetStopTime(solver_, time), "IDASetStopTime");
+      newton_solver_.stop_time = time;
     }
 
     /**
@@ -347,50 +501,69 @@ namespace AnalysisManager
      *
      * When `dt_monitor` is zero, the simulation runs directly to the final
      * time. The final time is always solved and monitored.
+     *
+     * The model is told a root at once. The integration restarts where it goes
+     * on, so one restart serves all that happens at `tf`, including the events
+     * of the caller.
      */
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::runSimulation(RealT tf, RealT dt_monitor, const std::optional<StepCallback> step_callback)
     {
-      int retval = 0;
-      int nsteps = getStepCount(tf, dt_monitor);
+      const int nsteps = getStepCount(tf, dt_monitor);
 
-      for (int i = 1; i <= nsteps; i++)
+      int status = IDA_SUCCESS;
+      int output = 1;
+      while (output <= nsteps && std::abs(tf - time_) > timeTolerance(time_))
       {
-        retval = runSimulationStep(tf, dt_monitor, i, nsteps, step_callback);
+        if (root_)
+        {
+          resume(false);
+        }
+
+        const RealT target = getMonitorTime(tf, dt_monitor, output, nsteps);
+
+        status = IDASolve(solver_, target, &time_, yy_, yp_, IDA_NORMAL);
+        checkOutput(status, "IDASolve");
+        updateModelState(time_);
+
+        if (target <= time_ + timeTolerance(time_))
+        {
+          ++output;
+          if (model_->monitoring())
+          {
+            model_->printMonitoredVariables();
+          }
+          if (step_callback.has_value())
+          {
+            (*step_callback)(time_);
+          }
+        }
+
+        root_ = status == IDA_ROOT_RETURN;
+        if (root_)
+        {
+          std::vector<int> crossed(static_cast<size_t>(model_->sizeRoots()));
+          checkOutput(IDAGetRootInfo(solver_, crossed.data()), "IDAGetRootInfo");
+          model_->applyRoots({crossed.begin(), crossed.end()});
+        }
       }
-
-      updateModelState(tf);
-
-      return retval;
+      return status;
     }
 
+    /// Run to the monitor time of a one-based step.
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::runSimulationStep(
         RealT tf, RealT dt_monitor, int step, int nsteps, const std::optional<StepCallback> callback)
     {
-      const RealT tout = getMonitorTime(tf, dt_monitor, step, nsteps);
-      RealT       tret;
-      auto        retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
-      checkOutput(retval, "IDASolve");
+      return runSimulation(getMonitorTime(tf, dt_monitor, step, nsteps), 0, callback);
+    }
 
-      if (callback.has_value() || model_->monitoring())
-      {
-        // The callback may try to observe updated values in the model, so we
-        // should update them here (At this point, the model's values are one
-        // internal integrator step out of date)
-        updateModelState(tret);
-
-        if (model_->monitoring())
-        {
-          model_->printMonitoredVariables();
-        }
-        if (callback.has_value())
-        {
-          (*callback)(tret);
-        }
-      }
-
-      return retval;
+    /// Difference below which two times are equal
+    template <class ScalarT, typename IdxT>
+    typename Ida<ScalarT, IdxT>::RealT Ida<ScalarT, IdxT>::timeTolerance(RealT t)
+    {
+      constexpr RealT ULPS = 100;
+      return ULPS * std::numeric_limits<RealT>::epsilon() * std::abs(t);
     }
 
     /**
@@ -410,6 +583,7 @@ namespace AnalysisManager
       SUNLinSolFree(linearSolver_);
       SUNMatDestroy(JacobianMat_);
       IDAFree(&solver_);
+      SUNNonlinSolFree(newton_solver_.solver);
       return 0;
     }
 
@@ -748,6 +922,14 @@ namespace AnalysisManager
       return 0;
     }
 
+    /// The values of the model that stop the integration when they cross zero
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::Roots(RealT, N_Vector yy, N_Vector, RealT* roots, void* user_data)
+    {
+      auto* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+      return model->evaluateRoots(N_VGetArrayPointer(yy), roots);
+    }
+
     /**
      * @brief Residual evaluation
      *
@@ -763,7 +945,10 @@ namespace AnalysisManager
       copyVec(yp, model->yp());
       model->updateTime(tres, 0.0);
 
-      model->evaluateResidual();
+      if (const int status = model->evaluateResidual())
+      {
+        return status;
+      }
       copyVec(model->getResidual(), rr);
 
       return 0;
@@ -786,7 +971,10 @@ namespace AnalysisManager
       copyVec(yp, model->yp());
       model->updateTime(t, cj);
 
-      model->evaluateJacobian();
+      if (const int status = model->evaluateJacobian())
+      {
+        return status;
+      }
 
       using CsrMatrixT = GridKit::LinearAlgebra::CsrMatrix<RealT, IdxT>;
       CsrMatrixT* Jac  = model->getCsrJacobian();
@@ -1071,6 +1259,8 @@ namespace AnalysisManager
       retval = IDAGetNonlinSolvStats(solver_, &stats.num_nonlinear_iters_, &stats.num_nonlinear_convergence_fails_);
       checkOutput(retval, "IDAGetNonlinSolvStats");
 
+      stats += previous_stats_;
+
       return stats;
     }
 
@@ -1223,6 +1413,13 @@ namespace AnalysisManager
     void Ida<ScalarT, IdxT>::setSuppressAlgebraicErrors(bool suppress)
     {
       suppress_alg_ = suppress;
+    }
+
+    /// Relative change of the BDF coefficient at which IDA refreshes the Newton matrix
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::setJacobianUpdateThreshold(RealT threshold)
+    {
+      checkOutput(IDASetDeltaCjLSetup(solver_, threshold), "IDASetDeltaCjLSetup");
     }
 
     /**

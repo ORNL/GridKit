@@ -4,10 +4,12 @@
 #include <exception>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <optional>
 
 #include <nvector/nvector_serial.h>
 #include <sundials/sundials_context.h>
+#include <sundials/sundials_nonlinearsolver.h>
 #include <sunlinsol/sunlinsol_dense.h>  /* access to dense linear solver        */
 #include <sunmatrix/sunmatrix_sparse.h> /* access to sparse SUNMatrix           */
 
@@ -68,6 +70,7 @@ namespace AnalysisManager
       int  configureLinearSolverDense();
       int  getDefaultInitialCondition();
       int  initializeSimulation(RealT t0, bool findConsistent = true);
+      int  restartSimulation(bool findConsistent);
       void setStopTime(RealT time);
 
       int getStepCount(RealT tf, RealT dt) const;
@@ -147,6 +150,7 @@ namespace AnalysisManager
       void setBackwardQuadratureTolerance(ScalarT rel_tol,
                                           ScalarT abs_tol_override = 0);
       void setSuppressAlgebraicErrors(bool suppress);
+      void setJacobianUpdateThreshold(RealT threshold);
       void setBackwardSuppressAlgebraicErrors(bool suppress);
       void setConsistentICType(IdaConsistentICType consistent_ic_type);
       void setMaxSteps(IdxT maxSteps) override;
@@ -157,6 +161,8 @@ namespace AnalysisManager
       IdaStats getStats() const;
 
     private:
+      static int Roots(RealT t, N_Vector yy, N_Vector yp, RealT* roots, void* user_data);
+
       static int Residual(RealT    t,
                           N_Vector yy,
                           N_Vector yp,
@@ -199,6 +205,10 @@ namespace AnalysisManager
       RealT getMonitorTime(RealT tf, RealT dt_monitor, int step, int nsteps) const;
       int   getIDAConsistentICType() const;
       void  updateModelState(RealT t);
+      int   resume(bool jump);
+      int   restart(bool findConsistent);
+
+      static RealT timeTolerance(RealT t);
 
     private:
       static constexpr ScalarT DEFAULT_REL_TOL = 1e-5;
@@ -208,9 +218,32 @@ namespace AnalysisManager
       SUNMatrix       JacobianMat_{};
       SUNMatrix       JacobianMatB_{};
       SUNLinearSolver linearSolver_{};
+
+      /// Newton iteration for adaptive steps with suppressed algebraic errors.
+      struct NewtonSolver
+      {
+        SUNNonlinearSolver solver{};
+        sunrealtype        first_norm{};
+        sunrealtype        norm{};
+        sunrealtype        stop_time{std::numeric_limits<sunrealtype>::infinity()}; ///< Time the integration stops at
+
+        static int solve(SUNNonlinearSolver solver, N_Vector y0, N_Vector y, N_Vector weights, sunrealtype tol, sunbooleantype setup, void* mem);
+
+        static int convergenceTest(SUNNonlinearSolver solver, N_Vector y, N_Vector delta, sunrealtype tol, N_Vector weights, void* data);
+
+        static SUNErrCode getUpdateNorm(sunrealtype* norm, void* data)
+        {
+          *norm = static_cast<NewtonSolver*>(data)->norm;
+          return SUN_SUCCESS;
+        }
+      };
+
+      NewtonSolver    newton_solver_;
       SUNLinearSolver linearSolverB_{};
 
       RealT t_init_{};
+      RealT time_{};      ///< Time that the integration reached
+      bool  root_{false}; ///< Whether the integration restarts there after a root
 
       N_Vector yy_{};  ///< Solution vector
       N_Vector yp_{};  ///< Solution derivatives vector
@@ -223,6 +256,8 @@ namespace AnalysisManager
       N_Vector yyB_{}; ///< Adjoint solution vector
       N_Vector ypB_{}; ///< Adjoint solution derivatives vector
       N_Vector qB_{};  ///< Backward integrand vector
+
+      IdaStats previous_stats_; ///< Statistics before the last restart
 
       int backwardID_{};
 
