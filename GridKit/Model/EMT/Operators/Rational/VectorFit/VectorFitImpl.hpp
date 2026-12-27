@@ -27,13 +27,27 @@ namespace GridKit
      * number of outputs (rows) and inputs (columns).
      *
      * @param[in] data Coefficients, poles and residues.
+     * @param[in] scale Factor of the transfer function, such as a length.
      *
      * @throws std::bad_alloc if the parameters cannot be allocated.
      */
     template <typename real_type, typename index_type>
-    VectorFit<real_type, index_type>::VectorFit(const ModelDataT& data)
+    VectorFit<real_type, index_type>::VectorFit(const ModelDataT& data, RealT scale)
     {
       initializeParameters(data);
+      // Scale the output coefficients once. The poles and memory states are unchanged.
+      if (scale != ONE<RealT>)
+      {
+        for (RealVectorT* values : {&D_, &E_, &Ar_, &Ac_, &Bc_})
+        {
+          auto* entries = values->getData();
+          for (IdxT entry = 0; entry < values->getSize(); ++entry)
+          {
+            entries[entry] *= scale;
+          }
+          values->setDataUpdated();
+        }
+      }
       v_offset_ = num_inputs_ * (num_real_poles_ + num_conjugate_pairs_);
     }
 

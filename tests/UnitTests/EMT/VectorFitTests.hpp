@@ -74,6 +74,12 @@ namespace GridKit
                                    });
         success *= matches("y", y, {3.125}); // 1 + 2 * -0.5 + 0.5 * 4 + 0.25 + 2 * (0.5 - 0.5 * 0.125)
 
+        // A factor scales the output and not the memory states.
+        y = {1.0};
+        VectorFitT(makeData(), 2.0).evaluate(w.data(), wp.data(), u.data(), up.data(), f.data(), y.data());
+        success *= matches("f", f, {-1.25, -1.5, -0.125});
+        success *= matches("y", y, {5.25});
+
         return success.report(__func__);
       }
 

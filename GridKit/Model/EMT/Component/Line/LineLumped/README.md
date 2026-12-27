@@ -15,19 +15,14 @@ the diagram for clarity.
 
 ## Model Parameters
 
-Define the phase- and conductor-index sets
-
-```math
-\mathcal{N} = \{1,\ldots,N\},
-\qquad
-\mathcal{K} = \{1,\ldots,K\}
-```
+Let $\mathcal{N}=\{1,\ldots,N\}$ index the phases at each terminal and
+$\mathcal{K}=\{1,\ldots,K\}$ the conductors.
 
 Symbol | Units | JSON | Description | Note
 ------ | ----- | ---- | ----------- | ----
-$N$ | [-] | `N` | Number of phases | Required, positive integer
-$K$ | [-] | `K` | Number of conductors | Required, positive integer
-$\mathbf{c}$ | [-] | `conductors` | Conductor phase-index list | $\mathbf{c} \in \mathcal{N}^K$
+$N$ | [-] | `num_phases` | Number of phases | Required, positive integer
+$K$ | [-] | `num_conductors` | Number of conductors | Required, positive integer
+$\mathbf{c}$ | [-] | `conductors` | Local phase of each conductor | Required, one entry per conductor
 $\Delta x$ | [m] | `dx` | Line segment length | Required, positive
 
 ### Parameter Validation
@@ -44,6 +39,9 @@ K &\in \mathbb{Z}_{>0} \\
 
 ### Model Derived Parameters
 
+The matrix $\mathbf{P}_\phi$ sums conductor currents by terminal phase.
+Its transpose selects the voltage of each conductor.
+
 ```math
 P_{\phi,nk} =
 \begin{cases}
@@ -57,12 +55,16 @@ P_{\phi,nk} =
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}_1$ | `v1` | Input | [V] | Terminal 1 bus voltage | $\mathbf{v}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$ | `v2` | Input | [V] | Terminal 2 bus voltage | $\mathbf{v}_2 \in \mathbb{R}^N$
-$\mathbf{i}_1$ | `i1` | Output | [A] | Current injection at terminal 1 | $\mathbf{i}_1 \in \mathbb{R}^N$
-$\mathbf{i}_2$ | `i2` | Output | [A] | Current injection at terminal 2 | $\mathbf{i}_2 \in \mathbb{R}^N$
+$\mathbf{v}_1$, $\mathbf{i}_1$ | `bus1` | Bus | [V], [A] | Reads the terminal 1 bus voltage and injects the line current | $\mathbf{v}_1, \mathbf{i}_1 \in \mathbb{R}^N$
+$\mathbf{v}_2$, $\mathbf{i}_2$ | `bus2` | Bus | [V], [A] | Reads the terminal 2 bus voltage and injects the line current | $\mathbf{v}_2, \mathbf{i}_2 \in \mathbb{R}^N$
+$\mathbf{i}_{12}$ | `i12` | Output | [A] | Series currents from terminal 1 to terminal 2 | Optional connection, $\mathbf{i}_{12} \in \mathbb{R}^K$
 
-## Submodels
+`conductors` indexes each terminal's [selected phases](../../../INPUT_FORMAT.md#devices)
+from 1. For example, with `"bus1": [1, 3, 1]`, `"bus2": [2, 2, 3]` and
+`"conductors": [2, 1, 2]`, the conductors use bus phases $(1,3,1)$ at
+terminal 1 and $(3,2,3)$ at terminal 2.
+
+## Operators
 
 Symbol | Description | Type | Order | JSON | Inputs | Outputs
 ------ | ----------- | ---- | ----- | ---- | ------ | -------
@@ -70,18 +72,14 @@ $\mathbf{z}$ | Per-unit-length series impedance | [VectorFit](../../../Operators
 $\mathbf{y}_1$ | Per-unit-length shunt admittance at terminal 1 | [VectorFit](../../../Operators/Rational/VectorFit/README.md) | $KQ_{\mathbf{y}}$ | `Yp` | $\mathbb{R}^K$ | $\mathbb{R}^K$
 $\mathbf{y}_2$ | Per-unit-length shunt admittance at terminal 2 | [VectorFit](../../../Operators/Rational/VectorFit/README.md) | $KQ_{\mathbf{y}}$ | `Yp` | $\mathbb{R}^K$ | $\mathbb{R}^K$
 
-`Yp` provides one coefficient set; the two terminal instances maintain
-independent states.
+`Zp` and `Yp` are $K$ by $K$. Each terminal has half the line's shunt
+admittance. The terminals share `Yp` coefficients and keep separate memory
+states. Omit `Yp` for a line without shunts.
 
-### Submodel Validation
-
-```math
-\mathrm{rank}(\mathbf{E}^{\mathbf{z}}) = K
-```
-
-### Submodel Wiring
-
-None.
+A nonzero column $k$ of $\mathbf{E}^{\mathbf{z}}$ introduces
+$\mathrm{d}i_{12,k}/\mathrm{d}t$. A nonzero column $k$ of
+$\mathbf{E}^{\mathbf{y}}$ introduces the voltage derivative of phase
+$c_k$ at each terminal.
 
 ## Model Variables
 
@@ -91,14 +89,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{i}_{12}$ | [A] | Series current from terminal 1 to terminal 2 | $\mathbf{i}_{12} \in \mathbb{R}^K$
+$i_{12,k}$ | [A] | Series current from terminal 1 to terminal 2 | A residual uses $\mathrm{d}i_{12,k}/\mathrm{d}t$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{i}_1^\mathrm{sh}$ | [A] | Shunt current at terminal 1 | $\mathbf{i}_1^\mathrm{sh} \in \mathbb{R}^K$
-$\mathbf{i}_2^\mathrm{sh}$ | [A] | Shunt current at terminal 2 | $\mathbf{i}_2^\mathrm{sh} \in \mathbb{R}^K$
+$i_{12,k}$ | [A] | Series current from terminal 1 to terminal 2 | No residual uses $\mathrm{d}i_{12,k}/\mathrm{d}t$
 
 ### External Variables
 
@@ -106,60 +103,71 @@ $\mathbf{i}_2^\mathrm{sh}$ | [A] | Shunt current at terminal 2 | $\mathbf{i}_2^\
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}_1$ | [V] | Terminal 1 voltage owned by EMT bus | $\mathbf{v}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$ | [V] | Terminal 2 voltage owned by EMT bus | $\mathbf{v}_2 \in \mathbb{R}^N$
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | A residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | A residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | No residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | No residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
 
 ## Model Equations
 
 ### Internal Equations
 
+```math
+0 = \mathbf{P}_\phi^\mathsf T(\mathbf{v}_1-\mathbf{v}_2)
+  - \Delta x\,\mathbf{z}[\mathbf{i}_{12}]
+```
+
 #### Differential
 
-```math
-0 = \Delta x\,\mathbf{z}[\mathbf{i}_{12}]
-  + \mathbf{P}_\phi^\mathsf T(\mathbf{v}_2-\mathbf{v}_1)
-```
+Row $k$ is differential when row $k$ of $\mathbf{E}^{\mathbf{z}}$ is nonzero.
 
 #### Algebraic
 
-```math
-\begin{aligned}
-0 &= \Delta x\,\mathbf{y}_1[\mathbf{P}_\phi^\mathsf T\mathbf{v}_1]
-  + 2\mathbf{i}_1^\mathrm{sh} \\
-0 &= \Delta x\,\mathbf{y}_2[\mathbf{P}_\phi^\mathsf T\mathbf{v}_2]
-  + 2\mathbf{i}_2^\mathrm{sh}
-\end{aligned}
-```
+Row $k$ is algebraic when row $k$ of $\mathbf{E}^{\mathbf{z}}$ is zero.
 
-### External Equations
+### Coupling Terms
+
+The conductor currents contribute to each terminal's
+[current balance](../../../Bus/README.md#model-equations) in local phase order.
 
 ```math
 \begin{aligned}
-\mathbf{i}_1 &\leftarrow
-  \mathbf{P}_\phi(
-    \mathbf{i}_1^\mathrm{sh}
-    - \mathbf{i}_{12}
-  ) \\
-\mathbf{i}_2 &\leftarrow
-  \mathbf{P}_\phi(
-    \mathbf{i}_2^\mathrm{sh}
-    + \mathbf{i}_{12}
-  )
+\Delta \mathbf{i}_1^\mathrm{bus} &\mathrel{+}=
+  -\mathbf{P}_\phi\left(
+    \mathbf{i}_{12}
+    + \dfrac{\Delta x}{2}\,\mathbf{y}_1[\mathbf{P}_\phi^\mathsf T\mathbf{v}_1]
+  \right) \\
+\Delta \mathbf{i}_2^\mathrm{bus} &\mathrel{+}=
+  \mathbf{P}_\phi\left(
+    \mathbf{i}_{12}
+    - \dfrac{\Delta x}{2}\,\mathbf{y}_2[\mathbf{P}_\phi^\mathsf T\mathbf{v}_2]
+  \right)
 \end{aligned}
 ```
 
 ## Initialization
 
-None.
+### Initial Values
+
+Symbol | Units | JSON | Description | Default
+------ | ----- | ---- | ----------- | -------
+$\mathbf{i}_{12}$ | [A] | `i12` | Series currents from terminal 1 to terminal 2 in conductor order | Required
+
+### Initialization Validation
+
+Initialize the series memory from $\mathbf{i}_{12}$ and each shunt memory
+from its terminal's conductor voltages. The voltage drop across each
+conductor must match its impedance response, including the imaginary
+part for phasors. DC and sinusoidal voltages balance independently.
+At DC neither `Zp` nor `Yp` may have a pole at zero.
 
 ## Monitors
 
 Monitor | Units | Description | Note
 ------- | ----- | ----------- | ----
 `i12` | [A] | Series current from terminal 1 to terminal 2 | $\mathbf{i}_{12} \in \mathbb{R}^K$
-`i_sh1` | [A] | Shunt current at terminal 1 | $\mathbf{i}_1^\mathrm{sh} \in \mathbb{R}^K$
-`i_sh2` | [A] | Shunt current at terminal 2 | $\mathbf{i}_2^\mathrm{sh} \in \mathbb{R}^K$

@@ -32,6 +32,8 @@ namespace GridKit
                                         bool,
                                         real_type,
                                         index_type,
+                                        std::vector<real_type>,
+                                        std::vector<index_type>,
                                         VectorFitData<real_type, index_type>>;
 
     /// Bus number and optional phase selection in terminal order.

@@ -68,8 +68,10 @@ or peak phasors `[re, im]` at the initial time. Phasors require a positive
 `frequency` $f$ in Hz. For each phasor $\hat{x}$ the initial value is
 $\operatorname{Re}\hat{x}$ and its derivative is $-2\pi f\operatorname{Im}\hat{x}$.
 
-See the **Initial Values** tables for [Bus](Bus/README.md#initial-values)
-and [LoadZ](Component/Load/LoadZ/README.md#initial-values).
+See the **Initial Values** tables for [Bus](Bus/README.md#initial-values),
+[LineLumped](Component/Line/LineLumped/README.md#initial-values),
+[LoadZ](Component/Load/LoadZ/README.md#initial-values) and
+[VoltageSource](Component/Source/VoltageSource/README.md#initial-values).
 
 Supply each signal input and output under its port name, even when the case
 leaves the port open. Real values are constants unless the model specifies

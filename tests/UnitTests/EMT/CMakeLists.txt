@@ -1,3 +1,10 @@
+add_executable(test_emt_line_lumped runLineLumpedTests.cpp)
+target_link_libraries(
+  test_emt_line_lumped GridKit::emt_systemmodel GridKit::testing)
+target_include_directories(
+  test_emt_line_lumped
+  PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
 add_executable(test_emt_loadz runLoadZTests.cpp)
 target_link_libraries(
   test_emt_loadz GridKit::emt_systemmodel GridKit::testing)
@@ -12,6 +19,13 @@ target_include_directories(
   test_emt_vectorfit
   PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+add_executable(test_emt_voltage_source runVoltageSourceTests.cpp)
+target_link_libraries(
+  test_emt_voltage_source GridKit::emt_systemmodel GridKit::testing)
+target_include_directories(
+  test_emt_voltage_source
+  PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
 add_executable(test_emt_system runSystemTests.cpp)
 target_link_libraries(
   test_emt_system GridKit::emt_systemmodel GridKit::testing)
@@ -19,8 +33,16 @@ target_include_directories(
   test_emt_system
   PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+add_test(NAME EMTLineLumpedTest COMMAND test_emt_line_lumped)
 add_test(NAME EMTLoadZTest COMMAND test_emt_loadz)
 add_test(NAME EMTVectorFitTest COMMAND test_emt_vectorfit)
+add_test(NAME EMTVoltageSourceTest COMMAND test_emt_voltage_source)
 add_test(NAME EMTSystemTest COMMAND test_emt_system)
 
-install(TARGETS test_emt_loadz test_emt_vectorfit test_emt_system RUNTIME DESTINATION bin)
+install(
+  TARGETS test_emt_line_lumped
+          test_emt_loadz
+          test_emt_vectorfit
+          test_emt_voltage_source
+          test_emt_system
+  RUNTIME DESTINATION bin)

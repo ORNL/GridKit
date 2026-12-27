@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <memory>
 
+#include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
 
 #include "SystemModelImpl.hpp"
 
@@ -19,7 +21,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     ComponentRegistry<scalar_type, index_type>::ComponentRegistry()
     {
+      add<LineLumped<ScalarT, IdxT>>();
       add<LoadZ<ScalarT, IdxT>>();
+      add<VoltageSource<ScalarT, IdxT>>();
     }
 
     template <typename scalar_type, typename index_type>

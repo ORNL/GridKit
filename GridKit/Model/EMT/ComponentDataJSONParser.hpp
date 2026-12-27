@@ -6,10 +6,12 @@
 
 #pragma once
 
+#include <algorithm>
 #include <format>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -117,6 +119,14 @@ namespace GridKit
         else if (value.is_number())
         {
           parameter = value.get<real_type>();
+        }
+        else if (value.is_array() && std::ranges::all_of(value, &json::is_number_unsigned))
+        {
+          parameter = value.get<std::vector<index_type>>();
+        }
+        else if (value.is_array() && std::ranges::all_of(value, &json::is_number))
+        {
+          parameter = value.get<std::vector<real_type>>();
         }
         else if (value.is_object())
         {

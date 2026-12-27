@@ -50,6 +50,7 @@
 - Added the EMT model family with `Bus`, `LoadZ` and the `VectorFit` operator.
 - EMT models initialize their internal variables from bus voltages, current injections and signal values in a state file.
 - EMT supports ordered phase selections at each terminal, custom device registration, vector signals and solver-file monitors.
+- Added the EMT `VoltageSource` and `LineLumped` models.
 
 ## v0.2
 

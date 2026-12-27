@@ -15,6 +15,7 @@ int main()
   result += test.monitors();
   result += test.registry();
   result += test.caseFile();
+  result += test.sourceAndLine();
   result += test.stateFile();
 
   return result.summary();

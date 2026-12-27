@@ -38,7 +38,7 @@ namespace GridKit
     public:
       using ModelDataT = VectorFitData<RealT, IdxT>;
 
-      explicit VectorFit(const ModelDataT& data);
+      explicit VectorFit(const ModelDataT& data, RealT scale = ONE<RealT>);
 
       /// Number of entries in the output vector
       IdxT numOutputs() const
@@ -74,7 +74,6 @@ namespace GridKit
                     value_type*       f,
                     value_type*       y) const;
 
-    private:
       template <typename value_type>
       void stateResidual(const value_type* w,
                          const value_type* wp,
@@ -87,6 +86,7 @@ namespace GridKit
                   const value_type* up,
                   value_type*       y) const;
 
+    private:
       void initializeParameters(const ModelDataT& data);
 
       void coefficients(const Matrix<RealT>& matrix, RealVectorT& values) const;

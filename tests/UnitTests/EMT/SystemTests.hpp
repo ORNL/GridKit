@@ -19,6 +19,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSourceData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelDataJSONParser.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
@@ -451,21 +452,10 @@ namespace GridKit
         assign(system.getComponent("LoadZ_LD1")->y(), {3.0});
         assign(system.getComponent("VariableCapacitor_C1")->y(), {0.25, 0.5});
 
-        const double                             time = 0.5;
-        std::ostringstream                       output;
-        Model::VariableMonitorController<double> controller(time);
-        controller.addMonitor(system.getMonitor());
-        controller.addSink({Model::VariableMonitorFormat::CSV}, output);
-        controller.start();
-        controller.print();
-
-        std::istringstream lines(output.str());
-        std::string        names;
-        std::string        values;
-        std::getline(lines, names);
-        std::getline(lines, values);
-        success *= names == "t,Bus_1_v[1],Bus_1_v[2],LoadZ_LD1_i,VariableCapacitor_C1_i";
-        success *= Tokenizer<double>(values, ',')() == std::vector<double>{0.5, 1.0, 2.0, 3.0, 0.5};
+        success *= monitorsMatch(system,
+                                 0.5,
+                                 "t,Bus_1_v[1],Bus_1_v[2],LoadZ_LD1_i,VariableCapacitor_C1_i",
+                                 {0.5, 1.0, 2.0, 3.0, 0.5});
 
         return success.report(__func__);
       }
@@ -524,10 +514,17 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        std::istringstream input(CASE);
-        const auto         data = EMT::parseSystemModelData(input);
-        const auto&        bus  = data.bus.at(0);
-        const auto         load = EMT::componentData<LoadZDataT>(data.device.at(0));
+        auto model = json::parse(CASE);
+        model["devices"].push_back(json::parse(R"({
+          "class": "VoltageSource", "id": "VS1", "ports": {"bus": 1},
+          "params": {"num_phases": 2, "E": [1, 1.5], "phi": [0, 2], "omega": 4.0,
+                     "Y": {"D": [[1.0, 0.0], [0.0, 1.0]]}}
+        })"));
+        std::istringstream input(model.dump());
+        const auto         data   = EMT::parseSystemModelData(input);
+        const auto&        bus    = data.bus.at(0);
+        const auto         load   = EMT::componentData<LoadZDataT>(data.device.at(0));
+        const auto         source = EMT::componentData<EMT::VoltageSourceData<double, size_t>>(data.device.at(1));
 
         success              *= isEqual(data.freq_base, 60.0) && isEqual(data.va_base, 1.0e6);
         success              *= bus.bus_id == 1 && bus.monitored_variables.empty();
@@ -537,7 +534,12 @@ namespace GridKit
         success              *= terminal.number == 1 && terminal.phases == std::vector<size_t>{2};
         success              *= load.signal_outputs.at(EMT::LoadZSignalOutputs::i) == 8;
         success              *= std::get<VectorFitData>(load.parameters.at(EMT::LoadZParameters::Z)).E == EMT::Matrix<double>{{0.25}};
-        success              *= !rejects(data);
+
+        const auto& e    = source.parameters.at(EMT::VoltageSourceParameters::E);
+        const auto& phi  = source.parameters.at(EMT::VoltageSourceParameters::phi);
+        success         *= std::get<std::vector<double>>(e) == std::vector<double>{1.0, 1.5};
+        success         *= std::get<std::vector<size_t>>(phi) == std::vector<size_t>{0, 2};
+        success         *= !rejects(data);
 
         const std::vector<std::pair<const char*, json>> invalid_entries{
             {"/buses/0/number", 1.5},
@@ -547,6 +549,7 @@ namespace GridKit
             {"/devices/0/class", "Bus"},
             {"/devices/0/params/R", 1.0},
             {"/devices/0/params/Z/F", 1.0},
+            {"/devices/1/params/E", {1, true}},
             {"/devices/0/ports/bus2", 1},
             {"/devices/0/ports/bus", "1"},
             {"/devices/0/ports/bus", {1}},
@@ -557,12 +560,71 @@ namespace GridKit
         };
         for (const auto& [entry, value] : invalid_entries)
         {
-          auto invalid                       = json::parse(CASE);
+          auto invalid                       = model;
           invalid[json::json_pointer(entry)] = value;
           std::istringstream malformed(invalid.dump());
           success *= throws<std::invalid_argument>([&]
                                                    { EMT::parseSystemModelData(malformed); });
         }
+
+        return success.report(__func__);
+      }
+
+      /// Two parallel conductors link different phases of two buses.
+      TestOutcome sourceAndLine()
+      {
+        TestStatus success = true;
+
+        // The source injects 3 A. The 2 V drop drives 1 A and 2 A to the load.
+        std::istringstream input(R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus",
+                     "params": {"num_phases": 2, "base_voltage_kv": 1.0}},
+                    {"number": 2, "class": "Bus",
+                     "params": {"num_phases": 2, "base_voltage_kv": 1.0}}],
+          "devices": [
+            {"class": "VoltageSource", "id": "VS", "ports": {"bus": [1, 2], "i": 7},
+             "params": {"num_phases": 1, "E": [6], "phi": [0.7853981633974483],
+                        "Y": {"D": [[1.5]]}}},
+            {"class": "LineLumped", "id": "L", "ports": {"bus1": [1, 2], "bus2": [2, 1], "i12": 8},
+             "params": {"num_phases": 1, "num_conductors": 2,
+                        "conductors": [1, 1], "dx": 2,
+                        "Zp": {"D": [[1, 0], [0, 0.5]]}}},
+            {"class": "LoadZ", "id": "LD", "ports": {"bus": [2, 1]},
+             "params": {"num_phases": 1, "Z": {"D": [[0.6666666666666666]]}}}
+          ]
+        })");
+        std::istringstream state(R"({
+          "buses": {"1": {"v": [0, 4]}, "2": {"v": [2, 0]}},
+          "devices": {"VS": {"i": [3]}, "L": {"i12": [1, 2]}, "LD": {"i": [-3]}}
+        })");
+        auto               data = EMT::parseSystemModelData(input);
+        EMT::applyState(state, data);
+        success *= EMT::applyMonitors({{"VoltageSource", {{"VS", {"u", "i"}}}},
+                                       {"LineLumped", {{"L", {"i12"}}}}},
+                                      data);
+
+        // Read the source current in phase order and the line currents in conductor order.
+        auto source_reader = makeCapacitorData("C1", constant({3.0}), constant({9.0}));
+        auto line_reader   = makeCapacitorData("C2", constant({1.0, 2.0}), constant({1.0, 4.0}));
+
+        source_reader.buses[EMT::VariableCapacitorBuses::bus].phases = {2};
+        source_reader.signal_inputs[SignalInputs::u]                 = 7;
+        line_reader.signal_inputs[SignalInputs::u]                   = 8;
+
+        SystemT system(withCapacitors(data, {source_reader, line_reader}));
+        success *= system.allocate() == 0;
+        success *= system.initialize() == 0;
+
+        // The monitors read the current state, including both parallel conductors.
+        assign(system.getComponent("VoltageSource_VS")->y(), {2.5, -3.25});
+        assign(system.getComponent("LineLumped_L")->y(), {-1.5, 2.25});
+        success *= monitorsMatch(system,
+                                 0.0,
+                                 "t,VoltageSource_VS_u,VoltageSource_VS_i,"
+                                 "LineLumped_L_i12[1],LineLumped_L_i12[2]",
+                                 {0.0, 2.5, -3.25, -1.5, 2.25});
+        success *= jacobianMatchesResidual(system);
 
         return success.report(__func__);
       }
@@ -630,6 +692,28 @@ namespace GridKit
                                       "poles": [[-4.0, 0.0]],
                                       "residues": [[[[8.0, 0.0]]]]}}}]
       })";
+
+      /// Check selected monitor columns and one sample in case order.
+      static bool monitorsMatch(const SystemT&             system,
+                                double                     time,
+                                const std::string&         expected_names,
+                                const std::vector<double>& expected_values)
+      {
+        std::ostringstream                       output;
+        Model::VariableMonitorController<double> controller(time);
+        controller.addMonitor(system.getMonitor());
+        controller.addSink({Model::VariableMonitorFormat::CSV}, output);
+        controller.start();
+        controller.print();
+
+        std::istringstream lines(output.str());
+        std::string        names;
+        std::string        values;
+        std::getline(lines, names);
+        std::getline(lines, values);
+        return names == expected_names
+               && matches("monitors", Tokenizer<double>(values, ',')(), expected_values);
+      }
 
       static SystemDataT withCapacitors(SystemDataT                        data,
                                         const std::vector<CapacitorDataT>& capacitors)
