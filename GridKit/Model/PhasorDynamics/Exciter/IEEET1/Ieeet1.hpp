@@ -33,7 +33,6 @@ namespace GridKit
         VTR,  ///< Terminal voltage error
         VF,   ///< Feedback voltage
         VE,   ///< Exciter control voltage
-        EFD,  ///< Efd
         KSAT, ///< \f$E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')\f$ Scaled-quadratic saturation contribution
       };
 
@@ -49,38 +48,63 @@ namespace GridKit
         VOEL,  ///< Over-excitation limiter signal
       };
 
+      enum class Ieeet1CouplingTerms : size_t
+      {
+        EFD, ///< Efd
+      };
+
       template <typename scalar_type, typename index_type>
       class Ieeet1 : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::time_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
         using Component<scalar_type, index_type>::J_cols_buffer_;
         using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::residual_indices_;
-        using Component<scalar_type, index_type>::allocated_;
 
       private:
         using ScalarT        = scalar_type;
         using IdxT           = index_type;
         using RealT          = typename Component<ScalarT, IdxT>::RealT;
-        using BusT           = BusBase<ScalarT, IdxT>;
         using ModelDataT     = Ieeet1Data<RealT, IdxT>;
         using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
         using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
         using MonitorT       = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
+
+        static constexpr auto VTS  = static_cast<size_t>(Ieeet1InternalVariables::VTS);
+        static constexpr auto VR   = static_cast<size_t>(Ieeet1InternalVariables::VR);
+        static constexpr auto EFDP = static_cast<size_t>(Ieeet1InternalVariables::EFDP);
+        static constexpr auto VFX  = static_cast<size_t>(Ieeet1InternalVariables::VFX);
+        static constexpr auto VTR  = static_cast<size_t>(Ieeet1InternalVariables::VTR);
+        static constexpr auto VF   = static_cast<size_t>(Ieeet1InternalVariables::VF);
+        static constexpr auto VE   = static_cast<size_t>(Ieeet1InternalVariables::VE);
+        static constexpr auto KSAT = static_cast<size_t>(Ieeet1InternalVariables::KSAT);
+
+        static constexpr auto OMEGA = static_cast<size_t>(Ieeet1ExternalVariables::OMEGA);
+        static constexpr auto VREAL = static_cast<size_t>(Ieeet1ExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Ieeet1ExternalVariables::VIMAG);
+        static constexpr auto VREF  = static_cast<size_t>(Ieeet1ExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(Ieeet1ExternalVariables::VS);
+        static constexpr auto VUEL  = static_cast<size_t>(Ieeet1ExternalVariables::VUEL);
+        static constexpr auto VOEL  = static_cast<size_t>(Ieeet1ExternalVariables::VOEL);
+
+        static constexpr auto EFD = static_cast<size_t>(Ieeet1CouplingTerms::EFD);
 
       public:
         explicit Ieeet1(const ModelDataT& data);
@@ -102,6 +126,7 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+        void gather() override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
@@ -116,7 +141,10 @@ namespace GridKit
         const Model::VariableMonitorBase* getMonitor() const override;
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+            const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
       private:
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
@@ -165,7 +193,7 @@ namespace GridKit
         std::unique_ptr<MonitorT> monitor_;
 
         // Parameter initialization function
-        void initModelParams(const ModelDataT& data);
+        void initializeParameters(const ModelDataT& data);
         void setDerivedParameters();
 
         /// Associate variable getter functions with enum values

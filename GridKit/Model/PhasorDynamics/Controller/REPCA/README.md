@@ -156,12 +156,10 @@ $e_\mathrm{RQ}$          | [p.u.] | Selected reactive-loop error        |
 $e_\mathrm{RQ}^\mathrm{db}$    | [p.u.] | Deadbanded reactive-loop error      |
 $e_\mathrm{RQ}^\mathrm{lim}$   | [p.u.] | Limited reactive-loop error         |
 $Q^\mathrm{PI}$          | [p.u.] | Reactive-power PI output            | Component base
-$Q^\mathrm{ext}$         | [p.u.] | Reactive-power command output       | System base
 $e_f$                     | [p.u.] | Frequency error after deadband      |
 $e_P$                     | [p.u.] | Active-power control error          | Component base
 $e_P^\mathrm{lim}$       | [p.u.] | Limited active-power control error  | Component base
 $P^\mathrm{PI}$          | [p.u.] | Active-power PI output              | Component base
-$P^\mathrm{ext}$         | [p.u.] | Active-power command output         | System base
 
 ### External Variables
 
@@ -227,12 +225,10 @@ state as well keeps it constant at zero error.
   0 &= -e_\mathrm{RQ}^\mathrm{db} + \text{deadband2}(e_\mathrm{RQ};\,D_\mathrm{bd1},D_\mathrm{bd2}) \\
   0 &= -e_\mathrm{RQ}^\mathrm{lim} + \text{clamp}(e_\mathrm{RQ}^\mathrm{db};\,e^{\min},e^{\max}) \\
   0 &= -Q^\mathrm{PI} + \text{clamp}(K_\mathrm{p}e_\mathrm{RQ}^\mathrm{lim}+x_Q^\mathrm{PI};\,Q^{\min},Q^{\max}) \\
-  0 &= -k_\mathrm{base}Q^\mathrm{ext} + \text{leadlag}(Q^\mathrm{PI},x_Q^\mathrm{lag};T_\mathrm{ft},T_\mathrm{fv}) \\
   0 &= -e_f + \text{deadband2}(f^\mathrm{ref}-f;\,D_\mathrm{bd1}^{f},D_\mathrm{bd2}^{f}) \\
   0 &= -e_P + s_\mathrm{freq}\left(k_\mathrm{base}P_\mathrm{plant}^\mathrm{ref} - P^\mathrm{meas} + \text{droop}(e_f;D_\mathrm{dn},D_\mathrm{up})\right) \\
   0 &= -e_P^\mathrm{lim} + \text{clamp}(e_P;\,e_P^{\min},e_P^{\max}) \\
-  0 &= -P^\mathrm{PI} + \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim}+x_P^\mathrm{PI};\,P^{\min},P^{\max}) \\
-  0 &= -k_\mathrm{base}P^\mathrm{ext} + s_\mathrm{freq}P^\mathrm{ref}
+  0 &= -P^\mathrm{PI} + \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim}+x_P^\mathrm{PI};\,P^{\min},P^{\max})
 \end{aligned}
 ```
 
@@ -240,7 +236,12 @@ state as well keeps it constant at zero error.
 
 ### External Equations
 
-None.
+```math
+\begin{aligned}
+ Q^\mathrm{ext} &= \dfrac{\text{leadlag}(Q^\mathrm{PI},x_Q^\mathrm{lag};T_\mathrm{ft},T_\mathrm{fv})}{k_\mathrm{base}} \\
+ P^\mathrm{ext} &= \dfrac{s_\mathrm{freq}P^\mathrm{ref}}{k_\mathrm{base}}
+\end{aligned}
+```
 
 ## Initialization
 

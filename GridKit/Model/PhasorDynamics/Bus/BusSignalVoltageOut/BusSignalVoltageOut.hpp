@@ -21,14 +21,12 @@ namespace GridKit
      * _Vi_ as algebraic variables and uses current balance in Cartesian
      * coordinates as residuals. In addition, it
      * - publishes _Vr_ and _Vi_ on signal outlets `vr` and `vi`, and
-     * - sets its residuals f[0] and f[1] to the current injections read from
+     * - adds to f[0] and f[1] the currents read from
      *   signal inlets `ir` and `ii`, respectively. Both inlets are
      *   mandatory: verify() reports an error if either is not connected to a linked
      *   signal, and no default value is ever used.
      *
-     * Components attached to the bus directly (without signals) keep adding
-     * their currents to the residuals after the bus residual is evaluated,
-     * exactly as they do for @ref Bus.
+     * Connected devices add their currents before the bus reads its input signals.
      *
      * @note Signal ports have to be connected before allocate() is called, since
      *       the output signals are linked to the bus variables there.
@@ -44,11 +42,10 @@ namespace GridKit
       using BusBase<scalar_type, index_type>::f_;
       using BusBase<scalar_type, index_type>::tag_;
       using BusBase<scalar_type, index_type>::abs_tol_;
-      using BusBase<scalar_type, index_type>::variable_indices_;
-      using BusBase<scalar_type, index_type>::residual_indices_;
+      using BusBase<scalar_type, index_type>::y_indices_;
+      using BusBase<scalar_type, index_type>::f_indices_;
       using BusBase<scalar_type, index_type>::coo_jac_;
       using BusBase<scalar_type, index_type>::monitor_;
-      using BusBase<scalar_type, index_type>::allocated_;
 
     private:
       using ScalarT      = scalar_type;
@@ -79,26 +76,6 @@ namespace GridKit
       virtual BusTypeT BusType() const override final
       {
         return BusTypeT::SIGNAL_VOLTAGE_OUT;
-      }
-
-      virtual ScalarT& Vr() override final
-      {
-        return y_.getData()[0];
-      }
-
-      virtual const ScalarT& Vr() const override final
-      {
-        return y_.getData()[0];
-      }
-
-      virtual ScalarT& Vi() override final
-      {
-        return y_.getData()[1];
-      }
-
-      virtual const ScalarT& Vi() const override final
-      {
-        return y_.getData()[1];
       }
 
       virtual ScalarT& Ir() override final

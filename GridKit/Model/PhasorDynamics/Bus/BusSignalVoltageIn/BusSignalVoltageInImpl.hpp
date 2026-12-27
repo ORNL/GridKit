@@ -55,13 +55,17 @@ namespace GridKit
       monitor_       = std::make_unique<MonitorT>("Bus", data.name, data.monitored_variables);
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::Vr, [this]
-                    { return Vr(); });
+                    { return this->getVoltage().first; });
       monitor_->set(Variable::Vi, [this]
-                    { return Vi(); });
+                    { return this->getVoltage().second; });
       monitor_->set(Variable::Vm, [this]
-                    { return std::sqrt(Vr() * Vr() + Vi() * Vi()); });
+                    {
+                      const auto [vr, vi] = this->getVoltage();
+                      return std::sqrt(vr * vr + vi * vi); });
       monitor_->set(Variable::Va, [this]
-                    { return std::atan2(Vi(), Vr()); });
+                    {
+                      const auto [vr, vi] = this->getVoltage();
+                      return std::atan2(vi, vr); });
     }
 
     template <typename scalar_type, typename index_type>
@@ -84,25 +88,19 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int BusSignalVoltageIn<scalar_type, index_type>::allocate()
     {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<std::size_t>(size_);
+      this->allocateVectors();
 
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
+      h_[0] = 0.0;
+      h_[1] = 0.0;
 
       if (auto ir_port = ports_.out.template get<BusSignalOutputs::ir>())
       {
-        ir_port.link(&Ir_, &ir_index_);
+        ir_port.link(&h_[0], &ir_index_);
       }
       if (auto ii_port = ports_.out.template get<BusSignalOutputs::ii>())
       {
-        ii_port.link(&Ii_, &ii_index_);
+        ii_port.link(&h_[1], &ii_index_);
       }
-
-      allocated_ = true;
       return 0;
     }
 
@@ -184,26 +182,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int BusSignalVoltageIn<scalar_type, index_type>::initialize()
     {
-      Ir_ = 0.0;
-      Ii_ = 0.0;
+      h_[0] = 0.0;
+      h_[1] = 0.0;
       return 0;
     }
 
-    /*!
-     * @brief Reset current sums to zero.
-     *
-     * Components attached to the bus accumulate their injections into Ir()
-     * and Ii() afterwards. The voltage needs no update here: Vr() and Vi()
-     * read the input signals directly.
-     *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
-     */
+    /// This bus has no local equations.
     template <typename scalar_type, typename index_type>
     int BusSignalVoltageIn<scalar_type, index_type>::evaluateResidual()
     {
-      Ir_ = 0.0;
-      Ii_ = 0.0;
       return 0;
     }
 

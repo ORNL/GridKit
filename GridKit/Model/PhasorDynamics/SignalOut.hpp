@@ -21,11 +21,11 @@ namespace GridKit
       using IdxT        = index_type;
       using SignalNodeT = SignalNode<ScalarT, IdxT>;
 
-      /// Link a signal variable, providing its index to the signal node.
-      void link(ScalarT* signal_var, IdxT* global_index)
+      /// Link the signal value and its assembly index.
+      void link(ScalarT* signal, IdxT* index)
       {
         assert(this->connected());
-        this->signal_node_->link(signal_var, global_index);
+        this->signal_node_->link(signal, index);
       }
 
     protected:

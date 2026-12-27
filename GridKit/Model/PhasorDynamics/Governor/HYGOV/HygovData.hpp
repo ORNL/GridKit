@@ -82,10 +82,10 @@ namespace GridKit
       /// Initial values for the HYGOV governor model.
       enum class HygovInitialValues : size_t
       {
-        pmech,
         speed,
-        paux,
         pref,
+        paux,
+        pmech,
       };
 
       /**
@@ -170,10 +170,10 @@ namespace GridKit
               {HygovMonitorableVariables::head, "p.u.", "Turbine head, component base"},
           }},
           .initial_values = {{
-              {HygovInitialValues::pmech, "p.u.", "Initial mechanical power on system base"},
               {HygovInitialValues::speed, "p.u.", "Machine speed deviation"},
-              {HygovInitialValues::paux, "p.u.", "Auxiliary power on system base"},
               {HygovInitialValues::pref, "p.u.", "Active-power reference on system base"},
+              {HygovInitialValues::paux, "p.u.", "Auxiliary power on system base"},
+              {HygovInitialValues::pmech, "p.u.", "Initial mechanical power on system base"},
           }},
       };
 

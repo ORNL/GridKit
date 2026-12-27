@@ -60,13 +60,17 @@ namespace GridKit
       monitor_       = std::make_unique<MonitorT>("Bus", data.name, data.monitored_variables);
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::Vr, [this]
-                    { return Vr(); });
+                    { return this->getVoltage().first; });
       monitor_->set(Variable::Vi, [this]
-                    { return Vi(); });
+                    { return this->getVoltage().second; });
       monitor_->set(Variable::Vm, [this]
-                    { return std::sqrt(Vr() * Vr() + Vi() * Vi()); });
+                    {
+                      const auto [vr, vi] = this->getVoltage();
+                      return std::sqrt(vr * vr + vi * vi); });
       monitor_->set(Variable::Va, [this]
-                    { return std::atan2(Vi(), Vr()); });
+                    {
+                      const auto [vr, vi] = this->getVoltage();
+                      return std::atan2(vi, vr); });
     }
 
     template <typename scalar_type, typename index_type>
@@ -99,35 +103,21 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int BusSignalVoltageOut<scalar_type, index_type>::allocate()
     {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      size_t size = static_cast<size_t>(size_);
+      this->allocateVectors();
 
-      tag_.resize(size);
-
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      // Default variable and residual index mapping to local index
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
+      auto* y         = y_.getData();
+      auto* y_indices = y_indices_.getData();
 
       // Publish bus voltage on the signal outlets
       if (auto vr_port = ports_.out.template get<BusSignalOutputs::vr>())
       {
-        vr_port.link(&y_.getData()[0], &(this->getVariableIndex(0)));
+        vr_port.link(&y[0], &y_indices[0]);
       }
       if (auto vi_port = ports_.out.template get<BusSignalOutputs::vi>())
       {
-        vi_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
+        vi_port.link(&y[1], &y_indices[1]);
       }
 
-      allocated_ = true;
       return 0;
     }
 
@@ -236,18 +226,6 @@ namespace GridKit
       return 0;
     }
 
-    /*!
-     * @brief Set residuals to the current injections from input signals.
-     *
-     * Residuals f[0] and f[1] are set to the values read from the `ir` and
-     * `ii` signal inlets, respectively. Both inlets are mandatory; verify()
-     * reports an error if either is not connected to a linked signal, and no default
-     * value is used here. Components attached to the bus add their currents
-     * afterwards.
-     *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
-     */
     template <typename scalar_type, typename index_type>
     int BusSignalVoltageOut<scalar_type, index_type>::evaluateResidual()
     {

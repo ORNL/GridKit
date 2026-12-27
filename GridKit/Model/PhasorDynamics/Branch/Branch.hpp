@@ -18,6 +18,26 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    enum class BranchInternalVariables : size_t
+    {
+    };
+
+    enum class BranchExternalVariables : size_t
+    {
+      VR1,
+      VI1,
+      VR2,
+      VI2,
+    };
+
+    enum class BranchCouplingTerms : size_t
+    {
+      IR1,
+      II1,
+      IR2,
+      II2,
+    };
+
     /**
      * @brief Implementation of a line or off-nominal transformer branch between two buses.
      *
@@ -30,29 +50,38 @@ namespace GridKit
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
       using Component<scalar_type, index_type>::size_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::time_;
       using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
-      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::w_;
       using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::wb_;
       using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::residual_indices_;
-      using Component<scalar_type, index_type>::allocated_;
 
     private:
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using BusT       = BusBase<ScalarT, IdxT>;
       using ModelDataT = BranchData<RealT, IdxT>;
       using MonitorT   = Model::VariableMonitor<Branch, BranchData>;
+
+      static constexpr auto VR1 = static_cast<size_t>(BranchExternalVariables::VR1);
+      static constexpr auto VI1 = static_cast<size_t>(BranchExternalVariables::VI1);
+      static constexpr auto VR2 = static_cast<size_t>(BranchExternalVariables::VR2);
+      static constexpr auto VI2 = static_cast<size_t>(BranchExternalVariables::VI2);
+
+      static constexpr auto IR1 = static_cast<size_t>(BranchCouplingTerms::IR1);
+      static constexpr auto II1 = static_cast<size_t>(BranchCouplingTerms::II1);
+      static constexpr auto IR2 = static_cast<size_t>(BranchCouplingTerms::IR2);
+      static constexpr auto II2 = static_cast<size_t>(BranchCouplingTerms::II2);
 
     public:
       explicit Branch(const ModelDataT& data);
@@ -70,11 +99,13 @@ namespace GridKit
       virtual ~Branch();
 
       virtual int setGridKitComponentID(IdxT) override final;
-      virtual int allocate() override final;
+      int         setSignalIndices() override final;
       virtual int initialize() override final;
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT rel_tol) override final;
-      virtual int evaluateResidual() override final;
+      void        gather() override final;
+      int         evaluateResidual() override final;
+      void        scatter() override final;
       virtual int evaluateJacobian() override final;
 
       virtual Model::ConfigurationChecks verify() const override final;
@@ -123,69 +154,9 @@ namespace GridKit
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
       void setDerivedParams();
-      void terminalCurrent1(ScalarT& Ir, ScalarT& Ii);
-      void terminalCurrent2(ScalarT& Ir, ScalarT& Ii);
-
-      static __attribute__((always_inline)) inline void addAdmittanceContribution(const RealT   G,
-                                                                                  const RealT   B,
-                                                                                  const ScalarT Vr,
-                                                                                  const ScalarT Vi,
-                                                                                  ScalarT&      Ir,
-                                                                                  ScalarT&      Ii);
-
-      static __attribute__((always_inline)) inline void evaluateAdmittanceBlock(const RealT    G,
-                                                                                const RealT    B,
-                                                                                const ScalarT* wb,
-                                                                                ScalarT*       h);
-
-      ScalarT& Vr1()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus1>()->Vr();
-      }
-
-      ScalarT& Vi1()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus1>()->Vi();
-      }
-
-      ScalarT& Ir1()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus1>()->Ir();
-      }
-
-      ScalarT& Ii1()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus1>()->Ii();
-      }
-
-      ScalarT& Vr2()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus2>()->Vr();
-      }
-
-      ScalarT& Vi2()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus2>()->Vi();
-      }
-
-      ScalarT& Ir2()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus2>()->Ir();
-      }
-
-      ScalarT& Ii2()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus2>()->Ii();
-      }
 
     public:
-      __attribute__((always_inline)) inline int evaluateBusResidual11(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual12(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual21(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual22(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:

@@ -256,7 +256,7 @@ int main()
   using Variable               = GenrouInternalVariables;
   const auto      omega_index  = static_cast<index_type>(Variable::OMEGA);
   const real_type omega_ref    = std::sqrt(1.0 + 0.5 * 0.1 / 3.0) - 1.0;
-  success                     *= std::hypot(bus10.Vr(), bus10.Vi()) < 1e-3;
+  success                      *= std::hypot(bus10.y().getData()[0], bus10.y().getData()[1]) < 1e-3;
   success                     *= isEqual(gen10.y().getData()[omega_index], omega_ref, 5e-5);
 
   // Clear fault and run until t = 10s.
@@ -266,7 +266,7 @@ int main()
   real_type stop = static_cast<real_type>(clock());
 
   // Voltage should recover to within 2% of its initial magnitude.
-  const real_type voltage  = std::hypot(bus10.Vr(), bus10.Vi());
+  const real_type voltage  = std::hypot(bus10.y().getData()[0], bus10.y().getData()[1]);
   success                 *= std::abs(voltage - 1.0) < 0.02;
 
   fileout.close();

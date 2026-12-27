@@ -74,13 +74,17 @@ namespace GridKit
       monitor_       = std::make_unique<MonitorT>("Bus", data.name, data.monitored_variables);
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::Vr, [this]
-                    { return Vr(); });
+                    { return this->getVoltage().first; });
       monitor_->set(Variable::Vi, [this]
-                    { return Vi(); });
+                    { return this->getVoltage().second; });
       monitor_->set(Variable::Vm, [this]
-                    { return std::sqrt(Vr() * Vr() + Vi() * Vi()); });
+                    {
+                      const auto [vr, vi] = this->getVoltage();
+                      return std::sqrt(vr * vr + vi * vi); });
       monitor_->set(Variable::Va, [this]
-                    { return std::atan2(Vi(), Vr()); });
+                    {
+                      const auto [vr, vi] = this->getVoltage();
+                      return std::atan2(vi, vr); });
     }
 
     template <typename scalar_type, typename index_type>
@@ -109,16 +113,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int BusInfinite<scalar_type, index_type>::allocate()
     {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<std::size_t>(size_);
+      this->allocateVectors();
 
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      allocated_ = true;
+      h_[0] = 0.0;
+      h_[1] = 0.0;
       return 0;
     }
 
@@ -155,26 +153,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int BusInfinite<scalar_type, index_type>::initialize()
     {
+      h_[0] = 0.0;
+      h_[1] = 0.0;
       return 0;
     }
 
-    /*!
-     * @brief Reset slack currents to zero.
-     *
-     * Infinite bus does not compute residuals, so here we just reset
-     * current values to zero. Components connected to the infinite bus
-     * will add their currents to Ir_ and Ii_. The resultant will be slack
-     * current that the infinite bus has to pick up.
-     *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
-     *
-     */
+    /// This bus has no local equations.
     template <typename scalar_type, typename index_type>
     int BusInfinite<scalar_type, index_type>::evaluateResidual()
     {
-      Ir_ = 0.0;
-      Ii_ = 0.0;
       return 0;
     }
 

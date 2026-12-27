@@ -257,8 +257,10 @@ namespace GridKit
               const IdxT  bus_id    = flat.getBusId(bus_index);
               const BusT* flat_bus  = flat.getBus(bus_id);
               const BusT* bus       = hierarchical.getBus(bus_id);
-              success              *= isEqual(bus->Vr(), flat_bus->Vr(), voltage_tol);
-              success              *= isEqual(bus->Vi(), flat_bus->Vi(), voltage_tol);
+              const auto [vr, vi]            = bus->getVoltage();
+              const auto [flat_vr, flat_vi]  = flat_bus->getVoltage();
+              success                       *= isEqual(vr, flat_vr, voltage_tol);
+              success                       *= isEqual(vi, flat_vi, voltage_tol);
             }
 
             const RealT state_tol = 100 * relative_tol;

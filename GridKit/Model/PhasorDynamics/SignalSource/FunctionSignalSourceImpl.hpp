@@ -15,8 +15,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     FunctionSignalSource<scalar_type, index_type>::FunctionSignalSource(const ModelDataT& data)
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<FunctionSignalSourceInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<FunctionSignalSourceExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<FunctionSignalSourceCouplingTerms>());
+
       initializeParameters(data);
-      size_ = 0;
     }
 
     template <typename scalar_type, typename index_type>
@@ -85,6 +88,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int FunctionSignalSource<scalar_type, index_type>::allocate()
     {
+      this->allocateVectors();
+
       using SignalOut = FunctionSignalSourceSignalOutputs;
 
       if (auto sr_port = ports_.out[SignalOut::sr])
@@ -96,7 +101,6 @@ namespace GridKit
         si_port.link(&s_imag_, &si_index_);
       }
 
-      allocated_ = true;
       return 0;
     }
 

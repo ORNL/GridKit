@@ -101,19 +101,20 @@ namespace GridKit
         success *= (bus.verify().passed());
 
         // Voltage is read straight from the signals, no evaluation needed
-        success *= isEqual(bus.Vr(), Vr);
-        success *= isEqual(bus.Vi(), Vi);
-        success *= (&bus.Vr() == &Vr);
-        success *= (&bus.Vi() == &Vi);
+        const auto [vr, vi]  = bus.getVoltage();
+        success             *= isEqual(vr, Vr);
+        success             *= isEqual(vi, Vi);
+        success             *= (&vr == &Vr);
+        success             *= (&vi == &Vi);
 
         // Voltage follows the signals
         Vr       = 1.17;
         Vi       = 0.41;
-        success *= isEqual(bus.Vr(), 1.17);
-        success *= isEqual(bus.Vi(), 0.41);
+        success  *= isEqual(vr, 1.17);
+        success  *= isEqual(vi, 0.41);
         bus.evaluateResidual();
-        success *= isEqual(bus.Vr(), 1.17);
-        success *= isEqual(bus.Vi(), 0.41);
+        success *= isEqual(vr, 1.17);
+        success *= isEqual(vi, 0.41);
 
         // Reading an unconnected voltage inlet is an error, never a default value
         BusT plain;
@@ -123,7 +124,7 @@ namespace GridKit
         bool threw  = false;
         try
         {
-          [[maybe_unused]] const auto& v = plain.Vr();
+          [[maybe_unused]] const auto& v = plain.getVoltage();
         }
         catch (const std::runtime_error&)
         {
@@ -168,23 +169,19 @@ namespace GridKit
         success *= (bus.verify().passed());
         success *= ir_node.linked();
         success *= ii_node.linked();
-        success *= (ir_node.getVariableIndex() == INVALID_INDEX<IdxT>);
-        success *= (ii_node.getVariableIndex() == INVALID_INDEX<IdxT>);
+        success *= (ir_node.getSignalIndex() == INVALID_INDEX<IdxT>);
+        success *= (ii_node.getSignalIndex() == INVALID_INDEX<IdxT>);
 
         bus.evaluateResidual();
         success *= isEqual(ir_node.read(), 0.0);
         success *= isEqual(ii_node.read(), 0.0);
 
-        // Two attached components add their injections
-        bus.Ir() += -3.7;
-        bus.Ii() += 2.4;
-        bus.Ir() += 1.3;
-        bus.Ii() += -0.8;
-        success  *= isEqual(ir_node.read(), -2.4);
-        success  *= isEqual(ii_node.read(), 1.6);
-
-        // Re-evaluating resets the sums
+        bus.getCouplingResidual() = {-2.4, 1.6};
         bus.evaluateResidual();
+        success *= isEqual(ir_node.read(), -2.4);
+        success *= isEqual(ii_node.read(), 1.6);
+
+        bus.initialize();
         success *= isEqual(ir_node.read(), 0.0);
         success *= isEqual(ii_node.read(), 0.0);
 
@@ -261,16 +258,17 @@ namespace GridKit
         bus.evaluateResidual();
         bus.evaluateJacobian();
 
-        success *= isEqual(bus.Vr().getValue(), 0.93);
-        success *= isEqual(bus.Vi().getValue(), -0.27);
+        const auto [vr, vi]  = bus.getVoltage();
+        success             *= isEqual(vr.getValue(), 0.93);
+        success             *= isEqual(vi.getValue(), -0.27);
 
         VariableT::DependencyMap expected_vr{{vr_var_number, 1.0}};
         VariableT::DependencyMap expected_vi{{vi_var_number, 1.0}};
-        success *= isEqual(bus.Vr().getDependencies(), expected_vr);
-        success *= isEqual(bus.Vi().getDependencies(), expected_vi);
+        success *= isEqual(vr.getDependencies(), expected_vr);
+        success *= isEqual(vi.getDependencies(), expected_vi);
 
         // A component injection depending on the bus voltage propagates
-        bus.Ir() += 2.0 * bus.Vr();
+        bus.getCouplingResidual()[0] = 2.0 * vr;
         VariableT::DependencyMap expected_ir{{vr_var_number, 2.0}};
         success *= isEqual(bus.Ir().getDependencies(), expected_ir);
 

@@ -13,9 +13,8 @@ The bus stores no voltage of its own and has no unknowns and no equations.
   voltage inlet is not connected or not linked, or if a
   connected outlet is not linked. Reading the voltage through an unlinked inlet
   throws. No default voltage is ever used.
-- The current sums are complete only after all attached components have
-  evaluated their residuals. Consumers of `ir` and `ii` must be evaluated
-  after them.
+- Devices add their currents during `scatter()` before any bus reads the
+  completed `ir` and `ii` signals.
 - Current entering the bus has positive sign.
 
 ## Model Parameters
@@ -60,7 +59,7 @@ I_i &= \sum_{d \in \mathcal{D}} I_{i,d}
 ```
 
 where $\mathcal{D}$ is the set of devices attached directly to the bus.
-`Vr()` and `Vi()` return the connected signal value by reference.
+`getVoltage()` returns references to both connected voltage signals.
 
 ## Initialization
 
@@ -74,5 +73,5 @@ Same as `Bus`.
 ## Testing
 
 Unit tests in `tests/UnitTests/PhasorDynamics/BusSignalVoltageInTests.hpp`
-cover construction, voltage inputs, current output accumulation and reset,
+cover construction, voltage inputs, current output linking and reset,
 verification of unlinked inputs, and dependency-tracking derivatives.

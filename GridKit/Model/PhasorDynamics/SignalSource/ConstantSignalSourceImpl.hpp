@@ -18,8 +18,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     ConstantSignalSource<scalar_type, index_type>::ConstantSignalSource(const ModelDataT& data)
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<ConstantSignalSourceInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<ConstantSignalSourceExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<ConstantSignalSourceCouplingTerms>());
+
       initializeParameters(data);
-      size_ = 0;
     }
 
     template <typename scalar_type, typename index_type>
@@ -63,6 +66,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int ConstantSignalSource<scalar_type, index_type>::allocate()
     {
+      this->allocateVectors();
+
       using SignalOut = ConstantSignalSourceSignalOutputs;
 
       if (auto sr_port = ports_.out.template get<SignalOut::sr>())
@@ -74,7 +79,6 @@ namespace GridKit
         si_port.link(&s_imag_, &si_index_);
       }
 
-      allocated_ = true;
       return 0;
     }
 

@@ -49,8 +49,8 @@ namespace GridKit
         bus = new BusT();
         bus->allocate();
         bus->initialize();
-        success *= isEqual(bus->Vr(), 0.0);
-        success *= isEqual(bus->Vi(), 0.0);
+        success *= isEqual(bus->y().getData()[0], 0.0);
+        success *= isEqual(bus->y().getData()[1], 0.0);
         success *= (bus->size() == 2);
         success *= (bus->BusType() == BusTypeT::SIGNAL_VOLTAGE_OUT);
         delete bus;
@@ -58,8 +58,8 @@ namespace GridKit
         bus = new BusT(Vr, Vi);
         bus->allocate();
         bus->initialize();
-        success *= isEqual(bus->Vr(), Vr);
-        success *= isEqual(bus->Vi(), Vi);
+        success *= isEqual(bus->y().getData()[0], Vr);
+        success *= isEqual(bus->y().getData()[1], Vi);
         delete bus;
 
         bus = nullptr;
@@ -110,12 +110,12 @@ namespace GridKit
         success *= vi_node.linked();
         success *= isEqual(vr_node.read(), Vr);
         success *= isEqual(vi_node.read(), Vi);
-        success *= (vr_node.getVariableIndex() == vr_index);
-        success *= (vi_node.getVariableIndex() == vi_index);
+        success *= (vr_node.getSignalIndex() == vr_index);
+        success *= (vi_node.getSignalIndex() == vi_index);
 
         // Signal follows the live bus voltage
-        bus.Vr()  = 1.17;
-        bus.Vi()  = 0.41;
+        bus.y().getData()[0]  = 1.17;
+        bus.y().getData()[1]  = 0.41;
         success  *= isEqual(vr_node.read(), 1.17);
         success  *= isEqual(vi_node.read(), 0.41);
 
@@ -162,12 +162,6 @@ namespace GridKit
         success *= isEqual(bus.Ii(), Ii);
         success *= isEqual(bus.getResidual().getData()[0], Ir);
         success *= isEqual(bus.getResidual().getData()[1], Ii);
-
-        // A device attached to the bus adds its current after the bus residual
-        bus.Ir() += 1.3;
-        bus.Ii() += -0.8;
-        success  *= isEqual(bus.Ir(), Ir + 1.3);
-        success  *= isEqual(bus.Ii(), Ii - 0.8);
 
         // Re-evaluating resets and re-reads the signals
         Ir = 0.55;

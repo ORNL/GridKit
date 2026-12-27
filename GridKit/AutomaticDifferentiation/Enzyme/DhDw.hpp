@@ -1,5 +1,5 @@
 /**
- * @file DhDwb.hpp
+ * @file DhDw.hpp
  * @author Nicholson Koukpaizan (koukpaizannk@ornl.gov)
  *
  */
@@ -18,13 +18,13 @@ namespace GridKit
     namespace Sparse
     {
       /**
-       * @brief Enzyme automatic differentiation Jacobian evaluator: dh/dwb
+       * @brief Enzyme automatic differentiation Jacobian evaluator: dh/dw
        *
        * @tparam ModelT - model type
        * @tparam MemberFunctions - member function parameter key
        */
       template <typename ModelT, MemberFunctions function>
-      struct DhDwb
+      struct DhDw
       {
         using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
         using IdxT    = typename GridKit::Model::EvaluatorTraits<ModelT>::IdxT;
@@ -38,7 +38,7 @@ namespace GridKit
          * @param[in] var_indices - Global variable indices
          * @param[in] y - Internal variables
          * @param[in] yp - Internal variable derivatives
-         * @param[in] wb - Bus variables
+         * @param[in] w - External inputs
          * @param[out] rows - Row indices
          * @param[out] cols - Column indices
          * @param[out] vals - Values
@@ -51,7 +51,7 @@ namespace GridKit
                          const IdxT*    var_indices,
                          const ScalarT* y,
                          const ScalarT* yp,
-                         const ScalarT* wb,
+                         const ScalarT* w,
                          IdxT*          rows,
                          IdxT*          cols,
                          RealT*         vals,
@@ -63,8 +63,8 @@ namespace GridKit
             {
               // Sparse storage. @see LowerSparseStorage.hpp
               ScalarT* output   = __enzyme_todense<ScalarT*>((void*) ident_load<ScalarT, IdxT>,
-                                                           (void*) ident_store<ScalarT, IdxT>,
-                                                           var_i);
+                                                             (void*) ident_store<ScalarT, IdxT>,
+                                                             var_i);
               ScalarT* d_output = __enzyme_todense<ScalarT*>((void*) sparse_load<ScalarT, IdxT>,
                                                              (void*) sparse_store<ScalarT, IdxT>,
                                                              var_i,
@@ -86,7 +86,7 @@ namespace GridKit
                                      enzyme_const,
                                      yp,
                                      enzyme_dup,
-                                     wb,
+                                     w,
                                      output, // Seed: column var_i of the identity
                                      enzyme_dupnoneed,
                                      (ScalarT*) 0x1, // Unneeded primal residual (dummy pointer)

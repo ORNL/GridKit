@@ -32,7 +32,6 @@ namespace GridKit
         V5,  ///< \f$v_5\f$ Lead-lag 1 output
         V6,  ///< \f$v_6\f$ Lead-lag 2 output
         V7,  ///< \f$v_7\f$ Unlimited stabilizer signal
-        VSS, ///< \f$V_{\mathrm{ss}}\f$ Limited stabilizer signal and model output
       };
 
       /// External variables of an `Ieeest`.
@@ -41,29 +40,35 @@ namespace GridKit
         U, ///< \f$u\f$ Stabilizer input signal
       };
 
+      enum class IeeestCouplingTerms : size_t
+      {
+        VSS, ///< \f$V_{\mathrm{ss}}\f$ Limited stabilizer signal and model output
+      };
+
       template <typename scalar_type, typename index_type>
       class Ieeest : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::time_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
         using Component<scalar_type, index_type>::J_cols_buffer_;
         using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::residual_indices_;
-        using Component<scalar_type, index_type>::allocated_;
 
       private:
         using ScalarT        = scalar_type;
@@ -74,8 +79,24 @@ namespace GridKit
         using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
         using MonitorT       = Model::VariableMonitor<Ieeest, IeeestData>;
 
+        static constexpr auto X1 = static_cast<size_t>(IeeestInternalVariables::X1);
+        static constexpr auto X2 = static_cast<size_t>(IeeestInternalVariables::X2);
+        static constexpr auto X3 = static_cast<size_t>(IeeestInternalVariables::X3);
+        static constexpr auto X4 = static_cast<size_t>(IeeestInternalVariables::X4);
+        static constexpr auto X5 = static_cast<size_t>(IeeestInternalVariables::X5);
+        static constexpr auto X6 = static_cast<size_t>(IeeestInternalVariables::X6);
+        static constexpr auto X7 = static_cast<size_t>(IeeestInternalVariables::X7);
+        static constexpr auto V4 = static_cast<size_t>(IeeestInternalVariables::V4);
+        static constexpr auto V5 = static_cast<size_t>(IeeestInternalVariables::V5);
+        static constexpr auto V6 = static_cast<size_t>(IeeestInternalVariables::V6);
+        static constexpr auto V7 = static_cast<size_t>(IeeestInternalVariables::V7);
+
+        static constexpr auto U = static_cast<size_t>(IeeestExternalVariables::U);
+
+        static constexpr auto VSS = static_cast<size_t>(IeeestCouplingTerms::VSS);
+
       public:
-        Ieeest(const ModelDataT& data);
+        explicit Ieeest(const ModelDataT& data);
         ~Ieeest();
 
         int setGridKitComponentID(IdxT) override final;
@@ -83,6 +104,7 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+        void gather() override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
@@ -98,6 +120,11 @@ namespace GridKit
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT*,
+            const ScalarT*,
+            const ScalarT*,
+            ScalarT*);
+
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
             const ScalarT*,
             const ScalarT*,
             const ScalarT*,

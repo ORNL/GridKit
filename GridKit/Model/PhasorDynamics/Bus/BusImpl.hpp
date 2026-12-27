@@ -75,13 +75,17 @@ namespace GridKit
       monitor_       = std::make_unique<MonitorT>("Bus", data.name, data.monitored_variables);
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::Vr, [this]
-                    { return Vr(); });
+                    { return this->getVoltage().first; });
       monitor_->set(Variable::Vi, [this]
-                    { return Vi(); });
+                    { return this->getVoltage().second; });
       monitor_->set(Variable::Vm, [this]
-                    { return std::sqrt(Vr() * Vr() + Vi() * Vi()); });
+                    {
+                      const auto [vr, vi] = this->getVoltage();
+                      return std::sqrt(vr * vr + vi * vi); });
       monitor_->set(Variable::Va, [this]
-                    { return std::atan2(Vi(), Vr()); });
+                    {
+                      const auto [vr, vi] = this->getVoltage();
+                      return std::atan2(vi, vr); });
     }
 
     template <typename scalar_type, typename index_type>
@@ -110,25 +114,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::allocate()
     {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      size_t size = static_cast<size_t>(size_);
-
-      tag_.resize(size);
-
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      // Default variable and residual index mapping to local index
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      allocated_ = true;
+      this->allocateVectors();
       return 0;
     }
 
@@ -225,19 +211,16 @@ namespace GridKit
     }
 
     /*!
-     * @brief Reset the current balance to the fault current.
-     *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
-     *
+     * @brief Set the local current balance to the fault current.
      */
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::evaluateResidual()
     {
-      auto* f = f_.getData();
+      const auto* y = y_.getData();
+      auto*       f = f_.getData();
 
-      f[0] = -(fault_g_ * Vr() - fault_b_ * Vi());
-      f[1] = -(fault_b_ * Vr() + fault_g_ * Vi());
+      f[0] = -(fault_g_ * y[0] - fault_b_ * y[1]);
+      f[1] = -(fault_b_ * y[0] + fault_g_ * y[1]);
       f_.setDataUpdated();
       return 0;
     }

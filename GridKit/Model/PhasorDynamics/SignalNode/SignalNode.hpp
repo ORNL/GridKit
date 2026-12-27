@@ -2,7 +2,6 @@
 
 #include <cassert>
 
-#include <GridKit/Constants.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeData.hpp>
 #include <GridKit/ScalarTraits.hpp>
 
@@ -64,16 +63,16 @@ namespace GridKit
       }
 
       [[gnu::always_inline]]
-      void link(ScalarT* signal_in, IdxT* global_index) noexcept
+      void link(ScalarT* signal, IdxT* index) noexcept
       {
-        signal_         = signal_in;
-        variable_index_ = global_index;
+        signal_ = signal;
+        index_  = index;
       }
 
       [[gnu::always_inline]]
       bool linked() const noexcept
       {
-        return (signal_) && (variable_index_);
+        return signal_ && index_;
       }
 
       [[gnu::always_inline]]
@@ -83,11 +82,12 @@ namespace GridKit
         return *signal_;
       }
 
+      /// Assembly index of the signal, or INVALID_INDEX for a prescribed value.
       [[gnu::always_inline]]
-      IdxT getVariableIndex() const noexcept
+      IdxT getSignalIndex() const noexcept
       {
-        assert(variable_index_);
-        return *variable_index_;
+        assert(linked());
+        return *index_;
       }
 
       [[gnu::always_inline]]
@@ -100,7 +100,7 @@ namespace GridKit
     private:
       ScalarT* signal_{nullptr};
       IdxT     signal_id_{0};
-      IdxT*    variable_index_{nullptr};
+      IdxT*    index_{nullptr};
       bool     assigned_{false};
     };
 

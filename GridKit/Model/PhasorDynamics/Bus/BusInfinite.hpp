@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <array>
+
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 
 namespace GridKit
@@ -22,11 +24,8 @@ namespace GridKit
       using BusBase<scalar_type, index_type>::y_;
       using BusBase<scalar_type, index_type>::yp_;
       using BusBase<scalar_type, index_type>::f_;
-      using BusBase<scalar_type, index_type>::variable_indices_;
-      using BusBase<scalar_type, index_type>::residual_indices_;
       using BusBase<scalar_type, index_type>::coo_jac_;
       using BusBase<scalar_type, index_type>::monitor_;
-      using BusBase<scalar_type, index_type>::allocated_;
 
     private:
       using ScalarT    = scalar_type;
@@ -56,51 +55,47 @@ namespace GridKit
         return BusTypeT::SLACK;
       }
 
-      ScalarT& Vr() override
+      std::pair<const ScalarT&, const ScalarT&> getVoltage() const override
       {
-        return Vr_;
+        return {Vr_, Vi_};
       }
 
-      const ScalarT& Vr() const override
+      void setVoltage(ScalarT vr, ScalarT vi)
       {
-        return Vr_;
+        Vr_ = vr;
+        Vi_ = vi;
       }
 
-      ScalarT& Vi() override
+      /// Current outputs of this bus, which has no solver equations.
+      std::array<ScalarT, 2>& getCouplingResidual()
       {
-        return Vi_;
-      }
-
-      const ScalarT& Vi() const override
-      {
-        return Vi_;
+        return h_;
       }
 
       ScalarT& Ir() override
       {
-        return Ir_;
+        return h_[0];
       }
 
       const ScalarT& Ir() const override
       {
-        return Ir_;
+        return h_[0];
       }
 
       ScalarT& Ii() override
       {
-        return Ii_;
+        return h_[1];
       }
 
       const ScalarT& Ii() const override
       {
-        return Ii_;
+        return h_[1];
       }
 
     private:
       ScalarT Vr_{0.0};
       ScalarT Vi_{0.0};
-      ScalarT Ir_{0.0};
-      ScalarT Ii_{0.0};
+      std::array<ScalarT, 2> h_{};
 
       ScalarT VrB_{0.0};
       ScalarT ViB_{0.0};

@@ -10,6 +10,7 @@
 #include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
+#include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
 {
@@ -37,28 +38,28 @@ namespace GridKit
 
         // Create an infinite bus
         bus      = new PhasorDynamics::BusInfinite<ScalarT, IdxT>();
-        success *= isEqual(bus->Vr(), 0.0);
-        success *= isEqual(bus->Vi(), 0.0);
+        success  *= isEqual(bus->getVoltage().first, 0.0);
+        success  *= isEqual(bus->getVoltage().second, 0.0);
         delete bus;
 
         bus      = new PhasorDynamics::BusInfinite<ScalarT, IdxT>(Vr, Vi);
-        success *= isEqual(bus->Vr(), Vr);
-        success *= isEqual(bus->Vi(), Vi);
+        success  *= isEqual(bus->getVoltage().first, Vr);
+        success  *= isEqual(bus->getVoltage().second, Vi);
         delete bus;
 
         // Create an default bus
         bus = new PhasorDynamics::Bus<ScalarT, IdxT>();
         bus->allocate();
         bus->initialize();
-        success *= isEqual(bus->Vr(), 0.0);
-        success *= isEqual(bus->Vi(), 0.0);
+        success *= isEqual(bus->getVoltage().first, 0.0);
+        success *= isEqual(bus->getVoltage().second, 0.0);
         delete bus;
 
         bus = new PhasorDynamics::Bus<ScalarT, IdxT>(Vr, Vi);
         bus->allocate();
         bus->initialize();
-        success *= isEqual(bus->Vr(), Vr);
-        success *= isEqual(bus->Vi(), Vi);
+        success *= isEqual(bus->getVoltage().first, Vr);
+        success *= isEqual(bus->getVoltage().second, Vi);
         delete bus;
 
         bus = nullptr;
@@ -73,31 +74,20 @@ namespace GridKit
 
         ScalarT Vr{1.0};
         ScalarT Vi{2.0};
-        ScalarT Ir{1.0};
-        ScalarT Ii{2.0};
 
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus_inf;
-        bus_inf.Ir()  = Ir;
-        success      *= isEqual(bus_inf.Ir(), Ir);
-        bus_inf.Ii()  = Ii;
-        success      *= isEqual(bus_inf.Ii(), Ii);
-
+        bus_inf.initialize();
+        bus_inf.getCouplingResidual() = {1.0, 2.0};
         bus_inf.evaluateResidual();
-        success *= isEqual(bus_inf.Ir(), 0.0);
-        success *= isEqual(bus_inf.Ii(), 0.0);
+        success *= isEqual(bus_inf.Ir(), 1.0);
+        success *= isEqual(bus_inf.Ii(), 2.0);
 
         PhasorDynamics::Bus<ScalarT, IdxT> bus(Vr, Vi);
         bus.allocate();
         bus.initialize();
-        success *= isEqual(bus.Vr(), Vr);
-        success *= isEqual(bus.Vi(), Vi);
-
-        bus.Ir()  = Ir;
-        success  *= isEqual(bus.Ir(), Ir);
-        bus.Ii()  = Ii;
-        success  *= isEqual(bus.Ii(), Ii);
-        bus.getResidual().setDataUpdated();
-
+        success *= isEqual(bus.getVoltage().first, Vr);
+        success *= isEqual(bus.getVoltage().second, Vi);
+        bus.getResidual().setToConst(1.0);
         bus.evaluateResidual();
         success *= isEqual(bus.Ir(), 0.0);
         success *= isEqual(bus.Ii(), 0.0);

@@ -38,8 +38,6 @@ namespace GridKit
       TE,     ///< \f$T_e\f$
       ID,     ///< \f$I_d\f$
       IQ,     ///< \f$I_q\f$
-      IR,     ///< \f$I_r\f$
-      II,     ///< \f$I_i\f$
     };
 
     /// External variables of a `Genrou`
@@ -51,41 +49,71 @@ namespace GridKit
       EFD, ///< \f$E_{fd}\f$
     };
 
+    enum class GenrouCouplingTerms : size_t
+    {
+      IR,
+      II,
+    };
+
     template <typename scalar_type, typename index_type>
     class Genrou : public Component<scalar_type, index_type>
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
+      using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::time_;
+      using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
-      using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::ws_;
-      using Component<scalar_type, index_type>::ws_indices_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::y_indices_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::f_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
       using Component<scalar_type, index_type>::freq_system_base_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::residual_indices_;
-      using Component<scalar_type, index_type>::allocated_;
 
     private:
       using ScalarT        = scalar_type;
       using IdxT           = index_type;
       using RealT          = typename Component<ScalarT, IdxT>::RealT;
-      using BusT           = BusBase<ScalarT, IdxT>;
       using ModelDataT     = GenrouData<RealT, IdxT>;
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
       using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
       using MonitorT       = Model::VariableMonitor<Genrou, GenrouData>;
+
+      static constexpr auto DELTA  = static_cast<size_t>(GenrouInternalVariables::DELTA);
+      static constexpr auto OMEGA  = static_cast<size_t>(GenrouInternalVariables::OMEGA);
+      static constexpr auto EPQ    = static_cast<size_t>(GenrouInternalVariables::EPQ);
+      static constexpr auto PSIPD  = static_cast<size_t>(GenrouInternalVariables::PSIPD);
+      static constexpr auto PSIPQ  = static_cast<size_t>(GenrouInternalVariables::PSIPQ);
+      static constexpr auto EPD    = static_cast<size_t>(GenrouInternalVariables::EPD);
+      static constexpr auto PSIPPQ = static_cast<size_t>(GenrouInternalVariables::PSIPPQ);
+      static constexpr auto PSIPPD = static_cast<size_t>(GenrouInternalVariables::PSIPPD);
+      static constexpr auto PSIPP  = static_cast<size_t>(GenrouInternalVariables::PSIPP);
+      static constexpr auto KSAT   = static_cast<size_t>(GenrouInternalVariables::KSAT);
+      static constexpr auto VD     = static_cast<size_t>(GenrouInternalVariables::VD);
+      static constexpr auto VQ     = static_cast<size_t>(GenrouInternalVariables::VQ);
+      static constexpr auto TE     = static_cast<size_t>(GenrouInternalVariables::TE);
+      static constexpr auto ID     = static_cast<size_t>(GenrouInternalVariables::ID);
+      static constexpr auto IQ     = static_cast<size_t>(GenrouInternalVariables::IQ);
+
+      static constexpr auto VR  = static_cast<size_t>(GenrouExternalVariables::VR);
+      static constexpr auto VI  = static_cast<size_t>(GenrouExternalVariables::VI);
+      static constexpr auto PM  = static_cast<size_t>(GenrouExternalVariables::PM);
+      static constexpr auto EFD = static_cast<size_t>(GenrouExternalVariables::EFD);
+
+      static constexpr auto IR = static_cast<size_t>(GenrouCouplingTerms::IR);
+      static constexpr auto II = static_cast<size_t>(GenrouCouplingTerms::II);
 
     public:
       explicit Genrou(const ModelDataT& data);
@@ -107,7 +135,9 @@ namespace GridKit
       int initialize() override final;
       int tagDifferentiable() override final;
       int setAbsoluteTolerance(RealT) override final;
+      void gather() override final;
       int evaluateResidual() override final;
+      void scatter() override final;
 
       Model::ConfigurationChecks verify() const override final;
       int                        setSignalIndices() override final;
@@ -128,30 +158,10 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParams();
 
-      ScalarT& Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      ScalarT& Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      ScalarT& Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      ScalarT& Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
-
     public:
       __attribute__((always_inline)) inline int evaluateInternalResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:

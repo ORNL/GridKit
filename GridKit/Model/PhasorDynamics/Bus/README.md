@@ -1,8 +1,8 @@
 # Bus
 
-A bus owns the terminal voltage components $V_r$ and $V_i$ and the
-current-balance residuals. Each connected device adds its current injection
-after the bus resets the residuals to zero.
+A bus owns the voltage components $V_r$ and $V_i$ and the current
+balance residuals. The bus sets the residuals to the fault current.
+Devices then add their currents through their bus ports in order.
 
 ## Notes
 

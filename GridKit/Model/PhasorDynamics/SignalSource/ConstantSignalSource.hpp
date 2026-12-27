@@ -18,6 +18,10 @@ namespace GridKit
     {
     };
 
+    enum class ConstantSignalSourceCouplingTerms : size_t
+    {
+    };
+
     /**
      * @brief Constant signal source component
      *
@@ -29,7 +33,8 @@ namespace GridKit
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::allocated_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
 
     private:
       using ScalarT        = scalar_type;
@@ -40,7 +45,7 @@ namespace GridKit
       using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
 
     public:
-      ConstantSignalSource(const ModelDataT& data);
+      explicit ConstantSignalSource(const ModelDataT& data);
       ~ConstantSignalSource();
 
       int setGridKitComponentID(IdxT) override final;

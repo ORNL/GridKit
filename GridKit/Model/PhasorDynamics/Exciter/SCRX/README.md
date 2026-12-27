@@ -78,7 +78,6 @@ Symbol             | Units  | Description                                | Note
 $e_V$              | [p.u.] | Voltage-error signal before lead–lag block | Summing junction in Fig. 1
 $V_{\mathrm{LL}}$  | [p.u.] | Lead–lag output                            | Drives the limited exciter lag
 $M_{\mathrm{src}}$ | [p.u.] | Source multiplier                          | $E_T$ when $C_{\mathrm{sw}}=0$, 1 when $C_{\mathrm{sw}}=1$
-$E_{\mathrm{fd}}$  | [p.u.] | Field-voltage output                       | Output after source multiplier
 
 ### External Variables
 
@@ -131,14 +130,15 @@ Smooth functions include [`antiwindup`](../../../../CommonMath.md#antiwindup) an
 ```math
 \begin{aligned}
   0 &= -e_V + V_{\mathrm{ref}} + V_{\mathrm{uel}} + V_S + V_{\mathrm{oel}} - E_C \\
-  0 &= -M_{\mathrm{src}} + (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}} \\
-  0 &= -E_{\mathrm{fd}} + M_{\mathrm{src}}E_{\mathrm{fd}}'
+  0 &= -M_{\mathrm{src}} + (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}}
 \end{aligned}
 ```
 
 ### External Equations
 
-None.
+```math
+E_{\mathrm{fd}}=M_{\mathrm{src}}E_{\mathrm{fd}}'
+```
 
 ## Initialization
 

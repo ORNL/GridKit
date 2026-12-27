@@ -1,7 +1,7 @@
 # LoadZ
 
 Static constant-impedance load model. `LoadZ` owns terminal current states and
-adds their current contribution to the connected bus residual.
+writes their values to its external residual for the bus to sum.
 
 ## Model Parameters
 

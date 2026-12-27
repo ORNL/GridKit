@@ -195,7 +195,6 @@ $V_{\mathrm{LL}}$ | [p.u.] | Input lead–lag output                    |
 $V_{\mathrm{HV}}$ | [p.u.] | High-value gate output                   |
 $s_e$             | [p.u.] | Scaled-quadratic saturation contribution | $E_{\mathrm{fd}}'S_E(E_{\mathrm{fd}}')$
 $V_{\mathrm{FE}}$ | [p.u.] | Exciter feedback drive                   |
-$E_{\mathrm{fd}}$ | [p.u.] | Field-voltage output                     | Published through `efd`
 
 ### External Variables
 
@@ -294,16 +293,15 @@ of [Appendix A](#appendix-a-awmin).
   0 &=
     -V_{\mathrm{FE}}
     + K_E^{\mathrm{eff}} E_{\mathrm{fd}}'
-    + s_e \\
-  0 &=
-    -E_{\mathrm{fd}}
-    + (1 + s_{\mathrm{spd}}\omega)E_{\mathrm{fd}}'
+    + s_e
 \end{aligned}
 ```
 
 ### External Equations
 
-None.
+```math
+E_{\mathrm{fd}}=(1+s_{\mathrm{spd}}\omega)E_{\mathrm{fd}}'
+```
 
 ## Initialization
 

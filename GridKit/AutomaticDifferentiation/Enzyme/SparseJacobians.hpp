@@ -6,9 +6,8 @@
 
 #pragma once
 
-#include <GridKit/AutomaticDifferentiation/Enzyme/DfDwb.hpp>
-#include <GridKit/AutomaticDifferentiation/Enzyme/DfDws.hpp>
+#include <GridKit/AutomaticDifferentiation/Enzyme/DfDw.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/DfDy.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/DfDyp.hpp>
-#include <GridKit/AutomaticDifferentiation/Enzyme/DhDwb.hpp>
+#include <GridKit/AutomaticDifferentiation/Enzyme/DhDw.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/DhDy.hpp>

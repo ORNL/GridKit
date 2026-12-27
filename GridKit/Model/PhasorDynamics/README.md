@@ -3,6 +3,49 @@
 This directory contains an implementation of a system model using phasor
 dynamics.
 
+## Residual assembly
+
+Devices store `w_size_` external inputs in `w_`, including bus voltages and
+input signals. Each entry in `w_indices_` identifies the source variable
+for the Jacobian, or holds `INVALID_INDEX` when the input has no solver
+variable.
+
+Each device has one explicit constructor taking `const ModelDataT&`. Set
+`size_`, `w_size_`, and `h_size_` from the model's `InternalVariables`,
+`ExternalVariables`, and `CouplingTerms` enums with `Utilities::enum_size`.
+Use an empty enum for a zero-length vector. Then call `initializeParameters`,
+`setDerivedParams`, and `initializeMonitor` in that order where applicable.
+
+Use `y`, `yp`, `w`, `f`, `h` order when binding vectors and declaring local
+pointers. Declare only the pointers the function uses. Define fixed
+indices once in the model header as private `static constexpr` members in
+enum order. When two vectors share a name, qualify the index with the
+vector, as in `Y_IR` and `H_IR`.
+
+In the model Data file, list signal inputs before outputs and keep each
+manifest table in the same order as its enum.
+
+A branch has no internal equations. Its `BranchCouplingTerms` entries
+`IR1`, `II1`, `IR2`, and `II2` identify the two current pairs in `h_`.
+The branch adds each pair through its bus port in `scatter()`.
+
+The root system allocates contiguous vectors. `Component::bind()` binds
+devices and subsystems to their parent's storage. Inputs and coupling
+residuals have independent offsets and add no solver equations.
+
+`SystemModel::evaluateResidual()` runs three stages across the hierarchy.
+
+1. `gather()` reads each device's bus voltages and signals into its slice of `w_`.
+2. Each device's `evaluateResidual()` reads the gathered inputs and writes its
+   own `f_` and `h_`.
+3. `scatter()` adds the entries of `h_` through the connected ports in device
+   and port order. Buses that read current signals use the completed sums.
+
+When evaluating a device directly, call `gather()` before `evaluateResidual()`.
+Read `getCouplingResidual()` to inspect its contributions, or call `scatter()`
+to add them to the connected balances. Call the root's `allocate()` after
+changing connections.
+
 ## Modeling checklist
 
 In current GridKit architecture each component model is implemented in six

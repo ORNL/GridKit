@@ -1,7 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <memory>
+#include <numeric>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -20,6 +23,12 @@ namespace GridKit
   {
     using Log = ::GridKit::Utilities::Logger;
 
+    template <typename, typename>
+    class SystemModel;
+
+    template <typename, typename>
+    class BusPort;
+
     /*!
      * @brief BusBase model implementation base class.
      *
@@ -34,6 +43,7 @@ namespace GridKit
       using CsrMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using VectorT    = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
+      using IdxVectorT = LinearAlgebra::Vector<IdxT, IdxT>;
       using BusTypeT   = typename BusData<RealT, IdxT>::BusType;
       using MonitorT   = Model::VariableMonitor<BusBase, BusData>;
 
@@ -135,13 +145,11 @@ namespace GridKit
        */
       int bind(VectorT& y, VectorT& yp, VectorT& f, VectorT& abs_tol, IdxT offset)
       {
-        if (y.getSize() < offset + size_
-            || yp.getSize() < offset + size_
-            || f.getSize() < offset + size_
-            || abs_tol.getSize() < offset + size_)
+        const auto capacity = std::min({y.getSize(), yp.getSize(), f.getSize(), abs_tol.getSize()});
+        if (offset < 0 || size_ < 0 || offset > capacity || size_ > capacity - offset)
         {
-          Log::error() << "BusBase::bind - system vectors are smaller than "
-                       << "offset + size = " << offset + size_ << "\n";
+          Log::error() << "BusBase::bind - invalid system vector slice at offset "
+                       << offset << " with size " << size_ << "\n";
           return 1;
         }
 
@@ -150,8 +158,7 @@ namespace GridKit
         auto* f_data       = f.getData(memory::HOST);
         auto* abs_tol_data = abs_tol.getData(memory::HOST);
 
-        if (y_data == nullptr || yp_data == nullptr
-            || f_data == nullptr || abs_tol_data == nullptr)
+        if (capacity != 0 && (y_data == nullptr || yp_data == nullptr || f_data == nullptr || abs_tol_data == nullptr))
         {
           Log::error() << "BusBase::bind - system vector data is null or stale\n";
           return 1;
@@ -168,40 +175,44 @@ namespace GridKit
           return 1;
         }
 
+        // Rebinding may change the global row and column indices.
+        delete coo_jac_;
+        coo_jac_ = nullptr;
+
         allocated_ = true;
         return 0;
       }
 
       int setVariableIndex(IdxT local_index, IdxT global_index)
       {
-        variable_indices_[static_cast<size_t>(local_index)] = global_index;
+        y_indices_.getData()[local_index] = global_index;
         return 0;
       }
 
       IdxT& getVariableIndex(IdxT local_index)
       {
-        return variable_indices_[static_cast<size_t>(local_index)];
+        return y_indices_.getData()[local_index];
       }
 
-      const std::vector<IdxT>& getVariableIndices() const
+      const IdxVectorT& getVariableIndices() const
       {
-        return variable_indices_;
+        return y_indices_;
       }
 
       int setResidualIndex(IdxT local_index, IdxT global_index)
       {
-        residual_indices_[static_cast<size_t>(local_index)] = global_index;
+        f_indices_.getData()[local_index] = global_index;
         return 0;
       }
 
       IdxT& getResidualIndex(IdxT local_index)
       {
-        return residual_indices_[static_cast<size_t>(local_index)];
+        return f_indices_.getData()[local_index];
       }
 
-      const std::vector<IdxT>& getResidualIndices() const
+      const IdxVectorT& getResidualIndices() const
       {
-        return residual_indices_;
+        return f_indices_;
       }
 
       /// Pure virtual function, returns bus type (DEFAULT or SLACK).
@@ -230,10 +241,13 @@ namespace GridKit
         // No time to update in bus models
       }
 
-      virtual ScalarT&       Vr()       = 0;
-      virtual const ScalarT& Vr() const = 0;
-      virtual ScalarT&       Vi()       = 0;
-      virtual const ScalarT& Vi() const = 0;
+      /// Real and imaginary voltage at the connected bus.
+      virtual std::pair<const ScalarT&, const ScalarT&> getVoltage() const
+      {
+        const auto* y = y_.getData();
+        return {y[0], y[1]};
+      }
+
       virtual ScalarT&       Ir()       = 0;
       virtual const ScalarT& Ir() const = 0;
       virtual ScalarT&       Ii()       = 0;
@@ -261,24 +275,47 @@ namespace GridKit
 
       const Model::VariableMonitorBase* getMonitor() const override;
 
+    private:
+      friend class SystemModel<ScalarT, IdxT>;
+      friend class BusPort<ScalarT, IdxT>;
+
+      const SystemModel<ScalarT, IdxT>* parent_{nullptr};
+
     protected:
-      /**
-       * @brief Allocate this bus's state and residual vectors.
-       */
-      void allocateVectors(IdxT n)
+      void allocateVectors()
       {
-        y_.resize(n);
-        yp_.resize(n);
-        f_.resize(n);
-        abs_tol_.resize(n);
+        if (!allocated_)
+        {
+          y_.resize(size_);
+          yp_.resize(size_);
+          f_.resize(size_);
+          abs_tol_.resize(size_);
+        }
+
+        if (parent_ == nullptr)
+        {
+          y_indices_.resize(size_);
+          f_indices_.resize(size_);
+
+          auto* y_indices = y_indices_.getData();
+          auto* f_indices = f_indices_.getData();
+
+          std::iota(y_indices, y_indices + size_, IdxT{0});
+          std::iota(f_indices, f_indices + size_, IdxT{0});
+
+          y_indices_.setDataUpdated();
+          f_indices_.setDataUpdated();
+        }
+
+        tag_.resize(static_cast<size_t>(size_));
+        allocated_ = true;
       }
 
-      IdxT              size_{0};
-      IdxT              nnz_{0};
-      /// Global (system-level) variable indices
-      std::vector<IdxT> variable_indices_;
-      /// Global (system-level) residual indices
-      std::vector<IdxT> residual_indices_;
+      IdxT size_{0};
+      IdxT nnz_{0};
+
+      IdxVectorT y_indices_;
+      IdxVectorT f_indices_;
 
       VectorT           y_;
       VectorT           yp_;

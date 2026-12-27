@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <stdexcept>
 #include <utility>
 
@@ -22,22 +23,19 @@ namespace GridKit
      *
      * This is the mirror image of @ref BusSignalVoltageOut. The bus voltage
      * components _Vr_ and _Vi_ are read directly from signal inlets
-     * `vr` and `vi` whenever Vr() or Vi() is called; the bus stores no
+     * `vr` and `vi` on each call to getVoltage(). The bus stores no
      * voltage of its own and never modifies it. Both voltage inlets are
      * mandatory: verify() reports an error for an inlet that is not
      * connected to a linked signal, and reading the voltage through an
      * unlinked inlet throws. No default voltage is ever used. The bus has
      * no unknowns and no equations (size() == 0, like @ref BusInfinite).
-     * Components attached to the bus add their current injections to Ir()
-     * and Ii(); the resulting sums are published on signal outlets `ir`
-     * and `ii`.
+     * Devices add their currents to the balance that the bus publishes
+     * on signal outlets `ir` and `ii`.
      *
      * @note Signal ports have to be connected before allocate() is called, since
      *       the output signals are linked there.
      *
-     * @warning The current sums are complete only after all attached
-     *          components have evaluated their residuals. A consumer of the
-     *          `ir` and `ii` signals must be evaluated after them.
+     * @note SystemModel sums device currents before evaluating buses that read them.
      */
     template <typename scalar_type, typename index_type>
     class BusSignalVoltageIn : public BusBase<scalar_type, index_type>
@@ -45,11 +43,8 @@ namespace GridKit
       using BusBase<scalar_type, index_type>::bus_id_;
       using BusBase<scalar_type, index_type>::size_;
       using BusBase<scalar_type, index_type>::nnz_;
-      using BusBase<scalar_type, index_type>::variable_indices_;
-      using BusBase<scalar_type, index_type>::residual_indices_;
       using BusBase<scalar_type, index_type>::coo_jac_;
       using BusBase<scalar_type, index_type>::monitor_;
-      using BusBase<scalar_type, index_type>::allocated_;
 
     private:
       using ScalarT      = scalar_type;
@@ -84,55 +79,35 @@ namespace GridKit
         return BusTypeT::SIGNAL_VOLTAGE_IN;
       }
 
-      /**
-       * @brief Bus voltage, real component, read from the `vr` inlet.
-       *
-       * The BusBase interface requires a mutable reference, but the voltage
-       * is owned by the signal source. Callers must not write through it.
-       */
-      virtual ScalarT& Vr() override final
+      std::pair<const ScalarT&, const ScalarT&> getVoltage() const override final
       {
-        return const_cast<ScalarT&>(std::as_const(*this).Vr());
+        return {readVoltage<BusSignalInputs::vr>("vr"), readVoltage<BusSignalInputs::vi>("vi")};
       }
 
-      virtual const ScalarT& Vr() const override final
+      /// Current outputs of this bus, which has no solver equations.
+      std::array<ScalarT, 2>& getCouplingResidual()
       {
-        return readVoltage<BusSignalInputs::vr>("vr");
-      }
-
-      /**
-       * @brief Bus voltage, imaginary component, read from the `vi` inlet.
-       *
-       * See Vr() for the note on the mutable overload.
-       */
-      virtual ScalarT& Vi() override final
-      {
-        return const_cast<ScalarT&>(std::as_const(*this).Vi());
-      }
-
-      virtual const ScalarT& Vi() const override final
-      {
-        return readVoltage<BusSignalInputs::vi>("vi");
+        return h_;
       }
 
       virtual ScalarT& Ir() override final
       {
-        return Ir_;
+        return h_[0];
       }
 
       virtual const ScalarT& Ir() const override final
       {
-        return Ir_;
+        return h_[0];
       }
 
       virtual ScalarT& Ii() override final
       {
-        return Ii_;
+        return h_[1];
       }
 
       virtual const ScalarT& Ii() const override final
       {
-        return Ii_;
+        return h_[1];
       }
 
       SignalPortsT& getPorts()
@@ -160,8 +135,7 @@ namespace GridKit
         return port.readSignal();
       }
 
-      ScalarT Ir_{0.0};
-      ScalarT Ii_{0.0};
+      std::array<ScalarT, 2> h_{};
 
       /// Current sums are not system variables; the output signals carry no valid index.
       IdxT ir_index_{INVALID_INDEX<IdxT>};

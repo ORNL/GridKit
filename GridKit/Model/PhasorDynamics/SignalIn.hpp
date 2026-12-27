@@ -27,11 +27,11 @@ namespace GridKit
         return this->signal_node_->read();
       }
 
-      /// Retrieve the variable index of the connected signal node.
-      IdxT signalVariableIndex() const
+      /// Retrieve the assembly index of the connected signal node.
+      IdxT getSignalIndex() const
       {
         assert(this->connected());
-        return this->signal_node_->getVariableIndex();
+        return this->signal_node_->getSignalIndex();
       }
 
       /// Write a value to the connected signal node.

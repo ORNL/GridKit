@@ -26,11 +26,10 @@ namespace GridKit
       using BusBase<scalar_type, index_type>::f_;
       using BusBase<scalar_type, index_type>::tag_;
       using BusBase<scalar_type, index_type>::abs_tol_;
-      using BusBase<scalar_type, index_type>::variable_indices_;
-      using BusBase<scalar_type, index_type>::residual_indices_;
+      using BusBase<scalar_type, index_type>::y_indices_;
+      using BusBase<scalar_type, index_type>::f_indices_;
       using BusBase<scalar_type, index_type>::coo_jac_;
       using BusBase<scalar_type, index_type>::monitor_;
-      using BusBase<scalar_type, index_type>::allocated_;
 
     private:
       using ScalarT    = scalar_type;
@@ -59,26 +58,6 @@ namespace GridKit
       virtual BusTypeT BusType() const override final
       {
         return BusTypeT::DEFAULT;
-      }
-
-      ScalarT& Vr() override
-      {
-        return y_.getData()[0];
-      }
-
-      const ScalarT& Vr() const override
-      {
-        return y_.getData()[0];
-      }
-
-      ScalarT& Vi() override
-      {
-        return y_.getData()[1];
-      }
-
-      const ScalarT& Vi() const override
-      {
-        return y_.getData()[1];
       }
 
       ScalarT& Ir() override

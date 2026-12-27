@@ -98,8 +98,6 @@ $V_q$              | [p.u.] | Machine internal voltage, q-axis                  
 $T_\mathrm{e}$              | [p.u.] | Electrical torque                                                |
 $I_d$              | [p.u.] | Terminal current, d-axis                                         |
 $I_q$              | [p.u.] | Terminal current, q-axis                                         |
-$I_r$              | [p.u.] | Terminal current, real component on network reference frame      | Machine base
-$I_i$              | [p.u.] | Terminal current, imaginary component on network reference frame | Machine base
 
 ### External Variables
 
@@ -154,19 +152,23 @@ Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
   0 &= -V_d -\psi''_{q}(1+\omega)\\
   0 &= -V_q  +\psi''_{d}(1+\omega)\\
   0 &= -T_\mathrm{e} +(\psi''_{d} - I_dX''_d)I_q-(\psi''_{q} - I_qX''_d)I_d \\
-  0 &= -I_d + I_r \sin(\delta) - I_i \cos(\delta) \\
-  0 &= -I_q + I_r \cos(\delta) + I_i \sin(\delta) \\
-  0 &= -I_r + G (V_d \sin(\delta) + V_q \cos(\delta) - V_r) - B (-V_d \cos(\delta) + V_q \sin(\delta) - V_i) \\
-  0 &= -I_i + B (V_d \sin(\delta) + V_q \cos(\delta) - V_r) + G (-V_d \cos(\delta) + V_q \sin(\delta) - V_i)
+  0 &= -I_d + G \Delta V_d - B \Delta V_q \\
+  0 &= -I_q + B \Delta V_d + G \Delta V_q
 \end{aligned}
 ```
 
+Here $\Delta V_d=V_d-V_r\sin\delta+V_i\cos\delta$ and
+$\Delta V_q=V_q-V_r\cos\delta-V_i\sin\delta$.
+
 ### External Equations
 
-The terminal currents are added to the bus residuals on system base:
+The machine computes the network currents directly. The coupling terms
+`IR` and `II` carry their system-base values to the bus.
 
 ```math
 \begin{aligned}
+ I_r &= G(V_d\sin\delta+V_q\cos\delta-V_r)-B(-V_d\cos\delta+V_q\sin\delta-V_i) \\
+ I_i &= B(V_d\sin\delta+V_q\cos\delta-V_r)+G(-V_d\cos\delta+V_q\sin\delta-V_i) \\
 I_r^{\mathrm{bus}}
   &\leftarrow I_r^{\mathrm{bus}}
   + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} I_r \\

@@ -22,93 +22,97 @@ namespace GridKit
        * COO matrix.
        *
        * @pre allocate() has sized the model and Jacobian index maps.
-       * @pre evaluateResidual() has refreshed the current bus/signal values and
-       *      signal indices.
+       * @pre setSignalIndices() and evaluateResidual() have run at the current state.
        * @pre The containing solver has set the current integration coefficient
        *      and global variable/residual indices.
        */
       template <typename scalar_type, typename index_type>
       int Repca<scalar_type, index_type>::evaluateJacobian()
       {
-        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        using ModelT = Repca<ScalarT, IdxT>;
+        using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
+
+        const auto size   = static_cast<size_t>(size_);
+        const auto w_size = static_cast<size_t>(w_size_);
+        const auto h_size = static_cast<size_t>(h_size_);
 
         if (J_rows_buffer_ == nullptr)
         {
-          const auto size        = static_cast<size_t>(size_);
-          const auto bus_size    = static_cast<size_t>(bus->size());
-          const auto signal_size = static_cast<size_t>(ws_.getSize());
-          const auto buffer_size = 2 * size * size + size * bus_size + size * signal_size;
+          const auto buffer_size = 2 * size * size + size * w_size + h_size * size;
 
           J_rows_buffer_ = new IdxT[buffer_size];
           J_cols_buffer_ = new IdxT[buffer_size];
           J_vals_buffer_ = new RealT[buffer_size];
         }
 
-        using ModelT = GridKit::PhasorDynamics::Controller::Repca<scalar_type, index_type>;
-        using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
+        const auto* y  = y_.getData();
+        const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
+
+        const auto* y_indices = y_indices_.getData();
+        const auto* w_indices = w_indices_.getData();
+        const auto* f_indices = f_indices_.getData();
+        const auto* h_indices = h_indices_.getData();
 
         nnz_ = 0;
 
-        GridKit::Enzyme::Sparse::DfDy<ModelT, Fn::InternalResidualWithSignal>::eval(
+        GridKit::Enzyme::Sparse::DfDy<ModelT, Fn::InternalResidual>::eval(
             this,
-            static_cast<size_t>(f_.getSize()),
-            static_cast<size_t>(y_.getSize()),
-            this->getResidualIndices().data(),
-            this->getVariableIndices().data(),
-            y_.getData(),
-            yp_.getData(),
-            wb_.getData(),
-            ws_.getData(),
+            size,
+            size,
+            f_indices,
+            y_indices,
+            y,
+            yp,
+            w,
             J_rows_buffer_,
             J_cols_buffer_,
             J_vals_buffer_,
             nnz_);
 
-        GridKit::Enzyme::Sparse::DfDyp<ModelT, Fn::InternalResidualWithSignal>::eval(
+        GridKit::Enzyme::Sparse::DfDyp<ModelT, Fn::InternalResidual>::eval(
             this,
-            static_cast<size_t>(f_.getSize()),
-            static_cast<size_t>(y_.getSize()),
-            this->getResidualIndices().data(),
-            this->getVariableIndices().data(),
-            y_.getData(),
-            yp_.getData(),
-            wb_.getData(),
-            ws_.getData(),
+            size,
+            size,
+            f_indices,
+            y_indices,
+            y,
+            yp,
+            w,
             alpha_,
             J_rows_buffer_,
             J_cols_buffer_,
             J_vals_buffer_,
             nnz_);
 
-        GridKit::Enzyme::Sparse::DfDwb<ModelT, Fn::InternalResidualWithSignal>::eval(
+        GridKit::Enzyme::Sparse::DfDw<ModelT, Fn::InternalResidual>::eval(
             this,
-            static_cast<size_t>(f_.getSize()),
-            static_cast<size_t>(bus->size()),
-            this->getResidualIndices().data(),
-            bus->getVariableIndices().data(),
-            y_.getData(),
-            yp_.getData(),
-            wb_.getData(),
-            ws_.getData(),
+            size,
+            w_size,
+            f_indices,
+            w_indices,
+            y,
+            yp,
+            w,
             J_rows_buffer_,
             J_cols_buffer_,
             J_vals_buffer_,
             nnz_);
 
-        GridKit::Enzyme::Sparse::DfDws<ModelT, Fn::InternalResidualWithSignal>::eval(
+        GridKit::Enzyme::Sparse::DhDy<ModelT, Fn::CouplingResidual>::eval(
             this,
-            static_cast<size_t>(f_.getSize()),
-            static_cast<size_t>(ws_.getSize()),
-            this->getResidualIndices().data(),
-            ws_indices_.data(),
-            y_.getData(),
-            yp_.getData(),
-            wb_.getData(),
-            ws_.getData(),
+            h_size,
+            size,
+            h_indices,
+            y_indices,
+            y,
+            yp,
+            w,
             J_rows_buffer_,
             J_cols_buffer_,
             J_vals_buffer_,
             nnz_);
+
         this->constructCoo();
 
         return 0;

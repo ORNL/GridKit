@@ -66,12 +66,6 @@ Symbol | Units  | Description          | Note
 $P_\mathrm{v}$  | [p.u.] | Valve position       | Component base
 $x_\mathrm{turb}$ | [p.u.] | Turbine lead–lag state | Component base
 
-#### Algebraic
-
-Symbol          | Units  | Description                       | Note
-----------------|--------|-----------------------------------|-------
-$P_\mathrm{m}$           | [p.u.] | Mechanical-power output           | System base; read by the machine model
-
 ### External Variables
 
 #### Differential
@@ -111,16 +105,11 @@ For readability, define:
 \end{aligned}
 ```
 
-#### Algebraic
-
-```math
-0=-\dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m}
-  +P_\mathrm{t}-D_\mathrm{t}\omega
-```
-
 ### External Equations
 
-None.
+```math
+P_\mathrm{m}=\dfrac{T_\mathrm{rate}}{S_\mathrm{sys}}(P_\mathrm{t}-D_\mathrm{t}\omega)
+```
 
 ## Initialization
 

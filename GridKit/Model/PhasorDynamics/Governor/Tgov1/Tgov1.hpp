@@ -27,7 +27,6 @@ namespace GridKit
       {
         XTURB, ///< \f$x_{\mathrm{turb}}\f$ Turbine lead-lag state
         PV,    ///< \f$P_v\f$ Valve position
-        PM,    ///< \f$P_m\f$ Mechanical-power output
       };
 
       /// External variables of a `Tgov1`
@@ -37,30 +36,36 @@ namespace GridKit
         PREF,       ///< \f$P_\mathrm{ref}\f$ Governor reference
       };
 
+      enum class Tgov1CouplingTerms : size_t
+      {
+        PMECH, ///< \f$P_m\f$ Mechanical-power output
+      };
+
       template <typename scalar_type, typename index_type>
       class Tgov1 : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::time_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
         using Component<scalar_type, index_type>::J_cols_buffer_;
         using Component<scalar_type, index_type>::J_vals_buffer_;
         using Component<scalar_type, index_type>::va_system_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::residual_indices_;
-        using Component<scalar_type, index_type>::allocated_;
 
       private:
         using ScalarT        = scalar_type;
@@ -71,8 +76,16 @@ namespace GridKit
         using SignalNodeT    = SignalNodeSetT::SignalNodeT;
         using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
 
+        static constexpr auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
+        static constexpr auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);
+
+        static constexpr auto DELTAOMEGA = static_cast<size_t>(Tgov1ExternalVariables::DELTAOMEGA);
+        static constexpr auto PREF       = static_cast<size_t>(Tgov1ExternalVariables::PREF);
+
+        static constexpr auto PMECH = static_cast<size_t>(Tgov1CouplingTerms::PMECH);
+
       public:
-        Tgov1(const ModelDataT& data);
+        explicit Tgov1(const ModelDataT& data);
         ~Tgov1() = default;
 
         int setGridKitComponentID(IdxT) override final;
@@ -80,6 +93,7 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT) override final;
+        void gather() override final;
         int evaluateResidual() override final;
 
         Model::ConfigurationChecks verify() const override final;
@@ -95,7 +109,10 @@ namespace GridKit
 
       public:
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+            const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
       private:
         // Input parameters

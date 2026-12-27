@@ -41,7 +41,7 @@ namespace GridKit
         exciter->getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Ieeet1Buses::bus>().connect(&bus);
 
         success *= (exciter != nullptr);
-        success *= (exciter->size() == 9);
+        success *= (exciter->size() == 8);
         success *= (exciter->getMonitor() != nullptr);
 
         delete exciter;
@@ -65,6 +65,7 @@ namespace GridKit
         bus.initialize();
         exciter.initialize();
 
+        exciter.gather();
         exciter.evaluateResidual();
 
         const auto& residual      = exciter.getResidual();
@@ -128,14 +129,15 @@ namespace GridKit
 
         success *= isEqual(y[2], static_cast<ScalarT>(1.2));
         success *= isEqual(y[6], static_cast<ScalarT>(0.0));
-        success *= isEqual(y[7], static_cast<ScalarT>(1.2));
-        success *= isEqual(y[8], static_cast<ScalarT>(0.0));
+        success *= isEqual(efd_node.read(), static_cast<ScalarT>(1.2));
+        success *= isEqual(y[7], static_cast<ScalarT>(0.0));
 
         for (IdxT i = 0; i < exciter.y().getSize(); ++i)
         {
           success *= std::isfinite(y[i]);
         }
 
+        exciter.gather();
         exciter.evaluateResidual();
         for (IdxT i = 0; i < exciter.getResidual().getSize(); ++i)
         {
@@ -145,13 +147,15 @@ namespace GridKit
 
         y[2] = 4.0;
         exciter.y().setDataUpdated();
+        exciter.gather();
         exciter.evaluateResidual();
-        success *= isEqual(f[8], static_cast<ScalarT>(0.0));
+        success  *= isEqual(f[7], static_cast<ScalarT>(0.0));
         y[2]     = 1.2;
 
         yp[0] = 123.0;
         exciter.y().setDataUpdated();
         exciter.yp().setDataUpdated();
+        exciter.gather();
         exciter.evaluateResidual();
         success *= isEqual(f[0], static_cast<ScalarT>(-123.0));
         yp[0]    = 0.0;
@@ -159,24 +163,28 @@ namespace GridKit
         y[0] = 4.0;
         exciter.y().setDataUpdated();
         exciter.yp().setDataUpdated();
+        exciter.gather();
         exciter.evaluateResidual();
         success *= isEqual(f[0], static_cast<ScalarT>(1.0e3));
 
         y[0] = 5.0;
         y[4] = 0.02;
         exciter.y().setDataUpdated();
+        exciter.gather();
         exciter.evaluateResidual();
         success *= isEqual(f[1], static_cast<ScalarT>(900.0));
 
         y[4] = 0.0;
         y[1] = 1.0;
         exciter.y().setDataUpdated();
+        exciter.gather();
         exciter.evaluateResidual();
         success *= isEqual(f[2], static_cast<ScalarT>(900.0));
 
         y[1] = 0.0;
         y[5] = 1.0;
         exciter.y().setDataUpdated();
+        exciter.gather();
         exciter.evaluateResidual();
         success *= isEqual(f[3], static_cast<ScalarT>(1.0e3));
 
@@ -247,6 +255,7 @@ namespace GridKit
         bus.initialize();
         efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
+        exciter.gather();
         exciter.evaluateResidual();
 
         const auto* y = exciter.y().getData();
@@ -259,11 +268,13 @@ namespace GridKit
         success *= isEqual(f[4], static_cast<ScalarT>(0.0), kTol);
 
         vuel_value = -0.3;
+        exciter.gather();
         exciter.evaluateResidual();
         success *= isEqual(f[4], static_cast<ScalarT>(0.1), kTol);
 
         vuel_value = -0.4;
         voel_value = 0.3;
+        exciter.gather();
         exciter.evaluateResidual();
         success *= isEqual(f[4], static_cast<ScalarT>(0.1), kTol);
 
@@ -321,6 +332,7 @@ namespace GridKit
         exciter.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
         bus.evaluateResidual();
+        exciter.gather();
         exciter.evaluateResidual();
 
         bus.evaluateJacobian();
@@ -350,12 +362,14 @@ namespace GridKit
           bus.setResidualIndex(i, i + exciter.size()); // Reset bus residual indices
         }
 
+        exciter.setSignalIndices();
         bus.initialize();
         exciter.initialize();
 
         exciter.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
         bus.evaluateResidual();
+        exciter.gather();
         exciter.evaluateResidual();
 
         bus.evaluateJacobian();

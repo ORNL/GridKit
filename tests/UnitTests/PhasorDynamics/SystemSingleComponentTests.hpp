@@ -153,7 +153,7 @@ namespace GridKit
 
         auto* efd  = system.getSignalNode(efd_id);
         success   *= efd->linked();
-        success   *= efd->getVariableIndex() == static_cast<IdxT>(Vars::EFD);
+        success    *= &efd->read() == system.getCouplingResidual().getData();
 
         auto missing_bus_data = data;
         missing_bus_data.esdc1a[0].buses.clear();
@@ -225,7 +225,7 @@ namespace GridKit
 
         auto* efd  = system.getSignalNode(efd_id);
         success   *= efd->linked();
-        success   *= efd->getVariableIndex() == static_cast<IdxT>(Vars::EFD);
+        success    *= &efd->read() == system.getCouplingResidual().getData();
 
         data.scrx[0].buses.clear();
         PhasorDynamics::SystemModel<ScalarT, IdxT> missing_bus_system(data);
@@ -548,7 +548,7 @@ namespace GridKit
 
         auto* pmech  = system.getSignalNode(pmech_id);
         success     *= pmech->linked();
-        success     *= pmech->getVariableIndex() == static_cast<IdxT>(Vars::PMECH);
+        success      *= &pmech->read() == system.getCouplingResidual().getData();
 
         auto missing_output_data = data;
         missing_output_data.hygov[0].signal_outputs.clear();

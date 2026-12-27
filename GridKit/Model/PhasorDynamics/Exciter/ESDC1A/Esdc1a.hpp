@@ -41,7 +41,6 @@ namespace GridKit
         VHV,  ///< \f$V_{\mathrm{HV}}\f$ Algebraic high-value gate output [p.u.]
         SE,   ///< \f$s_e\f$ Scaled-quadratic saturation contribution [p.u.]
         VFE,  ///< \f$V_{\mathrm{FE}}\f$ Algebraic exciter feedback drive [p.u.]
-        EFD,  ///< \f$E_{\mathrm{fd}}\f$ Algebraic field-voltage output [p.u.]
       };
 
       /// External signal variables read or initialized by an `Esdc1a`.
@@ -51,6 +50,13 @@ namespace GridKit
         VREF,  ///< \f$V_{\mathrm{ref}}\f$ Unknown voltage-control reference [p.u.]
         VS,    ///< \f$V_S\f$ Known stabilizer input signal [p.u.]
         VUEL,  ///< \f$V_{\mathrm{UEL}}\f$ Known under-excitation limiter input [p.u.]
+        VREAL, ///< Real bus voltage
+        VIMAG, ///< Imaginary bus voltage
+      };
+
+      enum class Esdc1aCouplingTerms : size_t
+      {
+        EFD, ///< \f$E_{\mathrm{fd}}\f$ Algebraic field-voltage output [p.u.]
       };
 
       /**
@@ -62,37 +68,56 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Esdc1a : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::J_rows_buffer_;
+        using Component<scalar_type, index_type>::J_cols_buffer_;
+        using Component<scalar_type, index_type>::J_vals_buffer_;
 
       private:
         using ScalarT            = scalar_type;
         using IdxT               = index_type;
         using RealT              = typename Component<ScalarT, IdxT>::RealT;
-        using BusT               = BusBase<ScalarT, IdxT>;
         using SignalT            = SignalNode<ScalarT, IdxT>;
         using ModelDataT         = Esdc1aData<RealT, IdxT>;
         using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
         using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
         using MonitorT           = Model::VariableMonitor<Esdc1a, Esdc1aData>;
-        using InternalVariablesT = Esdc1aInternalVariables;
-        using ExternalVariablesT = Esdc1aExternalVariables;
+
+        static constexpr auto EFDP = static_cast<size_t>(Esdc1aInternalVariables::EFDP);
+        static constexpr auto VC   = static_cast<size_t>(Esdc1aInternalVariables::VC);
+        static constexpr auto VR   = static_cast<size_t>(Esdc1aInternalVariables::VR);
+        static constexpr auto VF   = static_cast<size_t>(Esdc1aInternalVariables::VF);
+        static constexpr auto XLL  = static_cast<size_t>(Esdc1aInternalVariables::XLL);
+        static constexpr auto EV   = static_cast<size_t>(Esdc1aInternalVariables::EV);
+        static constexpr auto VLL  = static_cast<size_t>(Esdc1aInternalVariables::VLL);
+        static constexpr auto VHV  = static_cast<size_t>(Esdc1aInternalVariables::VHV);
+        static constexpr auto SE   = static_cast<size_t>(Esdc1aInternalVariables::SE);
+        static constexpr auto VFE  = static_cast<size_t>(Esdc1aInternalVariables::VFE);
+
+        static constexpr auto OMEGA = static_cast<size_t>(Esdc1aExternalVariables::OMEGA);
+        static constexpr auto VREF  = static_cast<size_t>(Esdc1aExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(Esdc1aExternalVariables::VS);
+        static constexpr auto VUEL  = static_cast<size_t>(Esdc1aExternalVariables::VUEL);
+        static constexpr auto VREAL = static_cast<size_t>(Esdc1aExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Esdc1aExternalVariables::VIMAG);
+
+        static constexpr auto EFD = static_cast<size_t>(Esdc1aCouplingTerms::EFD);
 
       public:
         explicit Esdc1a(const ModelDataT& data);
@@ -114,6 +139,7 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+        void gather() override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
@@ -130,8 +156,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
-            const ScalarT* ws,
+            const ScalarT* w,
+            ScalarT*       f);
+
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -147,9 +178,6 @@ namespace GridKit
         /// Recover the input that the smooth CommonMath ramp maps to a
         /// requested strictly positive output.
         RealT inverseRamp(RealT ramp_output) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();

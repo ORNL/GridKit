@@ -37,9 +37,12 @@ namespace GridKit
       GastPti<scalar_type, index_type>::GastPti(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<GastPtiInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<GastPtiExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<GastPtiCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<GastPtiInternalVariables>());
       }
 
       /**
@@ -65,49 +68,26 @@ namespace GridKit
       /**
        * @brief Allocate the model vectors and wire the mechanical-power output
        *
-       * Sizes the state, residual, and signal-interface buffers, seeds the
+       * Sizes the state, residual, and input buffers, seeds the
        * identity index maps, and points the assigned `pmech` node at the
-       * internal state it publishes. That node aliases GASTPTI storage from
+       * mechanical-power coupling term. That node aliases GASTPTI storage from
        * here on, which is how initialize() reads the seed the machine wrote.
        * Repeated allocation by this model reuses its existing link.
-       * GASTPTI attaches to no bus, so the bus-interface buffer stays empty.
-       *
        */
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::allocate()
       {
-        const auto PMECH = static_cast<size_t>(GastPtiInternalVariables::PMECH);
+        this->allocateVectors();
+        w_.setToZero();
 
-        if (!allocated_)
+        auto* h         = h_.getData();
+        auto* h_indices = h_indices_.getData();
+
+        if (auto port = ports_.out.template get<GastPtiSignalOutputs::pmech>())
         {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<GastPtiExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
+          port.link(&h[PMECH], &h_indices[PMECH]);
         }
 
-        auto* y = y_.getData();
-
-        if (auto pmech_port = ports_.out.template get<GastPtiSignalOutputs::pmech>())
-        {
-          pmech_port.link(&y[PMECH],
-                          &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
-        }
-
-        allocated_ = true;
         return 0;
       }
 
@@ -123,8 +103,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks GastPti<scalar_type, index_type>::verify() const
       {
-        const auto PMECH = static_cast<size_t>(GastPtiInternalVariables::PMECH);
-
         Model::ConfigurationChecks checks("GastPti");
 
         checks.check(std::isfinite(R_) && R_ > ZERO<RealT>, "R must be finite and positive");
@@ -190,28 +168,28 @@ namespace GridKit
             check_attached_signal
                 .template operator()<GastPtiSignalInputs::pref>("pref");
 
-        if (variable_indices_.size() == static_cast<size_t>(size_))
+        if (y_indices_.getSize() == size_)
         {
-          const IdxT pmech_index = variable_indices_[PMECH];
+          const auto* h = h_.getData();
 
           if (omega_linked)
           {
             auto omega = ports_.in.template get<GastPtiSignalInputs::speed>();
-            checks.check(omega.signalVariableIndex() != pmech_index,
+            checks.check(&omega.readSignal() != &h[PMECH],
                          "speed and pmech ports must use distinct signals");
           }
           if (pref_linked)
           {
             auto pref = ports_.in.template get<GastPtiSignalInputs::pref>();
-            checks.check(pref.signalVariableIndex() != pmech_index,
+            checks.check(&pref.readSignal() != &h[PMECH],
                          "pref and pmech ports must use distinct signals");
           }
           if (omega_linked && pref_linked)
           {
             auto omega       = ports_.in.template get<GastPtiSignalInputs::speed>();
-            auto omega_index = omega.signalVariableIndex();
+            auto omega_index = omega.getSignalIndex();
             auto pref        = ports_.in.template get<GastPtiSignalInputs::pref>();
-            auto pref_index  = pref.signalVariableIndex();
+            auto pref_index  = pref.getSignalIndex();
 
             if (omega_index != INVALID_INDEX<IdxT>
                 || pref_index != INVALID_INDEX<IdxT>)
@@ -248,14 +226,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::initialize()
       {
-        const auto XVALVE = static_cast<size_t>(GastPtiInternalVariables::XVALVE);
-        const auto XFLOW  = static_cast<size_t>(GastPtiInternalVariables::XFLOW);
-        const auto XTEMP  = static_cast<size_t>(GastPtiInternalVariables::XTEMP);
-        const auto VLOAD  = static_cast<size_t>(GastPtiInternalVariables::VLOAD);
-        const auto VTEMP  = static_cast<size_t>(GastPtiInternalVariables::VTEMP);
-        const auto VLV    = static_cast<size_t>(GastPtiInternalVariables::VLV);
-        const auto PMECH  = static_cast<size_t>(GastPtiInternalVariables::PMECH);
-
         if (!allocated_)
         {
           Log::error() << "GastPti: allocate must complete before initialize\n";
@@ -268,8 +238,10 @@ namespace GridKit
           return 1;
         }
 
-        auto*         y             = y_.getData();
-        const ScalarT pmech_system0 = y[PMECH];
+        auto*       y = y_.getData();
+        const auto* h = h_.getData();
+
+        const ScalarT pmech_system0 = h[PMECH];
         if (!std::isfinite(static_cast<RealT>(pmech_system0)))
         {
           Log::error() << "GastPti: initial pmech seed must be finite\n";
@@ -382,10 +354,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XVALVE = static_cast<size_t>(GastPtiInternalVariables::XVALVE);
-        const auto XFLOW  = static_cast<size_t>(GastPtiInternalVariables::XFLOW);
-        const auto XTEMP  = static_cast<size_t>(GastPtiInternalVariables::XTEMP);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XVALVE] = true;
         tag_[XFLOW]  = true;
@@ -415,57 +383,63 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::setSignalIndices()
       {
-        const auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
+        w_indices_.setToConst(INVALID_INDEX<IdxT>);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        auto* w_indices = w_indices_.getData();
+
         if (auto speed_port = ports_.in.template get<GastPtiSignalInputs::speed>())
         {
-          ws_indices_[OMEGA] = speed_port.signalVariableIndex();
+          w_indices[OMEGA] = speed_port.getSignalIndex();
         }
         if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
         {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
+          w_indices[PREF] = pref_port.getSignalIndex();
         }
+
+        w_indices_.setDataUpdated();
 
         return 0;
       }
 
+      /// Use the initialized reference and zero speed deviation for unconnected inputs.
+      template <typename scalar_type, typename index_type>
+      void GastPti<scalar_type, index_type>::gather()
+      {
+        auto* w = w_.getData();
+
+        w[OMEGA] = ZERO<RealT>;
+        w[PREF]  = pref_set_;
+
+        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
+        {
+          w[OMEGA] = omega_port.readSignal();
+        }
+        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
+        {
+          w[PREF] = pref_port.readSignal();
+        }
+
+        w_.setDataUpdated();
+      }
+
       /**
-       * @brief Evaluate the seven GASTPTI-owned residual rows
-       *
-       * Refreshes the signal interface buffers and evaluates the internal
-       * residual. GASTPTI attaches to no bus, so there is no bus interface to
-       * refresh. An unattached reference port falls back to the value latched
-       * by initialize(); an unattached speed port reads zero deviation.
-       *
+       * @brief Evaluate the GASTPTI residual and mechanical power
        */
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = ZERO<RealT>;
-        ws[PREF]  = pref_set_;
-
-        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          ws[OMEGA] = omega_port.readSignal();
-        }
-        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
-        {
-          ws[PREF] = pref_port.readSignal();
-        }
-
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
         auto*       f  = f_.getData();
+        auto*       h  = h_.getData();
 
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        evaluateInternalResidual(y, yp, w, f);
+        evaluateCouplingResidual(y, yp, w, h);
+
         f_.setDataUpdated();
+        h_.setDataUpdated();
+
         return 0;
       }
 
@@ -484,7 +458,7 @@ namespace GridKit
       /**
        * @brief Internal residual
        *
-       * Evaluates the three turbine states and the four algebraic rows
+       * Evaluates the three turbine states and the three algebraic rows
        * documented in the model README. The body is kept free of branches
        * and loops so that sparse automatic differentiation resolves a fixed
        * structure; the valve mask is resolved before residual evaluation.
@@ -492,8 +466,7 @@ namespace GridKit
        * @param[in] y Internal variables in `GastPtiInternalVariables` order;
        *              each variable uses the base documented by its enum.
        * @param[in] yp Internal derivatives in the same enum order and bases.
-       * @param[in] wb Bus voltage components; unused, GASTPTI attaches to no bus.
-       * @param[in] ws External signals in `GastPtiExternalVariables` order:
+       * @param[in] w External signals in `GastPtiExternalVariables` order:
        *               per-unit speed deviation followed by system-base
        *               active-power reference.
        * @param[out] f Model-owned residuals in `GastPtiInternalVariables` order.
@@ -503,37 +476,22 @@ namespace GridKit
       GastPti<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto XVALVE = static_cast<size_t>(GastPtiInternalVariables::XVALVE);
-        const auto XFLOW  = static_cast<size_t>(GastPtiInternalVariables::XFLOW);
-        const auto XTEMP  = static_cast<size_t>(GastPtiInternalVariables::XTEMP);
-        const auto VLOAD  = static_cast<size_t>(GastPtiInternalVariables::VLOAD);
-        const auto VTEMP  = static_cast<size_t>(GastPtiInternalVariables::VTEMP);
-        const auto VLV    = static_cast<size_t>(GastPtiInternalVariables::VLV);
-        const auto PMECH  = static_cast<size_t>(GastPtiInternalVariables::PMECH);
-
-        const auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
-
-        static_cast<void>(wb);
-
         const ScalarT xvalve = y[XVALVE];
         const ScalarT xflow  = y[XFLOW];
         const ScalarT xtemp  = y[XTEMP];
         const ScalarT vload  = y[VLOAD];
         const ScalarT vtemp  = y[VTEMP];
         const ScalarT vlv    = y[VLV];
-        const ScalarT pmech  = y[PMECH];
 
         const ScalarT xvalve_dot = yp[XVALVE];
         const ScalarT xflow_dot  = yp[XFLOW];
         const ScalarT xtemp_dot  = yp[XTEMP];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
+        const ScalarT omega = w[OMEGA];
+        const ScalarT pref  = this->toComponentBase(w[PREF]);
 
         const ScalarT valve_target =
             Math::antiwindup(xvalve, vlv - xvalve, Vmin_, Vmax_);
@@ -544,7 +502,18 @@ namespace GridKit
         f[VLOAD]  = -omega + R_ * (pref - vload);
         f[VTEMP]  = -vtemp + At_ + Kt_ * (At_ - xtemp);
         f[VLV]    = -vlv + Math::min(vload, vtemp);
-        f[PMECH]  = -this->toComponentBase(pmech) + xflow - Dturb_ * omega;
+
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      [[gnu::always_inline]] inline int GastPti<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT* w,
+          ScalarT*       h)
+      {
+        h[PMECH] = this->toSystemBase(y[XFLOW] - Dturb_ * w[OMEGA]);
 
         return 0;
       }
@@ -604,7 +573,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bind the monitorable variables to their internal states
+       * @brief Bind the monitorable variables
        *
        * The mechanical-power output is published on the system base and the
        * remaining outputs on the component base, as documented in the model
@@ -615,18 +584,48 @@ namespace GridKit
       {
         using Variable = typename ModelDataT::MonitorableVariables;
 
-        monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(GastPtiInternalVariables::PMECH)]; });
-        monitor_->set(Variable::xvalve, [this]
-                      { return y_.getData()[static_cast<size_t>(GastPtiInternalVariables::XVALVE)]; });
-        monitor_->set(Variable::xflow, [this]
-                      { return y_.getData()[static_cast<size_t>(GastPtiInternalVariables::XFLOW)]; });
-        monitor_->set(Variable::xtemp, [this]
-                      { return y_.getData()[static_cast<size_t>(GastPtiInternalVariables::XTEMP)]; });
-        monitor_->set(Variable::vload, [this]
-                      { return y_.getData()[static_cast<size_t>(GastPtiInternalVariables::VLOAD)]; });
-        monitor_->set(Variable::vtemp, [this]
-                      { return y_.getData()[static_cast<size_t>(GastPtiInternalVariables::VTEMP)]; });
+        monitor_->set(
+            Variable::pmech,
+            [this]
+            {
+              const auto* h = h_.getData();
+              return h[PMECH];
+            });
+        monitor_->set(
+            Variable::xvalve,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[XVALVE];
+            });
+        monitor_->set(
+            Variable::xflow,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[XFLOW];
+            });
+        monitor_->set(
+            Variable::xtemp,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[XTEMP];
+            });
+        monitor_->set(
+            Variable::vload,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[VLOAD];
+            });
+        monitor_->set(
+            Variable::vtemp,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[VTEMP];
+            });
       }
 
       /**

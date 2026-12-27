@@ -28,9 +28,12 @@ namespace GridKit
       Ieeest<scalar_type, index_type>::Ieeest(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<IeeestInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<IeeestExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<IeeestCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = 12;
       }
 
       template <typename scalar_type, typename index_type>
@@ -101,33 +104,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::allocate()
       {
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
+        this->allocateVectors();
+        w_.setToZero();
 
-        tag_.resize(size);
+        auto* h         = h_.getData();
+        auto* h_indices = h_indices_.getData();
 
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-        for (IdxT j = 0; j < size_; ++j)
+        if (auto port = ports_.out.template get<IeeestSignalOutputs::output>())
         {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
+          port.link(&h[VSS], &h_indices[VSS]);
         }
 
-        ws_.resize(1);
-        ws_.setToZero();
-        ws_indices_.resize(1);
-        ws_indices_[0] = INVALID_INDEX<IdxT>;
-
-        if (auto output_port = ports_.out.template get<IeeestSignalOutputs::output>())
-        {
-          output_port.link(&y_.getData()[11], &(this->getVariableIndex(11)));
-        }
-
-        allocated_ = true;
         return 0;
       }
 
@@ -164,10 +151,12 @@ namespace GridKit
         }
 
         auto          input_port = ports_.in.template get<IeeestSignalInputs::input>();
-        const ScalarT u          = input_port.readSignal();
+        const ScalarT input      = input_port.readSignal();
 
         auto* y  = y_.getData();
         auto* yp = yp_.getData();
+        auto* w  = w_.getData();
+        auto* h  = h_.getData();
 
         for (IdxT i = 0; i < size_; ++i)
         {
@@ -175,19 +164,19 @@ namespace GridKit
           yp[static_cast<size_t>(i)] = 0.0;
         }
 
-        ws_.getData()[0] = u;
-
-        y[0] = use_notch_ * u;
-        y[4] = u;
-        y[5] = u;
-        y[6] = u;
-        y[7] = u;
-        y[8] = u;
-        y[9] = u;
+        y[X1] = use_notch_ * input;
+        y[X5] = input;
+        y[X6] = input;
+        y[X7] = input;
+        y[V4] = input;
+        y[V5] = input;
+        y[V6] = input;
 
         // Preserve the current T6 = 0 bypass behavior.
-        y[10] = bypass_T6_block_ * Ks_ * u;
-        y[11] = Math::clamp(y[10], Lsmin_, Lsmax_);
+        y[V7] = bypass_T6_block_ * Ks_ * input;
+
+        w[U]   = input;
+        h[VSS] = Math::clamp(y[V7], Lsmin_, Lsmax_);
 
         // For DependencyTracking::Variable, set variable numbers
         if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
@@ -197,6 +186,8 @@ namespace GridKit
 
         y_.setDataUpdated();
         yp_.setDataUpdated();
+        w_.setDataUpdated();
+        h_.setDataUpdated();
 
         return 0;
       }
@@ -204,18 +195,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::tagDifferentiable()
       {
-        tag_[0]  = true;
-        tag_[1]  = true;
-        tag_[2]  = true;
-        tag_[3]  = true;
-        tag_[4]  = (T2_ != 0.0);
-        tag_[5]  = (T4_ != 0.0);
-        tag_[6]  = (T6_ != 0.0);
-        tag_[7]  = false;
-        tag_[8]  = false;
-        tag_[9]  = false;
-        tag_[10] = false;
-        tag_[11] = false;
+        tag_[X1] = true;
+        tag_[X2] = true;
+        tag_[X3] = true;
+        tag_[X4] = true;
+        tag_[X5] = (T2_ != 0.0);
+        tag_[X6] = (T4_ != 0.0);
+        tag_[X7] = (T6_ != 0.0);
+        tag_[V4] = false;
+        tag_[V5] = false;
+        tag_[V6] = false;
+        tag_[V7] = false;
 
         return 0;
       }
@@ -241,54 +231,63 @@ namespace GridKit
 
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Ieeest<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        ScalarT x1  = y[0];
-        ScalarT x2  = y[1];
-        ScalarT x3  = y[2];
-        ScalarT x4  = y[3];
-        ScalarT x5  = y[4];
-        ScalarT x6  = y[5];
-        ScalarT x7  = y[6];
-        ScalarT v4  = y[7];
-        ScalarT v5  = y[8];
-        ScalarT v6  = y[9];
-        ScalarT v7  = y[10];
-        ScalarT vss = y[11];
+        ScalarT x1 = y[X1];
+        ScalarT x2 = y[X2];
+        ScalarT x3 = y[X3];
+        ScalarT x4 = y[X4];
+        ScalarT x5 = y[X5];
+        ScalarT x6 = y[X6];
+        ScalarT x7 = y[X7];
+        ScalarT v4 = y[V4];
+        ScalarT v5 = y[V5];
+        ScalarT v6 = y[V6];
+        ScalarT v7 = y[V7];
 
-        ScalarT x1_dot = yp[0];
-        ScalarT x2_dot = yp[1];
-        ScalarT x3_dot = yp[2];
-        ScalarT x4_dot = yp[3];
-        ScalarT x5_dot = yp[4];
-        ScalarT x6_dot = yp[5];
-        ScalarT x7_dot = yp[6];
+        ScalarT x1_dot = yp[X1];
+        ScalarT x2_dot = yp[X2];
+        ScalarT x3_dot = yp[X3];
+        ScalarT x4_dot = yp[X4];
+        ScalarT x5_dot = yp[X5];
+        ScalarT x6_dot = yp[X6];
+        ScalarT x7_dot = yp[X7];
 
-        ScalarT u = ws[0];
+        const ScalarT input = w[U];
 
         const ScalarT x2_rhs = (use_4th_order_ + use_3rd_order_) * x3
-                               + use_2nd_order_ * (-a0_ * x1 - a1_ * x2 + u) * safe_inv_a2_;
+                               + use_2nd_order_ * (-a0_ * x1 - a1_ * x2 + input) * safe_inv_a2_;
 
         const RealT t2 = T2_ + bypass_T2_block_;
         const RealT t4 = T4_ + bypass_T4_block_;
 
-        f[0] = -x1_dot + use_notch_ * x2;
-        f[1] = -x2_dot + x2_rhs;
-        f[2] = -x3_dot + use_4th_order_ * x4
-               + use_3rd_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 + u) * safe_inv_a3_;
-        f[3]  = -x4_dot + use_4th_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 - a3_ * x4 + u) * safe_inv_a4_;
-        f[4]  = -use_T2_block_ * x5_dot + (v4 - x5) / t2;
-        f[5]  = -use_T4_block_ * x6_dot + (v5 - x6) / t4;
-        f[6]  = -T6_ * x7_dot - x7 + v6;
-        f[7]  = -v4 + bypass_notch_ * u + use_notch_ * (x1 + A5_ * x2 + A6_ * x2_rhs);
-        f[8]  = -v5 + use_T2_block_ * Math::leadlag(v4, x5, T1_, t2) + bypass_T2_block_ * v4;
-        f[9]  = -v6 + use_T4_block_ * Math::leadlag(v5, x6, T3_, t4) + bypass_T4_block_ * v5;
-        f[10] = use_T6_block_ * (-T6_ * v7 + Ks_ * T5_ * (v6 - x7)) + bypass_T6_block_ * (Ks_ * v6 - v7);
-        f[11] = -vss + Math::clamp(v7, Lsmin_, Lsmax_);
+        f[X1] = -x1_dot + use_notch_ * x2;
+        f[X2] = -x2_dot + x2_rhs;
+        f[X3] = -x3_dot + use_4th_order_ * x4
+                + use_3rd_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 + input) * safe_inv_a3_;
+        f[X4] = -x4_dot + use_4th_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 - a3_ * x4 + input) * safe_inv_a4_;
+        f[X5] = -use_T2_block_ * x5_dot + (v4 - x5) / t2;
+        f[X6] = -use_T4_block_ * x6_dot + (v5 - x6) / t4;
+        f[X7] = -T6_ * x7_dot - x7 + v6;
+        f[V4] = -v4 + bypass_notch_ * input + use_notch_ * (x1 + A5_ * x2 + A6_ * x2_rhs);
+        f[V5] = -v5 + use_T2_block_ * Math::leadlag(v4, x5, T1_, t2) + bypass_T2_block_ * v4;
+        f[V6] = -v6 + use_T4_block_ * Math::leadlag(v5, x6, T3_, t4) + bypass_T4_block_ * v5;
+        f[V7] = use_T6_block_ * (-T6_ * v7 + Ks_ * T5_ * (v6 - x7)) + bypass_T6_block_ * (Ks_ * v6 - v7);
+
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline int Ieeest<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT*,
+          ScalarT* h)
+      {
+        h[VSS] = Math::clamp(y[V7], Lsmin_, Lsmax_);
 
         return 0;
       }
@@ -300,30 +299,47 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::setSignalIndices()
       {
-        ws_indices_[0] = INVALID_INDEX<IdxT>;
+        w_indices_.setToConst(INVALID_INDEX<IdxT>);
+
+        auto* w_indices = w_indices_.getData();
+
         if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
         {
-          ws_indices_[0] = input_port.signalVariableIndex();
+          w_indices[U] = input_port.getSignalIndex();
         }
+
+        w_indices_.setDataUpdated();
 
         return 0;
       }
 
       template <typename scalar_type, typename index_type>
-      int Ieeest<scalar_type, index_type>::evaluateResidual()
+      void Ieeest<scalar_type, index_type>::gather()
       {
-        auto* ws = ws_.getData();
+        auto* w = w_.getData();
 
         if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
         {
-          ws[0] = input_port.readSignal();
+          w[U] = input_port.readSignal();
         }
 
+        w_.setDataUpdated();
+      }
+
+      template <typename scalar_type, typename index_type>
+      int Ieeest<scalar_type, index_type>::evaluateResidual()
+      {
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
         auto*       f  = f_.getData();
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        auto*       h  = h_.getData();
+
+        evaluateInternalResidual(y, yp, w, f);
+        evaluateCouplingResidual(y, yp, w, h);
+
         f_.setDataUpdated();
+        h_.setDataUpdated();
 
         return 0;
       }
@@ -338,8 +354,14 @@ namespace GridKit
       void Ieeest<scalar_type, index_type>::initializeMonitor()
       {
         using Variable = typename ModelDataT::MonitorableVariables;
-        monitor_->set(Variable::vss, [this]
-                      { return y_.getData()[11]; });
+
+        monitor_->set(
+            Variable::vss,
+            [this]
+            {
+              const auto* h = h_.getData();
+              return h[VSS];
+            });
       }
 
     } // namespace Stabilizer

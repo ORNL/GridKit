@@ -29,7 +29,7 @@ namespace GridKit
         has_jacobian = has_jacobian && subsystem->hasJacobian();
       }
 
-      if (!has_jacobian && !is_subsystem_)
+      if (!has_jacobian && parent_ == nullptr)
       {
         Log::warning() << "GridKit was built with Enzyme, but some models "
                           "don't have Jacobians available. "
@@ -40,28 +40,42 @@ namespace GridKit
     }
 
     /**
-     * @brief Evaluate the COO Jacobians of buses and devices, including
-     * subsystems'
+     * @brief Evaluate bus and device COO Jacobians, including subsystems.
+     *
+     * @return The first nonzero status, or 0 on success.
      */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::evaluateCooJacobians()
+    int SystemModel<scalar_type, index_type>::evaluateCooJacobians()
     {
       // Initialize bus Jacobians
       for (const auto& bus : buses_)
       {
-        bus->evaluateJacobian();
+        const int status = bus->evaluateJacobian();
+        if (status != 0)
+        {
+          return status;
+        }
       }
 
       // Evaluate component Jacobians, including contribution to the bus Jacobians
       for (const auto& component : components_)
       {
-        component->evaluateJacobian();
+        const int status = component->evaluateJacobian();
+        if (status != 0)
+        {
+          return status;
+        }
       }
 
       for (const auto& subsystem : subsystems_)
       {
-        subsystem->evaluateCooJacobians();
+        const int status = subsystem->evaluateCooJacobians();
+        if (status != 0)
+        {
+          return status;
+        }
       }
+      return 0;
     }
 
     /**
@@ -84,112 +98,99 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateJacobian()
     {
-      evaluateCooJacobians();
+      const int status = evaluateCooJacobians();
+      if (status != 0)
+      {
+        return status;
+      }
 
-      // Build or update system CSR Jacobian. All passes must visit systems in
-      // the same order.
       if (csr_jac_ == nullptr)
       {
-        // Count the number of non-zeros
-        IdxT nnz_dup = 0;
-
+        const IdxT                n = offset_ + size_;
+        std::vector<CooMatrixT*>  blocks;
         std::vector<SystemModel*> systems{this};
         for (size_t k = 0; k < systems.size(); ++k)
         {
           SystemModel* system = systems[k];
           systems.insert(systems.end(), system->subsystems_.begin(), system->subsystems_.end());
-
-          for (const auto& component : system->components_)
+          for (auto* component : system->components_)
           {
-            const auto component_jacobian = component->getCooJacobian();
-
-            if (component_jacobian != nullptr)
+            if (auto* block = component->getCooJacobian())
             {
-              nnz_dup += component_jacobian->getNnz();
-            }
-            else
-            {
-              Log::warning() << "A component has returned a nullptr Jacobian.\n";
+              blocks.push_back(block);
             }
           }
-
-          for (const auto& bus : system->buses_)
+          for (auto* bus : system->buses_)
           {
-            auto bus_jacobian = bus->getCooJacobian();
-
-            if (bus_jacobian != nullptr)
+            if (auto* block = bus->getCooJacobian())
             {
-              nnz_dup += bus_jacobian->getNnz();
-            }
-            else
-            {
-              Log::warning() << "A bus has returned a nullptr Jacobian.\n";
+              blocks.push_back(block);
             }
           }
         }
 
-        // Allocate COO triplet arrays (we own these until we hand off to CsrMatrix)
-        IdxT*  rows_dup = new IdxT[static_cast<size_t>(nnz_dup)];
-        IdxT*  cols_dup = new IdxT[static_cast<size_t>(nnz_dup)];
-        RealT* vals_dup = new RealT[static_cast<size_t>(nnz_dup)];
-
-        IdxT counter = 0;
-
-        systems = {this};
-        for (size_t k = 0; k < systems.size(); ++k)
+        // Rows beyond the solver variables describe derivatives of computed
+        // signals. Substitute them into consumer columns by the chain rule.
+        std::map<IdxT, std::vector<std::pair<IdxT, const RealT*>>> signals;
+        for (auto* block : blocks)
         {
-          SystemModel* system = systems[k];
-          systems.insert(systems.end(), system->subsystems_.begin(), system->subsystems_.end());
-
-          for (const auto& component : system->components_)
+          const auto* rows = block->getRowData();
+          for (IdxT i = 0; i < block->getNnz(); ++i)
           {
-            auto component_jacobian = component->getCooJacobian();
-
-            if (component_jacobian != nullptr)
+            if (rows[i] >= n)
             {
-              const IdxT*  rows    = component_jacobian->getRowData();
-              const IdxT*  columns = component_jacobian->getColData();
-              const RealT* values  = component_jacobian->getValues();
-              for (IdxT i = 0; i < component_jacobian->getNnz(); ++i)
-              {
-                rows_dup[counter] = rows[i];
-                cols_dup[counter] = columns[i];
-                vals_dup[counter] = values[i];
-                counter++;
-              }
-            }
-            else
-            {
-              Log::warning() << "A component has returned a nullptr Jacobian.\n";
-            }
-          }
-
-          for (const auto& bus : system->buses_)
-          {
-            auto bus_jacobian = bus->getCooJacobian();
-
-            if (bus_jacobian != nullptr)
-            {
-              const IdxT*  rows    = bus_jacobian->getRowData();
-              const IdxT*  columns = bus_jacobian->getColData();
-              const RealT* values  = bus_jacobian->getValues();
-              for (IdxT i = 0; i < bus_jacobian->getNnz(); ++i)
-              {
-                rows_dup[counter] = rows[i];
-                cols_dup[counter] = columns[i];
-                vals_dup[counter] = values[i];
-                counter++;
-              }
-            }
-            else
-            {
-              Log::warning() << "A bus has returned a nullptr Jacobian.\n";
+              signals[rows[i]].emplace_back(block->getColData()[i], block->getValues() + i);
             }
           }
         }
 
-        // Build the system COO Jacobian
-        const IdxT n = offset_ + size_;
+        // Each component reuses its COO buffers until the next allocation.
+        // Cache the factors once so subsequent evaluations only update values.
+        jacobian_factors_.clear();
+        jacobian_offsets_.clear();
+        std::vector<IdxT>         rows;
+        std::vector<IdxT>         columns;
+        std::vector<const RealT*> factors;
+        auto                      append = [&](auto& self, IdxT row, IdxT col, const RealT* value) -> void
+        {
+          factors.push_back(value);
+          if (col < n)
+          {
+            rows.push_back(row);
+            columns.push_back(col);
+            jacobian_factors_.insert(jacobian_factors_.end(), factors.begin(), factors.end());
+            jacobian_offsets_.push_back(jacobian_factors_.size());
+          }
+          else
+          {
+            for (const auto& [input, derivative] : signals[col])
+            {
+              self(self, row, input, derivative);
+            }
+          }
+          factors.pop_back();
+        };
+
+        for (auto* block : blocks)
+        {
+          const auto* r = block->getRowData();
+          const auto* c = block->getColData();
+          const auto* v = block->getValues();
+          for (IdxT i = 0; i < block->getNnz(); ++i)
+          {
+            if (r[i] < n)
+            {
+              append(append, r[i], c[i], v + i);
+            }
+          }
+        }
+
+        const auto nnz_dup  = static_cast<IdxT>(rows.size());
+        auto*      rows_dup = new IdxT[rows.size()];
+        auto*      cols_dup = new IdxT[rows.size()];
+        auto*      vals_dup = new RealT[rows.size()]{};
+        std::copy(rows.begin(), rows.end(), rows_dup);
+        std::copy(columns.begin(), columns.end(), cols_dup);
         CooMatrixT jac(n, n, nnz_dup, &rows_dup, &cols_dup, &vals_dup);
 
         // Populate CSR data with sort and deduplicate
@@ -203,7 +204,6 @@ namespace GridKit
         RealT* vals = new RealT[static_cast<size_t>(nnz_)];
 
         std::copy(jac.getColData(), jac.getColData() + nnz_, cols);
-        std::copy(jac.getValues(), jac.getValues() + nnz_, vals);
 
         // Create the CSR Jacobian
         csr_jac_ = new CsrMatrixT(n, n, nnz_, &row_ptrs, &cols, &vals);
@@ -218,58 +218,19 @@ namespace GridKit
           map_to_csr_[map_to_sorted[i]] = map_to_dedup[i];
         }
       }
-      else
+
+      RealT* vals = csr_jac_->getValues();
+      std::fill_n(vals, nnz_, ZERO<RealT>);
+      size_t k = 0;
+      for (size_t i = 0; i < jacobian_offsets_.size(); ++i)
       {
-        // Zero out values
-        RealT* vals = csr_jac_->getValues();
-        for (IdxT i = 0; i < csr_jac_->getNnz(); ++i)
+        RealT value = *jacobian_factors_[k++];
+        while (k < jacobian_offsets_[i])
         {
-          vals[i] = 0.0;
+          value *= *jacobian_factors_[k++];
         }
-
-        // Update CSR values from component and bus Jacobians
-        IdxT counter = 0;
-
-        std::vector<SystemModel*> systems{this};
-        for (size_t k = 0; k < systems.size(); ++k)
-        {
-          SystemModel* system = systems[k];
-          systems.insert(systems.end(), system->subsystems_.begin(), system->subsystems_.end());
-
-          for (const auto& component : system->components_)
-          {
-            auto component_jacobian = component->getCooJacobian();
-
-            if (component_jacobian != nullptr)
-            {
-              const RealT* values = component_jacobian->getValues();
-              for (IdxT i = 0; i < component_jacobian->getNnz(); ++i)
-              {
-                vals[map_to_csr_[counter]] += values[i];
-                counter++;
-              }
-            }
-          }
-
-          for (const auto& bus : system->buses_)
-          {
-            auto bus_jacobian = bus->getCooJacobian();
-
-            if (bus_jacobian != nullptr)
-            {
-              const RealT* values = bus_jacobian->getValues();
-              for (IdxT i = 0; i < bus_jacobian->getNnz(); ++i)
-              {
-                vals[map_to_csr_[counter]] += values[i];
-                counter++;
-              }
-            }
-          }
-        }
+        vals[map_to_csr_[i]] += value;
       }
-
-      // Log::misc() << "System Enzyme Jacobian\n";
-      // csr_jac_->print(Log::misc());
 
       return 0;
     }

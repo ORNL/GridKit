@@ -27,7 +27,7 @@ namespace GridKit
     {
       // The top-level system builds the Jacobian from its whole residual.
       // @todo Subsystem Jacobian from the subsystem's own residual.
-      if (is_subsystem_)
+      if (parent_ != nullptr)
       {
         Log::error() << "Subsystem Jacobians are only available with Enzyme\n";
         return -1;

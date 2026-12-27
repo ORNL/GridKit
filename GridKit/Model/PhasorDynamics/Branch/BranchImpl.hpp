@@ -7,6 +7,8 @@
  *
  */
 
+#include <array>
+
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
@@ -30,11 +32,13 @@ namespace GridKit
     Branch<scalar_type, index_type>::Branch(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
-      initializeParameters(data);
-      initializeMonitor();
+      size_   = static_cast<IdxT>(Utilities::enum_size<BranchInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<BranchExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<BranchCouplingTerms>());
 
-      size_ = 0;
+      initializeParameters(data);
       setDerivedParams();
+      initializeMonitor();
     }
 
     /**
@@ -53,28 +57,6 @@ namespace GridKit
     int Branch<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
     {
       gridkit_component_id_ = component_id;
-      return 0;
-    }
-
-    /*!
-     * @brief allocate method computes sparsity pattern of the Jacobian.
-     */
-    template <typename scalar_type, typename index_type>
-    int Branch<scalar_type, index_type>::allocate()
-    {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<std::size_t>(size_);
-
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      wb_.resize(2);
-      h_.resize(2);
-
-      allocated_ = true;
       return 0;
     }
 
@@ -102,7 +84,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Branch");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
       checks.check(std::isfinite(R_), "R must be finite");
       checks.check(std::isfinite(X_), "X must be finite");
@@ -131,33 +113,6 @@ namespace GridKit
       return 0;
     }
 
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::addAdmittanceContribution(
-        const RealT   G,
-        const RealT   B,
-        const ScalarT Vr,
-        const ScalarT Vi,
-        ScalarT&      Ir,
-        ScalarT&      Ii)
-    {
-      Ir += G * Vr - B * Vi;
-      Ii += B * Vr + G * Vi;
-    }
-
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::evaluateAdmittanceBlock(
-        const RealT    G,
-        const RealT    B,
-        const ScalarT* wb,
-        ScalarT*       h)
-    {
-      const ScalarT Vr = wb[0];
-      const ScalarT Vi = wb[1];
-
-      h[0] = G * Vr - B * Vi;
-      h[1] = B * Vr + G * Vi;
-    }
-
     /**
      * @brief Compute the absolute tolerance for each variable in the model
      *
@@ -176,72 +131,67 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * @brief Bus 1 residual contribution from bus 1 variables
-     *
-     */
+    /// Currents at bus 1 and bus 2, in port order.
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual11(
+    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateCouplingResidual(
         [[maybe_unused]] const ScalarT* y,
         [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
+        const ScalarT*                  w,
         ScalarT*                        h)
     {
-      evaluateAdmittanceBlock(g11_, b11_, wb, h);
+      const ScalarT Vr1 = w[VR1];
+      const ScalarT Vi1 = w[VI1];
+      const ScalarT Vr2 = w[VR2];
+      const ScalarT Vi2 = w[VI2];
+
+      h[IR1] = (g11_ * Vr1 - b11_ * Vi1) + (g12_ * Vr2 - b12_ * Vi2);
+      h[II1] = (b11_ * Vr1 + g11_ * Vi1) + (b12_ * Vr2 + g12_ * Vi2);
+      h[IR2] = (g21_ * Vr1 - b21_ * Vi1) + (g22_ * Vr2 - b22_ * Vi2);
+      h[II2] = (b21_ * Vr1 + g21_ * Vi1) + (b22_ * Vr2 + g22_ * Vi2);
 
       return 0;
     }
 
-    /**
-     * @brief Bus 1 residual contribution from bus 2 variables
-     *
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual12(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
+    int Branch<scalar_type, index_type>::setSignalIndices()
     {
-      evaluateAdmittanceBlock(g12_, b12_, wb, h);
+      h_indices_.setToConst(INVALID_INDEX<IdxT>);
+
+      auto* w_indices = w_indices_.getData();
+      auto* h_indices = h_indices_.getData();
+
+      const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
+      const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
+
+      bus1.setVoltageIndices(&w_indices[VR1]);
+      bus2.setVoltageIndices(&w_indices[VR2]);
+      std::copy_n(bus1->getResidualIndices().getData(), bus1->size(), &h_indices[IR1]);
+      std::copy_n(bus2->getResidualIndices().getData(), bus2->size(), &h_indices[IR2]);
+
+      w_indices_.setDataUpdated();
+      h_indices_.setDataUpdated();
 
       return 0;
     }
 
-    /**
-     * @brief Bus 2 residual contribution from bus 1 variables
-     *
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int Branch<scalar_type, index_type>::evaluateBusResidual21(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
+    void Branch<scalar_type, index_type>::gather()
     {
-      evaluateAdmittanceBlock(g21_, b21_, wb, h);
+      auto* w = w_.getData();
 
-      return 0;
+      const auto [vr1, vi1] = bus_ports_.template get<ModelDataT::Buses::bus1>()->getVoltage();
+      const auto [vr2, vi2] = bus_ports_.template get<ModelDataT::Buses::bus2>()->getVoltage();
+
+      w[VR1] = vr1;
+      w[VI1] = vi1;
+      w[VR2] = vr2;
+      w[VI2] = vi2;
+
+      w_.setDataUpdated();
     }
 
     /**
-     * @brief Bus 2 residual contribution from bus 2 variables
-     *
-     */
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int Branch<scalar_type, index_type>::evaluateBusResidual22(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
-    {
-      evaluateAdmittanceBlock(g22_, b22_, wb, h);
-
-      return 0;
-    }
-
-    /**
-     * @brief Residual contribution of the branch is computed and pushed to the terminal buses.
+     * @brief Evaluate the currents at both buses.
      *
      * Out-of-service branches retain bus voltages but contribute no current.
      * Empty isolated buses and floating series-only islands can make the
@@ -250,49 +200,37 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::evaluateResidual()
     {
-      ScalarT ir1{0.0};
-      ScalarT ii1{0.0};
-      ScalarT ir2{0.0};
-      ScalarT ii2{0.0};
+      const auto* y  = y_.getData();
+      const auto* yp = yp_.getData();
+      const auto* w  = w_.getData();
+      auto*       h  = h_.getData();
 
-      terminalCurrent1(ir1, ii1);
-      terminalCurrent2(ir2, ii2);
+      evaluateCouplingResidual(y, yp, w, h);
 
-      Ir1() += ir1;
-      Ii1() += ii1;
-      Ir2() += ir2;
-      Ii2() += ii2;
-
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus1>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus2>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
+      h_.setDataUpdated();
 
       return 0;
     }
 
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent1(ScalarT& Ir, ScalarT& Ii)
+    void Branch<scalar_type, index_type>::scatter()
     {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
+      const auto* h = h_.getData();
 
-      addAdmittanceContribution(g11_, b11_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g12_, b12_, Vr2(), Vi2(), Ir, Ii);
-    }
+      const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
+      const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
 
-    template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent2(ScalarT& Ir, ScalarT& Ii)
-    {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
+      if (bus1.canScatter())
+      {
+        bus1->Ir() += h[IR1];
+        bus1->Ii() += h[II1];
+      }
 
-      addAdmittanceContribution(g21_, b21_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g22_, b22_, Vr2(), Vi2(), Ir, Ii);
+      if (bus2.canScatter())
+      {
+        bus2->Ir() += h[IR2];
+        bus2->Ii() += h[II2];
+      }
     }
 
     template <typename scalar_type, typename index_type>
@@ -335,66 +273,93 @@ namespace GridKit
     void Branch<scalar_type, index_type>::initializeMonitor()
     {
       using Variable = typename ModelDataT::MonitorableVariables;
-      monitor_->set(Variable::ir1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Ir; });
-      monitor_->set(Variable::ii1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Ii; });
-      monitor_->set(Variable::im1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return std::sqrt(Ir * Ir + Ii * Ii); });
-      monitor_->set(Variable::p1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Vr1() * Ir + Vi1() * Ii; });
-      monitor_->set(Variable::q1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Vi1() * Ir - Vr1() * Ii; });
-      monitor_->set(Variable::ir2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Ir; });
-      monitor_->set(Variable::ii2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Ii; });
-      monitor_->set(Variable::im2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return std::sqrt(Ir * Ir + Ii * Ii); });
-      monitor_->set(Variable::p2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Vr2() * Ir + Vi2() * Ii; });
-      monitor_->set(Variable::q2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Vi2() * Ir - Vr2() * Ii; });
+
+      // Monitors can sample a new voltage before the next residual evaluation.
+      auto currents = [this]()
+      {
+        const auto [vr1, vi1] = bus_ports_.template get<ModelDataT::Buses::bus1>()->getVoltage();
+        const auto [vr2, vi2] = bus_ports_.template get<ModelDataT::Buses::bus2>()->getVoltage();
+
+        const auto* y  = y_.getData();
+        const auto* yp = yp_.getData();
+
+        const std::array<ScalarT, Utilities::enum_size<BranchExternalVariables>()> w = {vr1, vi1, vr2, vi2};
+        std::array<ScalarT, Utilities::enum_size<BranchCouplingTerms>()>           h;
+
+        evaluateCouplingResidual(y, yp, w.data(), h.data());
+        return h;
+      };
+
+      monitor_->set(
+          Variable::ir1,
+          [currents]
+          {
+            return currents()[IR1];
+          });
+      monitor_->set(
+          Variable::ii1,
+          [currents]
+          {
+            return currents()[II1];
+          });
+      monitor_->set(
+          Variable::im1,
+          [currents]
+          {
+            const auto h = currents();
+            return std::sqrt(h[IR1] * h[IR1] + h[II1] * h[II1]);
+          });
+      monitor_->set(
+          Variable::p1,
+          [this, currents]
+          {
+            const auto h          = currents();
+            const auto [vr1, vi1] = bus_ports_.template get<ModelDataT::Buses::bus1>()->getVoltage();
+            return vr1 * h[IR1] + vi1 * h[II1];
+          });
+      monitor_->set(
+          Variable::q1,
+          [this, currents]
+          {
+            const auto h          = currents();
+            const auto [vr1, vi1] = bus_ports_.template get<ModelDataT::Buses::bus1>()->getVoltage();
+            return vi1 * h[IR1] - vr1 * h[II1];
+          });
+      monitor_->set(
+          Variable::ir2,
+          [currents]
+          {
+            return currents()[IR2];
+          });
+      monitor_->set(
+          Variable::ii2,
+          [currents]
+          {
+            return currents()[II2];
+          });
+      monitor_->set(
+          Variable::im2,
+          [currents]
+          {
+            const auto h = currents();
+            return std::sqrt(h[IR2] * h[IR2] + h[II2] * h[II2]);
+          });
+      monitor_->set(
+          Variable::p2,
+          [this, currents]
+          {
+            const auto h          = currents();
+            const auto [vr2, vi2] = bus_ports_.template get<ModelDataT::Buses::bus2>()->getVoltage();
+            return vr2 * h[IR2] + vi2 * h[II2];
+          });
+      monitor_->set(
+          Variable::q2,
+          [this, currents]
+          {
+            const auto h          = currents();
+            const auto [vr2, vi2] = bus_ports_.template get<ModelDataT::Buses::bus2>()->getVoltage();
+            return vi2 * h[IR2] - vr2 * h[II2];
+          });
     }
 
     /**

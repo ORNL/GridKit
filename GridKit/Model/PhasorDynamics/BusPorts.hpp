@@ -35,14 +35,18 @@ namespace GridKit
         }
       }
 
-      void verify(Model::ConfigurationChecks& checks) const
+      void verify(Model::ConfigurationChecks& checks, const SystemModel<ScalarT, IdxT>* system) const
       {
-        for (auto terminal : Utilities::enum_values<BusEnumT>())
+        for (auto key : Utilities::enum_values<BusEnumT>())
         {
-          if (!(*this)[terminal].connected())
+          const auto& port = (*this)[key];
+          if (!port.connected())
           {
-            checks.fail(std::format("bus port '{}' is required",
-                                    Utilities::enum_name(terminal)));
+            checks.fail(std::format("bus port '{}' is required", Utilities::enum_name(key)));
+          }
+          else if (system != nullptr && !port.visibleFrom(system))
+          {
+            checks.fail(std::format("bus port '{}' connects outside this system and its ancestors", Utilities::enum_name(key)));
           }
         }
       }

@@ -39,9 +39,12 @@ namespace GridKit
       Regca<scalar_type, index_type>::Regca(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<RegcaInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<RegcaExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<RegcaCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<RegcaInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
@@ -92,42 +95,6 @@ namespace GridKit
         }
 
         this->setComponentBase(mva_base_ * static_cast<RealT>(1.0e6));
-      }
-
-      /**
-       * @brief Access the terminal-bus real voltage component.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regca<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      /**
-       * @brief Access the terminal-bus imaginary voltage component.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regca<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      /**
-       * @brief Access the terminal-bus real-current accumulation target.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regca<scalar_type, index_type>::Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      /**
-       * @brief Access the terminal-bus imaginary-current accumulation target.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regca<scalar_type, index_type>::Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
       }
 
       /**
@@ -208,19 +175,35 @@ namespace GridKit
       void Regca<scalar_type, index_type>::initializeMonitor()
       {
         using Variable = typename ModelDataT::MonitorableVariables;
-        auto index     = [](RegcaInternalVariables variable)
-        {
-          return static_cast<size_t>(variable);
-        };
 
-        monitor_->set(Variable::ir, [this, index]
-                      { return y_.getData()[index(RegcaInternalVariables::IR)]; });
-        monitor_->set(Variable::ii, [this, index]
-                      { return y_.getData()[index(RegcaInternalVariables::II)]; });
-        monitor_->set(Variable::p, [this, index]
-                      { return y_.getData()[index(RegcaInternalVariables::PBR)]; });
-        monitor_->set(Variable::q, [this, index]
-                      { return y_.getData()[index(RegcaInternalVariables::QBR)]; });
+        monitor_->set(
+            Variable::ir,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[Y_IR];
+            });
+        monitor_->set(
+            Variable::ii,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[Y_II];
+            });
+        monitor_->set(
+            Variable::p,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[PBR];
+            });
+        monitor_->set(
+            Variable::q,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[QBR];
+            });
       }
 
       /**
@@ -245,59 +228,33 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::allocate()
       {
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-        h_.resize(2);
+        this->allocateVectors();
         h_.setToZero();
+        w_.setToZero();
 
-        auto signal_size = Utilities::enum_size<RegcaExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        auto* y         = y_.getData();
+        auto* y_indices = y_indices_.getData();
 
         if (auto port = ports_.out.template get<RegcaSignalOutputs::ir>())
         {
-          port.link(&y[static_cast<size_t>(RegcaInternalVariables::IR)],
-                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::IR))));
+          port.link(&y[Y_IR], &y_indices[Y_IR]);
         }
 
         if (auto port = ports_.out.template get<RegcaSignalOutputs::ii>())
         {
-          port.link(&y[static_cast<size_t>(RegcaInternalVariables::II)],
-                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::II))));
+          port.link(&y[Y_II], &y_indices[Y_II]);
         }
 
         if (auto port = ports_.out.template get<RegcaSignalOutputs::pbranch>())
         {
-          port.link(&y[static_cast<size_t>(RegcaInternalVariables::PBR)],
-                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::PBR))));
+          port.link(&y[PBR], &y_indices[PBR]);
         }
 
         if (auto port = ports_.out.template get<RegcaSignalOutputs::qbranch>())
         {
-          port.link(&y[static_cast<size_t>(RegcaInternalVariables::QBR)],
-                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::QBR))));
+          port.link(&y[QBR], &y_indices[QBR]);
         }
 
-        allocated_ = true;
         return 0;
       }
 
@@ -315,7 +272,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Regca");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(mva_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Rpmax_ >= ZERO<RealT>, "Rpmax must be non-negative");
@@ -361,21 +318,10 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::initialize()
       {
-        const auto VM      = static_cast<size_t>(RegcaInternalVariables::VM);
-        const auto IQ      = static_cast<size_t>(RegcaInternalVariables::IQ);
-        const auto IP      = static_cast<size_t>(RegcaInternalVariables::IP);
-        const auto VT      = static_cast<size_t>(RegcaInternalVariables::VT);
-        const auto IR      = static_cast<size_t>(RegcaInternalVariables::IR);
-        const auto II      = static_cast<size_t>(RegcaInternalVariables::II);
-        const auto IQEXTRA = static_cast<size_t>(RegcaInternalVariables::IQEXTRA);
-        const auto IL      = static_cast<size_t>(RegcaInternalVariables::IL);
-        const auto PBR     = static_cast<size_t>(RegcaInternalVariables::PBR);
-        const auto QBR     = static_cast<size_t>(RegcaInternalVariables::QBR);
-        auto*      y       = y_.getData();
+        auto* y = y_.getData();
 
-        const ScalarT vr = Vr();
-        const ScalarT vi = Vi();
-        const ScalarT vt = std::sqrt(vr * vr + vi * vi);
+        const auto [vr, vi] = bus_ports_.template get<ModelDataT::Buses::bus>()->getVoltage();
+        const ScalarT vt    = std::sqrt(vr * vr + vi * vi);
 
         if (vt <= ZERO<RealT>)
         {
@@ -405,7 +351,7 @@ namespace GridKit
         const ScalarT lvacm = Math::linseg(vt, VA0_, VA1_, ONE<RealT>);
         const ScalarT ip    = this->toComponentBase(p / vt) / lvacm;
         const ScalarT il    = Math::linseg(vt, VL0_, VL1_, IL1_)
-                           + KL_ * Math::ramp(vt - VL1_);
+                              + KL_ * Math::ramp(vt - VL1_);
 
         if (sL_ && ip > il)
         {
@@ -426,8 +372,8 @@ namespace GridKit
         y[IQ]      = iqcmd;
         y[IQEXTRA] = iqextra;
         y[IL]      = il;
-        y[IR]      = ir;
-        y[II]      = ii;
+        y[Y_IR]    = ir;
+        y[Y_II]    = ii;
         y[PBR]     = p;
         y[QBR]     = q;
 
@@ -477,9 +423,9 @@ namespace GridKit
       int Regca<scalar_type, index_type>::tagDifferentiable()
       {
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[static_cast<size_t>(RegcaInternalVariables::VM)] = true;
-        tag_[static_cast<size_t>(RegcaInternalVariables::IQ)] = true;
-        tag_[static_cast<size_t>(RegcaInternalVariables::IP)] = true;
+        tag_[VM] = true;
+        tag_[IQ] = true;
+        tag_[IP] = true;
         return 0;
       }
 
@@ -504,8 +450,7 @@ namespace GridKit
        *
        * @param[in] y Internal variables.
        * @param[in] yp Internal variable derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws Current-command signal values on the system base.
+       * @param[in] w Current commands and bus voltage.
        * @param[out] f Internal residuals.
        */
       template <typename scalar_type, typename index_type>
@@ -513,30 +458,15 @@ namespace GridKit
       Regca<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VM      = static_cast<size_t>(RegcaInternalVariables::VM);
-        const auto IQ      = static_cast<size_t>(RegcaInternalVariables::IQ);
-        const auto IP      = static_cast<size_t>(RegcaInternalVariables::IP);
-        const auto VT      = static_cast<size_t>(RegcaInternalVariables::VT);
-        const auto IR      = static_cast<size_t>(RegcaInternalVariables::IR);
-        const auto II      = static_cast<size_t>(RegcaInternalVariables::II);
-        const auto IQEXTRA = static_cast<size_t>(RegcaInternalVariables::IQEXTRA);
-        const auto IL      = static_cast<size_t>(RegcaInternalVariables::IL);
-        const auto PBR     = static_cast<size_t>(RegcaInternalVariables::PBR);
-        const auto QBR     = static_cast<size_t>(RegcaInternalVariables::QBR);
-
-        const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
-
         const ScalarT vm      = y[VM];
         const ScalarT iq      = y[IQ];
         const ScalarT ip      = y[IP];
         const ScalarT vt      = y[VT];
-        const ScalarT ir      = y[IR];
-        const ScalarT ii      = y[II];
+        const ScalarT ir      = y[Y_IR];
+        const ScalarT ii      = y[Y_II];
         const ScalarT iqextra = y[IQEXTRA];
         const ScalarT il      = y[IL];
         const ScalarT pbr     = y[PBR];
@@ -546,11 +476,11 @@ namespace GridKit
         const ScalarT iq_dot = yp[IQ];
         const ScalarT ip_dot = yp[IP];
 
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
 
-        const ScalarT ipcmd = this->toComponentBase(ws[IPCMD]);
-        const ScalarT iqcmd = this->toComponentBase(ws[IQCMD]);
+        const ScalarT ipcmd = this->toComponentBase(w[IPCMD]);
+        const ScalarT iqcmd = this->toComponentBase(w[IQCMD]);
 
         // Form the unconstrained current derivatives, then apply the REGCA
         // recovery rate limits in p.u./s.
@@ -577,8 +507,8 @@ namespace GridKit
         f[IP] = -ip_dot + bypass_lvpl_ * fp_limited
                 + use_lvpl_ * awmax(ip, fp_limited, il, il_rate);
         f[VT]      = -vt * vt + vr * vr + vi * vi;
-        f[IR]      = -this->toComponentBase(vt * ir) + vi * qnet + vr * ip * lvacm;
-        f[II]      = -this->toComponentBase(vt * ii) - vr * qnet + vi * ip * lvacm;
+        f[Y_IR]    = -this->toComponentBase(vt * ir) + vi * qnet + vr * ip * lvacm;
+        f[Y_II]    = -this->toComponentBase(vt * ii) - vr * qnet + vi * ip * lvacm;
         f[IQEXTRA] = -Math::min(iqextra, Vhvmax_ - vt);
         f[IL]      = -il + Math::linseg(vm, VL0_, VL1_, IL1_)
                 + KL_ * Math::ramp(vm - VL1_);
@@ -595,21 +525,19 @@ namespace GridKit
        *
        * @param[in] y Internal variables.
        * @param[in] yp Internal variable derivatives, unused.
-       * @param[in] wb Terminal-bus voltage components, unused.
+       * @param[in] w External inputs, unused.
        * @param[out] h Current injected into the terminal bus.
        */
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Regca<scalar_type, index_type>::evaluateBusResidual(
+      __attribute__((always_inline)) inline int Regca<scalar_type, index_type>::evaluateCouplingResidual(
           const ScalarT*                  y,
           [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* wb,
+          [[maybe_unused]] const ScalarT* w,
           ScalarT*                        h)
       {
-        const auto IR = static_cast<size_t>(RegcaInternalVariables::IR);
-        const auto II = static_cast<size_t>(RegcaInternalVariables::II);
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
 
-        h[0] = y[IR];
-        h[1] = y[II];
         return 0;
       }
 
@@ -620,70 +548,92 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::setSignalIndices()
       {
-        const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
+        w_indices_.setToConst(INVALID_INDEX<IdxT>);
+        h_indices_.setToConst(INVALID_INDEX<IdxT>);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        auto* w_indices = w_indices_.getData();
+        auto* h_indices = h_indices_.getData();
+
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+        std::copy_n(bus->getResidualIndices().getData(), bus->size(), h_indices);
+
         if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {
-          ws_indices_[IPCMD] = ipcmd_port.signalVariableIndex();
+          w_indices[IPCMD] = ipcmd_port.getSignalIndex();
         }
         if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
         {
-          ws_indices_[IQCMD] = iqcmd_port.signalVariableIndex();
+          w_indices[IQCMD] = iqcmd_port.getSignalIndex();
         }
+
+        w_indices_.setDataUpdated();
+        h_indices_.setDataUpdated();
 
         return 0;
       }
 
-      /**
-       * @brief Evaluate model residuals and accumulate the branch current.
-       *
-       * Refreshes the bus and signal interface buffers, evaluates the internal
-       * and bus residuals, and accumulates the converter current into the terminal
-       * bus. Unattached command ports use the setpoints latched by initialize().
-       *
-       * @pre The terminal-bus residual has been zeroed for this evaluation.
-       */
       template <typename scalar_type, typename index_type>
-      int Regca<scalar_type, index_type>::evaluateResidual()
+      void Regca<scalar_type, index_type>::gather()
       {
-        const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
+        auto* w = w_.getData();
 
-        auto* ws = ws_.getData();
+        const auto [vr, vi] = bus_ports_.template get<ModelDataT::Buses::bus>()->getVoltage();
 
-        ws[IPCMD] = ipcmd_set_;
-        ws[IQCMD] = iqcmd_set_;
+        w[IPCMD] = ipcmd_set_;
+        w[IQCMD] = iqcmd_set_;
 
         if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {
-          ws[IPCMD] = ipcmd_port.readSignal();
+          w[IPCMD] = ipcmd_port.readSignal();
         }
 
         if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
         {
-          ws[IQCMD] = iqcmd_port.readSignal();
+          w[IQCMD] = iqcmd_port.readSignal();
         }
 
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
+        w[VR] = vr;
+        w[VI] = vi;
 
+        w_.setDataUpdated();
+      }
+
+      /**
+       * @brief Evaluate the internal and external residuals.
+       *
+       * Unattached command ports use the setpoints latched by initialize().
+       */
+      template <typename scalar_type, typename index_type>
+      int Regca<scalar_type, index_type>::evaluateResidual()
+      {
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
         auto*       f  = f_.getData();
         auto*       h  = h_.getData();
 
-        evaluateInternalResidual(y, yp, wb, ws, f);
-        evaluateBusResidual(y, yp, wb, h);
-        f_.setDataUpdated();
+        evaluateInternalResidual(y, yp, w, f);
+        evaluateCouplingResidual(y, yp, w, h);
 
-        Ir() += h[0];
-        Ii() += h[1];
-        bus_ports_.template get<ModelDataT::Buses::bus>()->getResidual().setDataUpdated();
+        f_.setDataUpdated();
+        h_.setDataUpdated();
 
         return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Regca<scalar_type, index_type>::scatter()
+      {
+        const auto* h = h_.getData();
+
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+        if (bus.canScatter())
+        {
+          bus->Ir() += h[H_IR];
+          bus->Ii() += h[H_II];
+        }
       }
     } // namespace Converter
   } // namespace PhasorDynamics

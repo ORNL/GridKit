@@ -34,40 +34,56 @@ namespace GridKit
         VS,   ///< Stabilizer output signal
         VUEL, ///< Under-excitation limiter signal
         VOEL, ///< Over-excitation limiter signal
+        VR,   ///< Real bus voltage
+        VI,   ///< Imaginary bus voltage
+      };
+
+      enum class SexsPtiCouplingTerms : size_t
+      {
       };
 
       template <typename scalar_type, typename index_type>
       class SexsPti : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
         using Component<scalar_type, index_type>::time_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
-        using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
         using Component<scalar_type, index_type>::J_cols_buffer_;
         using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::residual_indices_;
-        using Component<scalar_type, index_type>::allocated_;
 
       private:
         using ScalarT        = scalar_type;
         using IdxT           = index_type;
         using RealT          = typename Component<ScalarT, IdxT>::RealT;
-        using BusT           = BusBase<ScalarT, IdxT>;
         using ModelDataT     = SexsPtiData<RealT, IdxT>;
         using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
         using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
         using MonitorT       = Model::VariableMonitor<SexsPti, SexsPtiData>;
+
+        static constexpr auto XLL = static_cast<size_t>(SexsPtiInternalVariables::XLL);
+        static constexpr auto EFD = static_cast<size_t>(SexsPtiInternalVariables::EFD);
+        static constexpr auto VTR = static_cast<size_t>(SexsPtiInternalVariables::VTR);
+
+        static constexpr auto VREF = static_cast<size_t>(SexsPtiExternalVariables::VREF);
+        static constexpr auto VS   = static_cast<size_t>(SexsPtiExternalVariables::VS);
+        static constexpr auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
+        static constexpr auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
+        static constexpr auto VR   = static_cast<size_t>(SexsPtiExternalVariables::VR);
+        static constexpr auto VI   = static_cast<size_t>(SexsPtiExternalVariables::VI);
 
       public:
         explicit SexsPti(const ModelDataT& data);
@@ -89,6 +105,7 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+        void gather() override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
@@ -103,7 +120,7 @@ namespace GridKit
         const Model::VariableMonitorBase* getMonitor() const override;
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+            const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
       private:
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
@@ -128,7 +145,7 @@ namespace GridKit
 
         std::unique_ptr<MonitorT> monitor_;
 
-        void initModelParams(const ModelDataT& data);
+        void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
       };
 

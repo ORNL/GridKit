@@ -100,6 +100,7 @@ namespace GridKit
 
         gen.allocate();
         gen.initialize();
+        gen.gather();
         gen.evaluateResidual();
 
         const auto& f      = gen.getResidual();
@@ -145,6 +146,7 @@ namespace GridKit
 
         gen.allocate();
         gen.initialize();
+        gen.gather();
         gen.evaluateResidual();
 
         const auto& f      = gen.getResidual();
@@ -186,6 +188,7 @@ namespace GridKit
 
         gen.y().setDataUpdated();
         gen.yp().setDataUpdated();
+        gen.gather();
         gen.evaluateResidual();
 
         const auto* f  = gen.getResidual().getData();
@@ -220,6 +223,7 @@ namespace GridKit
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
         gen.initialize();
+        gen.gather();
         gen.evaluateResidual();
 
         RealT                                     time = 0.0;
@@ -286,10 +290,8 @@ namespace GridKit
             -1.1,
             -1.4,
             1.8125,
-            0.5,
-            0.25,
-            2.95,
-            -1.25};
+            -0.75,
+            -2.7};
 
         bus.allocate();
         bus.initialize();
@@ -313,8 +315,6 @@ namespace GridKit
         y[9]  = 1.5;   // telec
         y[10] = 0.25;  // id
         y[11] = -0.5;  // iq
-        y[12] = 0.75;  // ir
-        y[13] = -0.25; // ii
 
         yp[0] = 2.0 * pi * 60.0; // delta_dot
         yp[1] = -1.0;            // omega_dot
@@ -324,7 +324,11 @@ namespace GridKit
 
         gen.y().setDataUpdated();
         gen.yp().setDataUpdated();
+        gen.gather();
         gen.evaluateResidual();
+        const auto* h              = gen.getCouplingResidual().getData();
+        success                   *= isEqual(h[0], static_cast<ScalarT>(-2.2), tol_);
+        success                   *= isEqual(h[1], static_cast<ScalarT>(1.0), tol_);
         auto&       residual      = gen.getResidual();
         const auto* residual_data = residual.getData();
 
@@ -388,6 +392,7 @@ namespace GridKit
         gen.updateTime(0.0, 1.0);
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
 
         bus.evaluateJacobian();
@@ -418,12 +423,14 @@ namespace GridKit
           bus.setResidualIndex(i, i + gen.size());
         }
 
+        gen.setSignalIndices();
         bus.initialize();
         gen.initialize();
 
         gen.updateTime(0.0, 1.0);
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
 
         bus.evaluateJacobian();

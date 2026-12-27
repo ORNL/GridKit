@@ -36,9 +36,12 @@ namespace GridKit
       Hygov<scalar_type, index_type>::Hygov(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<HygovInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<HygovExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<HygovCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<HygovInternalVariables>());
       }
 
       template <typename scalar_type, typename index_type>
@@ -62,11 +65,10 @@ namespace GridKit
       /**
        * @brief Allocate the model vectors and wire the mechanical-power output
        *
-       * Sizes the state, residual, and signal-interface buffers, initializes
+       * Sizes the state, residual, and input buffers, initializes
        * the identity index maps, and points the assigned `pmech` node at the
-       * internal state it publishes. That node aliases HYGOV storage from
+       * mechanical-power coupling term. That node aliases HYGOV storage from
        * here on, which is how initialize() reads the machine value.
-       * HYGOV attaches to no bus, so the bus-interface buffer stays empty.
        * Repeated calls reuse the allocated vectors.
        *
        * @return int 0 on success.
@@ -74,36 +76,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Hygov<scalar_type, index_type>::allocate()
       {
-        const auto PMECH = static_cast<size_t>(HygovInternalVariables::PMECH);
+        this->allocateVectors();
+        w_.setToZero();
 
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto signal_size = Utilities::enum_size<HygovExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
+        auto* h         = h_.getData();
+        auto* h_indices = h_indices_.getData();
 
         if (auto port = ports_.out.template get<HygovSignalOutputs::pmech>())
         {
-          auto* y = y_.getData();
-          port.link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
+          port.link(&h[PMECH], &h_indices[PMECH]);
         }
 
-        allocated_ = true;
         return 0;
       }
 
@@ -242,19 +225,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Hygov<scalar_type, index_type>::initialize()
       {
-        const auto XN      = static_cast<size_t>(HygovInternalVariables::XN);
-        const auto XF      = static_cast<size_t>(HygovInternalVariables::XF);
-        const auto C       = static_cast<size_t>(HygovInternalVariables::C);
-        const auto G       = static_cast<size_t>(HygovInternalVariables::G);
-        const auto Q       = static_cast<size_t>(HygovInternalVariables::Q);
-        const auto OMEGADB = static_cast<size_t>(HygovInternalVariables::OMEGADB);
-        const auto EF      = static_cast<size_t>(HygovInternalVariables::EF);
-        const auto FC      = static_cast<size_t>(HygovInternalVariables::FC);
-        const auto RC      = static_cast<size_t>(HygovInternalVariables::RC);
-        const auto PGV     = static_cast<size_t>(HygovInternalVariables::PGV);
-        const auto H       = static_cast<size_t>(HygovInternalVariables::H);
-        const auto PMECH   = static_cast<size_t>(HygovInternalVariables::PMECH);
-
         bool ret = this->verifyAndLog();
         if (!ret)
         {
@@ -262,11 +232,12 @@ namespace GridKit
           return 1;
         }
 
-        auto* y = y_.getData();
+        auto*       y = y_.getData();
+        const auto* h = h_.getData();
 
         // The assigned pmech node aliases this entry after allocate(). Its
         // system-base value remains untouched throughout initialization.
-        const ScalarT pmech0_system = y[PMECH];
+        const ScalarT pmech0_system = h[PMECH];
 
         ScalarT omega0{ZERO<RealT>};
         if (auto omega_port = ports_.in.template get<HygovSignalInputs::speed>())
@@ -296,7 +267,7 @@ namespace GridKit
         const ScalarT pmech0 = this->toComponentBase(pmech0_system);
         const ScalarT paux0  = this->toComponentBase(paux0_system);
         ret                  = is_finite(pmech0)
-              && is_finite(paux0);
+                               && is_finite(paux0);
         if (!ret)
         {
           Log::error() << "Hygov: initial power-base conversions must be finite\n";
@@ -388,12 +359,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Hygov<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto XN = static_cast<size_t>(HygovInternalVariables::XN);
-        const auto XF = static_cast<size_t>(HygovInternalVariables::XF);
-        const auto C  = static_cast<size_t>(HygovInternalVariables::C);
-        const auto G  = static_cast<size_t>(HygovInternalVariables::G);
-        const auto Q  = static_cast<size_t>(HygovInternalVariables::Q);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[XN] = true;
         tag_[XF] = true;
@@ -427,70 +392,74 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Hygov<scalar_type, index_type>::setSignalIndices()
       {
-        const auto OMEGA = static_cast<size_t>(HygovExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(HygovExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);
+        w_indices_.setToConst(INVALID_INDEX<IdxT>);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        auto* w_indices = w_indices_.getData();
+
         if (auto speed_port = ports_.in.template get<HygovSignalInputs::speed>())
         {
-          ws_indices_[OMEGA] = speed_port.signalVariableIndex();
+          w_indices[OMEGA] = speed_port.getSignalIndex();
         }
         if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
         {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
+          w_indices[PREF] = pref_port.getSignalIndex();
         }
         if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
         {
-          ws_indices_[PAUX] = paux_port.signalVariableIndex();
+          w_indices[PAUX] = paux_port.getSignalIndex();
         }
+
+        w_indices_.setDataUpdated();
 
         return 0;
       }
 
+      /// Use the initialized reference and auxiliary values and zero speed deviation for unconnected inputs.
+      template <typename scalar_type, typename index_type>
+      void Hygov<scalar_type, index_type>::gather()
+      {
+        auto* w = w_.getData();
+
+        w[OMEGA] = ZERO<RealT>;
+        w[PREF]  = pref_set_;
+        w[PAUX]  = paux_set_;
+
+        if (auto omega_port = ports_.in.template get<HygovSignalInputs::speed>())
+        {
+          w[OMEGA] = omega_port.readSignal();
+        }
+        if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
+        {
+          w[PREF] = pref_port.readSignal();
+        }
+        if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
+        {
+          w[PAUX] = paux_port.readSignal();
+        }
+
+        w_.setDataUpdated();
+      }
+
       /**
        * @brief Residuals of system equations
-       *
-       * Refreshes the signal interface buffers and evaluates the internal
-       * residual. HYGOV attaches to no bus, so there is no bus interface to
-       * refresh. An unattached reference or auxiliary port falls back to the
-       * value latched by initialize(); an unattached speed port reads zero
-       * deviation.
        *
        * @return int 0 on success.
        */
       template <typename scalar_type, typename index_type>
       int Hygov<scalar_type, index_type>::evaluateResidual()
       {
-        const auto OMEGA = static_cast<size_t>(HygovExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(HygovExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);
-
-        auto* ws = ws_.getData();
-
-        ws[OMEGA] = ZERO<RealT>;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto omega_port = ports_.in.template get<HygovSignalInputs::speed>())
-        {
-          ws[OMEGA] = omega_port.readSignal();
-        }
-        if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
-        {
-          ws[PREF] = pref_port.readSignal();
-        }
-        if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
-        {
-          ws[PAUX] = paux_port.readSignal();
-        }
-
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
         auto*       f  = f_.getData();
+        auto*       h  = h_.getData();
 
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        evaluateInternalResidual(y, yp, w, f);
+        evaluateCouplingResidual(y, yp, w, h);
+
         f_.setDataUpdated();
+        h_.setDataUpdated();
+
         return 0;
       }
 
@@ -509,7 +478,7 @@ namespace GridKit
       /**
        * @brief Internal residual
        *
-       * Evaluates the five governor states and the seven algebraic rows
+       * Evaluates the five governor states and the six algebraic rows
        * documented in the model README. The body is kept free of branches
        * and loops so that sparse automatic differentiation resolves a fixed
        * structure; the gate curve enters as a fixed sum of smooth linear
@@ -517,37 +486,18 @@ namespace GridKit
        *
        * @param[in] y Internal variables.
        * @param[in] yp Internal variable derivatives.
-       * @param[in] wb Bus voltage components; unused, HYGOV attaches to no bus.
-       * @param[in] ws External signal values on system base.
+       * @param[in] w External signal values on system base.
        * @param[out] f Internal residuals.
        * @return int 0 on success.
        */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int
       Hygov<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* w,
+          ScalarT*       f)
       {
-        const auto XN      = static_cast<size_t>(HygovInternalVariables::XN);
-        const auto XF      = static_cast<size_t>(HygovInternalVariables::XF);
-        const auto C       = static_cast<size_t>(HygovInternalVariables::C);
-        const auto G       = static_cast<size_t>(HygovInternalVariables::G);
-        const auto Q       = static_cast<size_t>(HygovInternalVariables::Q);
-        const auto OMEGADB = static_cast<size_t>(HygovInternalVariables::OMEGADB);
-        const auto EF      = static_cast<size_t>(HygovInternalVariables::EF);
-        const auto FC      = static_cast<size_t>(HygovInternalVariables::FC);
-        const auto RC      = static_cast<size_t>(HygovInternalVariables::RC);
-        const auto PGV     = static_cast<size_t>(HygovInternalVariables::PGV);
-        const auto H       = static_cast<size_t>(HygovInternalVariables::H);
-        const auto PMECH   = static_cast<size_t>(HygovInternalVariables::PMECH);
-
-        const auto OMEGA = static_cast<size_t>(HygovExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(HygovExternalVariables::PREF);
-        const auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);
-
         const ScalarT xn      = y[XN];
         const ScalarT xf      = y[XF];
         const ScalarT c       = y[C];
@@ -559,7 +509,6 @@ namespace GridKit
         const ScalarT rc      = y[RC];
         const ScalarT pgv     = y[PGV];
         const ScalarT head    = y[H];
-        const ScalarT pmech   = y[PMECH];
 
         const ScalarT xn_dot = yp[XN];
         const ScalarT xf_dot = yp[XF];
@@ -567,9 +516,9 @@ namespace GridKit
         const ScalarT g_dot  = yp[G];
         const ScalarT q_dot  = yp[Q];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT pref  = ws[PREF];
-        const ScalarT paux  = ws[PAUX];
+        const ScalarT omega = w[OMEGA];
+        const ScalarT pref  = w[PREF];
+        const ScalarT paux  = w[PAUX];
 
         const ScalarT yomega = Math::leadlag(omegadb, xn, Tn_, Tnp_);
 
@@ -584,7 +533,18 @@ namespace GridKit
         f[RC]      = -rc + Math::clamp(fc, -Velm_, Velm_);
         f[PGV]     = -pgv + gatePower(g);
         f[H]       = -q * q + head * pgv * pgv;
-        f[PMECH]   = -this->toComponentBase(pmech) + At_ * head * (q - Qnl_) - Dturb_ * omega * g;
+
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline int Hygov<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT* w,
+          ScalarT*       h)
+      {
+        h[PMECH] = this->toSystemBase(At_ * y[H] * (y[Q] - Qnl_) - Dturb_ * w[OMEGA] * y[G]);
 
         return 0;
       }
@@ -654,7 +614,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bind the monitorable variables to their internal states
+       * @brief Bind the monitorable variables
        *
        * The mechanical-power output is published on the system base and the
        * remaining outputs on the component base, as documented in the model
@@ -665,18 +625,48 @@ namespace GridKit
       {
         using Variable = typename ModelDataT::MonitorableVariables;
 
-        monitor_->set(Variable::pmech, [this]
-                      { return y_.getData()[static_cast<size_t>(HygovInternalVariables::PMECH)]; });
-        monitor_->set(Variable::filter, [this]
-                      { return y_.getData()[static_cast<size_t>(HygovInternalVariables::XF)]; });
-        monitor_->set(Variable::desiredgate, [this]
-                      { return y_.getData()[static_cast<size_t>(HygovInternalVariables::C)]; });
-        monitor_->set(Variable::gate, [this]
-                      { return y_.getData()[static_cast<size_t>(HygovInternalVariables::G)]; });
-        monitor_->set(Variable::flow, [this]
-                      { return y_.getData()[static_cast<size_t>(HygovInternalVariables::Q)]; });
-        monitor_->set(Variable::head, [this]
-                      { return y_.getData()[static_cast<size_t>(HygovInternalVariables::H)]; });
+        monitor_->set(
+            Variable::pmech,
+            [this]
+            {
+              const auto* h = h_.getData();
+              return h[PMECH];
+            });
+        monitor_->set(
+            Variable::filter,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[XF];
+            });
+        monitor_->set(
+            Variable::desiredgate,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[C];
+            });
+        monitor_->set(
+            Variable::gate,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[G];
+            });
+        monitor_->set(
+            Variable::flow,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[Q];
+            });
+        monitor_->set(
+            Variable::head,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[H];
+            });
       }
 
       /**
@@ -768,7 +758,7 @@ namespace GridKit
        * @brief Steady component-base mechanical power at a gate and dam head
        *
        * At the steady state the head equals the given dam head and the flow
-       * follows the gate curve, so the PGV, H, and PMECH rows collapse to
+       * follows the gate curve, so the PGV and H rows and mechanical power reduce to
        * @f[
        *   P_{\mathrm{m}}(g,H_{\mathrm{dam}})
        *     = A_t H_{\mathrm{dam}}

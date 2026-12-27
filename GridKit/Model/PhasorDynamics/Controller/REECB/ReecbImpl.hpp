@@ -32,9 +32,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       struct Reecb<scalar_type, index_type>::InitialPoint
       {
-        // TODO: this should be fixed. sizing this array based on ordering of
-        //       variables seems fragile
-        std::array<RealT, static_cast<size_t>(ReecbInternalVariables::IQCMD)>
+        std::array<RealT, Utilities::enum_size<ReecbInternalVariables>()>
             variables{};
         std::array<RealT, Utilities::enum_size<ReecbExternalVariables>()>
               signals{};
@@ -50,9 +48,12 @@ namespace GridKit
       Reecb<scalar_type, index_type>::Reecb(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<ReecbInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<ReecbExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<ReecbCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<ReecbInternalVariables>());
       }
 
       /**
@@ -78,54 +79,30 @@ namespace GridKit
       /**
        * @brief Allocate model vectors and wire assigned current-command outputs
        *
-       * Sizes the state, residual, bus, and signal-interface buffers, initializes
-       * identity index maps, and points assigned command nodes at the internal
-       * system-base states that REECB publishes. Repeated allocation reuses the
+       * Sizes the state, residual, and external input buffers, initializes
+       * identity index maps, and points assigned command nodes at the
+       * system-base coupling terms that REECB publishes. Repeated allocation reuses the
        * existing model vectors and signal links.
        */
       template <typename scalar_type, typename index_type>
       int Reecb<scalar_type, index_type>::allocate()
       {
-        const auto IQCMD = static_cast<size_t>(ReecbInternalVariables::IQCMD);
-        const auto IPCMD = static_cast<size_t>(ReecbInternalVariables::IPCMD);
+        this->allocateVectors();
+        w_.setToZero();
 
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        const auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        wb_.resize(2);
-        wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<ReecbExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
-
-        if (auto port = ports_.out.template get<ReecbSignalOutputs::iqcmd>())
-        {
-          port.link(&y[IQCMD], &(this->getVariableIndex(static_cast<IdxT>(IQCMD))));
-        }
+        auto* h         = h_.getData();
+        auto* h_indices = h_indices_.getData();
 
         if (auto port = ports_.out.template get<ReecbSignalOutputs::ipcmd>())
         {
-          port.link(&y[IPCMD], &(this->getVariableIndex(static_cast<IdxT>(IPCMD))));
+          port.link(&h[IPCMD], &h_indices[IPCMD]);
         }
 
-        allocated_ = true;
+        if (auto port = ports_.out.template get<ReecbSignalOutputs::iqcmd>())
+        {
+          port.link(&h[IQCMD], &h_indices[IQCMD]);
+        }
+
         return 0;
       }
 
@@ -143,7 +120,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Reecb");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         const bool valid_component_base = std::isfinite(va_component_base_)
                                           && va_component_base_ > ZERO<RealT>;
@@ -248,13 +225,13 @@ namespace GridKit
       /**
        * @brief Initialize REECB from the initial current commands and feedback
        *
-       * Preserves the system-base command states, consumes attached initialized
+       * Preserves the system-base command seeds, consumes attached initialized
        * power feedback or reconstructs unattached feedback, and constructs the
        * remaining states and reference setpoints at a steady operating point.
        *
        * @pre allocate() has completed.
        * @pre verify() reports a valid parameter and port configuration.
-       * @pre The terminal bus and current-command states are initialized.
+       * @pre The terminal bus and current commands are initialized.
        *
        * @post On failure no state, derivative, parameter, or signal storage is
        *       modified.
@@ -303,43 +280,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       bool Reecb<scalar_type, index_type>::buildInitialPoint(InitialPoint& point)
       {
-        const auto VMEAS  = static_cast<size_t>(ReecbInternalVariables::VMEAS);
-        const auto PMEAS  = static_cast<size_t>(ReecbInternalVariables::PMEAS);
-        const auto XPIQ   = static_cast<size_t>(ReecbInternalVariables::XPIQ);
-        const auto XPIV   = static_cast<size_t>(ReecbInternalVariables::XPIV);
-        const auto QV     = static_cast<size_t>(ReecbInternalVariables::QV);
-        const auto PORD   = static_cast<size_t>(ReecbInternalVariables::PORD);
-        const auto VT     = static_cast<size_t>(ReecbInternalVariables::VT);
-        const auto VSAFE  = static_cast<size_t>(ReecbInternalVariables::VSAFE);
-        const auto SDIP   = static_cast<size_t>(ReecbInternalVariables::SDIP);
-        const auto IQV    = static_cast<size_t>(ReecbInternalVariables::IQV);
-        const auto QREF   = static_cast<size_t>(ReecbInternalVariables::QREF);
-        const auto EQ     = static_cast<size_t>(ReecbInternalVariables::EQ);
-        const auto VPIQ   = static_cast<size_t>(ReecbInternalVariables::VPIQ);
-        const auto EPIV   = static_cast<size_t>(ReecbInternalVariables::EPIV);
-        const auto RPORD  = static_cast<size_t>(ReecbInternalVariables::RPORD);
-        const auto ILCAP  = static_cast<size_t>(ReecbInternalVariables::ILCAP);
-        const auto IQMAX  = static_cast<size_t>(ReecbInternalVariables::IQMAX);
-        const auto IPMAX  = static_cast<size_t>(ReecbInternalVariables::IPMAX);
-        const auto IQBASE = static_cast<size_t>(ReecbInternalVariables::IQBASE);
-        const auto IQRAW  = static_cast<size_t>(ReecbInternalVariables::IQRAW);
-        const auto IQCMD  = static_cast<size_t>(ReecbInternalVariables::IQCMD);
-        const auto IPCMD  = static_cast<size_t>(ReecbInternalVariables::IPCMD);
+        const auto* h = h_.getData();
 
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
-        const auto* y = y_.getData();
-
-        const RealT ipcmd0_system = static_cast<RealT>(y[IPCMD]);
-        const RealT iqcmd0_system = static_cast<RealT>(y[IQCMD]);
+        const RealT ipcmd0_system = static_cast<RealT>(h[IPCMD]);
+        const RealT iqcmd0_system = static_cast<RealT>(h[IQCMD]);
         const RealT ipcmd0        = this->toComponentBase(ipcmd0_system);
         const RealT iqcmd0        = this->toComponentBase(iqcmd0_system);
-        const RealT vr0           = static_cast<RealT>(Vr());
-        const RealT vi0           = static_cast<RealT>(Vi());
+        const auto [vr, vi]       = bus_ports_.template get<ModelDataT::Buses::bus>()->getVoltage();
+        const RealT vr0           = static_cast<RealT>(vr);
+        const RealT vi0           = static_cast<RealT>(vi);
         const RealT vt0           = std::sqrt(vr0 * vr0 + vi0 * vi0);
         const RealT vmeas0        = vt0;
         const RealT vmeas_safe0   = Math::max(vmeas0, VMEAS_MINIMUM);
@@ -603,14 +552,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Reecb<scalar_type, index_type>::commitInitialPoint(const InitialPoint& point)
       {
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
         auto* y = y_.getData();
-        // Preserve the owned IQCMD and IPCMD inputs.
+
         for (size_t entry = 0; entry < point.variables.size(); ++entry)
         {
           y[entry] = static_cast<ScalarT>(point.variables[entry]);
@@ -653,13 +596,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Reecb<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto VMEAS = static_cast<size_t>(ReecbInternalVariables::VMEAS);
-        const auto PMEAS = static_cast<size_t>(ReecbInternalVariables::PMEAS);
-        const auto XPIQ  = static_cast<size_t>(ReecbInternalVariables::XPIQ);
-        const auto XPIV  = static_cast<size_t>(ReecbInternalVariables::XPIV);
-        const auto QV    = static_cast<size_t>(ReecbInternalVariables::QV);
-        const auto PORD  = static_cast<size_t>(ReecbInternalVariables::PORD);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[VMEAS] = true;
         tag_[PMEAS] = true;
@@ -689,88 +625,98 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Reecb<scalar_type, index_type>::setSignalIndices()
       {
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
+        w_indices_.setToConst(INVALID_INDEX<IdxT>);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        auto* w_indices = w_indices_.getData();
+
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
+
         if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
         {
-          ws_indices_[PE] = pe_port.signalVariableIndex();
+          w_indices[PE] = pe_port.getSignalIndex();
         }
         if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
         {
-          ws_indices_[QGEN] = qgen_port.signalVariableIndex();
+          w_indices[QGEN] = qgen_port.getSignalIndex();
         }
         if (auto qext_port = ports_.in.template get<ReecbSignalInputs::qext>())
         {
-          ws_indices_[QEXT] = qext_port.signalVariableIndex();
+          w_indices[QEXT] = qext_port.getSignalIndex();
         }
         if (auto pfaref_port = ports_.in.template get<ReecbSignalInputs::pfaref>())
         {
-          ws_indices_[PFAREF] = pfaref_port.signalVariableIndex();
+          w_indices[PFAREF] = pfaref_port.getSignalIndex();
         }
         if (auto pref_port = ports_.in.template get<ReecbSignalInputs::pref>())
         {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
+          w_indices[PREF] = pref_port.getSignalIndex();
         }
+
+        w_indices_.setDataUpdated();
 
         return 0;
       }
 
+      /// Read the bus voltage and override the initialized values with any connected signals.
+      template <typename scalar_type, typename index_type>
+      void Reecb<scalar_type, index_type>::gather()
+      {
+        auto* w = w_.getData();
+
+        const auto [vr, vi] = bus_ports_.template get<ModelDataT::Buses::bus>()->getVoltage();
+
+        w[PE]     = pe_set_;
+        w[QGEN]   = qgen_set_;
+        w[QEXT]   = qext_set_;
+        w[PFAREF] = pfaref_set_;
+        w[PREF]   = pref_set_;
+
+        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
+        {
+          w[PE] = pe_port.readSignal();
+        }
+        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
+        {
+          w[QGEN] = qgen_port.readSignal();
+        }
+        if (auto qext_port = ports_.in.template get<ReecbSignalInputs::qext>())
+        {
+          w[QEXT] = qext_port.readSignal();
+        }
+        if (auto pfaref_port = ports_.in.template get<ReecbSignalInputs::pfaref>())
+        {
+          w[PFAREF] = pfaref_port.readSignal();
+        }
+        if (auto pref_port = ports_.in.template get<ReecbSignalInputs::pref>())
+        {
+          w[PREF] = pref_port.readSignal();
+        }
+
+        w[VR] = vr;
+        w[VI] = vi;
+
+        w_.setDataUpdated();
+      }
+
       /**
        * @brief Evaluate the model residuals
-       *
-       * Starts from latched values, refreshes attached signals,
-       * refreshes terminal-bus voltage, and evaluates the internal residual.
-       * REECB contributes no bus residual.
        */
       template <typename scalar_type, typename index_type>
       int Reecb<scalar_type, index_type>::evaluateResidual()
       {
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
+        const auto* y  = y_.getData();
+        const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
+        auto*       f  = f_.getData();
+        auto*       h  = h_.getData();
 
-        auto* ws = ws_.getData();
+        evaluateInternalResidual(y, yp, w, f);
+        evaluateCouplingResidual(y, yp, w, h);
 
-        ws[PE]     = pe_set_;
-        ws[QGEN]   = qgen_set_;
-        ws[QEXT]   = qext_set_;
-        ws[PFAREF] = pfaref_set_;
-        ws[PREF]   = pref_set_;
-
-        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
-        {
-          ws[PE] = pe_port.readSignal();
-        }
-        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
-        {
-          ws[QGEN] = qgen_port.readSignal();
-        }
-        if (auto qext_port = ports_.in.template get<ReecbSignalInputs::qext>())
-        {
-          ws[QEXT] = qext_port.readSignal();
-        }
-        if (auto pfaref_port = ports_.in.template get<ReecbSignalInputs::pfaref>())
-        {
-          ws[PFAREF] = pfaref_port.readSignal();
-        }
-        if (auto pref_port = ports_.in.template get<ReecbSignalInputs::pref>())
-        {
-          ws[PREF] = pref_port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
-        evaluateInternalResidual(y_.getData(), yp_.getData(), wb, ws, f_.getData());
         f_.setDataUpdated();
+        h_.setDataUpdated();
+
         return 0;
       }
 
@@ -793,8 +739,7 @@ namespace GridKit
        *
        * @param[in] y Internal variables.
        * @param[in] yp Internal variable derivatives.
-       * @param[in] wb Terminal-bus voltage components.
-       * @param[in] ws External signal values in their documented port units and bases.
+       * @param[in] w External signal values in their documented port units and bases.
        * @param[out] f Internal residuals.
        */
       template <typename scalar_type, typename index_type>
@@ -802,39 +747,9 @@ namespace GridKit
       Reecb<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto VMEAS  = static_cast<size_t>(ReecbInternalVariables::VMEAS);
-        const auto PMEAS  = static_cast<size_t>(ReecbInternalVariables::PMEAS);
-        const auto XPIQ   = static_cast<size_t>(ReecbInternalVariables::XPIQ);
-        const auto XPIV   = static_cast<size_t>(ReecbInternalVariables::XPIV);
-        const auto QV     = static_cast<size_t>(ReecbInternalVariables::QV);
-        const auto PORD   = static_cast<size_t>(ReecbInternalVariables::PORD);
-        const auto VT     = static_cast<size_t>(ReecbInternalVariables::VT);
-        const auto VSAFE  = static_cast<size_t>(ReecbInternalVariables::VSAFE);
-        const auto SDIP   = static_cast<size_t>(ReecbInternalVariables::SDIP);
-        const auto IQV    = static_cast<size_t>(ReecbInternalVariables::IQV);
-        const auto QREF   = static_cast<size_t>(ReecbInternalVariables::QREF);
-        const auto EQ     = static_cast<size_t>(ReecbInternalVariables::EQ);
-        const auto VPIQ   = static_cast<size_t>(ReecbInternalVariables::VPIQ);
-        const auto EPIV   = static_cast<size_t>(ReecbInternalVariables::EPIV);
-        const auto RPORD  = static_cast<size_t>(ReecbInternalVariables::RPORD);
-        const auto ILCAP  = static_cast<size_t>(ReecbInternalVariables::ILCAP);
-        const auto IQMAX  = static_cast<size_t>(ReecbInternalVariables::IQMAX);
-        const auto IPMAX  = static_cast<size_t>(ReecbInternalVariables::IPMAX);
-        const auto IQBASE = static_cast<size_t>(ReecbInternalVariables::IQBASE);
-        const auto IQRAW  = static_cast<size_t>(ReecbInternalVariables::IQRAW);
-        const auto IQCMD  = static_cast<size_t>(ReecbInternalVariables::IQCMD);
-        const auto IPCMD  = static_cast<size_t>(ReecbInternalVariables::IPCMD);
-
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
         const ScalarT vmeas        = y[VMEAS];
         const ScalarT pmeas        = y[PMEAS];
         const ScalarT xpiq         = y[XPIQ];
@@ -855,8 +770,6 @@ namespace GridKit
         const ScalarT ipmax        = y[IPMAX];
         const ScalarT iqbase       = y[IQBASE];
         const ScalarT iqraw        = y[IQRAW];
-        const ScalarT iqcmd_system = y[IQCMD];
-        const ScalarT ipcmd_system = y[IPCMD];
 
         const ScalarT vmeas_dot = yp[VMEAS];
         const ScalarT pmeas_dot = yp[PMEAS];
@@ -865,23 +778,21 @@ namespace GridKit
         const ScalarT qv_dot    = yp[QV];
         const ScalarT pord_dot  = yp[PORD];
 
-        const ScalarT vr = wb[0];
-        const ScalarT vi = wb[1];
+        const ScalarT vr = w[VR];
+        const ScalarT vi = w[VI];
 
-        const ScalarT pe     = this->toComponentBase(ws[PE]);
-        const ScalarT qgen   = this->toComponentBase(ws[QGEN]);
-        const ScalarT extref = ws[QEXT];
-        const ScalarT pfaref = ws[PFAREF];
-        const ScalarT pref   = this->toComponentBase(ws[PREF]);
-        const ScalarT iqcmd  = this->toComponentBase(iqcmd_system);
-        const ScalarT ipcmd  = this->toComponentBase(ipcmd_system);
+        const ScalarT pe     = this->toComponentBase(w[PE]);
+        const ScalarT qgen   = this->toComponentBase(w[QGEN]);
+        const ScalarT extref = w[QEXT];
+        const ScalarT pfaref = w[PFAREF];
+        const ScalarT pref   = this->toComponentBase(w[PREF]);
 
         const ScalarT verr        = Math::deadband2(Vref0_ - vmeas, dbd1_, dbd2_);
         const ScalarT q_pi_state  = Kqp_ * eq + xpiq;
         const ScalarT v_pi_state  = Kvp_ * epiv + xpiv;
         const ScalarT fpord       = (pref - pord) / Tpord_;
-        // Select before the factored square to avoid 0 * inf on the inactive path.
-        const ScalarT high        = pq_on_ * ipcmd + pq_off_ * iqcmd;
+        // The priority command is limited only by Imax.
+        const ScalarT high        = Math::clamp(pq_on_ * (pord / vsafe) + pq_off_ * iqraw, -pq_off_ * Imax_, Imax_);
         const ScalarT capacity    = sqrtramp(circleSquare(Imax_, high));
         const ScalarT iq_limit    = pq_on_ * capacity + pq_off_ * Imax_;
         const ScalarT ip_limit    = pq_on_ * Imax_ + pq_off_ * capacity;
@@ -915,8 +826,26 @@ namespace GridKit
         f[IPMAX]  = -ipmax + ip_limit;
         f[IQBASE] = -iqbase + Math::clamp(v_pi_state, -iq_limit, iq_limit);
         f[IQRAW]  = -iqraw + q_on_ * iqbase + q_off_ * qv + iqv;
-        f[IQCMD]  = -iqcmd + Math::clamp(iqraw, -iq_limit, iq_limit);
-        f[IPCMD]  = -ipcmd + Math::clamp(pord / vsafe, ZERO<RealT>, ip_limit);
+
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      [[gnu::always_inline]] inline int Reecb<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT*,
+          ScalarT* h)
+      {
+        const ScalarT ipraw    = y[PORD] / y[VSAFE];
+        const ScalarT iqraw    = y[IQRAW];
+        const ScalarT high     = Math::clamp(pq_on_ * ipraw + pq_off_ * iqraw, -pq_off_ * Imax_, Imax_);
+        const ScalarT capacity = sqrtramp(circleSquare(Imax_, high));
+        const ScalarT ip_limit = pq_on_ * Imax_ + pq_off_ * capacity;
+        const ScalarT iq_limit = pq_on_ * capacity + pq_off_ * Imax_;
+
+        h[IPCMD] = this->toSystemBase(Math::clamp(ipraw, ZERO<RealT>, ip_limit));
+        h[IQCMD] = this->toSystemBase(Math::clamp(iqraw, -iq_limit, iq_limit));
 
         return 0;
       }
@@ -1100,21 +1029,41 @@ namespace GridKit
       }
 
       /**
-       * @brief Bind monitor selections to REECB internal states
+       * @brief Bind REECB monitor selections
        */
       template <typename scalar_type, typename index_type>
       void Reecb<scalar_type, index_type>::initializeMonitor()
       {
         using Variable = typename ModelDataT::MonitorableVariables;
 
-        monitor_->set(Variable::iqcmd, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecbInternalVariables::IQCMD)]; });
-        monitor_->set(Variable::ipcmd, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecbInternalVariables::IPCMD)]; });
-        monitor_->set(Variable::vmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecbInternalVariables::VMEAS)]; });
-        monitor_->set(Variable::pmeas, [this]
-                      { return y_.getData()[static_cast<size_t>(ReecbInternalVariables::PMEAS)]; });
+        monitor_->set(
+            Variable::ipcmd,
+            [this]
+            {
+              const auto* h = h_.getData();
+              return h[IPCMD];
+            });
+        monitor_->set(
+            Variable::iqcmd,
+            [this]
+            {
+              const auto* h = h_.getData();
+              return h[IQCMD];
+            });
+        monitor_->set(
+            Variable::vmeas,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[VMEAS];
+            });
+        monitor_->set(
+            Variable::pmeas,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[PMEAS];
+            });
       }
 
       /**
@@ -1225,8 +1174,8 @@ namespace GridKit
       /**
        * @brief Recover the input that produces a requested smooth-clamp output
        *
-       * Exact bounds use a finite offset derived from the initialization
-       * tolerance; collapsed bounds are reproduced directly.
+       * At a bound, drive the smooth clamp into saturation to machine precision.
+       * Rounding in the priority command is amplified near a closed current circle.
        *
        * @param[in] output Requested output.
        * @param[in] lower Lower smooth-clamp limit.
@@ -1253,7 +1202,7 @@ namespace GridKit
         }
 
         const RealT mu     = Math::MU<RealT>;
-        const RealT offset = -std::log(std::expm1(mu * HALF<RealT> * INITIALIZATION_TOLERANCE)) / mu;
+        const RealT offset = -std::log(std::numeric_limits<RealT>::epsilon()) / mu;
         if (output == lower)
         {
           input = lower - offset;
@@ -1271,27 +1220,6 @@ namespace GridKit
         return std::isfinite(input);
       }
 
-      /**
-       * @brief Access the terminal-bus real voltage component
-       *
-       * @return Mutable reference to the bus real voltage state.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Reecb<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      /**
-       * @brief Access the terminal-bus imaginary voltage component
-       *
-       * @return Mutable reference to the bus imaginary voltage state.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Reecb<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
     } // namespace Controller
   } // namespace PhasorDynamics
 } // namespace GridKit

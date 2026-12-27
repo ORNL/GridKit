@@ -169,7 +169,12 @@ namespace GridKit
         auto*                                      bus    = sys.getBus(bus_id);
         auto                                       output = [&]() -> std::pair<double, double>
         {
-          return server ? std::pair{bus->Ir(), bus->Ii()} : std::pair{bus->Vr(), bus->Vi()};
+          if (server)
+          {
+            return std::pair{bus->Ir(), bus->Ii()};
+          }
+          const auto [vr, vi] = bus->getVoltage();
+          return std::pair{vr, vi};
         };
         const auto [real_id, imag_id] = inputSignalIds(data, bus_id, server);
         auto* real_input              = sys.getSignalNode(real_id);

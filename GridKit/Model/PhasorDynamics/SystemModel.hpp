@@ -7,6 +7,7 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 
 namespace GridKit
 {
@@ -18,11 +19,11 @@ namespace GridKit
 
   namespace PhasorDynamics
   {
-    template <typename real_type, typename index_type>
-    struct SystemModelData;
-
     template <typename scalar_type, typename index_type>
     class BusBase;
+
+    template <typename, typename>
+    class BusPort;
 
     template <typename scalar_type, typename index_type>
     class Branch;
@@ -52,17 +53,24 @@ namespace GridKit
     class SystemModel : public Component<scalar_type, index_type>
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
+      using Component<scalar_type, index_type>::parent_;
       using Component<scalar_type, index_type>::size_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::time_;
       using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::w_;
       using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::residual_indices_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::y_indices_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::f_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
       using Component<scalar_type, index_type>::csr_jac_;
       using Component<scalar_type, index_type>::map_to_csr_;
       using Component<scalar_type, index_type>::allocated_;
@@ -73,6 +81,7 @@ namespace GridKit
       using RealT          = typename Model::Evaluator<ScalarT, IdxT>::RealT;
       using CsrMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
+      using ModelDataT     = SystemModelData<RealT, IdxT>;
       using BusT           = BusBase<ScalarT, IdxT>;
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
@@ -81,12 +90,7 @@ namespace GridKit
       using MonitorT       = Model::VariableMonitorController<ScalarT>;
 
     public:
-      SystemModel();
-
-      SystemModel(const SystemModelData<RealT, IdxT>& data);
-
-      SystemModel(const SystemModelData<RealT, IdxT>& data,
-                  const std::vector<BusT*>&           external_buses);
+      explicit SystemModel(const ModelDataT& data = {}, const std::vector<BusT*>& external_buses = {});
 
       virtual ~SystemModel();
 
@@ -108,6 +112,8 @@ namespace GridKit
 
       int tagDifferentiable() override;
       int setAbsoluteTolerance(RealT rel_tol) override;
+      void gather() override;
+      void scatter() override;
       int evaluateResidual() override;
       int evaluateJacobian() override;
 
@@ -136,6 +142,8 @@ namespace GridKit
       const std::vector<BusT*>& getExternalBuses() const;
 
     private:
+      friend class BusPort<ScalarT, IdxT>;
+
       BusT*        findBus(IdxT bus_id);
       SignalNodeT* findSignalNode(IdxT signal_id);
       ComponentT*  findComponent(const std::string& label);
@@ -143,12 +151,20 @@ namespace GridKit
       IdxT         computeSize();
       void         bindChildren(IdxT global_offset);
       void         addMonitorsTo(MonitorT& monitor) const;
-      void         evaluateCooJacobians();
+      void         evaluateInternalResidual();
+      int          evaluateCooJacobians();
 
       std::vector<BusT*>        buses_;
       SignalNodeSetT            signal_nodes_;
       std::vector<ComponentT*>  components_;
       std::vector<SystemModel*> subsystems_;
+
+      std::vector<ComponentT*> independent_;
+      std::vector<ComponentT*> dependent_;
+
+      // Each CSR contribution is a product of one or more component derivatives.
+      std::vector<const RealT*> jacobian_factors_;
+      std::vector<size_t>       jacobian_offsets_;
 
       /// Component labels (device class and case-file ID), by gridkit_component_id
       std::vector<std::string> component_labels_;
@@ -162,7 +178,7 @@ namespace GridKit
 
       std::string id_;                  ///< Subsystem ID from the input data, empty if none
       IdxT        offset_{0};           ///< Global index of this system's first variable
-      bool        is_subsystem_{false}; ///< Allocated and bound by a parent system
+      bool        scattering_{false};
       bool        owns_components_{false};
 
       /// Variable monitor

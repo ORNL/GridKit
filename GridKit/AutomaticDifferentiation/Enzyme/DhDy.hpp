@@ -38,7 +38,7 @@ namespace GridKit
          * @param[in] var_indices - Global variable indices
          * @param[in] y - Internal variables
          * @param[in] yp - Internal variable derivatives
-         * @param[in] wb - Bus variables
+         * @param[in] w - External inputs
          * @param[out] rows - Row indices
          * @param[out] cols - Column indices
          * @param[out] vals - Values
@@ -51,7 +51,7 @@ namespace GridKit
                          const IdxT*    var_indices,
                          const ScalarT* y,
                          const ScalarT* yp,
-                         const ScalarT* wb,
+                         const ScalarT* w,
                          IdxT*          rows,
                          IdxT*          cols,
                          RealT*         vals,
@@ -87,7 +87,7 @@ namespace GridKit
                                      enzyme_const,
                                      yp,
                                      enzyme_const,
-                                     wb,
+                                     w,
                                      enzyme_dupnoneed,
                                      (ScalarT*) 0x1, // Unneeded primal residual (dummy pointer)
                                      d_output);      // Column var_i of the Jacobian

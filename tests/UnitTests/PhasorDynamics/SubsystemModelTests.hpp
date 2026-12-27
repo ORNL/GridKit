@@ -809,6 +809,24 @@ namespace GridKit
         }
         auto* c = b->getSubsystem(0);
 
+        // One root allocation, even when the contributing device is a grandchild.
+        const auto* h  = top.getCouplingResidual().getData();
+        success       *= a->getCouplingResidual().getSize() == 4;
+        success       *= b->getCouplingResidual().getSize() == 13;
+        success       *= c->getCouplingResidual().getSize() == 13;
+        success       *= top.getCouplingResidual().getSize() == 17;
+        success       *= a->getCouplingResidual().getData() == h;
+        success       *= b->getCouplingResidual().getData() == h + 4;
+        success       *= c->getCouplingResidual().getData() == h + 4;
+        success       *= c->getComponent(2)->getCouplingResidual().getData() == h + 12;
+        success       *= c->getComponent(4)->getCouplingResidual().getData() == h + 16;
+
+        // Evaluating one area alone leaves its ancestor's balance untouched.
+        success              *= top.evaluateResidual() == 0;
+        const ScalarT before  = top.getBus(1)->Ii();
+        success              *= c->evaluateResidual() == 0;
+        success              *= isEqual(top.getBus(1)->Ii(), before);
+
         // Branches have no variables, so both systems order variables as
         // buses 1-4, then the load, machine and governor.
         success *= a->offset() == top.getBus(1)->size();
