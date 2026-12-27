@@ -53,6 +53,8 @@
 - Added JSON readers for EMT cases and operating points.
 - Added vector monitor entries and per-output selection of EMT variables.
 - Added the EMT `Pll` and `Pmu` operators, and Enzyme Jacobians for EMT models of fixed size.
+- Added the EMT `Switch` model and IDA root handling for opening each phase at its current zero.
+- Added `TransientSimulation` with signal events and reference comparisons, and the ThreeBusBasic EMT example.
 
 ## v0.2
 

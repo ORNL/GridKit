@@ -11,6 +11,7 @@
 #include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
+#include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 
 #ifdef GRIDKIT_ENABLE_ENZYME
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
@@ -29,6 +30,7 @@ namespace GridKit
     {
       add<LineLumped<ScalarT, IdxT>>();
       add<LoadZ<ScalarT, IdxT>>();
+      add<Switch<ScalarT, IdxT>>();
       add<VoltageSource<ScalarT, IdxT>>();
 #ifdef GRIDKIT_ENABLE_ENZYME
       add<Pll<ScalarT, IdxT>>();

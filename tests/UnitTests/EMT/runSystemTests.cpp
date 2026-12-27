@@ -15,6 +15,7 @@ int main()
   result += test.externalVariables();
   result += test.signals();
   result += test.currentSignal();
+  result += test.events();
   result += test.monitors();
   result += test.registry();
   result += test.caseFile();

@@ -588,6 +588,47 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// An event sets the entries of an input that no signal drives.
+      TestOutcome events()
+      {
+        TestStatus success = true;
+
+        auto load   = makeLoadData("LD1", makeImpedance(2.0), constant({0.0}));
+        auto reader = makeCapacitorData("C2", constant({0.0}), constant({0.0}));
+
+        load.signal_outputs[EMT::LoadZSignalOutputs::i] = 8;
+        reader.signal_inputs[SignalInputs::u]           = 8;
+
+        SystemT system(withCapacitors(makeSystemData(constant({0.0}), {load}), {makeCapacitorData("C1", constant({0.5}), constant({0.25})), reader}));
+        success *= system.allocate() == 0;
+        success *= system.initialize() == 0;
+
+        const std::vector<SystemT::InputChange> invalid{
+            {"VariableCapacitor_C1", "u", {2.0}},
+            {"VariableCapacitor_C2", "u", {1.0}}};
+        success *= throws<std::invalid_argument>([&]
+                                                 { system.set(invalid); });
+
+        // A change is a discontinuity. The filter follows the new command.
+        success *= !system.set("VariableCapacitor_C1", "u", {0.5});
+        success *= system.set("VariableCapacitor_C1", "u", {2.0});
+        success *= system.sizeRoots() == 0;
+        success *= system.evaluateResidual() == 0;
+        success *= matches("C1", system.getComponent("VariableCapacitor_C1")->getResidual(), {0.0, 1.5});
+
+        const auto refuses = [&system](const char* label, const char* input, const std::vector<double>& values)
+        {
+          return throws<std::invalid_argument>([&]
+                                               { system.set(label, input, values); });
+        };
+        success *= refuses("VariableCapacitor_C3", "u", {2.0});
+        success *= refuses("VariableCapacitor_C1", "c", {2.0});
+        success *= refuses("VariableCapacitor_C1", "u", {2.0, 2.0});
+        success *= refuses("VariableCapacitor_C2", "u", {2.0});
+
+        return success.report(__func__);
+      }
+
       /// A monitor reports each phase of an internal variable, or a value computed from the external ones.
       TestOutcome monitors()
       {

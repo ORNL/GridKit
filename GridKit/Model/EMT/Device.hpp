@@ -54,6 +54,11 @@ namespace GridKit
         return ports_;
       }
 
+      const auto& getPorts() const
+      {
+        return ports_;
+      }
+
       /// Link each connected output to the source variables and their indices.
       int allocate() override
       {
@@ -63,17 +68,17 @@ namespace GridKit
         }
         for (const auto key : Utilities::enum_values<typename ModelDataT::SignalOutputs>())
         {
-          const auto [offset, size] = outputs_[key];
-          if (!fits(offset, size, this->size_))
+          const auto& block = outputs_[key];
+          if (!fits(block.offset, block.size, this->size_))
           {
             Log::error() << "Invalid output block for " << Utilities::enum_name(key) << '\n';
             return -1;
           }
           if (auto& output = ports_.out[key])
           {
-            output.link(this->y_.getData() + offset,
-                        this->y_indices_.getData() + offset,
-                        size);
+            output.link(this->y_.getData() + block.offset,
+                        this->y_indices_.getData() + block.offset,
+                        block.size);
           }
         }
         return 0;
@@ -92,8 +97,9 @@ namespace GridKit
         {
           return std::nullopt;
         }
-        const auto& block = inputs_[*key];
-        return SignalBlockT{this->input_offset_ + block.offset, block.size};
+        auto block    = inputs_[*key];
+        block.offset += this->input_offset_;
+        return block;
       }
 
       /**
@@ -136,8 +142,8 @@ namespace GridKit
         }
         for (const auto key : Utilities::enum_values<typename ModelDataT::SignalInputs>())
         {
-          const auto [offset, size] = inputs_[key];
-          if (!fits(offset, size, this->w_size_))
+          const auto& [offset, size, current] = inputs_[key];
+          if (!fits(offset, size, this->w_size_) || (current && !fits(*current, size, this->size_)))
           {
             Log::error() << "Invalid input block for " << Utilities::enum_name(key) << '\n';
             return -1;

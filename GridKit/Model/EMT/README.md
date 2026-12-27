@@ -50,6 +50,8 @@ readers of the same width. Each gather copies the current values into `w`.
 An open input starts at zero and retains its command across gathers and
 reinitialization. After allocation, use `system.set(label, input, values)`
 to set an open input in terminal order. Connected inputs reject writes.
+For a switch command, the device also declares the local series currents.
+Each phase opens when IDA finds that phase's current zero.
 
 The Jacobian is $F_y + \alpha F_{y'}$. Each device keeps its COO entries
 in the same order until rebinding, including entries that evaluate to zero.

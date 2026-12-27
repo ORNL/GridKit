@@ -84,7 +84,8 @@ See the **Initial Values** tables for [Bus](Bus/README.md#initial-values),
 [LineLumped](Component/Line/LineLumped/README.md#initial-values),
 [LoadZ](Component/Load/LoadZ/README.md#initial-values),
 [Pll](Operators/Reference/Pll/README.md#initial-values),
-[Pmu](Operators/Reference/Pmu/README.md#initial-values) and
+[Pmu](Operators/Reference/Pmu/README.md#initial-values),
+[Switch](Component/Switch/README.md#initial-values) and
 [VoltageSource](Component/Source/VoltageSource/README.md#initial-values).
 `Pll` and `Pmu` require an Enzyme-enabled build.
 
