@@ -22,8 +22,6 @@
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSourceData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelDataJSONParser.hpp>
-#include <GridKit/Model/VariableMonitorController.hpp>
-#include <GridKit/Testing/Tokenizer.hpp>
 
 #include "PortModels.hpp"
 #include "TestHelpers.hpp"
@@ -692,28 +690,6 @@ namespace GridKit
                                       "poles": [[-4.0, 0.0]],
                                       "residues": [[[[8.0, 0.0]]]]}}}]
       })";
-
-      /// Check selected monitor columns and one sample in case order.
-      static bool monitorsMatch(const SystemT&             system,
-                                double                     time,
-                                const std::string&         expected_names,
-                                const std::vector<double>& expected_values)
-      {
-        std::ostringstream                       output;
-        Model::VariableMonitorController<double> controller(time);
-        controller.addMonitor(system.getMonitor());
-        controller.addSink({Model::VariableMonitorFormat::CSV}, output);
-        controller.start();
-        controller.print();
-
-        std::istringstream lines(output.str());
-        std::string        names;
-        std::string        values;
-        std::getline(lines, names);
-        std::getline(lines, values);
-        return names == expected_names
-               && matches("monitors", Tokenizer<double>(values, ',')(), expected_values);
-      }
 
       static SystemDataT withCapacitors(SystemDataT                        data,
                                         const std::vector<CapacitorDataT>& capacitors)

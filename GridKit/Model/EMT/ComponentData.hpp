@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <map>
@@ -122,6 +123,31 @@ namespace GridKit
                         size));
       }
       return entry->second;
+    }
+
+    /**
+     * @brief Read a real scalar supplied as an EMT initial value.
+     * @tparam data_type EMT model data.
+     * @param[in] data Device data containing the applied state.
+     * @param[in] key Initial value to read.
+     * @return The supplied scalar.
+     * @throws std::invalid_argument for a missing, nonfinite or nonscalar value.
+     */
+    template <typename data_type>
+    auto requireInitialReal(const data_type& data, typename data_type::InitialValues key)
+    {
+      using RealT = typename data_type::RealT;
+
+      const auto& value        = requireInitialValue(data, key, 1);
+      const auto& [real, imag] = value.values.front();
+      if (value.omega != ZERO<RealT> || imag != ZERO<RealT> || !std::isfinite(real))
+      {
+        throw std::invalid_argument(
+            std::format("{}: initial value '{}' must be one finite real number",
+                        data.label(),
+                        Utilities::enum_name(key)));
+      }
+      return real;
     }
   } // namespace EMT
 } // namespace GridKit

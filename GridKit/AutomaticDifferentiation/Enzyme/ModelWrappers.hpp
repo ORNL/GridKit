@@ -32,7 +32,8 @@ namespace GridKit
         BusResidual21, //< Special case for branches that are connected to two buses
         BusResidual22, //< Special case for branches that are connected to two buses
         Objective,     //< Optimization objective
-        Constraints    //< Optimization internal constraints and contributions at the ports
+        Constraints,   //< Optimization internal constraints and contributions at the ports
+        Residual       //< Internal residual and coupling terms
       };
 
       /**
@@ -229,6 +230,47 @@ namespace GridKit
                          ScalarT*       h)
         {
           model->evaluateBusResidual22(y, yp, wb, h);
+        }
+      };
+
+      /**
+       * @brief Differentiate internal equations and any coupling terms together.
+       * @tparam model_type Fixed-size model declaring its variables and contributions.
+       */
+      template <typename model_type>
+      struct ModelWrapper<model_type, MemberFunctions::Residual>
+      {
+      private:
+        using ModelT = model_type;
+
+      public:
+        static constexpr std::size_t NUM_INTERNAL_INPUTS =
+            Utilities::enum_size<typename ModelT::InternalVariablesT>();
+        static constexpr std::size_t NUM_INPUTS =
+            2 * NUM_INTERNAL_INPUTS + Utilities::enum_size<typename ModelT::ExternalVariablesT>();
+        static constexpr std::size_t NUM_OUTPUTS =
+            NUM_INTERNAL_INPUTS + Utilities::enum_size<typename ModelT::CouplingTermsT>();
+
+        /**
+         * @brief Evaluate the residual kernels with a single input vector.
+         * @tparam scalar_type Scalar used by Enzyme.
+         * @param[in] model Model to differentiate.
+         * @param[in] x Internal variables, their derivatives, then external inputs.
+         * @param[out] g Internal residuals followed by coupling terms.
+         */
+        template <typename scalar_type>
+        [[gnu::always_inline]] inline static void eval(const ModelT*      model,
+                                                       const scalar_type* x,
+                                                       scalar_type*       g)
+        {
+          const auto* y  = x;
+          const auto* yp = y + NUM_INTERNAL_INPUTS;
+          const auto* w  = yp + NUM_INTERNAL_INPUTS;
+          model->evaluateInternalResidual(y, yp, w, g);
+          if constexpr (NUM_OUTPUTS > NUM_INTERNAL_INPUTS)
+          {
+            model->evaluateCouplingResidual(y, yp, w, g + NUM_INTERNAL_INPUTS);
+          }
         }
       };
 

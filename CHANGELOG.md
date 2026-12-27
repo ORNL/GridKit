@@ -51,6 +51,7 @@
 - EMT models initialize their internal variables from bus voltages, current injections and signal values in a state file.
 - EMT supports ordered phase selections at each terminal, custom device registration, vector signals and solver-file monitors.
 - Added the EMT `VoltageSource` and `LineLumped` models.
+- Added the EMT `Pll` and `Pmu` operators, and Enzyme Jacobians for EMT models of fixed size.
 
 ## v0.2
 

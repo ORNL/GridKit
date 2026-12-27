@@ -1,8 +1,9 @@
 # EMT Case Format
 
 EMT cases use the root layout of the
-[grid dynamics case format](../PhasorDynamics/INPUT_FORMAT.md). Values are SI,
-complex values are `[re, im]`, and matrices are arrays of rows.
+[grid dynamics case format](../PhasorDynamics/INPUT_FORMAT.md). Values are SI
+unless a model states otherwise, complex values are `[re, im]`, and matrices
+are arrays of rows.
 
 ## System Parameters
 
@@ -70,8 +71,11 @@ $\operatorname{Re}\hat{x}$ and its derivative is $-2\pi f\operatorname{Im}\hat{x
 
 See the **Initial Values** tables for [Bus](Bus/README.md#initial-values),
 [LineLumped](Component/Line/LineLumped/README.md#initial-values),
-[LoadZ](Component/Load/LoadZ/README.md#initial-values) and
+[LoadZ](Component/Load/LoadZ/README.md#initial-values),
+[Pll](Operators/Reference/Pll/README.md#initial-values),
+[Pmu](Operators/Reference/Pmu/README.md#initial-values) and
 [VoltageSource](Component/Source/VoltageSource/README.md#initial-values).
+`Pll` and `Pmu` require an Enzyme-enabled build.
 
 Supply each signal input and output under its port name, even when the case
 leaves the port open. Real values are constants unless the model specifies

@@ -94,16 +94,24 @@ too.
 - Define `verify`, `initialize`, `evaluateInternalResidual` and, for devices
   with injections, `evaluateCouplingResidual` in `MyModelImpl.hpp`. The
   system gathers inputs, sums injections and checks the initial residual.
-- Instantiate the model and implement `evaluateJacobian` in `MyModel.cpp`.
-  Use `evaluatePartials` for runtime dimensions. A linear model can reuse
-  its partials. For fixed dimensions, Enzyme kernels must write each output
-  once and select between variables with `Math` functions.
+- For runtime dimensions, implement `evaluateJacobian` with `evaluatePartials`
+  in `MyModel.cpp`. A linear model can reuse its partials until rebinding.
+- For fixed dimensions, declare `InternalVariablesT`, `ExternalVariablesT`
+  and `CouplingTermsT` as enums with underlying type `size_t` in vector order.
+  Use `Utilities::EmptyEnum` for an empty block. Include
+  [ComponentEnzyme.hpp](ComponentEnzyme.hpp) in `MyModelEnzyme.cpp`, call
+  `evaluateEnzymePartials` and link `GridKit::enzyme` privately. Write each
+  kernel output once and use `Math` functions to select between variables.
+- Recompute nonlinear partials at every evaluation. In both paths, call
+  `constructCoo()` to combine the partials with the current solver coefficient.
 - Register built-in devices in the `ComponentRegistry` constructor in
   `SystemModel.cpp`. Test the equations and Jacobian at a nontrivial state
-  in `tests/UnitTests/EMT`.
+  in `tests/UnitTests/EMT`. Guard Enzyme-only models and their tests with
+  `GRIDKIT_ENABLE_ENZYME`. See [Pll](Operators/Reference/Pll/PllEnzyme.cpp).
 
-An application can register a model before reading a case. The case names
-the class given by its manifest.
+An application can register a model through
+[ComponentRegistry.hpp](ComponentRegistry.hpp) before reading a case.
+The case names the class given by its manifest.
 
 ```cpp
 using Registry = GridKit::EMT::ComponentRegistry<double, size_t>;
