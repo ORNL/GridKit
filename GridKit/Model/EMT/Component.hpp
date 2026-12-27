@@ -396,6 +396,10 @@ namespace GridKit
         return -1;
       }
 
+      /// Fixed-size counterpart of evaluatePartials, defined in `ComponentEnzyme.hpp`.
+      template <typename model_type>
+      int evaluateEnzymePartials(const model_type& model);
+
       /**
        * @brief Evaluate the entries dF/dy and dF/dy' of a model whose parameters size its layout.
        *
