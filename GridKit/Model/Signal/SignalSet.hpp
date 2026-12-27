@@ -34,7 +34,7 @@ namespace GridKit
        * @brief Register a signal source.
        *
        * @param[in] id Signal ID.
-       * @param[in] signal Connection to a solver variable or system input.
+       * @param[in] signal Range of indices provided by the source.
        * @throws std::invalid_argument If the ID already has a source.
        */
       void add(IdxT id, SignalT signal)

@@ -24,17 +24,10 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const double y[]   = {2.0, 3.0};
-        const double u[]   = {4.0, 5.0};
-        const auto   speed = SignalT::variable(1);
-        const auto   pref  = SignalT::input(1);
+        const SignalT speed(1);
 
         success *= (speed.size() == 1);
-        success *= (speed.variableIndex() == 1);
-        success *= (&speed.read<double>(y, u) == &y[1]);
-        success *= (pref.size() == 1);
-        success *= (pref.variableIndex() == INVALID_INDEX<IdxT>);
-        success *= (&pref.read<double>(y, u) == &u[1]);
+        success *= (speed.index() == 1);
 
         return success.report(__func__);
       }
@@ -44,18 +37,13 @@ namespace GridKit
         TestStatus success = true;
 
         Model::SignalSet<IdxT> signals;
-        signals.add(7, SignalT::variable(1, 3));
+        signals.add(7, SignalT(1, 3));
         const auto current = signals.get(7, 3);
-
-        const double y[]  = {1.0, 2.0, 3.0, 4.0};
-        const double yp[] = {5.0, 6.0, 7.0, 8.0};
 
         success *= (current.size() == 3);
         for (IdxT k = 0; k < 3; ++k)
         {
-          success *= (current.variableIndex(k) == 1 + k);
-          success *= (current.read<double>(y, {}, k) == y[1 + k]);
-          success *= (current.read<double>(yp, {}, k) == yp[1 + k]);
+          success *= (current.index(k) == 1 + k);
         }
 
         return success.report(__func__);
@@ -66,17 +54,12 @@ namespace GridKit
         TestStatus success = true;
 
         Model::SignalSet<IdxT> signals;
-        signals.add(7, SignalT::input(0));
+        signals.add(7, SignalT(0));
         const auto first  = signals.get(7);
         const auto second = signals.get(7);
 
-        double u[] = {1.0};
-
-        success *= (first.read<double>({}, u) == 1.0);
-
-        u[0]     = 2.0;
-        success *= (first.read<double>({}, u) == 2.0);
-        success *= (second.read<double>({}, u) == 2.0);
+        success *= (first.index() == 0);
+        success *= (second.index() == first.index());
 
         return success.report(__func__);
       }
@@ -88,11 +71,20 @@ namespace GridKit
         TestStatus     success = true;
         constexpr IdxT last    = INVALID_INDEX<IdxT> - 1;
 
-        success *= (SignalT::variable(last).variableIndex() == last);
-        success *= throws<std::invalid_argument>(SignalT::variable, last, 2u);
-        success *= throws<std::invalid_argument>(SignalT::input, 0u, 0u);
-        success *= throws<std::invalid_argument>(SignedSignalT::input, -1, 1);
-        success *= throws<std::invalid_argument>(SignedSignalT::input, 0, -1);
+        success *= (SignalT(last).index() == last);
+        success *= (SignalT(last - 1, 2).index(1) == last);
+        success *= throws<std::invalid_argument>(
+            []()
+            { return SignalT(last, 2); });
+        success *= throws<std::invalid_argument>(
+            []()
+            { return SignalT(0, 0); });
+        success *= throws<std::invalid_argument>(
+            []()
+            { return SignedSignalT(-1, 1); });
+        success *= throws<std::invalid_argument>(
+            []()
+            { return SignedSignalT(0, -1); });
 
         return success.report(__func__);
       }
@@ -102,10 +94,10 @@ namespace GridKit
         TestStatus success = true;
 
         Model::SignalSet<IdxT> signals;
-        signals.add(7, SignalT::variable(0, 3));
+        signals.add(7, SignalT(0, 3));
         success *= throws<std::invalid_argument>(
             [&]()
-            { signals.add(7, SignalT::input(0)); });
+            { signals.add(7, SignalT(3)); });
         success *= throws<std::invalid_argument>(
             [&]()
             { signals.get(8); });
