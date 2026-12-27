@@ -15,6 +15,7 @@
 #include <string_view>
 #include <type_traits>
 #include <variant>
+#include <vector>
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Utilities/Enum.hpp>
@@ -113,6 +114,45 @@ namespace GridKit
         }
 
         return real;
+      }
+
+      /**
+       * @brief Read an array of finite real values, accepting integers.
+       * @param[in] key Parameter to look up.
+       * @return The values in input order, or std::nullopt if omitted.
+       * @throws std::invalid_argument for nonnumeric or nonfinite entries.
+       */
+      [[nodiscard]] std::optional<std::vector<RealT>> readReals(KeyT key) const
+      {
+        const auto* value = find(key);
+        if (value == nullptr)
+        {
+          return std::nullopt;
+        }
+
+        std::vector<RealT> reals;
+        if (const auto* real_values = std::get_if<std::vector<RealT>>(value))
+        {
+          reals = *real_values;
+        }
+        else if (const auto* integer_values = std::get_if<std::vector<IdxT>>(value))
+        {
+          reals.assign(integer_values->begin(), integer_values->end());
+        }
+        else
+        {
+          reject(key, "must be an array of numbers");
+        }
+
+        for (const RealT real : reals)
+        {
+          if (!std::isfinite(real))
+          {
+            reject(key, "must be finite");
+          }
+        }
+
+        return reals;
       }
 
       /// Read an optional non-negative real value.

@@ -97,8 +97,9 @@ models check their own waveforms, including explicit time dependence.
   `MANIFEST`. Declare the internal variables and their equations in the same
   order.
 - Declare the offsets of the quantities used at each bus port. A local
-  phase map can repeat a terminal phase for multiple conductors. Declare
-  the offset and width of each signal input in `w` and output in `y`.
+  phase map can repeat a terminal phase for multiple conductors, as in
+  [LineLumped](Component/Line/LineLumped/README.md#model-ports).
+  Declare the offset and width of each signal input in `w` and output in `y`.
 - Read the model's declared fields in `setInitialValues` with
   `Model::InitialValueReader`. Signal ports impose no state fields.
   Publish outputs in `initialize`. In `initializeFromInputs`, leave

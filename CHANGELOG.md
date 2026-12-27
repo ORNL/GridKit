@@ -48,6 +48,7 @@
 - Added `monitors` to the PhasorDynamics solver file to select variables by class, device ID, or bus number.
 - Removed the `monitors` section and the `mon` lists from the PhasorDynamics case format in favor of the solver `output_file`, now relative to the solver file, and the solver `monitors`.
 - Added the EMT system, polyphase buses, device registration and vector signal connections.
+- Added the EMT `VoltageSource` and `LineLumped` models.
 
 ## v0.2
 
