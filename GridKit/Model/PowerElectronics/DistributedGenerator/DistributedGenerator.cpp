@@ -173,7 +173,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Compute the jacobian of the DistributedGenerator for iteration. dF/dy - \alpha dF/dy'
+     * @brief Compute the iteration Jacobian \f$dF/dy - \alpha\, dF/dy'\f$.
      *
      * The matrix dF/dy should be
      *

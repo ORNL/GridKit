@@ -6,7 +6,8 @@
 :class: gk-index
 
 Contributing <CONTRIBUTING>
-Buildsystem <buildsystem/README>
+Adding a component <components>
+Build system <buildsystem/README>
 Documentation Build <docs/README>
 Changelog <CHANGELOG>
 ```

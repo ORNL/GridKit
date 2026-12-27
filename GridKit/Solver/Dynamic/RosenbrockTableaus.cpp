@@ -39,9 +39,11 @@ namespace AnalysisManager
     }
 
     /**
-     * @brief A 5th order Rosenbrock method suitable for solving parabolic PDEs. Created in \cite steinebach2023construction.
+     * @brief Fifth-order Rosenbrock method for parabolic PDEs.
      *
-     *
+     * G. Steinebach, "Construction of Rosenbrock-Wanner method Rodas5P and numerical
+     * benchmarks within the Julia Differential Equations package", BIT Numerical
+     * Mathematics 63, 27 (2023).
      */
     template <class ScalarT, typename IdxT>
     Rosenbrock<ScalarT, IdxT>::Tableau Rosenbrock<ScalarT, IdxT>::Tableau::rodas5p()

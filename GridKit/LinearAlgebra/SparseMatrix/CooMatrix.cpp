@@ -24,7 +24,7 @@ namespace GridKit
      *
      * @param[in] n   - number of rows
      * @param[in] m   - number of columns
-     * @param[in] nnz_ - number of non-zeros
+     * @param[in] nnz - number of non-zeros
      */
     template <typename RealT, typename IdxT>
     CooMatrix<RealT, IdxT>::CooMatrix(IdxT n,
@@ -594,6 +594,7 @@ namespace GridKit
      * @brief Prints matrix data.
      *
      * @param out - Output stream where the matrix data is printed
+     * @param indexing_base Offset added to the printed row and column indices.
      */
     template <typename RealT, typename IdxT>
     void CooMatrix<RealT, IdxT>::print(std::ostream& out, IdxT indexing_base)

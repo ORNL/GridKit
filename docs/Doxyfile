@@ -3,15 +3,12 @@ OUTPUT_DIRECTORY = .
 
 INPUT = ../GridKit
 RECURSIVE = YES
-FILE_PATTERNS = *.hpp *.tpp
-EXCLUDE_PATTERNS = *.md \
-                   *.cpp \
-                   */Model/PhasorDynamics/*Impl.hpp \
-                   */Model/VariableMonitorImpl.hpp \
-                   */Utilities/CliArgs/CliArgsImpl.hpp \
-                   */AutomaticDifferentiation/Enzyme/LowerSparseStorage.hpp
+# Function documentation lives with the definitions (see CONTRIBUTING.md).
+FILE_PATTERNS = *.hpp *.tpp *.cpp
+EXCLUDE_PATTERNS = */AutomaticDifferentiation/Enzyme/LowerSparseStorage.hpp
 FULL_PATH_NAMES = YES
 STRIP_FROM_PATH = ..
+STRIP_FROM_INC_PATH = ..
 
 MACRO_EXPANSION = YES
 EXPAND_ONLY_PREDEF = YES
@@ -24,6 +21,9 @@ XML_OUTPUT = xml
 XML_PROGRAMLISTING = NO
 
 EXTRACT_ALL = YES
+# Resolve references from public comments to private implementation details.
 EXTRACT_PRIVATE = YES
+# Keep aggregate initializers out of C++ declaration signatures.
+MAX_INITIALIZER_LINES = 0
 WARN_AS_ERROR = FAIL_ON_WARNINGS
 QUIET = YES

@@ -7,7 +7,7 @@ build/
 *.swp
 doxygen-docs/
 docs/_build/
-docs/api/reference/
+docs/_cpp/
 docs/xml/
 __pycache__
 .direnv/

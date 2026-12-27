@@ -1,17 +1,18 @@
 # Models
 
-Browse models by family, or see the shared mathematical functions.
-
 ```{toctree}
 :maxdepth: 1
 :titlesonly:
-:class: gk-index
+:class: gk-families
 
-CommonMath <../CommonMath>
 EMT <EMT/README>
 Gas <Gas/README>
-OptimalPowerFlow <OptimalPowerFlow/README>
-PhasorDynamics <PhasorDynamics/README>
-PowerElectronics <PowerElectronics/README>
-PowerFlow <PowerFlow/README>
+Optimal Power Flow <OptimalPowerFlow/README>
+Phasor Dynamics <PhasorDynamics/README>
+Power Electronics <PowerElectronics/README>
+Power Flow <PowerFlow/README>
 ```
+
+[File formats](../../formats/index.md) describe the inputs to a study.
+See [systems](../../api/systems.md) for C++ examples and
+[math functions](../CommonMath.md) for equations shared by models.

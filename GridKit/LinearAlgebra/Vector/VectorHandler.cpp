@@ -145,7 +145,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Multivector axpy: y := y - \sum_i alpha_i x_i
+     * @brief Compute the multivector update \f$y \gets y - \sum_i \alpha_i x_i\f$.
      *
      * @param[in] size number of elements in y
      * @param[in] alpha vector size k x 1

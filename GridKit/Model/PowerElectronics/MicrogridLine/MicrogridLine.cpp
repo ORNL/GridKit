@@ -19,7 +19,7 @@ namespace GridKit
      * of an Inverter-Based Microgrid", Nagaraju Pogaku, Milan Prodanovic, and
      * Timothy C. Green, Section C
      *
-     * @todo Consider having \omegaref as a global constant, not a node variable.
+     * @todo Consider making the reference frequency \f$\omega_{\mathrm{ref}}\f$ a global constant.
      */
     template <class ScalarT, typename IdxT>
     MicrogridLine<ScalarT, IdxT>::MicrogridLine(IdxT id, RealT R, RealT L, NodeT* node_ref, NodeT* bus1, NodeT* bus2)

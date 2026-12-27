@@ -1,19 +1,26 @@
-# API Reference
+# C++ API
+
+[Find a class or function](api/symbols.md) or start with a working example.
+
+| Task | Example |
+| --- | --- |
+| Solve an economic dispatch problem | [Optimal power flow](api/systems.md#economic-dispatch) |
+| Assemble a circuit | [Four-generator microgrid](api/systems.md#microgrid) |
+| Open and close a branch during a simulation | [Three-bus network](formats/index.md#three-bus-example) |
+
+## Reference
 
 ```{toctree}
 :maxdepth: 1
 :titlesonly:
 :class: gk-index
 
-GridKit Core <api/reference/namespace_GridKit>
-Solvers <api/reference/namespace_AnalysisManager>
-Phasor Dynamics <api/reference/namespace_GridKit__PhasorDynamics>
-Concepts <api/concepts>
-Power Electronics <api/reference/namespace_GridKit__PowerElectronics>
-Power Flow Data <api/reference/namespace_GridKit__PowerFlowData>
-Linear Algebra <api/reference/namespace_GridKit__LinearAlgebra>
-Math Utilities <api/reference/namespace_GridKit__Math>
-Model Utilities <api/reference/namespace_GridKit__Model>
-Utilities <api/reference/namespace_GridKit__Utilities>
-Testing <api/reference/namespace_GridKit__Testing>
+Systems <api/systems>
+Components <api/components>
+Signals <api/signals>
+Solvers <api/solvers>
+Monitoring <api/monitoring>
+Linear algebra <api/linear-algebra>
+Utilities <api/utilities>
+Symbol index <api/symbols>
 ```

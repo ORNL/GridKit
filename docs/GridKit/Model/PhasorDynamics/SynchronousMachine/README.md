@@ -1,4 +1,4 @@
-# SynchronousMachine
+# Synchronous machines
 
 ```{toctree}
 :maxdepth: 4

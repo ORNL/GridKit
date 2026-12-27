@@ -10,3 +10,104 @@
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 0.4rem 1.5rem;
 }
+
+/* Keep qualified names and header paths inside the text column. */
+.rst-content dl.cpp,
+.rst-content p code {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .rst-content dl.cpp dl.field-list {
+    display: block;
+  }
+}
+
+.rst-content div.math {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.rst-content .gk-families > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.8rem;
+  margin: 0 0 1.5rem;
+}
+
+.rst-content :is(.gk-families, .gk-catalog, .gk-symbols) > ul > li {
+  margin: 0;
+  list-style: none;
+}
+
+.gk-families > ul > li > a {
+  display: block;
+  padding: 0.85rem 1rem;
+  border: 1px solid #d6e1e7;
+  border-radius: 0.3rem;
+  font-weight: bold;
+}
+
+.gk-families a:is(:hover, :focus-visible) {
+  background: #f1f7fb;
+}
+
+.rst-content .gk-catalog > ul {
+  columns: 3 12rem;
+  column-gap: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.rst-content .gk-catalog > ul > li {
+  break-inside: avoid;
+  padding-bottom: 0.85rem;
+}
+
+.gk-catalog > ul > li > a {
+  font-weight: bold;
+}
+
+.rst-content .gk-catalog li > ul {
+  margin: 0.2rem 0 0;
+}
+
+.rst-content .gk-catalog ul li ul li {
+  margin-left: 0.75rem;
+  list-style: none;
+}
+
+.rst-content :is(.gk-catalog, .gk-symbols) input {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 1rem;
+}
+
+.gk-symbols a {
+  display: block;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid #edf1f3;
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+
+.rst-content nav.contents.local > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.3rem 1rem;
+}
+
+.rst-content nav.contents.local > ul > li {
+  list-style: none;
+  margin: 0;
+}
+
+.rst-content h1,
+.rst-content .wy-breadcrumbs,
+.rst-content .rst-footer-buttons a {
+  overflow-wrap: anywhere;
+}
+
+.rst-content .rst-footer-buttons a {
+  max-width: 100%;
+  white-space: normal;
+}

@@ -1425,8 +1425,6 @@ namespace AnalysisManager
      * @param abs_tol_override If positive, this value will be used as the
      *        absolute tolerance rather than the model's default absolute
      *        tolerance
-     * @param abs_tol_fac A factor to apply to the absolute tolerance if not
-     *        overridden
      * @tparam ScalarT Scalar data type
      * @tparam IdxT Index data type
      */

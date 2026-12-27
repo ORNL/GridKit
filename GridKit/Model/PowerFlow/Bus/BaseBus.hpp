@@ -8,10 +8,8 @@ namespace GridKit
   /*!
    * @brief Base class for all power flow buses.
    *
-   * Derived bus types:
-   *   0 - swing bus (V and theta are constants)
-   *   1 - PV bus    (P and V are constants)
-   *   2 - PQ bus    (P and Q are constants)
+   * PQ buses prescribe P and Q. PV buses prescribe P and V.
+   * Slack buses prescribe V and the voltage angle.
    *
    * @todo Consider static instead of dynamic polymorphism for
    * bus types. Create Bus class that takes template parameter

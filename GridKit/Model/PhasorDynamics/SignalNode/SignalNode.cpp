@@ -1,5 +1,6 @@
 /**
- * @file SignalNode model implementation.
+ * @file SignalNode.cpp
+ * @brief Signal node model implementation.
  */
 #include "SignalNode.hpp"
 

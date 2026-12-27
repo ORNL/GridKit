@@ -806,6 +806,7 @@ namespace GridKit
      * @brief Prints matrix data.
      *
      * @param out - Output stream where the matrix data is printed
+     * @param indexing_base Offset added to the printed row and column indices.
      */
     template <typename RealT, typename IdxT>
     void CsrMatrix<RealT, IdxT>::print(std::ostream& out, IdxT indexing_base)

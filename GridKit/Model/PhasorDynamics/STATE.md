@@ -10,7 +10,7 @@ This also separates the case from the dispatch. One canonical `texas.case.json` 
 
 For example `texas-summer2025.state.json` might be structured as:
 
-```json
+```text
 "header":{
     "format_version": 0.2,
     "format_revision": 0,

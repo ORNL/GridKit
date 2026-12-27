@@ -1,45 +1,28 @@
+import sys
 from pathlib import Path
-
-from exhale import utils as exhale_utils
 
 project = "GridKit"
 author = "GridKit Developers"
 
 docs_dir = Path(__file__).parent.resolve()
 
-extensions = ["breathe", "exhale", "myst_parser", "sphinx_design"]
+sys.path.insert(0, str(docs_dir / "_ext"))
+extensions = ["breathe", "myst_parser", "sphinx_design", "gridkit_api"]
 
 breathe_projects = {"GridKit": str(docs_dir / "xml")}
 breathe_default_project = "GridKit"
 
-
-# Exhale's default class/struct pages also include protected and undocumented members.
-def public_member_specs(kind):
-    if kind in {"class", "struct"}:
-        return [":members:"]
-    return []
-
-
-exhale_args = {
-    "containmentFolder": "./api/reference",
-    "rootFileName": "EXCLUDE",
-    "doxygenStripFromPath": str(docs_dir.parent),
-    "customSpecificationsMapping": exhale_utils.makeCustomSpecificationsMapping(
-        public_member_specs
-    ),
-    "contentsDirectives": False,
-    "pageLevelConfigMeta": ":orphan:",
-}
-
 primary_domain = "cpp"
+cpp_maximum_signature_line_length = 84
 
 html_theme = "sphinx_rtd_theme"
 html_static_path = ["_static"]
 html_css_files = ["css/gridkit.css"]
+html_js_files = ["filter.js"]
 html_theme_options = {
-    "collapse_navigation": False,
+    "collapse_navigation": True,
     "includehidden": True,
-    "navigation_depth": 6,
+    "navigation_depth": 2,
     "titles_only": True,
 }
 
@@ -58,8 +41,3 @@ exclude_patterns = [
     "_build",
     "README.md",
 ]
-
-# Breathe renders public nested types with their parent and Exhale also gives
-# those types standalone pages. Sphinx otherwise reports the intentional
-# duplicate declarations when both pages are read.
-suppress_warnings = ["duplicate_declaration.cpp"]

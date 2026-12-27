@@ -458,13 +458,10 @@ namespace GridKit
      * syncData is the only function that can set data on both HOST and DEVICE
      * to the same values.
      *
-     * @param[in] memspaceDst  - Memory space to sync
+     * @param[in] j Zero-based index of the vector to synchronize.
+     * @param[in] memspaceDst Memory space to update.
      *
      * @return 0 if successful, 1 otherwise.
-     *
-     * @warning This function can be called only when all vectors in a
-     * multivector have the same update status. Otherwise, you need to sync
-     * vectors in a multivector individually.
      *
      */
     template <typename ScalarT, typename IdxT>

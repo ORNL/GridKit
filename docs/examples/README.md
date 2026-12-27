@@ -6,10 +6,10 @@
 :hidden:
 
 EMT <EMT/README>
-OptimalPowerFlow <OptimalPowerFlow/README>
-PhasorDynamics <PhasorDynamics/README>
-PowerElectronics <PowerElectronics/README>
-PowerFlow <PowerFlow/README>
+Optimal Power Flow <OptimalPowerFlow/README>
+Phasor Dynamics <PhasorDynamics/README>
+Power Electronics <PowerElectronics/README>
+Power Flow <PowerFlow/README>
 ```
 
 ```{include} ../../examples/README.md

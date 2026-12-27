@@ -1,17 +1,24 @@
-```{include} ../README.md
-:relative-images:
-```
+# GridKit
+
+GridKit is a C++ library for modeling power systems.
+
+- [Build GridKit](INSTALL.md) and [run an example](examples/README.md).
+- [Browse models](GridKit/Model/README.md) for equations, parameters and connections.
+- [Choose a case](cases/README.md) or [prepare input files](formats/index.md).
+- [Look up a C++ symbol](api/symbols.md).
 
 ```{toctree}
-:maxdepth: 5
-:titlesonly:
 :hidden:
+:titlesonly:
 
-Installation <INSTALL>
+Getting Started <INSTALL>
 Applications <application/README>
-Models <GridKit/Model/README>
-Cases <cases/README>
 Examples <examples/README>
-API Reference <api>
+Models <GridKit/Model/README>
+File Formats <formats/index>
+Cases <cases/README>
+C++ API <api>
 Development <development/README>
 ```
+
+[Source code](https://github.com/ORNL/GridKit) and [contributing guide](development/CONTRIBUTING.md)

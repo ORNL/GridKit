@@ -21,6 +21,12 @@ namespace GridKit
      *
      * @param[in] id - unique identifier for the component
      * @param[in] Lls - stator leakage inductance
+     * @param[in] Rs - stator resistance
+     * @param[in] Llr - rotor leakage inductance
+     * @param[in] Rr - rotor resistance
+     * @param[in] Lms - magnetizing inductance
+     * @param[in] RJ - rotor moment of inertia
+     * @param[in] P - number of poles
      */
     template <class ScalarT, typename IdxT>
     InductionMotor<ScalarT, IdxT>::InductionMotor(IdxT id, RealT Lls, RealT Rs, RealT Llr, RealT Rr, RealT Lms, RealT RJ, RealT P)

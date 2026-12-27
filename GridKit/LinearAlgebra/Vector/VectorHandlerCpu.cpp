@@ -184,6 +184,7 @@ namespace GridKit
      *
      * @param[in] size number of elements in y
      * @param[in] alpha vector size k x 1
+     * @param[in] k number of vectors in the multivector x
      * @param[in] x (multi)vector size size x k
      * @param[in,out] y vector size size x 1 (this is where the result is stored)
      *

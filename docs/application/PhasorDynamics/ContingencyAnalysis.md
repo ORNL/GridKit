@@ -1,5 +1,6 @@
-# ContingencyAnalysis
+# Contingency analysis
 
-Source: `application/PhasorDynamics/ContingencyAnalysis.cpp`
+[ContingencyAnalysis examples](../../examples/PhasorDynamics/ContingencyAnalysis/README.md)
+show how to run studies with a [solver file](solver.md).
 
-Input format: [Phasor Dynamics](README.md)
+The application is defined in `application/PhasorDynamics/ContingencyAnalysis.cpp`.

@@ -1,15 +1,11 @@
 # Phasor Dynamics
 
+Both applications read a [solver file](solver.md).
+
 ```{toctree}
-:maxdepth: 2
+:maxdepth: 1
 :titlesonly:
-:hidden:
 
-DynamicSimulation
-ContingencyAnalysis
-```
-
-```{include} ../../../application/PhasorDynamics/README.md
-:start-line: 1
-:relative-images:
+Dynamic simulation <DynamicSimulation>
+Contingency analysis <ContingencyAnalysis>
 ```
