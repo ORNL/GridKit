@@ -59,6 +59,10 @@
 - Added the EMT `Regca` converter and shared `Reeca`, `Reecb` and `Repca` controller equations with EMT devices.
 - Added the `Pmu` output `freq`. EMT states now supply both `omega` in rad/s and `freq` in per unit.
 - Added EMT benchmark cases, fault, trip and reference step examples, Hawaii PSCAD references and system response plots.
+- Added the EMT `Bridge`, `DcDc`, `Mmc` and `MmcAverage` converters, converter controls and PWM operator.
+- Added the EMT `Battery` and `PvArray` sources and the `LoadPQ` load.
+- Added the EMT `LineDistributed` model and its transport delays, whose jumps restart the IDA integration.
+- Added EMT converter, photovoltaic and fast-charging cases with fault, charging power step and operating point examples.
 
 ## v0.2
 

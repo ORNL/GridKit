@@ -65,12 +65,17 @@ namespace GridKit
                          {C * re - S * im, C * im + S * re}}};
     }
 
-    /// Impedance `D + E s` of one phase
-    inline VectorFitData makeImpedance(double D, double E = 0.0)
+    /// Impedance `D + E s` of each phase
+    inline VectorFitData makeImpedance(double D, double E = 0.0, size_t num_phases = 1)
     {
       VectorFitData data;
-      data.D = {{D}};
-      data.E = {{E}};
+      data.D.assign(num_phases, std::vector<double>(num_phases, 0.0));
+      data.E = data.D;
+      for (size_t phase = 0; phase < num_phases; ++phase)
+      {
+        data.D[phase][phase] = D;
+        data.E[phase][phase] = E;
+      }
       return data;
     }
 
@@ -242,9 +247,9 @@ namespace GridKit
     }
 
     /// Rows of dF/dy + alpha dF/dy', each with its values by column
-    inline auto evaluateJacobian(SystemT& system, double alpha = 0.5)
+    inline auto evaluateJacobian(SystemT& system, double alpha = 0.5, double time = 0.0)
     {
-      system.updateTime(0.0, alpha);
+      system.updateTime(time, alpha);
       if (system.evaluateJacobian() != 0)
       {
         throw std::runtime_error("EMT Jacobian evaluation failed");
@@ -253,7 +258,7 @@ namespace GridKit
     }
 
     /// Compare each Jacobian entry with a central difference of the residual at random states.
-    inline bool jacobianMatchesResidual(SystemT& system, double step = 1.0e-4)
+    inline bool jacobianMatchesResidual(SystemT& system, double step = 1.0e-4, double time = 0.0)
     {
       constexpr size_t STATES    = 20;
       constexpr double TOLERANCE = 1.0e-6;
@@ -279,7 +284,7 @@ namespace GridKit
 
         // Vary alpha to check the state and derivative partials independently.
         const double alpha    = state % 2 == 0 ? 0.0 : 0.5;
-        auto         jacobian = evaluateJacobian(system, alpha);
+        auto         jacobian = evaluateJacobian(system, alpha, time);
         for (size_t column = 0; column < size; ++column)
         {
           const double value   = y[column];

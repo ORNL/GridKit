@@ -79,10 +79,10 @@ the dimensions and retain the values. `SystemModel::initialize` resets time to
 zero. Each component restores its own variables and history from its saved
 values and the saved voltages of its buses. Initialization order is immaterial.
 
-The system then checks that each residual is zero. An equation with neither a
-derivative nor its own variable, such as the current balance of a bus without
-a capacitor, also constrains the derivatives, so its derivative must be zero
-too.
+The system checks every residual. If an equation contains only differential
+variables and no time derivatives, its time derivative must also vanish.
+For example, at a bus with only inductive currents, both the currents and
+their rates of change must sum to zero.
 
 ## Modeling checklist
 
@@ -112,6 +112,10 @@ too.
   so Enzyme can determine the sparsity pattern.
 - Recompute nonlinear partials at every evaluation. In both paths, call
   `constructCoo()` to combine the partials with the current solver coefficient.
+- A model with a [Delay](Operators/Shift/Delay/README.md) also defines
+  `hasHistory`, `setHistoryTolerance`, `acceptStep`, `nextArrival` and
+  `applyArrival`. Recompute the partials when a step exceeds the delay
+  and when the next step no longer does.
 - Register built-in devices in the `ComponentRegistry` constructor in
   `SystemModel.cpp`. Test the equations and Jacobian at a nontrivial state
   in `tests/UnitTests/EMT`. Guard Enzyme-only models and their tests with

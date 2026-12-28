@@ -1,0 +1,24 @@
+{
+    "system_model_file": "XFC150.Bergeron.case.json",
+    "state_file": "XFC150.Bergeron.state.json",
+    "output_file": "XFC150.Bergeron.csv",
+    "rel_tol": 0.001,
+    "max_order": 2,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 1e-05,
+    "tmax": 0.2,
+    "monitors": {
+        "Bus": {"302": ["v"], "311": ["v"], "3000": ["v"], "3001": ["v"], "3002": ["v"]},
+        "Bridge": {"ds1_xfc1A": ["i", "ig", "vo"]},
+        "DcLinkControl": {"ds1_xfc1A_link": ["ipcmd", "iqcmd"]},
+        "DcPowerControl": {"ds1_xfc1A_power": ["p", "duty"]},
+        "DcDc": {"ds1_xfc1A_dc": ["i", "s"]},
+        "Pmu": {"ds1_meter1A": ["vrms", "p", "q"], "ds1_poc": ["vrms", "p"]},
+        "LineLumped": {"ds1_main": ["i12"]}
+    },
+    "events": [
+        { "time": 0.1, "devices": {
+            "ds1_xfc1A_power": {"pref": [-0.006583121973566806]}
+        } }
+    ]
+}

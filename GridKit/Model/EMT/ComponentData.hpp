@@ -36,7 +36,8 @@ namespace GridKit
                                         std::vector<real_type>,
                                         std::vector<index_type>,
                                         Matrix<real_type>,
-                                        VectorFitData<real_type, index_type>>;
+                                        VectorFitData<real_type, index_type>,
+                                        std::vector<VectorFitData<real_type, index_type>>>;
 
     /// Bus number and optional phase selection in terminal order.
     template <typename index_type>
@@ -126,6 +127,25 @@ namespace GridKit
       return entry->second;
     }
 
+    /// A vector of real constants, such as a command on the d and q axes.
+    template <typename data_type>
+    const auto& requireInitialReals(const data_type& data, typename data_type::InitialValues key, size_t size)
+    {
+      using RealT       = typename data_type::RealT;
+      const auto& value = requireInitialValue(data, key, size);
+      for (const auto& [real, imag] : value.values)
+      {
+        if (value.omega != ZERO<RealT> || imag != ZERO<RealT> || !std::isfinite(real))
+        {
+          throw std::invalid_argument(
+              std::format("{}: initial value '{}' must contain finite real constants",
+                          data.label(),
+                          Utilities::enum_name(key)));
+        }
+      }
+      return value;
+    }
+
     /**
      * @brief Read a real scalar supplied as an EMT initial value.
      * @tparam data_type EMT model data.
@@ -137,18 +157,7 @@ namespace GridKit
     template <typename data_type>
     auto requireInitialReal(const data_type& data, typename data_type::InitialValues key)
     {
-      using RealT = typename data_type::RealT;
-
-      const auto& value        = requireInitialValue(data, key, 1);
-      const auto& [real, imag] = value.values.front();
-      if (value.omega != ZERO<RealT> || imag != ZERO<RealT> || !std::isfinite(real))
-      {
-        throw std::invalid_argument(
-            std::format("{}: initial value '{}' must be one finite real number",
-                        data.label(),
-                        Utilities::enum_name(key)));
-      }
-      return real;
+      return requireInitialReals(data, key, 1).values.front()[0];
     }
   } // namespace EMT
 } // namespace GridKit

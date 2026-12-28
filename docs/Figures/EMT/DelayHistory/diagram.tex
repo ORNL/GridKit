@@ -37,7 +37,7 @@
 \draw[fill=white, semithick] (1.25,4.32) circle (2pt)
     node[above=3pt] {$t-\tau_1$};
 
-% Channel 2: lookup within a Hermite segment
+% Channel 2: interpolation between accepted inputs
 \node[left] at (0.25,2.95) {$u_2$};
 \draw[densely dotted, semithick]
     plot[smooth] coordinates {
@@ -60,7 +60,7 @@
 \draw[dashed, thin] (3.45,0) -- (3.45,2.93);
 \draw[fill=white, semithick] (3.45,2.93) circle (2pt)
     node[above right=2pt] {$t-\tau_2$};
-\node[font=\scriptsize, anchor=north] at (3.35,2.5) {Hermite segment};
+\node[font=\scriptsize, anchor=north] at (3.35,2.5) {interpolation};
 
 % Channel 3: the shallowest lookup remains behind the frontier
 \node[left] at (0.25,1.75) {$u_3$};

@@ -521,6 +521,74 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// A step on the flank cancels the delayed peak before IDA needs to stop there.
+      TestOutcome delayedTurn()
+      {
+        using RealT = typename ScalarTraits<ScalarT>::RealT;
+
+        struct History : Model::NullEvaluator<ScalarT, IdxT>
+        {
+          RealT              arrival{std::numeric_limits<RealT>::infinity()};
+          bool               cancel{false};
+          std::vector<RealT> times;
+
+          bool hasHistory() const override
+          {
+            return true;
+          }
+
+          RealT nextArrival() const override
+          {
+            return arrival;
+          }
+
+          void acceptStep(RealT t, bool restart) override
+          {
+            if (!restart)
+            {
+              times.push_back(t);
+              if (cancel && times.size() == 2)
+                arrival = std::numeric_limits<RealT>::infinity();
+            }
+          }
+
+          bool applyArrival(RealT) override
+          {
+            arrival = std::numeric_limits<RealT>::infinity();
+            return false;
+          }
+        };
+
+        const auto solve = [](History& model)
+        {
+          Ida<ScalarT, IdxT> ida(&model);
+          ida.configureSimulation();
+          ida.initializeSimulation(0., false);
+          ida.runSimulation(1.);
+        };
+
+        History reference;
+        solve(reference);
+        TestStatus success = reference.times.size() >= 3;
+        if (reference.times.size() < 3)
+          return success.report(__func__);
+
+        // The second step cannot reach the peak. The third one would pass it.
+        const RealT peak = (reference.times[1] + reference.times[2]) / 2;
+        History     canceled;
+        canceled.arrival = peak;
+        canceled.cancel  = true;
+        solve(canceled);
+        success *= canceled.times == reference.times;
+
+        History pending;
+        pending.arrival = peak;
+        solve(pending);
+        success *= pending.times.size() >= 3 && isEqual(pending.times[2], peak);
+        success *= std::isinf(pending.arrival);
+        return success.report(__func__);
+      }
+
       TestOutcome dtMonitorZero()
       {
         TestStatus success = true;

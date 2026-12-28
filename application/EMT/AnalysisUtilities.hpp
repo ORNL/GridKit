@@ -13,6 +13,7 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -54,7 +55,7 @@ namespace GridKit
       double                                         dt_fixed;  ///< Zero for adaptive steps
       std::size_t                                    max_steps; ///< Steps between outputs
       int                                            max_order;
-      bool                                           suppress_algebraic_errors; ///< Leave the algebraic variables out of the error test
+      std::optional<bool>                            suppress_algebraic_errors; ///< Leave the algebraic variables out of the error test
       AnalysisManager::Sundials::IdaConsistentICType consistent_ic_type;
       std::vector<Event>                             events; ///< Signal inputs, each set at its `time`
       fs::path                                       output_file;
@@ -82,13 +83,16 @@ namespace GridKit
       j.at("state_file").get_to(c.state_file);
       c.dt_monitor = j.value("dt_monitor", 0.0);
       j.at("tmax").get_to(c.tmax);
-      c.rel_tol                   = j.value("rel_tol", DEFAULT_SOLVER_REL_TOL);
-      c.abs_tol                   = j.value("abs_tol", 0.0);
-      c.dt_fixed                  = j.value("dt_fixed", 0.0);
-      c.max_steps                 = j.value("max_steps", UNLIMITED_STEPS);
-      c.max_order                 = j.value("max_order", DEFAULT_SOLVER_MAX_ORDER);
-      c.suppress_algebraic_errors = j.value("suppress_algebraic_errors", true);
-      c.consistent_ic_type        = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;
+      c.rel_tol            = j.value("rel_tol", DEFAULT_SOLVER_REL_TOL);
+      c.abs_tol            = j.value("abs_tol", 0.0);
+      c.dt_fixed           = j.value("dt_fixed", 0.0);
+      c.max_steps          = j.value("max_steps", UNLIMITED_STEPS);
+      c.max_order          = j.value("max_order", DEFAULT_SOLVER_MAX_ORDER);
+      c.consistent_ic_type = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;
+      if (j.contains("suppress_algebraic_errors"))
+      {
+        c.suppress_algebraic_errors = j.at("suppress_algebraic_errors").get<bool>();
+      }
 
       c.output_file    = j.value("output_file", fs::path{});
       c.reference_file = j.value("reference_file", fs::path{});
@@ -220,7 +224,7 @@ namespace GridKit
      *
      * The reference has monitored columns, found by name, at monitor times.
      * It is compared with the first monitor row at each of its times, since an
-     * event or a current zero adds rows at its own time.
+     * event, a current zero or an arriving jump adds rows at its own time.
      *
      * @param[in] solver_data Solver data with a wide CSV output file.
      * @return Whether the total relative error is below the tolerance, or a
