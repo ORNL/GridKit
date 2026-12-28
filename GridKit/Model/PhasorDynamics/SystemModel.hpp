@@ -6,7 +6,7 @@
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 
 namespace GridKit
 {
@@ -27,8 +27,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Branch;
 
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
 
     /**
      * @brief Prototype for a system model class

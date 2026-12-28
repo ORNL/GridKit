@@ -13,7 +13,7 @@
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     /**
      * @brief Contains modeling data for a Bus
@@ -33,5 +33,5 @@ namespace GridKit
       std::string name;         ///< A name given to this bus
       IdxT        signal_id{0}; ///< The unique ID of the signal node
     };
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

@@ -8,11 +8,11 @@
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     // Available template instantiations
     template class SignalNode<DependencyTracking::Variable, size_t>;
     template class SignalNode<DependencyTracking::Variable, long>;
 
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

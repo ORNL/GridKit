@@ -5,10 +5,10 @@
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     template class SignalNode<double, size_t>;
     template class SignalNode<double, long>;
 
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

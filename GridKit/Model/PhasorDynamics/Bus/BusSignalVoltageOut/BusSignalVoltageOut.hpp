@@ -8,7 +8,7 @@
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 
 namespace GridKit
 {

@@ -6,7 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 
 namespace GridKit

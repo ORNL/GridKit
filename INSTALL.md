@@ -313,7 +313,7 @@ All targets are under the `GridKit::` namespace.
 | `GridKit::solvers_opt` | Optimization solvers (requires Ipopt) |
 | `GridKit::phasor_dynamics_components` | Phasor dynamics model components |
 | `GridKit::phasor_dynamics_core` | Phasor dynamics core infrastructure |
-| `GridKit::phasor_dynamics_signal` | Signal node models |
+| `GridKit::signals` | Signal node models |
 | `GridKit::DenseMatrix` | Dense matrix utilities |
 | `GridKit::sparse_matrix` | Sparse matrix utilities |
 | `GridKit::Utilities` | General-purpose utility types |

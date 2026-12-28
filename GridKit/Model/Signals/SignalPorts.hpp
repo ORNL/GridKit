@@ -6,18 +6,18 @@
 
 #pragma once
 
-#include <GridKit/Model/PhasorDynamics/ModelData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalIn.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalOut.hpp>
+#include <GridKit/Model/Signals/SignalModelData.hpp>
+#include <GridKit/Model/Signals/SignalIn.hpp>
+#include <GridKit/Model/Signals/SignalNode/SignalNodeSet.hpp>
+#include <GridKit/Model/Signals/SignalOut.hpp>
 #include <GridKit/Utilities/EnumMap.hpp>
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     /// Set of input and output signal ports for a component.
-    template <typename scalar_type, ModelData model_data_type>
+    template <typename scalar_type, SignalModelData model_data_type>
     struct SignalPorts
     {
       using ScalarT        = scalar_type;
@@ -47,5 +47,5 @@ namespace GridKit
         }
       }
     };
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

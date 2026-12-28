@@ -15,7 +15,7 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::phasor_dynamics_core
       PUBLIC
-      GridKit::phasor_dynamics_signal
+      GridKit::signals
       PRIVATE
       ClangEnzymeFlags
     COMPILE_OPTIONS
@@ -32,7 +32,7 @@ else()
       PUBLIC
       GridKit::phasor_dynamics_core
       PUBLIC
-      GridKit::phasor_dynamics_signal)
+      GridKit::signals)
 endif()
 
 gridkit_add_library(
@@ -42,7 +42,7 @@ gridkit_add_library(
     PUBLIC
     GridKit::phasor_dynamics_core
     PUBLIC
-    GridKit::phasor_dynamics_signal_dependency_tracking)
+    GridKit::signals_dependency_tracking)
 
 # Link to interface target for all components
 target_link_libraries(

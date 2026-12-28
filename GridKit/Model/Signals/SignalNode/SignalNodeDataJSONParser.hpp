@@ -4,11 +4,11 @@
 
 #include <nlohmann/json.hpp>
 
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeData.hpp>
+#include <GridKit/Model/Signals/SignalNode/SignalNodeData.hpp>
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     using json = nlohmann::json;
 
@@ -21,5 +21,5 @@ namespace GridKit
       j.at("name").get_to(sd.name);
       j.at("signal_id").get_to(sd.signal_id);
     }
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

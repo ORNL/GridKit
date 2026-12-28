@@ -36,7 +36,7 @@ gridkit_add_library(
     PUBLIC
     GridKit::phasor_dynamics_core
     PUBLIC
-    GridKit::phasor_dynamics_signal)
+    GridKit::signals)
 
 gridkit_add_library(
   phasor_dynamics_bus_dependency_tracking
@@ -48,7 +48,7 @@ gridkit_add_library(
     PUBLIC
     GridKit::phasor_dynamics_core
     PUBLIC
-    GridKit::phasor_dynamics_signal_dependency_tracking)
+    GridKit::signals_dependency_tracking)
 
 # Headers in subdirectories keep their relative path on install
 install(FILES ${_bus_signal_voltage_out_headers}

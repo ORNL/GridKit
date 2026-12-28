@@ -8,11 +8,11 @@
 
 #include <cassert>
 
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/Signals/SignalNode/SignalNode.hpp>
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     /// Representation of a connection to a @ref SignalNode.
     template <typename scalar_type, typename index_type>
@@ -57,5 +57,5 @@ namespace GridKit
 
       SignalNodeT* signal_node_{nullptr};
     };
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

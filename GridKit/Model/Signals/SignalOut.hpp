@@ -6,11 +6,11 @@
 
 #pragma once
 
-#include <GridKit/Model/PhasorDynamics/Port.hpp>
+#include <GridKit/Model/Signals/Port.hpp>
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     /// Port for sending a signal, making it available via a @ref SignalNode.
     template <typename scalar_type, typename index_type>
@@ -34,5 +34,5 @@ namespace GridKit
         node->setAssigned();
       }
     };
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

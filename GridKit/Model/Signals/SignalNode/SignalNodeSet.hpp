@@ -12,13 +12,13 @@
 #include <unordered_map>
 #include <vector>
 
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeData.hpp>
+#include <GridKit/Model/Signals/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/Signals/SignalNode/SignalNodeData.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     using Log = ::GridKit::Utilities::Logger;
 
@@ -117,5 +117,5 @@ namespace GridKit
       /// Map of names to nodes
       std::unordered_map<std::string, SignalNodeT*> signal_node_name_map_;
     };
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

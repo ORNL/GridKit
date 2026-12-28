@@ -3,12 +3,12 @@
 #include <cassert>
 
 #include <GridKit/Constants.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeData.hpp>
+#include <GridKit/Model/Signals/SignalNode/SignalNodeData.hpp>
 #include <GridKit/ScalarTraits.hpp>
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     /*!
      * @brief SignalNode model implementation base class.
@@ -104,5 +104,5 @@ namespace GridKit
       bool     assigned_{false};
     };
 
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

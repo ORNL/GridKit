@@ -14,12 +14,9 @@ gridkit_add_library(
           ComponentData.hpp
           ComponentLibrary.hpp
           ModelData.hpp
-          Port.hpp
           BusPorts.hpp
           BusPort.hpp
-          SignalIn.hpp
-          SignalOut.hpp
-          SignalPorts.hpp
+          SignalTypes.hpp
   LINK_LIBRARIES
     INTERFACE
     GridKit::definitions
@@ -30,14 +27,16 @@ gridkit_add_library(
     INTERFACE
     GridKit::dense_vector
     INTERFACE
-    GridKit::sparse_matrix)
+    GridKit::sparse_matrix
+    INTERFACE
+    GridKit::signals_core)
 
 target_link_libraries(
   phasor_dynamics_components
-  INTERFACE GridKit::phasor_dynamics_core)
+  INTERFACE GridKit::phasor_dynamics_core GridKit::signals)
 target_link_libraries(
   phasor_dynamics_components_dependency_tracking
-  INTERFACE GridKit::phasor_dynamics_core)
+  INTERFACE GridKit::phasor_dynamics_core GridKit::signals_dependency_tracking)
 
 add_subdirectory(Branch)
 add_subdirectory(Bus)
@@ -46,7 +45,6 @@ add_subdirectory(Converter)
 add_subdirectory(Exciter)
 add_subdirectory(Governor)
 add_subdirectory(Load)
-add_subdirectory(SignalNode)
 add_subdirectory(SignalSource)
 add_subdirectory(Stabilizer)
 add_subdirectory(SynchronousMachine)
