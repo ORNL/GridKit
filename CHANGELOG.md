@@ -67,7 +67,7 @@
 - Added 10 generator example.
 - Improved data structures.
 - Removed dead code.
-- Added signal node connectivity tools.
+- Added signal connector connectivity tools.
 - Upgraded to Spack 1.0.0.
 - Added `GenClassical` as supported device class in JSON parser.
 - Added more context information to JSON parser errors.
@@ -75,7 +75,7 @@
 - Added public function to encapsulate use of nlohmann/json and magic_enum from users.
 - Added complete basic consumer example project used for testing installation
 - Added `CsrMatrix` class.
-- Added `verify` step for signal node links in system model components
+- Added `verify` step for signal connector links in system model components
 - Added support for DependencyTracking::Variable in PowerElectronics models.
 - Updated Jacobian value storage from `ScalarT` to `RealT`.
 - Added a header file defining constants to be used throughout the code.

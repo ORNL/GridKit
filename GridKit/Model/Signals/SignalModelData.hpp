@@ -11,11 +11,11 @@ namespace GridKit
 {
   namespace Signals
   {
-    /// Concept implemented by model data containers that connect to signal nodes.
+    /// Concept implemented by model data containers that connect to signal connectors.
     ///
     /// Any model family (PhasorDynamics, etc.) whose data provides signal
-    /// inlet and outlet enums and the corresponding signal node IDs can use
-    /// @ref SignalPorts.
+    /// inlet and outlet enums and the corresponding signal connector IDs can use
+    /// `SignalPorts`.
     template <typename T>
     concept SignalModelData =
         requires(const T& data) {

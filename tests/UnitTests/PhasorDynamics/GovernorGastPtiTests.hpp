@@ -73,8 +73,8 @@ namespace GridKit
         bound_yp.resize(bound_size);
         bound_f.resize(bound_size);
         bound_abs_tol.resize(bound_size);
-        PhasorDynamics::SignalNode<ScalarT, IdxT> bound_pmech;
-        GastPtiT                                  bound(makeData());
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> bound_pmech;
+        GastPtiT                                       bound(makeData());
         bound.getPorts().out.template get<SignalOutputs::pmech>().connect(&bound_pmech);
         success *= (bound.bind(bound_y, bound_yp, bound_f, bound_abs_tol, 0) == 0);
         success *= (bound.verify().passed());
@@ -831,16 +831,16 @@ namespace GridKit
       /// Owns the GASTPTI model, the assigned mechanical-power node, and the
       /// attached input nodes. Signal storage is declared before the model so
       /// every referenced node outlives GASTPTI. Copying would invalidate the
-      /// model and signal-node pointers.
+      /// model and signal-connector pointers.
       template <typename T>
       class Fixture
       {
       private:
-        std::array<T, Utilities::enum_size<External>()>                                   input_values_{};
-        std::array<IdxT, Utilities::enum_size<External>()>                                input_indices_{};
-        std::array<PhasorDynamics::SignalNode<T, IdxT>, Utilities::enum_size<External>()> input_nodes_{};
+        std::array<T, Utilities::enum_size<External>()>                                        input_values_{};
+        std::array<IdxT, Utilities::enum_size<External>()>                                     input_indices_{};
+        std::array<PhasorDynamics::SignalConnector<T, IdxT>, Utilities::enum_size<External>()> input_nodes_{};
 
-        PhasorDynamics::SignalNode<T, IdxT> pmech_node_;
+        PhasorDynamics::SignalConnector<T, IdxT> pmech_node_;
 
       public:
         explicit Fixture(const Data& data, RealT system_va_base = 100.0e6)
@@ -1105,7 +1105,7 @@ namespace GridKit
 
       Model::ConfigurationChecks verifyData(const Data& data) const
       {
-        PhasorDynamics::SignalNode<ScalarT, IdxT>        pmech;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT>   pmech;
         PhasorDynamics::Governor::GastPti<ScalarT, IdxT> model(data);
         model.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech);
         return model.verify();
@@ -1114,8 +1114,8 @@ namespace GridKit
       template <External variable>
       bool unlinkedSignalRejected() const
       {
-        PhasorDynamics::SignalNode<ScalarT, IdxT>        unlinked_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT>        pmech_node;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT>   unlinked_node;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT>   pmech_node;
         PhasorDynamics::Governor::GastPti<ScalarT, IdxT> model(makeData());
         model.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech_node);
         model.getPorts().in.template get<variable>().connect(&unlinked_node);
@@ -1125,7 +1125,7 @@ namespace GridKit
       bool aliasedSignalsRejected() const
       {
         using ModelT = PhasorDynamics::Governor::GastPti<ScalarT, IdxT>;
-        using NodeT  = PhasorDynamics::SignalNode<ScalarT, IdxT>;
+        using NodeT  = PhasorDynamics::SignalConnector<ScalarT, IdxT>;
 
         bool success = true;
 

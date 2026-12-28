@@ -72,14 +72,14 @@ namespace GridKit
         using Component<scalar_type, index_type>::allocated_;
 
       private:
-        using ScalarT        = scalar_type;
-        using IdxT           = index_type;
-        using RealT          = typename Component<ScalarT, IdxT>::RealT;
-        using BusT           = BusBase<ScalarT, IdxT>;
-        using ModelDataT     = Ieeet1Data<RealT, IdxT>;
-        using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-        using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
-        using MonitorT       = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
+        using ScalarT             = scalar_type;
+        using IdxT                = index_type;
+        using RealT               = typename Component<ScalarT, IdxT>::RealT;
+        using BusT                = BusBase<ScalarT, IdxT>;
+        using ModelDataT          = Ieeet1Data<RealT, IdxT>;
+        using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
+        using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+        using MonitorT            = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
 
       public:
         explicit Ieeet1(const ModelDataT& data);

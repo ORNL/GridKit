@@ -71,15 +71,15 @@ namespace GridKit
         using Component<scalar_type, index_type>::yp_;
 
       private:
-        using ScalarT            = scalar_type;
-        using IdxT               = index_type;
-        using RealT              = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT         = GastPtiData<RealT, IdxT>;
-        using MonitorT           = Model::VariableMonitor<GastPti, GastPtiData>;
-        using InternalVariablesT = GastPtiInternalVariables;
-        using ExternalVariablesT = GastPtiExternalVariables;
-        using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
-        using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
+        using ScalarT             = scalar_type;
+        using IdxT                = index_type;
+        using RealT               = typename Component<ScalarT, IdxT>::RealT;
+        using ModelDataT          = GastPtiData<RealT, IdxT>;
+        using MonitorT            = Model::VariableMonitor<GastPti, GastPtiData>;
+        using InternalVariablesT  = GastPtiInternalVariables;
+        using ExternalVariablesT  = GastPtiExternalVariables;
+        using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+        using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
 
       public:
         GastPti(const ModelDataT& data);

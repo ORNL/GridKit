@@ -37,16 +37,16 @@ private:
   using IdxT         = index_type;
   /// Alias for SystemModel
   using SystemModelT = SystemModel<ScalarT, IdxT>;
-  /// Alias for SignalNode
-  using SignalT      = SignalNode<ScalarT, IdxT>;
+  /// Alias for SignalConnector
+  using SignalT      = SignalConnector<ScalarT, IdxT>;
 
 public:
   CoSimClient() = delete;
 
   /**
-   * @brief Construct with set of signal nodes to connect
+   * @brief Construct with set of signal connectors to connect
    *
-   * This links the current signal nodes with variables received from server and
+   * This links the current signal connectors with variables received from server and
    * connects to the expected tcp port from which to receive.
    *
    * @param vr node from which to read real component of voltage to send
@@ -147,10 +147,10 @@ int main()
   auto filepath = std::filesystem::path("ThreeBusCoSimClient.case.json");
   auto data     = parseSystemModelData(filepath);
   auto sys      = SystemModel<ScalarT, IdxT>(data);
-  auto client   = CoSimClient<ScalarT, IdxT>(sys.getSignalNode(1),
-                                           sys.getSignalNode(2),
-                                           sys.getSignalNode(3),
-                                           sys.getSignalNode(4));
+  auto client   = CoSimClient<ScalarT, IdxT>(sys.getSignalConnector(1),
+                                           sys.getSignalConnector(2),
+                                           sys.getSignalConnector(3),
+                                           sys.getSignalConnector(4));
   sys.allocate();
   client.exchange();
 

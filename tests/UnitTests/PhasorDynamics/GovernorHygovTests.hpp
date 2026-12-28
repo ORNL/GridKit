@@ -874,18 +874,18 @@ namespace GridKit
       /// Owns the HYGOV model, the assigned mechanical-power node, and the
       /// attached input nodes. Signal storage is declared before the model so
       /// every referenced node outlives HYGOV. Copying would invalidate the
-      /// model and signal-node pointers.
+      /// model and signal-connector pointers.
       template <typename T>
       class Fixture
       {
       private:
         std::array<T, Utilities::enum_size<External>()>    input_values_{};
         std::array<IdxT, Utilities::enum_size<External>()> input_indices_{};
-        std::array<PhasorDynamics::SignalNode<T, IdxT>,
+        std::array<PhasorDynamics::SignalConnector<T, IdxT>,
                    Utilities::enum_size<External>()>
             input_nodes_{};
 
-        PhasorDynamics::SignalNode<T, IdxT> pmech_node_;
+        PhasorDynamics::SignalConnector<T, IdxT> pmech_node_;
 
       public:
         explicit Fixture(const Data&                                     data,
@@ -1193,8 +1193,8 @@ namespace GridKit
       template <External variable>
       bool unlinkedSignalRejected() const
       {
-        PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
-        Fixture<ScalarT>                          fixture(makeData());
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> unlinked_node;
+        Fixture<ScalarT>                               fixture(makeData());
         fixture.hygov.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.hygov.verify().passed();
       }

@@ -98,17 +98,17 @@ namespace GridKit
         using Component<scalar_type, index_type>::yp_;
 
       private:
-        using ScalarT            = scalar_type;
-        using IdxT               = index_type;
-        using RealT              = typename Component<ScalarT, IdxT>::RealT;
-        using BusT               = BusBase<ScalarT, IdxT>;
-        using SignalT            = SignalNode<ScalarT, IdxT>;
-        using ModelDataT         = RepcaData<RealT, IdxT>;
-        using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
-        using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
-        using MonitorT           = Model::VariableMonitor<Repca, RepcaData>;
-        using InternalVariablesT = RepcaInternalVariables;
-        using ExternalVariablesT = RepcaExternalVariables;
+        using ScalarT             = scalar_type;
+        using IdxT                = index_type;
+        using RealT               = typename Component<ScalarT, IdxT>::RealT;
+        using BusT                = BusBase<ScalarT, IdxT>;
+        using SignalT             = SignalConnector<ScalarT, IdxT>;
+        using ModelDataT          = RepcaData<RealT, IdxT>;
+        using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
+        using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+        using MonitorT            = Model::VariableMonitor<Repca, RepcaData>;
+        using InternalVariablesT  = RepcaInternalVariables;
+        using ExternalVariablesT  = RepcaExternalVariables;
 
       public:
         static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);

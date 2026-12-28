@@ -91,8 +91,8 @@ namespace GridKit
 
         for (auto input : Utilities::enum_values<External>())
         {
-          PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
-          Fixture<ScalarT>                          unlinked(makeData());
+          PhasorDynamics::SignalConnector<ScalarT, IdxT> unlinked_node;
+          Fixture<ScalarT>                               unlinked(makeData());
           unlinked.scrx.getPorts().in[input].connect(&unlinked_node);
           success *= (unlinked.initialize(2.5) != 0);
         }
@@ -307,17 +307,17 @@ namespace GridKit
       using External = typename Data::SignalInputs;
       using Rows     = std::vector<std::pair<Internal, RealT>>;
 
-      /// SCRX with its terminal bus of magnitude 1.25 and its signal nodes.
+      /// SCRX with its terminal bus of magnitude 1.25 and its signal connectors.
       template <typename T>
       class Fixture
       {
       private:
         static constexpr size_t INPUTS = Utilities::enum_size<External>();
 
-        std::array<T, INPUTS>                                   input_values_{};
-        std::array<IdxT, INPUTS>                                input_indices_{};
-        std::array<PhasorDynamics::SignalNode<T, IdxT>, INPUTS> input_nodes_{};
-        PhasorDynamics::SignalNode<T, IdxT>                     efd_node_;
+        std::array<T, INPUTS>                                        input_values_{};
+        std::array<IdxT, INPUTS>                                     input_indices_{};
+        std::array<PhasorDynamics::SignalConnector<T, IdxT>, INPUTS> input_nodes_{};
+        PhasorDynamics::SignalConnector<T, IdxT>                     efd_node_;
 
       public:
         PhasorDynamics::Bus<T, IdxT>           bus;

@@ -172,8 +172,8 @@ namespace GridKit
           return server ? std::pair{bus->Ir(), bus->Ii()} : std::pair{bus->Vr(), bus->Vi()};
         };
         const auto [real_id, imag_id] = inputSignalIds(data, bus_id, server);
-        auto* real_input              = sys.getSignalNode(real_id);
-        auto* imag_input              = sys.getSignalNode(imag_id);
+        auto* real_input              = sys.getSignalConnector(real_id);
+        auto* imag_input              = sys.getSignalConnector(imag_id);
         if (real_input == imag_input)
         {
           throw std::invalid_argument("Input signals must have distinct IDs");

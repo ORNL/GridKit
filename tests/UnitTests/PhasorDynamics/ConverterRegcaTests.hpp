@@ -90,7 +90,7 @@ namespace GridKit
         PhasorDynamics::Converter::Regca<ScalarT, IdxT> busless(makeData());
         success *= (!busless.verify().passed());
 
-        PhasorDynamics::SignalNode<ScalarT, IdxT>       unlinked_node;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT>  unlinked_node;
         PhasorDynamics::Converter::Regca<ScalarT, IdxT> unlinked(makeData());
         unlinked.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
         unlinked.getPorts().in.template get<Data::SignalInputs::ipcmd>().connect(&unlinked_node);
@@ -132,7 +132,7 @@ namespace GridKit
         fixture.attachIqcmd(1.0);
 
         // Outputs alias y directly, so one published port pins the wiring.
-        PhasorDynamics::SignalNode<ScalarT, IdxT> pbranch_node;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> pbranch_node;
         fixture.regca.getPorts().out.template get<Data::SignalOutputs::pbranch>().connect(&pbranch_node);
 
         success *= fixture.initialize();
@@ -806,8 +806,8 @@ namespace GridKit
         IdxT ipcmd_index;
         IdxT iqcmd_index;
 
-        PhasorDynamics::SignalNode<T, IdxT> ipcmd_node;
-        PhasorDynamics::SignalNode<T, IdxT> iqcmd_node;
+        PhasorDynamics::SignalConnector<T, IdxT> ipcmd_node;
+        PhasorDynamics::SignalConnector<T, IdxT> iqcmd_node;
       };
 
       static size_t index(Vars variable)

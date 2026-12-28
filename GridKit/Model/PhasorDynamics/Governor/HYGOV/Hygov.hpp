@@ -79,16 +79,16 @@ namespace GridKit
         using Component<scalar_type, index_type>::yp_;
 
       private:
-        using ScalarT            = scalar_type;
-        using IdxT               = index_type;
-        using RealT              = typename Component<ScalarT, IdxT>::RealT;
-        using SignalT            = SignalNode<ScalarT, IdxT>;
-        using ModelDataT         = HygovData<RealT, IdxT>;
-        using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
-        using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
-        using MonitorT           = Model::VariableMonitor<Hygov, HygovData>;
-        using InternalVariablesT = HygovInternalVariables;
-        using ExternalVariablesT = HygovExternalVariables;
+        using ScalarT             = scalar_type;
+        using IdxT                = index_type;
+        using RealT               = typename Component<ScalarT, IdxT>::RealT;
+        using SignalT             = SignalConnector<ScalarT, IdxT>;
+        using ModelDataT          = HygovData<RealT, IdxT>;
+        using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
+        using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+        using MonitorT            = Model::VariableMonitor<Hygov, HygovData>;
+        using InternalVariablesT  = HygovInternalVariables;
+        using ExternalVariablesT  = HygovExternalVariables;
 
       public:
         Hygov(const ModelDataT& data);

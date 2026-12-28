@@ -11,7 +11,7 @@
 #include <GridKit/Model/PhasorDynamics/Bus/BusDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/ComponentDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
-#include <GridKit/Model/Signals/SignalNode/SignalNodeDataJSONParser.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorDataJSONParser.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -96,7 +96,7 @@ namespace GridKit
       /// Gets all electrical buses
       j.at("buses").get_to(sm.bus);
 
-      /// Gets all signal nodes (allows for systems without signals)
+      /// Gets all signal connectors (allows for systems without signals)
       if (j.contains("signals"))
       {
         j.at("signals").get_to(sm.signal);

@@ -5,7 +5,7 @@
 :titlesonly:
 :hidden:
 
-SignalNode <SignalNode/README>
+SignalConnector <SignalConnector/README>
 ```
 
 ```{include} ../../../../GridKit/Model/Signals/README.md

@@ -167,7 +167,7 @@ namespace GridKit
         Fixture<ScalarT> speed_required_fixture(speed_required);
         success *= (!speed_required_fixture.esdc1a.verify().passed());
 
-        PhasorDynamics::SignalNode<ScalarT, IdxT>      busless_efd_node;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> busless_efd_node;
         PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> busless(makeData());
         busless.getPorts().out.template get<PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd>().connect(&busless_efd_node);
         success *= (!busless.verify().passed());
@@ -891,18 +891,18 @@ namespace GridKit
       /// Owns the terminal bus, ESDC1A, the assigned field-voltage node, and
       /// the attached input nodes. Signal storage is declared before the
       /// model so every referenced node outlives ESDC1A. Copying would
-      /// invalidate the model and signal-node pointers.
+      /// invalidate the model and signal-connector pointers.
       template <typename T>
       class Fixture
       {
       private:
         std::array<T, Utilities::enum_size<External>()>    input_values_{};
         std::array<IdxT, Utilities::enum_size<External>()> input_indices_{};
-        std::array<PhasorDynamics::SignalNode<T, IdxT>,
+        std::array<PhasorDynamics::SignalConnector<T, IdxT>,
                    Utilities::enum_size<External>()>
             input_nodes_{};
 
-        PhasorDynamics::SignalNode<T, IdxT> efd_node_;
+        PhasorDynamics::SignalConnector<T, IdxT> efd_node_;
 
       public:
         explicit Fixture(const Data& data, RealT vr = 0.8, RealT vi = 0.6)
@@ -1215,8 +1215,8 @@ namespace GridKit
       template <External variable>
       bool unlinkedSignalRejected() const
       {
-        PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
-        Fixture<ScalarT>                          fixture(makeData());
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> unlinked_node;
+        Fixture<ScalarT>                               fixture(makeData());
         fixture.esdc1a.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.esdc1a.verify().passed();
       }

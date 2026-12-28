@@ -27,7 +27,7 @@ namespace GridKit
       using BusT      = PhasorDynamics::BusSignalVoltageIn<ScalarT, IdxT>;
       using RealT     = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using BusTypeT  = typename PhasorDynamics::BusData<RealT, IdxT>::BusType;
-      using SignalT   = PhasorDynamics::SignalNode<ScalarT, IdxT>;
+      using SignalT   = PhasorDynamics::SignalConnector<ScalarT, IdxT>;
       using SignalIn  = PhasorDynamics::BusSignalInputs;
       using SignalOut = PhasorDynamics::BusSignalOutputs;
 
@@ -235,7 +235,7 @@ namespace GridKit
 
         using VariableT = DependencyTracking::Variable;
         using DtBusT    = PhasorDynamics::BusSignalVoltageIn<VariableT, IdxT>;
-        using DtSignalT = PhasorDynamics::SignalNode<VariableT, IdxT>;
+        using DtSignalT = PhasorDynamics::SignalConnector<VariableT, IdxT>;
 
         const size_t vr_var_number{10};
         const size_t vi_var_number{11};

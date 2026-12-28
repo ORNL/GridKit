@@ -1281,12 +1281,12 @@ namespace GridKit
       class Fixture
       {
       private:
-        std::array<T, Utilities::enum_size<Ext>()>                                   input_values_{};
-        std::array<IdxT, Utilities::enum_size<Ext>()>                                input_indices_{};
-        std::array<PhasorDynamics::SignalNode<T, IdxT>, Utilities::enum_size<Ext>()> input_nodes_{};
+        std::array<T, Utilities::enum_size<Ext>()>                                        input_values_{};
+        std::array<IdxT, Utilities::enum_size<Ext>()>                                     input_indices_{};
+        std::array<PhasorDynamics::SignalConnector<T, IdxT>, Utilities::enum_size<Ext>()> input_nodes_{};
 
-        PhasorDynamics::SignalNode<T, IdxT> qext_node_;
-        PhasorDynamics::SignalNode<T, IdxT> pext_node_;
+        PhasorDynamics::SignalConnector<T, IdxT> qext_node_;
+        PhasorDynamics::SignalConnector<T, IdxT> pext_node_;
 
       public:
         explicit Fixture(const Data& data,
@@ -1688,7 +1688,7 @@ namespace GridKit
       {
         Fixture<ScalarT> fixture(makeData());
         fixture.attachAllInputs();
-        PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> unlinked_node;
         fixture.repca.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.repca.verify().passed();
       }

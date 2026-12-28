@@ -6,10 +6,10 @@
 
 #pragma once
 
-#include <GridKit/Model/Signals/SignalIn.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalInlet.hpp>
 #include <GridKit/Model/Signals/SignalModelData.hpp>
-#include <GridKit/Model/Signals/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/Signals/SignalOut.hpp>
+#include <GridKit/Model/Signals/SignalOutlet.hpp>
 #include <GridKit/Utilities/EnumMap.hpp>
 
 namespace GridKit
@@ -20,30 +20,30 @@ namespace GridKit
     template <typename scalar_type, SignalModelData model_data_type>
     struct SignalPorts
     {
-      using ScalarT        = scalar_type;
-      using ModelDataT     = model_data_type;
-      using IdxT           = ModelDataT::IdxT;
-      using SignalInEnumT  = ModelDataT::SignalInputs;
-      using SignalOutEnumT = ModelDataT::SignalOutputs;
-      using SignalInT      = SignalIn<ScalarT, IdxT>;
-      using SignalOutT     = SignalOut<ScalarT, IdxT>;
-      using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
+      using ScalarT             = scalar_type;
+      using ModelDataT          = model_data_type;
+      using IdxT                = ModelDataT::IdxT;
+      using SignalInletEnumT    = ModelDataT::SignalInputs;
+      using SignalOutletEnumT   = ModelDataT::SignalOutputs;
+      using SignalInletT        = SignalInlet<ScalarT, IdxT>;
+      using SignalOutletT       = SignalOutlet<ScalarT, IdxT>;
+      using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
 
-      Utilities::EnumMap<SignalInEnumT, SignalInT>   in;
-      Utilities::EnumMap<SignalOutEnumT, SignalOutT> out;
+      Utilities::EnumMap<SignalInletEnumT, SignalInletT>   in;
+      Utilities::EnumMap<SignalOutletEnumT, SignalOutletT> out;
 
       SignalPorts() = default;
 
       /// Connect this component's ports using the signal IDs in its model data.
-      void connect(const ModelDataT& data, SignalNodeSetT& signal_nodes)
+      void connect(const ModelDataT& data, SignalConnectorSetT& signal_connectors)
       {
         for (auto& [variable, id] : data.signal_inputs)
         {
-          in[variable].connect(signal_nodes[id]);
+          in[variable].connect(signal_connectors[id]);
         }
         for (auto& [variable, id] : data.signal_outputs)
         {
-          out[variable].connect(signal_nodes[id]);
+          out[variable].connect(signal_connectors[id]);
         }
       }
     };

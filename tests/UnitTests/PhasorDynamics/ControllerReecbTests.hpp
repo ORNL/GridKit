@@ -1750,13 +1750,13 @@ namespace GridKit
       class Fixture
       {
       private:
-        std::array<T, Utilities::enum_size<Ext>()>                                   input_values_{};
-        std::array<IdxT, Utilities::enum_size<Ext>()>                                input_indices_{};
-        std::array<PhasorDynamics::SignalNode<T, IdxT>, Utilities::enum_size<Ext>()> input_nodes_{};
+        std::array<T, Utilities::enum_size<Ext>()>                                        input_values_{};
+        std::array<IdxT, Utilities::enum_size<Ext>()>                                     input_indices_{};
+        std::array<PhasorDynamics::SignalConnector<T, IdxT>, Utilities::enum_size<Ext>()> input_nodes_{};
 
-        PhasorDynamics::SignalNode<T, IdxT> iqcmd_node_;
-        PhasorDynamics::SignalNode<T, IdxT> ipcmd_node_;
-        bool                                commands_assigned_{true};
+        PhasorDynamics::SignalConnector<T, IdxT> iqcmd_node_;
+        PhasorDynamics::SignalConnector<T, IdxT> ipcmd_node_;
+        bool                                     commands_assigned_{true};
 
       public:
         explicit Fixture(const Data& data,
@@ -2246,8 +2246,8 @@ namespace GridKit
       template <Ext variable>
       bool unlinkedSignalRejected() const
       {
-        PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
-        Fixture<ScalarT>                          fixture(makeData());
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> unlinked_node;
+        Fixture<ScalarT>                               fixture(makeData());
         fixture.reecb.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.reecb.verify().passed();
       }

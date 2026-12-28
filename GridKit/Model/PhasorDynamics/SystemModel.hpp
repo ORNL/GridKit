@@ -65,17 +65,17 @@ namespace GridKit
       using Component<scalar_type, index_type>::allocated_;
 
     private:
-      using ScalarT        = scalar_type;
-      using IdxT           = index_type;
-      using RealT          = typename Model::Evaluator<ScalarT, IdxT>::RealT;
-      using CsrMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
-      using CooMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
-      using BusT           = BusBase<ScalarT, IdxT>;
-      using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-      using SignalNodeT    = SignalNodeSetT::SignalNodeT;
-      using ComponentT     = Component<ScalarT, IdxT>;
-      using BranchT        = Branch<ScalarT, IdxT>;
-      using MonitorT       = Model::VariableMonitorController<ScalarT>;
+      using ScalarT             = scalar_type;
+      using IdxT                = index_type;
+      using RealT               = typename Model::Evaluator<ScalarT, IdxT>::RealT;
+      using CsrMatrixT          = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
+      using CooMatrixT          = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
+      using BusT                = BusBase<ScalarT, IdxT>;
+      using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
+      using SignalConnectorT    = SignalConnectorSetT::SignalConnectorT;
+      using ComponentT          = Component<ScalarT, IdxT>;
+      using BranchT             = Branch<ScalarT, IdxT>;
+      using MonitorT            = Model::VariableMonitorController<ScalarT>;
 
     public:
       SystemModel();
@@ -116,11 +116,11 @@ namespace GridKit
 
       void setSystemBase(RealT freq_system_base, RealT va_system_base);
 
-      BusT*        getBus(IdxT bus_id);
-      SignalNodeT* getSignalNode(IdxT signal_id);
-      ComponentT*  getComponent(IdxT gridkit_component_id);
-      ComponentT*  getComponent(const std::string& label);
-      BranchT*     getBranch(const std::string& id);
+      BusT*             getBus(IdxT bus_id);
+      SignalConnectorT* getSignalConnector(IdxT signal_id);
+      ComponentT*       getComponent(IdxT gridkit_component_id);
+      ComponentT*       getComponent(const std::string& label);
+      BranchT*          getBranch(const std::string& id);
 
       IdxT               numBuses() const;
       IdxT               getBusId(IdxT gridkit_bus_id) const;
@@ -133,17 +133,17 @@ namespace GridKit
       const std::vector<BusT*>& getExternalBuses() const;
 
     private:
-      BusT*        findBus(IdxT bus_id);
-      SignalNodeT* findSignalNode(IdxT signal_id);
-      ComponentT*  findComponent(const std::string& label);
-      void         checkUniqueIds(Model::ConfigurationChecks& checks) const;
-      IdxT         computeSize();
-      void         bindChildren(IdxT global_offset);
-      void         addMonitorsTo(MonitorT& monitor) const;
-      void         evaluateCooJacobians();
+      BusT*             findBus(IdxT bus_id);
+      SignalConnectorT* findSignalConnector(IdxT signal_id);
+      ComponentT*       findComponent(const std::string& label);
+      void              checkUniqueIds(Model::ConfigurationChecks& checks) const;
+      IdxT              computeSize();
+      void              bindChildren(IdxT global_offset);
+      void              addMonitorsTo(MonitorT& monitor) const;
+      void              evaluateCooJacobians();
 
       std::vector<BusT*>        buses_;
-      SignalNodeSetT            signal_nodes_;
+      SignalConnectorSetT       signal_connectors_;
       std::vector<ComponentT*>  components_;
       std::vector<SystemModel*> subsystems_;
 

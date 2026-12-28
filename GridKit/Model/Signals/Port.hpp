@@ -1,61 +1,61 @@
 /**
  * @file Port.hpp
  * @author superwhiskers <whiskerdev@protonmail.com>
- * @brief A connection to a signal node.
+ * @brief A connection to a signal connector.
  */
 
 #pragma once
 
 #include <cassert>
 
-#include <GridKit/Model/Signals/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 
 namespace GridKit
 {
   namespace Signals
   {
-    /// Representation of a connection to a @ref SignalNode.
+    /// Representation of a connection to a @ref SignalConnector.
     template <typename scalar_type, typename index_type>
     class Port
     {
     public:
-      using ScalarT     = scalar_type;
-      using IdxT        = index_type;
-      using SignalNodeT = SignalNode<ScalarT, IdxT>;
+      using ScalarT          = scalar_type;
+      using IdxT             = index_type;
+      using SignalConnectorT = SignalConnector<ScalarT, IdxT>;
 
-      /// Connect a signal node to this port.
-      void connect(SignalNodeT* node) noexcept
+      /// Connect a signal connector to this port.
+      void connect(SignalConnectorT* node) noexcept
       {
         assert(node != nullptr);
-        signal_node_ = node;
+        signal_connector_ = node;
         assign(node);
       }
 
-      /// Overload indicating if a signal node is connected to this port.
+      /// Overload indicating if a signal connector is connected to this port.
       operator bool() const noexcept
       {
         return connected();
       }
 
-      /// Whether or not a signal node is connected to this port.
+      /// Whether or not a signal connector is connected to this port.
       bool connected() const noexcept
       {
-        return signal_node_ != nullptr;
+        return signal_connector_ != nullptr;
       }
 
-      /// Whether or not the connected signal node has been linked to an output
+      /// Whether or not the connected signal connector has been linked to an output
       /// port.
       bool linked() const noexcept
       {
-        return connected() ? signal_node_->linked() : false;
+        return connected() ? signal_connector_->linked() : false;
       }
 
     protected:
-      virtual void assign([[maybe_unused]] SignalNodeT*) const
+      virtual void assign([[maybe_unused]] SignalConnectorT*) const
       {
       }
 
-      SignalNodeT* signal_node_{nullptr};
+      SignalConnectorT* signal_connector_{nullptr};
     };
   } // namespace Signals
 } // namespace GridKit

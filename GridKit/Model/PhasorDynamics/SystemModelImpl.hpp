@@ -70,16 +70,16 @@ namespace GridKit
       // Store parsed system bases before constructing data-driven components.
       this->setSystemBase(data.freq_base, data.va_base);
 
-      // Add signal nodes
+      // Add signal connectors
       for (const auto& signaldata : data.signal)
       {
-        signal_nodes_.add(signaldata);
+        signal_connectors_.add(signaldata);
       }
 
       // Add electrical buses
       for (const auto& busdata : data.bus)
       {
-        BusBase<ScalarT, IdxT>* bus = BusFactory<ScalarT, IdxT>::create(busdata, signal_nodes_);
+        BusBase<ScalarT, IdxT>* bus = BusFactory<ScalarT, IdxT>::create(busdata, signal_connectors_);
         addBus(bus);
       }
 
@@ -104,7 +104,7 @@ namespace GridKit
         addComponent(regca, regcadata.label());
         regca->getBusPorts().connect(regcadata, lookup_bus);
 
-        regca->getPorts().connect(regcadata, signal_nodes_);
+        regca->getPorts().connect(regcadata, signal_connectors_);
       }
 
       // Add branches
@@ -139,7 +139,7 @@ namespace GridKit
         auto* gen = new Genrou<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
         gen->getBusPorts().connect(gendata, lookup_bus);
-        gen->getPorts().connect(gendata, signal_nodes_);
+        gen->getPorts().connect(gendata, signal_connectors_);
       }
 
       // Add GENSAL generators
@@ -148,7 +148,7 @@ namespace GridKit
         auto* gen = new Gensal<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
         gen->getBusPorts().connect(gendata, lookup_bus);
-        gen->getPorts().connect(gendata, signal_nodes_);
+        gen->getPorts().connect(gendata, signal_connectors_);
       }
 
       // Add classical generators
@@ -157,7 +157,7 @@ namespace GridKit
         auto* gen = new GenClassical<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
         gen->getBusPorts().connect(gendata, lookup_bus);
-        gen->getPorts().connect(gendata, signal_nodes_);
+        gen->getPorts().connect(gendata, signal_connectors_);
       }
 
       // Add REECB after its current-command and feedback producers because
@@ -168,7 +168,7 @@ namespace GridKit
         addComponent(reecb, reecbdata.label());
         reecb->getBusPorts().connect(reecbdata, lookup_bus);
 
-        reecb->getPorts().connect(reecbdata, signal_nodes_);
+        reecb->getPorts().connect(reecbdata, signal_connectors_);
       }
 
       // Add Tgov1 governors
@@ -177,7 +177,7 @@ namespace GridKit
         auto* gov = new Tgov1<ScalarT, IdxT>(govdata);
         addComponent(gov, govdata.label());
 
-        gov->getPorts().connect(govdata, signal_nodes_);
+        gov->getPorts().connect(govdata, signal_connectors_);
       }
 
       // Add GASTPTI governors
@@ -186,7 +186,7 @@ namespace GridKit
         auto* gastpti = new GastPti<ScalarT, IdxT>(gastptidata);
         addComponent(gastpti, gastptidata.label());
 
-        gastpti->getPorts().connect(gastptidata, signal_nodes_);
+        gastpti->getPorts().connect(gastptidata, signal_connectors_);
       }
 
       // Add HYGOV governors
@@ -195,7 +195,7 @@ namespace GridKit
         auto* hygov = new Hygov<ScalarT, IdxT>(hygovdata);
         addComponent(hygov, hygovdata.label());
 
-        hygov->getPorts().connect(hygovdata, signal_nodes_);
+        hygov->getPorts().connect(hygovdata, signal_connectors_);
       }
 
       // Add IEEEST stabilizers before exciters that consume their output during
@@ -204,7 +204,7 @@ namespace GridKit
       {
         auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
         addComponent(stabilizer, stabdata.label());
-        stabilizer->getPorts().connect(stabdata, signal_nodes_);
+        stabilizer->getPorts().connect(stabdata, signal_connectors_);
       }
 
       for (const auto& excitedata : data.exciter)
@@ -213,7 +213,7 @@ namespace GridKit
         addComponent(exciter, excitedata.label());
         exciter->getBusPorts().connect(excitedata, lookup_bus);
 
-        exciter->getPorts().connect(excitedata, signal_nodes_);
+        exciter->getPorts().connect(excitedata, signal_connectors_);
       }
 
       for (const auto& excitedata : data.esdc1a)
@@ -222,7 +222,7 @@ namespace GridKit
         addComponent(exciter, excitedata.label());
         exciter->getBusPorts().connect(excitedata, lookup_bus);
 
-        exciter->getPorts().connect(excitedata, signal_nodes_);
+        exciter->getPorts().connect(excitedata, signal_connectors_);
       }
 
       for (const auto& excitedata : data.scrx)
@@ -231,7 +231,7 @@ namespace GridKit
         addComponent(exciter, excitedata.label());
         exciter->getBusPorts().connect(excitedata, lookup_bus);
 
-        exciter->getPorts().connect(excitedata, signal_nodes_);
+        exciter->getPorts().connect(excitedata, signal_connectors_);
       }
 
       for (const auto& excitedata : data.sexspti)
@@ -240,7 +240,7 @@ namespace GridKit
         addComponent(exciter, excitedata.label());
         exciter->getBusPorts().connect(excitedata, lookup_bus);
 
-        exciter->getPorts().connect(excitedata, signal_nodes_);
+        exciter->getPorts().connect(excitedata, signal_connectors_);
       }
 
       // Add REPCA plant controllers after the signal producers they read at
@@ -251,7 +251,7 @@ namespace GridKit
         addComponent(repca, repcadata.label());
         repca->getBusPorts().connect(repcadata, lookup_bus);
 
-        repca->getPorts().connect(repcadata, signal_nodes_);
+        repca->getPorts().connect(repcadata, signal_connectors_);
       }
 
       // Add constant signal sources
@@ -259,7 +259,7 @@ namespace GridKit
       {
         auto* source = new ConstantSignalSource<ScalarT, IdxT>(srcdata);
         addComponent(source, srcdata.label());
-        source->getPorts().connect(srcdata, signal_nodes_);
+        source->getPorts().connect(srcdata, signal_connectors_);
       }
 
       // Add constant signal sources
@@ -267,7 +267,7 @@ namespace GridKit
       {
         auto* source = new FunctionSignalSource<ScalarT, IdxT>(srcdata);
         addComponent(source, srcdata.label());
-        source->getPorts().connect(srcdata, signal_nodes_);
+        source->getPorts().connect(srcdata, signal_connectors_);
       }
 
       // Add subsystems; they may use this system's buses and its external
@@ -592,7 +592,7 @@ namespace GridKit
      *
      * @pre All variable indices are assigned and the configuration is verified.
      *
-     * Signal nodes belong to one system, so each signal source and its
+     * Signal connectors belong to one system, so each signal source and its
      * inputs are in the same subsystem.
      */
     template <typename scalar_type, typename index_type>
@@ -988,7 +988,7 @@ namespace GridKit
           }
         }
 
-        for (const auto* node : system->signal_nodes_.nodes())
+        for (const auto* node : system->signal_connectors_.nodes())
         {
           if (!signal_ids.insert(node->signalId()).second)
           {
@@ -1154,10 +1154,10 @@ namespace GridKit
      *
      */
     template <typename scalar_type, typename index_type>
-    SystemModel<scalar_type, index_type>::SignalNodeT*
-    SystemModel<scalar_type, index_type>::getSignalNode(IdxT signal_id)
+    SystemModel<scalar_type, index_type>::SignalConnectorT*
+    SystemModel<scalar_type, index_type>::getSignalConnector(IdxT signal_id)
     {
-      SignalNodeT* node = findSignalNode(signal_id);
+      SignalConnectorT* node = findSignalConnector(signal_id);
       if (node == nullptr)
       {
         Log::error() << "Unknown signal " << signal_id << "\n";
@@ -1171,13 +1171,13 @@ namespace GridKit
      * nullptr if there is none
      */
     template <typename scalar_type, typename index_type>
-    SystemModel<scalar_type, index_type>::SignalNodeT*
-    SystemModel<scalar_type, index_type>::findSignalNode(IdxT signal_id)
+    SystemModel<scalar_type, index_type>::SignalConnectorT*
+    SystemModel<scalar_type, index_type>::findSignalConnector(IdxT signal_id)
     {
-      SignalNodeT* node = signal_nodes_.find(signal_id);
+      SignalConnectorT* node = signal_connectors_.find(signal_id);
       for (IdxT subsystem = 0; node == nullptr && subsystem < numSubsystems(); ++subsystem)
       {
-        node = subsystems_[subsystem]->findSignalNode(signal_id);
+        node = subsystems_[subsystem]->findSignalConnector(signal_id);
       }
       return node;
     }

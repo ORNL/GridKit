@@ -151,7 +151,7 @@ namespace GridKit
         success *= system.evaluateJacobian() == 0;
         success *= system.size() == static_cast<IdxT>(Utilities::enum_size<Vars>());
 
-        auto* efd  = system.getSignalNode(efd_id);
+        auto* efd  = system.getSignalConnector(efd_id);
         success   *= efd->linked();
         success   *= efd->getVariableIndex() == static_cast<IdxT>(Vars::EFD);
 
@@ -223,7 +223,7 @@ namespace GridKit
         success *= system.evaluateJacobian() == 0;
         success *= system.size() == static_cast<IdxT>(Utilities::enum_size<Vars>());
 
-        auto* efd  = system.getSignalNode(efd_id);
+        auto* efd  = system.getSignalConnector(efd_id);
         success   *= efd->linked();
         success   *= efd->getVariableIndex() == static_cast<IdxT>(Vars::EFD);
 
@@ -351,7 +351,7 @@ namespace GridKit
         IdxT    input_index = INVALID_INDEX<IdxT>;
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
-        system.getSignalNode(input_id)->link(&input_value, &input_index);
+        system.getSignalConnector(input_id)->link(&input_value, &input_index);
 
         success *= system.allocate() == 0;
         success *= system.initialize() == 0;
@@ -491,7 +491,7 @@ namespace GridKit
 
         PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
 
-        PhasorDynamics::SignalNode<ScalarT, IdxT>      pmech;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> pmech;
         PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> tgov1(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
         tgov1.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
         system->addComponent(&tgov1);
@@ -546,7 +546,7 @@ namespace GridKit
         success *= system.evaluateJacobian() == 0;
         success *= system.size() == static_cast<IdxT>(Utilities::enum_size<Vars>());
 
-        auto* pmech  = system.getSignalNode(pmech_id);
+        auto* pmech  = system.getSignalConnector(pmech_id);
         success     *= pmech->linked();
         success     *= pmech->getVariableIndex() == static_cast<IdxT>(Vars::PMECH);
 

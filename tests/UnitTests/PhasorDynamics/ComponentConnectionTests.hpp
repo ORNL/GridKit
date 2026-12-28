@@ -27,7 +27,7 @@ namespace GridKit
 {
   namespace Testing
   {
-    /// Connection tests for pairs of components that share a signal node.
+    /// Connection tests for pairs of components that share a signal connector.
     /// Each case checks that the node links both components and that they
     /// agree on its value after initialization. Solver-driven cases live
     /// in @ref PDIntegrationTests.
@@ -58,8 +58,8 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(
             static_cast<ScalarT>(1.0),
             static_cast<ScalarT>(0.0));
-        PhasorDynamics::SignalNode<ScalarT, IdxT> efd;
-        PhasorDynamics::Genrou<ScalarT, IdxT>     machine(PhasorDynamics::GenrouData<RealT, IdxT>{});
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> efd;
+        PhasorDynamics::Genrou<ScalarT, IdxT>          machine(PhasorDynamics::GenrouData<RealT, IdxT>{});
         machine.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
         PhasorDynamics::Exciter::Esdc1aData<RealT, IdxT> exciter_data;
@@ -108,8 +108,8 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(
             static_cast<ScalarT>(1.0),
             static_cast<ScalarT>(0.0));
-        PhasorDynamics::SignalNode<ScalarT, IdxT> pmech;
-        PhasorDynamics::Genrou<ScalarT, IdxT>     machine(PhasorDynamics::GenrouData<RealT, IdxT>{});
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> pmech;
+        PhasorDynamics::Genrou<ScalarT, IdxT>          machine(PhasorDynamics::GenrouData<RealT, IdxT>{});
         machine.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
         PhasorDynamics::Governor::HygovData<RealT, IdxT> governor_data;
@@ -155,7 +155,7 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(
             static_cast<ScalarT>(1.0),
             static_cast<ScalarT>(0.0));
-        PhasorDynamics::SignalNode<ScalarT, IdxT> efd;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> efd;
 
         PhasorDynamics::GenClassicalData<RealT, IdxT> machine_data;
         PhasorDynamics::GenClassical<ScalarT, IdxT>   machine(machine_data);
@@ -205,7 +205,7 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(
             static_cast<ScalarT>(1.0),
             static_cast<ScalarT>(0.0));
-        PhasorDynamics::SignalNode<ScalarT, IdxT> pmech;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> pmech;
 
         PhasorDynamics::GenClassicalData<RealT, IdxT> machine_data;
         PhasorDynamics::GenClassical<ScalarT, IdxT>   machine(machine_data);
@@ -257,10 +257,10 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(
             static_cast<ScalarT>(1.0),
             static_cast<ScalarT>(0.0));
-        PhasorDynamics::SignalNode<ScalarT, IdxT> ir;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> ii;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> p;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> q;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> ir;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> ii;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> p;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> q;
 
         PhasorDynamics::Converter::RegcaData<RealT, IdxT> converter_data;
         converter_data.parameters[ConverterParams::mva]    = static_cast<RealT>(100.0);
@@ -350,10 +350,10 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(
             static_cast<ScalarT>(1.0),
             static_cast<ScalarT>(0.0));
-        PhasorDynamics::SignalNode<ScalarT, IdxT> ipcmd;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> iqcmd;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> pe;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> qgen;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> ipcmd;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> iqcmd;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> pe;
+        PhasorDynamics::SignalConnector<ScalarT, IdxT> qgen;
 
         // The operating point is exactly representable, so the pair rests at
         // an exact steady state.
@@ -513,9 +513,9 @@ namespace GridKit
 
         auto* machine  = dynamic_cast<MachineT*>(system.getComponent(kMachineComponentId));
         auto* governor = dynamic_cast<GastPtiT*>(system.getComponent(kGovernorComponentId));
-        auto* speed    = system.getSignalNode(kSpeedSignalId);
-        auto* pmech    = system.getSignalNode(kPmechSignalId);
-        auto* pref     = system.getSignalNode(kPrefSignalId);
+        auto* speed    = system.getSignalConnector(kSpeedSignalId);
+        auto* pmech    = system.getSignalConnector(kPmechSignalId);
+        auto* pref     = system.getSignalConnector(kPrefSignalId);
 
         if (machine == nullptr || governor == nullptr || speed == nullptr
             || pmech == nullptr || pref == nullptr)

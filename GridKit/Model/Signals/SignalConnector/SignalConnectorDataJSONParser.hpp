@@ -4,7 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <GridKit/Model/Signals/SignalNode/SignalNodeData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorData.hpp>
 
 namespace GridKit
 {
@@ -16,7 +16,7 @@ namespace GridKit
     ///
     /// See the `README.md` in `GridKit/Model/PhasorDynamics` for more information
     template <typename RealT, typename IdxT>
-    void from_json(const json& j, SignalNodeData<RealT, IdxT>& sd)
+    void from_json(const json& j, SignalConnectorData<RealT, IdxT>& sd)
     {
       j.at("name").get_to(sd.name);
       j.at("signal_id").get_to(sd.signal_id);

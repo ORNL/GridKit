@@ -76,15 +76,15 @@ namespace GridKit
       using Component<scalar_type, index_type>::allocated_;
 
     private:
-      using ScalarT        = scalar_type;
-      using IdxT           = index_type;
-      using RealT          = typename Component<ScalarT, IdxT>::RealT;
-      using BusT           = BusBase<ScalarT, IdxT>;
-      using ModelDataT     = GenrouData<RealT, IdxT>;
-      using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-      using SignalNodeT    = SignalNodeSetT::SignalNodeT;
-      using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
-      using MonitorT       = Model::VariableMonitor<Genrou, GenrouData>;
+      using ScalarT             = scalar_type;
+      using IdxT                = index_type;
+      using RealT               = typename Component<ScalarT, IdxT>::RealT;
+      using BusT                = BusBase<ScalarT, IdxT>;
+      using ModelDataT          = GenrouData<RealT, IdxT>;
+      using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
+      using SignalConnectorT    = SignalConnectorSetT::SignalConnectorT;
+      using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+      using MonitorT            = Model::VariableMonitor<Genrou, GenrouData>;
 
     public:
       explicit Genrou(const ModelDataT& data);
