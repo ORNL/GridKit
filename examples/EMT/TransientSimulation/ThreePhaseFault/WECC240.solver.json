@@ -1,0 +1,24 @@
+{
+    "system_model_file": "WECC240.case.json",
+    "state_file": "WECC240.state.json",
+    "output_file": "WECC240.csv",
+    "dt_monitor": 5.0e-4,
+    "tmax": 5.0,
+    "monitors": {
+        "Bus": {"1032": ["v"], "4005": ["v"]},
+        "Switch": {"fault_switch": ["i12"]},
+        "Machine": {"*": ["speed", "te"]},
+        "GastPti": {"*": ["pmech"]},
+        "Hygov": {"*": ["pmech"]},
+        "Tgov1": {"*": ["pmech"]},
+        "SexsPti": {"*": ["efd"]},
+        "Pmu": {"*": ["vrms"]},
+        "Repca": {"*": ["qext", "pext"]},
+        "Reecb": {"*": ["ipcmd", "iqcmd"]},
+        "Regca": {"4035_W_regca": ["i"]}
+    },
+    "events": [
+        { "time": 1.0, "devices": { "fault_switch": { "open": [0.0, 0.0, 0.0] }, "discharge_switch": { "open": [1.0, 1.0, 1.0] } } },
+        { "time": 1.15, "devices": { "discharge_switch": { "open": [0.0, 0.0, 0.0] }, "fault_switch": { "open": [1.0, 1.0, 1.0] } } }
+    ]
+}

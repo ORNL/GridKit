@@ -6,6 +6,8 @@
 :hidden:
 
 ThreeBusBasic <Toy/ThreeBusBasic/README>
+SystemResponse <SystemResponse/README>
+TransientSimulation <TransientSimulation/README>
 ```
 
 ```{include} ../../../examples/EMT/README.md

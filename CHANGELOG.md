@@ -58,6 +58,7 @@
 - Added shared controller equations and EMT components for synchronous machine governors, exciters and stabilizers.
 - Added the EMT `Regca` converter and shared `Reeca`, `Reecb` and `Repca` controller equations with EMT devices.
 - Added the `Pmu` output `freq`. EMT states now supply both `omega` in rad/s and `freq` in per unit.
+- Added EMT benchmark cases, fault, trip and reference step examples, Hawaii PSCAD references and system response plots.
 
 ## v0.2
 
