@@ -56,6 +56,8 @@
 - Added `TransientSimulation` with signal events and reference comparisons, and the ThreeBusBasic EMT example.
 - Added the EMT `LoadRLC`, `Transformer` and `Machine` models.
 - Added shared controller equations and EMT components for synchronous machine governors, exciters and stabilizers.
+- Added the EMT `Regca` converter and shared `Reeca`, `Reecb` and `Repca` controller equations with EMT devices.
+- Added the `Pmu` output `freq`. EMT states now supply both `omega` in rad/s and `freq` in per unit.
 
 ## v0.2
 

@@ -27,6 +27,7 @@ namespace GridKit
       X,     ///< Integrator state [rad/s]
       VRMS,  ///< Line-to-line RMS voltage [p.u.]
       OMEGA, ///< Frequency [rad/s]
+      FREQ,  ///< Frequency [p.u.]
     };
 
     /// External variables of a `Pmu`
@@ -71,6 +72,7 @@ namespace GridKit
       static constexpr auto X     = static_cast<size_t>(PmuInternalVariables::X);
       static constexpr auto VRMS  = static_cast<size_t>(PmuInternalVariables::VRMS);
       static constexpr auto OMEGA = static_cast<size_t>(PmuInternalVariables::OMEGA);
+      static constexpr auto FREQ  = static_cast<size_t>(PmuInternalVariables::FREQ);
 
       static constexpr auto VA = static_cast<size_t>(PmuExternalVariables::VA);
       static constexpr auto VB = static_cast<size_t>(PmuExternalVariables::VB);
@@ -106,6 +108,7 @@ namespace GridKit
       RealT               vrms_{0.0};
       RealT               theta_{0.0};
       RealT               omega_{0.0};
+      RealT               freq_{0.0};
       RealT               p_{0.0};
       RealT               q_{0.0};
 

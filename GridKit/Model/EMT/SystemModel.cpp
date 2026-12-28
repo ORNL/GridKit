@@ -25,8 +25,12 @@
 #include <GridKit/Model/EMT/Component/Controller/Ieeeg1/Ieeeg1.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeest/Ieeest.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeet1/Ieeet1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Reeca/Reeca.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Reecb/Reecb.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Repca/Repca.hpp>
 #include <GridKit/Model/EMT/Component/Controller/SexsPti/SexsPti.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Tgov1/Tgov1.hpp>
+#include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
@@ -62,6 +66,10 @@ namespace GridKit
       add<Machine<ScalarT, IdxT>>();
       add<Pll<ScalarT, IdxT>>();
       add<Pmu<ScalarT, IdxT>>();
+      add<Reeca<ScalarT, IdxT>>();
+      add<Reecb<ScalarT, IdxT>>();
+      add<Regca<ScalarT, IdxT>>();
+      add<Repca<ScalarT, IdxT>>();
       add<SexsPti<ScalarT, IdxT>>();
       add<Tgov1<ScalarT, IdxT>>();
       add<Transformer<ScalarT, IdxT>>();

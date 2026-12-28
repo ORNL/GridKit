@@ -129,6 +129,26 @@ if(GRIDKIT_ENABLE_ENZYME)
   target_link_libraries(test_emt_pmu GridKit::emt_systemmodel GridKit::testing)
   target_include_directories(test_emt_pmu PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+  add_executable(test_emt_reeca runReecaTests.cpp)
+  target_link_libraries(test_emt_reeca GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_reeca
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_reecb runReecbTests.cpp)
+  target_link_libraries(test_emt_reecb GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_reecb
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_regca runRegcaTests.cpp)
+  target_link_libraries(test_emt_regca GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_regca
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_repca runRepcaTests.cpp)
+  target_link_libraries(test_emt_repca GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_repca
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
   add_executable(test_emt_sexspti runSexsPtiTests.cpp)
   target_link_libraries(test_emt_sexspti GridKit::emt_systemmodel GridKit::testing)
   target_include_directories(test_emt_sexspti
@@ -157,6 +177,10 @@ if(GRIDKIT_ENABLE_ENZYME)
   add_test(NAME EMTMachineTest COMMAND test_emt_machine)
   add_test(NAME EMTPllTest COMMAND test_emt_pll)
   add_test(NAME EMTPmuTest COMMAND test_emt_pmu)
+  add_test(NAME EMTReecaTest COMMAND test_emt_reeca)
+  add_test(NAME EMTReecbTest COMMAND test_emt_reecb)
+  add_test(NAME EMTRegcaTest COMMAND test_emt_regca)
+  add_test(NAME EMTRepcaTest COMMAND test_emt_repca)
   add_test(NAME EMTSexsPtiTest COMMAND test_emt_sexspti)
   add_test(NAME EMTTgov1Test COMMAND test_emt_tgov1)
   add_test(NAME EMTTransformerTest COMMAND test_emt_transformer)
@@ -175,6 +199,10 @@ if(GRIDKIT_ENABLE_ENZYME)
             test_emt_machine
             test_emt_pll
             test_emt_pmu
+            test_emt_reeca
+            test_emt_reecb
+            test_emt_regca
+            test_emt_repca
             test_emt_sexspti
             test_emt_tgov1
             test_emt_transformer

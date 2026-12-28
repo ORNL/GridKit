@@ -1,4 +1,5 @@
-install(FILES Constants.hpp Initialization.hpp DESTINATION include/GridKit/Model/Controller)
+install(FILES Constants.hpp CurrentLimits.hpp Initialization.hpp
+        DESTINATION include/GridKit/Model/Controller)
 
 add_subdirectory(Esdc1a)
 add_subdirectory(Esst1a)
@@ -10,5 +11,8 @@ add_subdirectory(Hygov)
 add_subdirectory(Ieeeg1)
 add_subdirectory(Ieeest)
 add_subdirectory(Ieeet1)
+add_subdirectory(Reeca)
+add_subdirectory(Reecb)
+add_subdirectory(Repca)
 add_subdirectory(SexsPti)
 add_subdirectory(Tgov1)

@@ -7,11 +7,15 @@ Jacobians.
 
 ## Conventions
 
-- Signals are in per unit. Powers are on the system base, and a controller
-  converts them to its own base, `Trate` or `mva`. The `efd` and `ifd` of an
-  exciter are on the exciter base.
-- `speed` is the deviation from synchronous speed.
-- `ec` is the magnitude of the terminal voltage.
+- Signals are in per unit except the power factor angle `pfaref` in radians.
+  Powers and current orders use the system base. Each controller converts
+  them to its own base, `Trate` or `mva`. The `efd` and `ifd` of an exciter
+  use the exciter base.
+- `speed` is the deviation from synchronous speed. `freq` and `freqref` are
+  frequencies on the system base, with 1 at nominal frequency.
+- `ec`, `vt` and `v` are voltage magnitudes. `Reeca` and `Reecb` interpret
+  `qext` as a voltage reference in direct voltage control and as a reactive
+  power order in reactive power control.
 - Without a limiter, the `voel` of `Esst1a` and `Esst4b` needs a value above the
   range of its gate, such as 99. The `vuel` of `Esst1a` with `UEL` 2 or 3 and of
   `Esdc1a` with `UEL` 0 or 1 needs one below, such as -99.
@@ -30,6 +34,9 @@ Model | Description | Signal inputs | Signal outputs
 [`Ieeeg1`](Ieeeg1/README.md) | IEEE type 1 steam turbine governor | `speed`, `pref`, `paux` | `pmech_hp`, `pmech_lp`
 [`Ieeest`](../PhasorDynamics/Stabilizer/IEEEST/README.md) | IEEE power system stabilizer | `input` | `output`
 [`Ieeet1`](../PhasorDynamics/Exciter/IEEET1/README.md) | IEEE type 1 excitation system | `ec`, `speed`, `vref`, `vs`, `vuel`, `voel` | `efd`
+[`Reeca`](Reeca/README.md) | Renewable electrical control with voltage-dependent current limits | `vt`, `pe`, `qgen`, `qext`, `pfaref`, `pref`, `speed` | `iqcmd`, `ipcmd`
+[`Reecb`](../PhasorDynamics/Controller/REECB/README.md) | Renewable electrical control | `vt`, `pe`, `qgen`, `qext`, `pfaref`, `pref` | `iqcmd`, `ipcmd`
+[`Repca`](../PhasorDynamics/Controller/REPCA/README.md) | Renewable plant control | `v`, `p`, `q`, `freq`, `vref`, `pref`, `qref`, `freqref` | `qext`, `pext`
 [`SexsPti`](../PhasorDynamics/Exciter/SEXS-PTI/README.md) | Simplified excitation system | `ec`, `vref`, `vs`, `vuel`, `voel` | `efd`
 [`Tgov1`](../PhasorDynamics/Governor/Tgov1/README.md) | Steam turbine governor | `speed`, `pref` | `pmech`
 
@@ -47,3 +54,16 @@ controller-specific conventions.
 - `Ieeest` requires `Vcl`, `Vcu` and `Tdelay` to be zero and `Lsmin` to be at
   most `Lsmax`. The washout residual is $-\dot{x}_7+(v_6-x_7)/T_6$ for
   $T_6\ne0$ and $v_6-x_7$ for $T_6=0$.
+- `Reecb` requires a positive `Vref0`. If omitted, it uses the initial `vt`.
+- Without `Freqflag`, the initial `pext` of `Repca` must be zero, and its `p` may
+  be outside `Pmin` and `Pmax`.
+- `Repca` computes the line-drop compensation from `v`, `p` and `q` in a frame
+  aligned with the regulated voltage ($V_r = V$, $V_i = 0$). The current on
+  the plant base is
+
+```math
+\begin{aligned}
+  I_r^\mathrm{comp} &= \dfrac{1}{\text{max}(V, 0.01)}k_\mathrm{base}P \\
+  I_i^\mathrm{comp} &= -\dfrac{1}{\text{max}(V, 0.01)}k_\mathrm{base}Q
+\end{aligned}
+```

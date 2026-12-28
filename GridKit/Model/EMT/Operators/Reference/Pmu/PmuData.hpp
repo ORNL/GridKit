@@ -38,7 +38,8 @@ namespace GridKit
     {
       vrms,  ///< Line-to-line RMS voltage [p.u.]
       theta, ///< Angle [rad]
-      omega, ///< Frequency [rad/s]
+      omega, ///< Angular frequency [rad/s]
+      freq,  ///< Frequency [p.u.]
       p,     ///< Active power on the system base [p.u.]
       q,     ///< Reactive power on the system base [p.u.]
     };
@@ -52,7 +53,8 @@ namespace GridKit
       theta, ///< Angle [rad]
       x,     ///< Integrator state [rad/s]
       vrms,  ///< Line-to-line RMS voltage [p.u.]
-      omega, ///< Frequency [rad/s]
+      omega, ///< Angular frequency [rad/s]
+      freq,  ///< Frequency [p.u.]
     };
 
     /// Initial values of a `Pmu`
@@ -61,7 +63,8 @@ namespace GridKit
       i,     ///< Phase currents
       vrms,  ///< Line-to-line RMS voltage
       theta, ///< Angle
-      omega, ///< Frequency
+      omega, ///< Angular frequency
+      freq,  ///< Frequency in per unit
       p,     ///< Active power
       q,     ///< Reactive power
     };
@@ -103,7 +106,8 @@ namespace GridKit
         .outputs        = {{
             {PmuSignalOutputs::vrms, "Line-to-line RMS voltage"},
             {PmuSignalOutputs::theta, "Angle"},
-            {PmuSignalOutputs::omega, "Frequency"},
+            {PmuSignalOutputs::omega, "Angular frequency"},
+            {PmuSignalOutputs::freq, "Frequency in per unit of the system frequency"},
             {PmuSignalOutputs::p, "Active power on the system base"},
             {PmuSignalOutputs::q, "Reactive power on the system base"},
         }},
@@ -114,13 +118,15 @@ namespace GridKit
             {PmuMonitorableVariables::theta, "rad", "Angle"},
             {PmuMonitorableVariables::x, "rad/s", "Integrator state"},
             {PmuMonitorableVariables::vrms, "p.u.", "Line-to-line RMS voltage"},
-            {PmuMonitorableVariables::omega, "rad/s", "Frequency"},
+            {PmuMonitorableVariables::omega, "rad/s", "Angular frequency"},
+            {PmuMonitorableVariables::freq, "p.u.", "Frequency"},
         }},
         .initial_values = {{
             {PmuInitialValues::i, "A", "Phase currents"},
             {PmuInitialValues::vrms, "p.u.", "Line-to-line RMS voltage"},
             {PmuInitialValues::theta, "rad", "Angle"},
-            {PmuInitialValues::omega, "rad/s", "Frequency"},
+            {PmuInitialValues::omega, "rad/s", "Angular frequency"},
+            {PmuInitialValues::freq, "p.u.", "Frequency"},
             {PmuInitialValues::p, "p.u.", "Active power on the system base"},
             {PmuInitialValues::q, "p.u.", "Reactive power on the system base"},
         }},

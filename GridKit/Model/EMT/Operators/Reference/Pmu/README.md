@@ -39,7 +39,8 @@ $\mathbf{v}$ | `bus` | Bus | [V] | Reads three phase voltages in terminal order 
 $\mathbf{i}$ | `i` | Input | [A] | Current, phases a, b and c | Optional connection, $\mathbf{i} \in \mathbb{R}^3$
 $v_\mathrm{rms}$ | `vrms` | Output | [p.u.] | Line-to-line RMS voltage | Optional connection
 $\theta$ | `theta` | Output | [rad] | Angle | Optional connection
-$\omega$ | `omega` | Output | [rad/s] | Frequency | Optional connection
+$\omega$ | `omega` | Output | [rad/s] | Angular frequency | Optional connection
+$f$ | `freq` | Output | [p.u.] | Frequency | Optional connection
 $p$ | `p` | Output | [p.u.] | Active power | Optional connection
 $q$ | `q` | Output | [p.u.] | Reactive power | Optional connection
 
@@ -64,7 +65,8 @@ $x$ | [rad/s] | Integrator state |
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
 $v_\mathrm{rms}$ | [p.u.] | Line-to-line RMS voltage |
-$\omega$ | [rad/s] | Frequency |
+$\omega$ | [rad/s] | Angular frequency |
+$f$ | [p.u.] | Frequency |
 
 ### External Variables
 
@@ -112,7 +114,8 @@ The q-axis voltage $v_q$ of $\mathbf{v}$ at the angle $\theta$ is that of
 ```math
 \begin{aligned}
 0 &= -v_\mathrm{rms} + \sqrt{v_\mathrm{ms}} \\
-0 &= -\omega + \omega^\mathrm{sys} + K_P v_q + x
+0 &= -\omega + \omega^\mathrm{sys} + K_P v_q + x \\
+0 &= -f + \dfrac{1}{\omega^\mathrm{sys}}\omega
 \end{aligned}
 ```
 
@@ -133,14 +136,15 @@ $\mathbf{i}$ | [A] | `i` | Three currents in terminal order | Required
 $v_\mathrm{rms}$ | [p.u.] | `vrms` | Line-to-line RMS voltage on the bus base | Required
 $\theta$ | [rad] | `theta` | Angle of the d axis | Required
 $\omega$ | [rad/s] | `omega` | Angular frequency | Required
+$f$ | [p.u.] | `freq` | Frequency on the system base | Required
 $p$ | [p.u.] | `p` | Active power on the system base | Required
 $q$ | [p.u.] | `q` | Reactive power on the system base | Required
 
 ### Initialization Validation
 
-Supply the five outputs as real scalars. A connected `i` must match the
-source in all three phases, including any imaginary parts. An open `i`
-requires three real constants.
+Supply the six outputs as real scalars with $f = \omega / \omega^\mathrm{sys}$.
+A connected `i` must match the source in all three phases, including any
+imaginary parts. An open `i` requires three real constants.
 
 At the initial time $v_q = 0$. The RMS voltage must be nonnegative and the
 three filter derivatives must be zero. These checks apply at the initial
@@ -165,4 +169,5 @@ Monitor | Units | Description | Note
 `theta` | [rad] | Angle | Output
 `x` | [rad/s] | Integrator state |
 `vrms` | [p.u.] | Line-to-line RMS voltage | Output
-`omega` | [rad/s] | Frequency | Output
+`omega` | [rad/s] | Angular frequency | Output
+`freq` | [p.u.] | Frequency | Output

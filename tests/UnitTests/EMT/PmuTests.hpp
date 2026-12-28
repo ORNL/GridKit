@@ -99,10 +99,10 @@ namespace GridKit
         success    *= system.initialize() == 0;
         auto& unit  = *system.getComponent("Pmu_PMU1");
         success    *= !unit.openInput("i");
-        success    *= matches("y", unit.y(), {7.5, 1.5, 3.0, angle, 0.0, std::sqrt(7.5), OMEGA_BASE});
-        success    *= matches("yp", unit.yp(), {0.0, 0.0, 0.0, OMEGA_BASE, 0.0, 0.0, 0.0});
+        success    *= matches("y", unit.y(), {7.5, 1.5, 3.0, angle, 0.0, std::sqrt(7.5), OMEGA_BASE, 1.0});
+        success    *= matches("yp", unit.yp(), {0.0, 0.0, 0.0, OMEGA_BASE, 0.0, 0.0, 0.0, 0.0});
 
-        for (const auto* name : {"vrms", "theta", "p", "q"})
+        for (const auto* name : {"vrms", "theta", "freq", "p", "q"})
         {
           auto invalid                                    = data;
           invalid.device.front().initial_values.at(name)  = constant({-0.5});
@@ -137,6 +137,11 @@ namespace GridKit
         success            *= system.initialize() == 0;
         success            *= matches("balance", system.getBus(1)->getResidual(), {0.0, 0.0, 0.0});
 
+        auto off_nominal                                  = makePmuData();
+        off_nominal.initial_values[InitialValueT::omega]  = constant({1.25 * OMEGA_BASE});
+        off_nominal.initial_values[InitialValueT::freq]   = constant({1.25});
+        success                                          *= initializes(makePmuSystem(constant({0.0, 0.0, 0.0}), off_nominal));
+
         // The same real parts cannot supply a sinusoid without a source.
         pmu.initial_values[InitialValueT::i]  = balanced(OMEGA_BASE, 1000.0, 0.0);
         success                              *= !initializes(makePmuSystem(v, pmu));
@@ -160,6 +165,7 @@ namespace GridKit
                                             {{OutputT::vrms, {5}},
                                              {OutputT::theta, {3}},
                                              {OutputT::omega, {6}},
+                                             {OutputT::freq, {7}},
                                              {OutputT::p, {1}},
                                              {OutputT::q, {2}}});
 
@@ -178,8 +184,8 @@ namespace GridKit
         auto&            unit  = *system.getComponent("Pmu_PMU1");
         assign(system.getBus(1)->y(), {3000.0, 0.0, 0.0});
         assign(system.getComponent("LoadZ_LD1")->y(), {1000.0, 0.0, 500.0});
-        assign(unit.y(), {4.0, 1.0, 0.0, ANGLE, 0.5, 0.5, 0.25});
-        assign(unit.yp(), {1.0, 2.0, 0.0, 2.0, 0.5, 0.0, 0.0});
+        assign(unit.y(), {4.0, 1.0, 0.0, ANGLE, 0.5, 0.5, 0.25, 1.75});
+        assign(unit.yp(), {1.0, 2.0, 0.0, 2.0, 0.5, 0.0, 0.0, 0.0});
 
         success *= system.evaluateResidual() == 0;
 
@@ -188,12 +194,12 @@ namespace GridKit
 
         success *= matches("Pmu",
                            unit.getResidual(),
-                           {239.0, 58.0, reactive, -1.75, -750.5, 1.5, frequency});
+                           {239.0, 58.0, reactive, -1.75, -750.5, 1.5, frequency, 0.25 / OMEGA_BASE - 1.75});
         success *= monitorsMatch(system,
                                  0.0,
                                  "t,Pmu_PMU1_vms,Pmu_PMU1_p,Pmu_PMU1_q,Pmu_PMU1_theta,"
-                                 "Pmu_PMU1_x,Pmu_PMU1_vrms,Pmu_PMU1_omega",
-                                 {0.0, 4.0, 1.0, 0.0, ANGLE, 0.5, 0.5, 0.25});
+                                 "Pmu_PMU1_x,Pmu_PMU1_vrms,Pmu_PMU1_omega,Pmu_PMU1_freq",
+                                 {0.0, 4.0, 1.0, 0.0, ANGLE, 0.5, 0.5, 0.25, 1.75});
         success *= jacobianMatchesResidual(system);
 
         // The square root keeps its column when its derivative goes to zero.
@@ -224,7 +230,7 @@ namespace GridKit
         constexpr double RATE_TOL  = 0.001 * OMEGA_BASE;
         success                   *= matches("tolerance",
                            unit.absoluteTolerance(),
-                                             {1.0e-6, 0.001, 0.001, 0.001, RATE_TOL, 0.001, RATE_TOL});
+                                             {1.0e-6, 0.001, 0.001, 0.001, RATE_TOL, 0.001, RATE_TOL, 0.001});
 
         return success.report(__func__);
       }
@@ -274,6 +280,7 @@ namespace GridKit
                                       {InitialValueT::vrms, constant({0.0})},
                                       {InitialValueT::theta, constant({0.0})},
                                       {InitialValueT::omega, constant({OMEGA_BASE})},
+                                      {InitialValueT::freq, constant({1.0})},
                                       {InitialValueT::p, constant({0.0})},
                                       {InitialValueT::q, constant({0.0})}};
         return data;

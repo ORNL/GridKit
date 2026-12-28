@@ -37,6 +37,7 @@ namespace GridKit
       this->outputs_[PmuSignalOutputs::vrms]  = {VRMS, 1};
       this->outputs_[PmuSignalOutputs::theta] = {THETA, 1};
       this->outputs_[PmuSignalOutputs::omega] = {OMEGA, 1};
+      this->outputs_[PmuSignalOutputs::freq]  = {FREQ, 1};
       this->outputs_[PmuSignalOutputs::p]     = {P, 1};
       this->outputs_[PmuSignalOutputs::q]     = {Q, 1};
 
@@ -67,6 +68,7 @@ namespace GridKit
         vrms_  = requireInitialReal(data, InitialValueT::vrms);
         theta_ = requireInitialReal(data, InitialValueT::theta);
         omega_ = requireInitialReal(data, InitialValueT::omega);
+        freq_  = requireInitialReal(data, InitialValueT::freq);
         p_     = requireInitialReal(data, InitialValueT::p);
         q_     = requireInitialReal(data, InitialValueT::q);
       }
@@ -125,6 +127,7 @@ namespace GridKit
       y[X]      = omega_ - omega_base;
       y[VRMS]   = vrms_;
       y[OMEGA]  = omega_;
+      y[FREQ]   = freq_;
       yp[THETA] = omega_;
       y_.setDataUpdated();
       return yp_.setDataUpdated();
@@ -150,6 +153,7 @@ namespace GridKit
       abs_tol[X]     = rel_tol * omega_base;
       abs_tol[VRMS]  = rel_tol;
       abs_tol[OMEGA] = rel_tol * omega_base;
+      abs_tol[FREQ]  = rel_tol;
       return abs_tol_.setDataUpdated();
     }
 
@@ -197,6 +201,7 @@ namespace GridKit
       f[X]     = -yp[X] + ki_ * vq;
       f[VRMS]  = -y[VRMS] + vrms;
       f[OMEGA] = -y[OMEGA] + omega_base + kp_ * vq + y[X];
+      f[FREQ]  = -y[FREQ] + y[OMEGA] / omega_base;
 
       return 0;
     }
@@ -226,6 +231,8 @@ namespace GridKit
                     { return y_.getData()[VRMS]; });
       monitor_->set(VariableT::omega, [this]
                     { return y_.getData()[OMEGA]; });
+      monitor_->set(VariableT::freq, [this]
+                    { return y_.getData()[FREQ]; });
     }
   } // namespace EMT
 } // namespace GridKit
