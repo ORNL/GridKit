@@ -17,12 +17,7 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::signals
       PRIVATE
-      ClangEnzymeFlags
-    COMPILE_OPTIONS
-      PRIVATE
-      -mllvm
-      -enzyme-auto-sparsity=1
-      -fno-math-errno)
+      GridKit::enzyme)
 else()
   gridkit_add_library(
     phasor_dynamics_gen_classical

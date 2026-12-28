@@ -16,13 +16,8 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::signals
       PRIVATE
-      ClangEnzymeFlags
-    COMPILE_OPTIONS
-      PRIVATE
-      -mllvm
-      -enzyme-auto-sparsity=1
-      -fno-math-errno
-      -fno-builtin-tan)
+      GridKit::enzyme
+    COMPILE_OPTIONS PRIVATE -fno-builtin-tan)
 
 else()
   gridkit_add_library(

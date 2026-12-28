@@ -13,14 +13,9 @@ if(GRIDKIT_ENABLE_ENZYME)
     HEADERS ${_install_headers}
     LINK_LIBRARIES
       PRIVATE
-      ClangEnzymeFlags
+      GridKit::enzyme
       PUBLIC
-      GridKit::phasor_dynamics_core
-    COMPILE_OPTIONS
-      PRIVATE
-      -mllvm
-      -enzyme-auto-sparsity=1
-      -fno-math-errno)
+      GridKit::phasor_dynamics_core)
 else()
   gridkit_add_library(
     phasor_dynamics_branch

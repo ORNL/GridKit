@@ -6,14 +6,9 @@ gridkit_add_library(
   HEADERS ${_install_headers}
   LINK_LIBRARIES
     PRIVATE
-    ClangEnzymeFlags
+    GridKit::enzyme
     PUBLIC
-    GridKit::optimal_power_flow_core
-  COMPILE_OPTIONS
-    PRIVATE
-    -mllvm
-    -enzyme-auto-sparsity=1
-    -fno-math-errno)
+    GridKit::optimal_power_flow_core)
 
 gridkit_add_library(
   optimal_power_flow_generator_dependency_tracking
