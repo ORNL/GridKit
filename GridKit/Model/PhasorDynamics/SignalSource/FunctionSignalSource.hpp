@@ -3,8 +3,8 @@
 #include <functional>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSourceData.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 
 namespace GridKit
 {

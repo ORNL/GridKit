@@ -6,8 +6,8 @@
 
 #pragma once
 
-#include <GridKit/Model/Signals/SignalModelData.hpp>
 #include <GridKit/Model/Signals/SignalIn.hpp>
+#include <GridKit/Model/Signals/SignalModelData.hpp>
 #include <GridKit/Model/Signals/SignalNode/SignalNodeSet.hpp>
 #include <GridKit/Model/Signals/SignalOut.hpp>
 #include <GridKit/Utilities/EnumMap.hpp>

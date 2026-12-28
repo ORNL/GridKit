@@ -27,7 +27,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Branch;
 
-
     /**
      * @brief Prototype for a system model class
      *

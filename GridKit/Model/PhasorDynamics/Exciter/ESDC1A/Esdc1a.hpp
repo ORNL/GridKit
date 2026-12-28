@@ -22,7 +22,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class BusBase;
 
-
     namespace Exciter
     {
       /// Internal variables of an `Esdc1a`.
