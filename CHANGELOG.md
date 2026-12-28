@@ -28,6 +28,7 @@
 - Added `SubsystemModel` and `BusLinePartitionInterface` to support partitioning PowerElectronics systems into independently evaluated and simulated subsystems.
 - Added a `TwoArea` integration test comparing flat and hierarchical PhasorDynamics systems.
 - Added rate feedback (`Kf`, `Tf`) to the IEEET1 exciters in the `TwoArea` case, whose generators lost synchronism without a fault.
+- Added `CLAUDE.md` and shared `.claude/settings.json` so Claude Code follows the Developer Guidelines and PR checklist.
 - Added the `state_file` solver option, which sets PhasorDynamics initial bus voltages from a state file.
 - Removed the GenClassical `p0`/`q0` parameters in favor of the state `ir`/`ii`.
 - Verify bus numbers, signal IDs, device IDs per class, and subsystem IDs in PhasorDynamics inputs.
