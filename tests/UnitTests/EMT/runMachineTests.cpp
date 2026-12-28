@@ -7,6 +7,7 @@ int main()
 
   result += test.validation();
   result += test.operatingPoint();
+  result += test.governor();
   result += test.equations();
   result += test.solverSettings();
 

@@ -15,6 +15,18 @@
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Controller/Esdc1a/Esdc1a.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Esst1a/Esst1a.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Esst4b/Esst4b.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Exst1Pti/Exst1Pti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/GastPti/GastPti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ggov1/Ggov1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Hygov/Hygov.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeeg1/Ieeeg1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeest/Ieeest.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeet1/Ieeet1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/SexsPti/SexsPti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
@@ -37,9 +49,21 @@ namespace GridKit
       add<Switch<ScalarT, IdxT>>();
       add<VoltageSource<ScalarT, IdxT>>();
 #ifdef GRIDKIT_ENABLE_ENZYME
+      add<Esdc1a<ScalarT, IdxT>>();
+      add<Esst1a<ScalarT, IdxT>>();
+      add<Esst4b<ScalarT, IdxT>>();
+      add<Exst1Pti<ScalarT, IdxT>>();
+      add<GastPti<ScalarT, IdxT>>();
+      add<Ggov1<ScalarT, IdxT>>();
+      add<Hygov<ScalarT, IdxT>>();
+      add<Ieeeg1<ScalarT, IdxT>>();
+      add<Ieeest<ScalarT, IdxT>>();
+      add<Ieeet1<ScalarT, IdxT>>();
       add<Machine<ScalarT, IdxT>>();
       add<Pll<ScalarT, IdxT>>();
       add<Pmu<ScalarT, IdxT>>();
+      add<SexsPti<ScalarT, IdxT>>();
+      add<Tgov1<ScalarT, IdxT>>();
       add<Transformer<ScalarT, IdxT>>();
 #endif
     }

@@ -70,6 +70,7 @@ or peak phasors `[re, im]` at the initial time. Phasors require a positive
 $\operatorname{Re}\hat{x}$ and its derivative is $-2\pi f\operatorname{Im}\hat{x}$.
 
 See the **Initial Values** tables for [Bus](Bus/README.md#initial-values),
+[controllers](Component/Controller/README.md#initial-values),
 [LineLumped](Component/Line/LineLumped/README.md#initial-values),
 [LoadRLC](Component/Load/LoadRLC/README.md#initial-values),
 [LoadZ](Component/Load/LoadZ/README.md#initial-values),
@@ -79,7 +80,7 @@ See the **Initial Values** tables for [Bus](Bus/README.md#initial-values),
 [Switch](Component/Switch/README.md#initial-values),
 [Transformer](Component/Transformer/README.md#initial-values) and
 [VoltageSource](Component/Source/VoltageSource/README.md#initial-values).
-`Machine`, `Pll`, `Pmu` and `Transformer` require an Enzyme-enabled build.
+Controllers, `Machine`, `Pll`, `Pmu` and `Transformer` require an Enzyme-enabled build.
 
 Supply each signal input and output under its port name, even when the case
 leaves the port open. Real values are constants unless the model specifies

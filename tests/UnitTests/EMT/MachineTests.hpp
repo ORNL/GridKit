@@ -13,6 +13,7 @@
 #include <span>
 #include <vector>
 
+#include <GridKit/Model/EMT/Component/Controller/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 
 #include "TestHelpers.hpp"
@@ -151,6 +152,56 @@ namespace GridKit
         machine.initial_values.clear();
         success *= !initializes(makeMachineSystem(v, machine, {load}));
 
+        return success.report(__func__);
+      }
+
+      /// Close the speed and mechanical power loop in both device orders.
+      TestOutcome governor()
+      {
+        TestStatus success  = true;
+        using GovernorT     = EMT::Tgov1<double, size_t>;
+        using GovernorDataT = GovernorT::ModelDataT;
+        using ParameterT    = GovernorDataT::Parameters;
+        using InitialValueT = GovernorDataT::InitialValues;
+
+        // At rated speed, 18 W supplies the friction of the 9 VA machine.
+        auto machine                                 = makeMachineData();
+        machine.signal_outputs                       = {{Outputs::speed, 1}};
+        machine.signal_inputs                        = {{Inputs::pmech, 2}};
+        machine.initial_values[InitialValues::pmech] = constant({1.0});
+        machine.initial_values[InitialValues::i]     = balanced(4.0, 0.0, 0.0);
+
+        GovernorDataT governor;
+        governor.device_class          = "Tgov1";
+        governor.disambiguation_string = "GOV1";
+        governor.parameters            = {{ParameterT::Trate, 36.0e-6}, {ParameterT::R, 0.5}, {ParameterT::T1, 1.0}, {ParameterT::Dt, 0.25}};
+        governor.signal_inputs         = {{GovernorDataT::SignalInputs::speed, 1}};
+        governor.signal_outputs        = {{GovernorDataT::SignalOutputs::pmech, 2}};
+        governor.initial_values        = {{InitialValueT::speed, constant({0.0})},
+                                          {InitialValueT::pref, constant({0.5})},
+                                          {InitialValueT::pmech, constant({1.0})}};
+
+        auto data = makeMachineSystem(balanced(4.0, 0.0, 0.0), machine);
+        data.device.push_back(EMT::deviceData(GovernorT::MANIFEST, governor));
+        for (int order = 0; order < 2; ++order)
+        {
+          SystemT system(data);
+          success *= system.allocate() == 0;
+          success *= system.initialize() == 0;
+
+          const auto& turbine   = *system.getComponent("Tgov1_GOV1");
+          const auto  speed     = system.getComponent("Machine_G1")->getVariableIndex(static_cast<size_t>(EMT::MachineInternalVariables::OMEGA));
+          const auto  power     = turbine.getVariableIndex(static_cast<size_t>(GovernorT::InternalVariablesT::PMECH));
+          const auto  jacobian  = evaluateJacobian(system);
+          success              *= isEqual(jacobian.at(speed).at(power), 2.0);
+          success              *= isEqual(jacobian.at(power).at(speed), -0.5);
+
+          success *= system.set("Tgov1_GOV1", "pref", {0.75});
+          success *= system.evaluateResidual() == 0;
+          success *= matches("reference step", turbine.getResidual(), {0.0, 0.25, 0.0});
+          success *= system.initialize() == 0;
+          std::ranges::reverse(data.device);
+        }
         return success.report(__func__);
       }
 

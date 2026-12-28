@@ -6,6 +6,7 @@
 #]]
 
 add_subdirectory(Signals)
+add_subdirectory(Controller)
 add_subdirectory(EMT)
 add_subdirectory(PhasorDynamics)
 add_subdirectory(PowerFlow)

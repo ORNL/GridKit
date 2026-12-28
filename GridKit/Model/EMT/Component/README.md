@@ -4,6 +4,7 @@ EMT devices connect through bus terminals, signal ports or both.
 
 ## Contents
 
+- [Controllers](Controller/README.md)
 - [Lines](Line/README.md)
 - [Loads](Load/README.md)
 - [Sources](Source/README.md)

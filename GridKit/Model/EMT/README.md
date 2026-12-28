@@ -49,7 +49,9 @@ to any number of readers of the same width. Readers receive values only.
 An open input retains its state-file value until an
 [event](../../../application/EMT/README.md#events) changes it.
 `openInput(name)` identifies its offset and width in the system's `w`.
-For a switch command, the device also declares the local series currents.
+[Controllers](Component/Controller/README.md) use this mechanism for
+reference changes. For a switch command, the device also declares the local
+series currents.
 Each phase opens when IDA finds that phase's current zero.
 
 The Jacobian is $F_y + \alpha F_{y'}$. Each device keeps its COO entries

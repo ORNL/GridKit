@@ -66,6 +66,56 @@ install(
   RUNTIME DESTINATION bin)
 
 if(GRIDKIT_ENABLE_ENZYME)
+  add_executable(test_emt_esdc1a runEsdc1aTests.cpp)
+  target_link_libraries(test_emt_esdc1a GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_esdc1a
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_esst1a runEsst1aTests.cpp)
+  target_link_libraries(test_emt_esst1a GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_esst1a
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_esst4b runEsst4bTests.cpp)
+  target_link_libraries(test_emt_esst4b GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_esst4b
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_exst1pti runExst1PtiTests.cpp)
+  target_link_libraries(test_emt_exst1pti GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_exst1pti
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_gastpti runGastPtiTests.cpp)
+  target_link_libraries(test_emt_gastpti GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_gastpti
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_ggov1 runGgov1Tests.cpp)
+  target_link_libraries(test_emt_ggov1 GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_ggov1
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_hygov runHygovTests.cpp)
+  target_link_libraries(test_emt_hygov GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_hygov
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_ieeeg1 runIeeeg1Tests.cpp)
+  target_link_libraries(test_emt_ieeeg1 GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_ieeeg1
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_ieeest runIeeestTests.cpp)
+  target_link_libraries(test_emt_ieeest GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_ieeest
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_ieeet1 runIeeet1Tests.cpp)
+  target_link_libraries(test_emt_ieeet1 GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_ieeet1
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
   add_executable(test_emt_machine runMachineTests.cpp)
   target_link_libraries(test_emt_machine GridKit::emt_systemmodel GridKit::testing)
   target_include_directories(test_emt_machine
@@ -79,20 +129,54 @@ if(GRIDKIT_ENABLE_ENZYME)
   target_link_libraries(test_emt_pmu GridKit::emt_systemmodel GridKit::testing)
   target_include_directories(test_emt_pmu PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+  add_executable(test_emt_sexspti runSexsPtiTests.cpp)
+  target_link_libraries(test_emt_sexspti GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_sexspti
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_tgov1 runTgov1Tests.cpp)
+  target_link_libraries(test_emt_tgov1 GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_tgov1
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
   add_executable(test_emt_transformer runTransformerTests.cpp)
   target_link_libraries(test_emt_transformer GridKit::emt_systemmodel GridKit::testing)
   target_include_directories(test_emt_transformer
                              PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+  add_test(NAME EMTEsdc1aTest COMMAND test_emt_esdc1a)
+  add_test(NAME EMTEsst1aTest COMMAND test_emt_esst1a)
+  add_test(NAME EMTEsst4bTest COMMAND test_emt_esst4b)
+  add_test(NAME EMTExst1PtiTest COMMAND test_emt_exst1pti)
+  add_test(NAME EMTGastPtiTest COMMAND test_emt_gastpti)
+  add_test(NAME EMTGgov1Test COMMAND test_emt_ggov1)
+  add_test(NAME EMTHygovTest COMMAND test_emt_hygov)
+  add_test(NAME EMTIeeeg1Test COMMAND test_emt_ieeeg1)
+  add_test(NAME EMTIeeestTest COMMAND test_emt_ieeest)
+  add_test(NAME EMTIeeet1Test COMMAND test_emt_ieeet1)
   add_test(NAME EMTMachineTest COMMAND test_emt_machine)
   add_test(NAME EMTPllTest COMMAND test_emt_pll)
   add_test(NAME EMTPmuTest COMMAND test_emt_pmu)
+  add_test(NAME EMTSexsPtiTest COMMAND test_emt_sexspti)
+  add_test(NAME EMTTgov1Test COMMAND test_emt_tgov1)
   add_test(NAME EMTTransformerTest COMMAND test_emt_transformer)
 
   install(
-    TARGETS test_emt_machine
+    TARGETS test_emt_esdc1a
+            test_emt_esst1a
+            test_emt_esst4b
+            test_emt_exst1pti
+            test_emt_gastpti
+            test_emt_ggov1
+            test_emt_hygov
+            test_emt_ieeeg1
+            test_emt_ieeest
+            test_emt_ieeet1
+            test_emt_machine
             test_emt_pll
             test_emt_pmu
+            test_emt_sexspti
+            test_emt_tgov1
             test_emt_transformer
     RUNTIME DESTINATION bin)
 endif()
