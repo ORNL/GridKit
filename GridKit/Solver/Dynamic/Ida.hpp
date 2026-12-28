@@ -205,6 +205,8 @@ namespace AnalysisManager
       RealT getMonitorTime(RealT tf, RealT dt_monitor, int step, int nsteps) const;
       int   getIDAConsistentICType() const;
       void  updateModelState(RealT t);
+      void  interpolate(RealT t);
+      bool  applyArrivals();
       int   resume(bool jump);
       int   restart(bool findConsistent);
 

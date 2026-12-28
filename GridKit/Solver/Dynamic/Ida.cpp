@@ -323,6 +323,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::initializeSimulation(RealT t0, bool findConsistent)
     {
+      if (model_->hasHistory() && t0 != 0)
+      {
+        throw std::invalid_argument("A model with history starts at time zero");
+      }
       t_init_         = t0;
       time_           = t0;
       previous_stats_ = {};
@@ -340,7 +344,14 @@ namespace AnalysisManager
     int Ida<ScalarT, IdxT>::restartSimulation(bool findConsistent)
     {
       t_init_ = time_;
-      return resume(findConsistent);
+      return resume(applyArrivals() || findConsistent);
+    }
+
+    /// Apply the arrivals at the present time, and return whether a value jumps
+    template <class ScalarT, typename IdxT>
+    bool Ida<ScalarT, IdxT>::applyArrivals()
+    {
+      return model_->nextArrival() <= time_ + timeTolerance(time_) && model_->applyArrival(time_);
     }
 
     /**
@@ -409,9 +420,13 @@ namespace AnalysisManager
         checkOutput(retval, "IDAGetConsistentIC");
       }
 
-      if (findConsistent || model_->monitoring())
+      if (findConsistent || model_->monitoring() || model_->hasHistory())
       {
         updateModelState(time_);
+      }
+      if (model_->hasHistory())
+      {
+        model_->acceptStep(time_, true);
       }
       if (model_->monitoring())
       {
@@ -502,44 +517,98 @@ namespace AnalysisManager
      * When `dt_monitor` is zero, the simulation runs directly to the final
      * time. The final time is always solved and monitored.
      *
-     * The model is told a root at once. The integration restarts where it goes
-     * on, so one restart serves all that happens at `tf`, including the events
-     * of the caller.
+     * IDA integrates to the next output or root. For a model with history it
+     * returns every accepted step instead, which the model records, and the
+     * outputs within that step are interpolated. A step then also ends at each
+     * arrival, so that no step passes over a recorded pulse, and at `tf`.
+     *
+     * The model is told a root or an arrival at once. The integration restarts
+     * where it goes on, so one restart serves all that happens at `tf`,
+     * including the events of the caller.
      */
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::runSimulation(RealT tf, RealT dt_monitor, const std::optional<StepCallback> step_callback)
     {
-      const int nsteps = getStepCount(tf, dt_monitor);
+      const bool history = model_->hasHistory();
+      const int  task    = history ? IDA_ONE_STEP : IDA_NORMAL;
+      const int  nsteps  = getStepCount(tf, dt_monitor);
 
-      int status = IDA_SUCCESS;
-      int output = 1;
+      // In one-step mode, count the steps between outputs here. Zero selects IDA's default.
+      constexpr IdxT DEFAULT_MAX_STEPS = 500;
+      const IdxT     max_steps         = max_steps_ == 0 ? DEFAULT_MAX_STEPS : max_steps_;
+
+      int  status = IDA_SUCCESS;
+      int  output = 1;
+      IdxT steps  = 0; // Since the last output
       while (output <= nsteps && std::abs(tf - time_) > timeTolerance(time_))
       {
-        if (root_)
+        const bool jump = history && applyArrivals();
+        if (root_ || jump)
         {
-          resume(false);
+          resume(jump);
         }
 
-        const RealT target = getMonitorTime(tf, dt_monitor, output, nsteps);
-
-        status = IDASolve(solver_, target, &time_, yy_, yp_, IDA_NORMAL);
-        checkOutput(status, "IDASolve");
-        updateModelState(time_);
-
-        if (target <= time_ + timeTolerance(time_))
+        // IDA takes its first step from the distance to `target`, so an arrival is only a stop time
+        const RealT target = history ? tf : getMonitorTime(tf, dt_monitor, output, nsteps);
+        if (history)
         {
-          ++output;
+          setStopTime(std::min(model_->nextArrival(), tf));
+          if (steps++ == max_steps)
+          {
+            checkOutput(IDA_TOO_MUCH_WORK, "IDASolve");
+          }
+        }
+        status = IDASolve(solver_, target, &time_, yy_, yp_, task);
+        if (status == IDA_ERR_FAIL && history && !suppress_alg_ && getStats().num_steps_ == previous_stats_.num_steps_)
+        {
+          // An algebraic variable jumps at the restart, which no step size corrects
+          previous_stats_ = getStats();
+          checkOutput(IDASetSuppressAlg(solver_, SUNTRUE), "IDASetSuppressAlg");
+          checkOutput(IDAReInit(solver_, time_, yy_, yp_), "IDAReInit");
+          status = IDASolve(solver_, target, &time_, yy_, yp_, task);
+          checkOutput(IDASetSuppressAlg(solver_, suppress_alg_), "IDASetSuppressAlg");
+        }
+        checkOutput(status, "IDASolve");
+
+        bool interpolated = false;
+        for (; output <= nsteps; ++output)
+        {
+          const RealT t = getMonitorTime(tf, dt_monitor, output, nsteps);
+          if (t > time_ + timeTolerance(time_))
+          {
+            break;
+          }
+          if (history)
+          {
+            interpolate(t);
+            interpolated = true;
+          }
+          steps = 0;
+          updateModelState(t);
           if (model_->monitoring())
           {
             model_->printMonitoredVariables();
           }
           if (step_callback.has_value())
           {
-            (*step_callback)(time_);
+            (*step_callback)(t);
           }
         }
 
         root_ = status == IDA_ROOT_RETURN;
+        // Restore the accepted solution only if a monitor sample replaced it.
+        if (interpolated)
+        {
+          interpolate(time_);
+        }
+        if (history || root_)
+        {
+          updateModelState(time_);
+        }
+        if (history)
+        {
+          model_->acceptStep(time_, false);
+        }
         if (root_)
         {
           std::vector<int> crossed(static_cast<size_t>(model_->sizeRoots()));
@@ -547,6 +616,7 @@ namespace AnalysisManager
           model_->applyRoots({crossed.begin(), crossed.end()});
         }
       }
+
       return status;
     }
 
@@ -556,6 +626,14 @@ namespace AnalysisManager
         RealT tf, RealT dt_monitor, int step, int nsteps, const std::optional<StepCallback> callback)
     {
       return runSimulation(getMonitorTime(tf, dt_monitor, step, nsteps), 0, callback);
+    }
+
+    /// Set the solution vectors to those at `t`, within the last step
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::interpolate(RealT t)
+    {
+      checkOutput(IDAGetDky(solver_, t, 0, yy_), "IDAGetDky");
+      checkOutput(IDAGetDky(solver_, t, 1, yp_), "IDAGetDky");
     }
 
     /// Difference below which two times are equal
@@ -596,6 +674,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::configureQuadrature()
     {
+      if (model_->hasHistory())
+      {
+        throw std::logic_error("A model with history supports forward simulation only");
+      }
       int retval = 0;
 
       // Create and initialize quadratures
@@ -695,6 +777,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::configureAdjoint()
     {
+      if (model_->hasHistory())
+      {
+        throw std::logic_error("A model with history supports forward simulation only");
+      }
       // Allocate adjoint vector, derivatives and quadrature
       yyB_ = N_VNew_Serial(static_cast<sunindextype>(model_->size()), context_);
       checkAllocation((void*) yyB_, "N_VNew_Serial");
@@ -1596,6 +1682,8 @@ namespace AnalysisManager
 
       if (abs_tol_override > 0)
       {
+        // Scalar tolerances bypass the model's per-variable setup. History uses the unscaled tolerances.
+        model_->setHistoryTolerance(rel_tol, abs_tol_override);
         retval = IDASStolerances(mem, tol_fac * rel_tol, tol_fac * abs_tol_override);
         checkOutput(retval, "IDASStolerances");
         return;

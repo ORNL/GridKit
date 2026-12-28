@@ -104,7 +104,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto inductance  = makeLoadData("L1", makeImpedance(0.0, 0.25), {.omega = 4.0, .values = {{1.0, 1.0}}});
+        auto       inductance  = makeLoadData("L1", makeImpedance(0.0, 0.25), {.omega = 4.0, .values = {{1.0, 1.0}}});
         const auto capacitance = makeLoadData("C1", makePoleImpedance(4.0, 0.0), {.omega = 4.0, .values = {{-1.0, -1.0}}});
 
         InitialValue v{.omega = 4.0, .values = {{1.0, -1.0}}};
@@ -132,9 +132,9 @@ namespace GridKit
         v.omega  = std::nextafter(4.0, 5.0);
         success *= initializes(makeSystemData(v, {inductance, capacitance}));
 
-        // The voltage has the same value but not the same frequency.
-        v.omega  = 2.0;
-        success *= !initializes(makeSystemData(v, {inductance, capacitance}));
+        // The inductive current has the same value but not the same frequency.
+        inductance.initial_values[EMT::LoadZInitialValues::i].omega  = 2.0;
+        success                                                     *= !initializes(makeSystemData(v, {inductance, capacitance}));
 
         auto missing = makeSystemData(v);
         missing.bus[0].initial_values.clear();
@@ -143,19 +143,32 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// The currents into each phase and their derivatives sum to zero.
+      /// The currents into each phase sum to zero, and so do their derivatives if every current is differential.
       TestOutcome currentBalance()
       {
         TestStatus success = true;
 
-        // Short circuits, across which any current gives zero voltage
-        const auto         SHORT = makeImpedance(0.0);
-        const InitialValue sinusoid{.omega = 4.0, .values = {{-1.0, 1.0}}};
+        const auto INDUCTANCE = makeImpedance(0.0, 0.5);
 
-        const auto one  = makeLoadData("LD1", SHORT, constant({1.0}));
-        success        *= initializes(makeSystemData(constant({0.0}), {one, makeLoadData("LD2", SHORT, constant({-1.0}))}));
+        const auto one  = makeLoadData("LD1", INDUCTANCE, constant({1.0}));
+        success        *= initializes(makeSystemData(constant({0.0}), {one, makeLoadData("LD2", INDUCTANCE, constant({-1.0}))}));
         success        *= !initializes(makeSystemData(constant({0.0}), {one}));
-        success        *= !initializes(makeSystemData(constant({0.0}), {one, makeLoadData("LD2", SHORT, sinusoid)}));
+
+        // Both inductive currents are zero at t = 0 and fall at 2 A/s.
+        const InitialValue v{.omega = 4.0, .values = {{1.0, 0.0}}};
+        const auto         falling  = makeLoadData("LD1", INDUCTANCE, {.omega = 4.0, .values = {{0.0, 0.5}}});
+        success                    *= !initializes(makeSystemData(v, {falling, makeLoadData("LD2", INDUCTANCE, {.omega = 4.0, .values = {{0.0, 0.5}}})}));
+
+        // A resistance can balance the inductive current at t = 0 with a different slope.
+        const InitialValue voltage{.omega = 4.0, .values = {{1.0, -2.0}}};
+        const auto         inductor  = makeLoadData("LD1", INDUCTANCE, {.omega = 4.0, .values = {{1.0, 0.5}}});
+        const auto         resistor  = makeLoadData("LD2", makeImpedance(1.0), {.omega = 4.0, .values = {{-1.0, 2.0}}});
+        success                     *= initializes(makeSystemData(voltage, {inductor, resistor}));
+        success                     *= !initializes(makeSystemData(constant({1.0}), {inductor, resistor}));
+
+        SystemT charging(withCapacitors(makeSystemData(v, {falling}), {makeCapacitorData("C1", constant({1.0}), constant({1.0}))}));
+        success *= charging.allocate() == 0;
+        success *= charging.initialize() == 0;
 
         // Roundoff counts relative to the terms of an equation, here 1e-7 of 1e9.
         const auto LAG  = makePoleImpedance(7.0, -7.0);
@@ -559,6 +572,11 @@ namespace GridKit
           "params": {"num_phases": 2, "E": [1, 1.5], "phi": [0, 2], "omega": 4.0,
                      "Y": {"D": [[1.0, 0.0], [0.0, 1.0]]}}
         })"));
+        model["devices"].push_back(json::parse(R"({
+          "class": "LineDistributed", "id": "L1", "ports": {"bus1": [1, 1], "bus2": [1, 2]},
+          "params": {"num_phases": 1, "num_conductors": 1, "conductors": [1], "Yc": {"D": [[1.0]]},
+                     "tau": [1, 0.5], "H": [{"D": [[0.75]]}, {"D": [[0.25]]}]}
+        })"));
         std::istringstream input(model.dump());
         const auto         data   = EMT::parseSystemModelData(input);
         const auto&        bus    = data.bus.at(0);
@@ -573,6 +591,9 @@ namespace GridKit
         success              *= terminal.number == 1 && terminal.phases == std::vector<size_t>{2};
         success              *= load.signal_outputs.at(EMT::LoadZSignalOutputs::i) == 8;
         success              *= std::get<VectorFitData>(load.parameters.at(EMT::LoadZParameters::Z)).E == EMT::Matrix<double>{{0.25}};
+
+        const auto& modes  = std::get<std::vector<VectorFitData>>(data.device.at(2).parameters.at("H"));
+        success           *= modes.size() == 2 && modes[0].D == EMT::Matrix<double>{{0.75}} && modes[1].D == EMT::Matrix<double>{{0.25}};
 
         const auto& e    = source.parameters.at(EMT::VoltageSourceParameters::E);
         const auto& phi  = source.parameters.at(EMT::VoltageSourceParameters::phi);
@@ -589,6 +610,8 @@ namespace GridKit
             {"/devices/0/params/R", 1.0},
             {"/devices/0/params/Z/F", 1.0},
             {"/devices/1/params/E", {1, true}},
+            {"/devices/2/params/H/1/F", 1.0},
+            {"/devices/2/params/H/1", nullptr},
             {"/devices/0/ports/bus2", 1},
             {"/devices/0/ports/bus", "1"},
             {"/devices/0/ports/bus", {1}},

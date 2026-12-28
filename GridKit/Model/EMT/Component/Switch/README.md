@@ -4,9 +4,10 @@
 current $\mathbf{i}_{12}$ is directed from terminal 1 to terminal 2. The
 input `open` operates each phase: 1 is open and 0 is closed. A phase told to
 open does so at the next zero of its current, or at once if its current is
-zero, and a phase told to close does so at once. A phase that waits for its
-zero stops waiting when it is told to close. The switch contains no energy
-storage; switching transients arise from the connected EMT network.
+zero, and a phase told to close does so at once. A current that jumps past
+zero, as at the arrival of a wave, does not open its phase. A phase that waits
+for its zero stops waiting when it is told to close. The switch contains no
+energy storage; switching transients arise from the connected EMT network.
 
 The network determines what an ideal switch leaves open. Closed phases cannot
 be in parallel, a bus needs an element besides open phases, and a phase cannot

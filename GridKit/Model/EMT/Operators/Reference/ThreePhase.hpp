@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -69,6 +70,26 @@ namespace GridKit
       const value_type c = std::cos(theta);
       const value_type s = std::sin(theta);
       return {u.alpha * c + u.beta * s, u.beta * c - u.alpha * s};
+    }
+
+    /**
+     * @brief Phase values of a d-q vector with zero common mode.
+     * @param[in] dq Projections along d and q, in that order.
+     * @param[in] theta Angle of the d axis from the axis of phase a [rad].
+     * @return Values of phases a, b and c.
+     */
+    template <typename value_type>
+    [[gnu::always_inline]] inline std::array<value_type, 3> inversePark(const value_type* dq, value_type theta)
+    {
+      using RealT = typename ScalarTraits<value_type>::RealT;
+
+      const value_type c     = std::cos(theta);
+      const value_type s     = std::sin(theta);
+      const value_type alpha = dq[0] * c - dq[1] * s;
+      const value_type beta  = dq[0] * s + dq[1] * c;
+      return {alpha,
+              -(alpha - std::numbers::sqrt3_v<RealT> * beta) / TWO<RealT>,
+              -(alpha + std::numbers::sqrt3_v<RealT> * beta) / TWO<RealT>};
     }
   } // namespace EMT
 } // namespace GridKit

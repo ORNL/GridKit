@@ -8,6 +8,8 @@
 #include <memory>
 
 #include <GridKit/Definitions.hpp>
+#include <GridKit/Model/EMT/Component/Converter/Mmc/Mmc.hpp>
+#include <GridKit/Model/EMT/Component/Line/LineDistributed/LineDistributed.hpp>
 #include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadRLC/LoadRLC.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
@@ -15,6 +17,9 @@
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Controller/CurrentControl/CurrentControl.hpp>
+#include <GridKit/Model/EMT/Component/Controller/DcLinkControl/DcLinkControl.hpp>
+#include <GridKit/Model/EMT/Component/Controller/DcPowerControl/DcPowerControl.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Esdc1a/Esdc1a.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Esst1a/Esst1a.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Esst4b/Esst4b.hpp>
@@ -25,13 +30,21 @@
 #include <GridKit/Model/EMT/Component/Controller/Ieeeg1/Ieeeg1.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeest/Ieeest.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeet1/Ieeet1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/MmcControl/MmcControl.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Mppt/Mppt.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Reeca/Reeca.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Reecb/Reecb.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Repca/Repca.hpp>
 #include <GridKit/Model/EMT/Component/Controller/SexsPti/SexsPti.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Tgov1/Tgov1.hpp>
+#include <GridKit/Model/EMT/Component/Converter/Bridge/Bridge.hpp>
+#include <GridKit/Model/EMT/Component/Converter/DcDc/DcDc.hpp>
+#include <GridKit/Model/EMT/Component/Converter/MmcAverage/MmcAverage.hpp>
 #include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
+#include <GridKit/Model/EMT/Component/Load/LoadPQ/LoadPQ.hpp>
+#include <GridKit/Model/EMT/Component/Source/Battery/Battery.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
+#include <GridKit/Model/EMT/Component/Source/PvArray/PvArray.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pmu/Pmu.hpp>
@@ -47,12 +60,20 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     ComponentRegistry<scalar_type, index_type>::ComponentRegistry()
     {
+      add<LineDistributed<ScalarT, IdxT>>();
       add<LineLumped<ScalarT, IdxT>>();
       add<LoadRLC<ScalarT, IdxT>>();
       add<LoadZ<ScalarT, IdxT>>();
+      add<Mmc<ScalarT, IdxT>>();
       add<Switch<ScalarT, IdxT>>();
       add<VoltageSource<ScalarT, IdxT>>();
 #ifdef GRIDKIT_ENABLE_ENZYME
+      add<Battery<ScalarT, IdxT>>();
+      add<Bridge<ScalarT, IdxT>>();
+      add<CurrentControl<ScalarT, IdxT>>();
+      add<DcDc<ScalarT, IdxT>>();
+      add<DcLinkControl<ScalarT, IdxT>>();
+      add<DcPowerControl<ScalarT, IdxT>>();
       add<Esdc1a<ScalarT, IdxT>>();
       add<Esst1a<ScalarT, IdxT>>();
       add<Esst4b<ScalarT, IdxT>>();
@@ -63,9 +84,14 @@ namespace GridKit
       add<Ieeeg1<ScalarT, IdxT>>();
       add<Ieeest<ScalarT, IdxT>>();
       add<Ieeet1<ScalarT, IdxT>>();
+      add<LoadPQ<ScalarT, IdxT>>();
       add<Machine<ScalarT, IdxT>>();
+      add<MmcAverage<ScalarT, IdxT>>();
+      add<MmcControl<ScalarT, IdxT>>();
+      add<Mppt<ScalarT, IdxT>>();
       add<Pll<ScalarT, IdxT>>();
       add<Pmu<ScalarT, IdxT>>();
+      add<PvArray<ScalarT, IdxT>>();
       add<Reeca<ScalarT, IdxT>>();
       add<Reecb<ScalarT, IdxT>>();
       add<Regca<ScalarT, IdxT>>();

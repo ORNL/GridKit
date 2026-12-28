@@ -120,6 +120,12 @@ namespace GridKit
       int  evaluateRoots(const ScalarT* y, RealT* roots) override;
       void applyRoots(const std::vector<bool>& crossed) override;
 
+      bool  hasHistory() const override;
+      void  setHistoryTolerance(RealT rel_tol, RealT abs_tol) override;
+      void  acceptStep(RealT t, bool restart) override;
+      RealT nextArrival() const override;
+      bool  applyArrival(RealT t) override;
+
       BusT*       getBus(IdxT bus_id) const;
       ComponentT* getComponent(const std::string& label) const;
 
@@ -132,6 +138,7 @@ namespace GridKit
 
       std::vector<std::unique_ptr<BusT>>       buses_;
       std::vector<std::unique_ptr<ComponentT>> components_;
+      std::vector<ComponentT*>                 histories_;
       std::vector<std::string>                 component_labels_;
 
       std::map<IdxT, BusT*>              buses_by_id_;

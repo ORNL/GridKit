@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <vector>
 
 #include <GridKit/Constants.hpp>
@@ -83,6 +84,44 @@ namespace GridKit
       virtual int evaluateAdjointResidual()  = 0;
       // virtual int evaluateAdjointJacobian() = 0;
       virtual int evaluateAdjointIntegrand() = 0;
+
+      /// Whether the model needs `acceptStep` at every accepted step
+      virtual bool hasHistory() const
+      {
+        return false;
+      }
+
+      /// Set the tolerances for changes in recorded inputs. Zero selects the model's absolute tolerances.
+      virtual void setHistoryTolerance([[maybe_unused]] RealT rel_tol, [[maybe_unused]] RealT abs_tol)
+      {
+      }
+
+      /**
+       * @brief Record the solution at an accepted step.
+       *
+       * @param[in] t Time of the step, at which `y` and `yp` are the solution.
+       * @param[in] restart Whether the integration restarts at `t`.
+       */
+      virtual void acceptStep([[maybe_unused]] RealT t, [[maybe_unused]] bool restart)
+      {
+      }
+
+      /// Next time at which a recorded value reaches the residual with a jump or a turn
+      virtual RealT nextArrival() const
+      {
+        return std::numeric_limits<RealT>::infinity();
+      }
+
+      /**
+       * @brief Use the values after the arrivals at `t` from here on.
+       *
+       * @param[in] t Time of the arrival.
+       * @return Whether a value jumps, so that the integration restarts.
+       */
+      virtual bool applyArrival([[maybe_unused]] RealT t)
+      {
+        return false;
+      }
 
       /// How many variables exist in the model
       virtual IdxT size() = 0;

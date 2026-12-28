@@ -6,7 +6,6 @@
 :hidden:
 
 Delay <Delay/README>
-Propagation <Propagation/README>
 ```
 
 ```{include} ../../../../../../GridKit/Model/EMT/Operators/Shift/README.md

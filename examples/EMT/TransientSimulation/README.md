@@ -12,6 +12,9 @@ selects the monitored variables and schedules the events.
 | [LoadReferenceStep](LoadReferenceStep/README.md) | A step of the load reference of an ACTIVSg200 governor. |
 | [VoltageReferenceStep](VoltageReferenceStep/README.md) | A step of the voltage reference of an ACTIVSg200 exciter. |
 | [PlantReferenceStep](PlantReferenceStep/README.md) | A step of the power reference of a WECC240 plant. |
+| [LineToLineFault](LineToLineFault/README.md) | A phase A to phase B fault near the MARSPittsburg converter, cleared at the current zero. |
+| [ChargingPowerStep](ChargingPowerStep/README.md) | Steps of the charging power on the XFC15, XFC150 and XFC300 cases. |
+| [OperatingPoint](OperatingPoint/README.md) | Loaded converters on the MARSReduced and ReintegratePV cases. |
 
 ## Run
 

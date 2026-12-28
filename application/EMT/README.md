@@ -13,7 +13,7 @@
   `dt_fixed`                    | Fixed solver time step size (default: 0, adaptive)
   `max_steps`                   | Maximum solver steps per output interval (default: unlimited)
   `max_order`                   | Maximum IDA integration method order (default: 2)
-  `suppress_algebraic_errors`   | Leave the algebraic variables out of the [error test](#error-test) (default: true)
+  `suppress_algebraic_errors`   | Leave the algebraic variables out of the [error test](#error-test) (default: false for a case with delays, true otherwise)
   `events`                      | Array of [events](#events)
   `monitors`                    | [Monitor selections](../../GridKit/Model/EMT/INPUT_FORMAT.md#monitoring) by class and ID
   `output_file`                 | CSV path relative to the working directory, requires selected monitors
@@ -28,8 +28,8 @@
 An event sets signal inputs that the case leaves out, by device id.
 List events in chronological order. Events at the same time take effect
 together, in file order. Each switch phase opens at its current zero. The
-output has the values before and after the events of one time, and those at
-each opening.
+output has the values before and after the events of one time, those at each
+opening, and those after a jump arrives through a line.
 
    Name              | Value
  --------------------|-------------------------------------------------------
@@ -42,6 +42,11 @@ The error test sets the step size. Without the algebraic variables in it,
 the steps resolve only the waveforms of the differential variables, and the
 values between two steps are interpolated. A network without a capacitance or
 an inductance that follows its sources, such as a resistive one, needs
-`suppress_algebraic_errors` false. With the algebraic variables in it, the
-simulation stops where one of them jumps, such as the voltage behind a switch
-that opens in front of an inductance without a capacitance.
+`suppress_algebraic_errors` false. The waves of a
+[LineDistributed](../../GridKit/Model/EMT/Component/Line/LineDistributed/README.md)
+are algebraic, so a case with one has them in the test by default.
+
+No step passes the test with an algebraic variable that jumps, such as the
+voltage behind a switch that opens in front of an inductance without a
+capacitance. IDA reports the failed test. A case with delays then leaves the
+algebraic variables out of that step, any other simulation stops.

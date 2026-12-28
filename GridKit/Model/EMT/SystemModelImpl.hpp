@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <stdexcept>
@@ -72,6 +73,10 @@ namespace GridKit
         if (!devices_.emplace(label, component.get()).second)
         {
           throw std::invalid_argument(std::format("Duplicate device label '{}'", label));
+        }
+        if (component->hasHistory())
+        {
+          histories_.push_back(component.get());
         }
         component_labels_.push_back(label);
         components_.push_back(std::move(component));
@@ -313,9 +318,9 @@ namespace GridKit
      * @brief Check that each residual is zero relative to the magnitudes of its terms.
      *
      * A sinusoid counts by its amplitude, so a residual whose terms cross zero
-     * keeps its scale. An equation with neither a derivative nor its own
-     * variable, such as the current balance of a bus without a capacitor, also
-     * constrains the derivatives, so its derivative must be zero too.
+     * keeps its scale. An equation with only differential variables
+     * and no derivative, such as a current balance of inductive currents,
+     * also constrains their derivatives.
      *
      * @pre All buses and devices have initialized their own variables.
      * @return 0 on success, negative for inconsistent data, or a model error.
@@ -328,6 +333,11 @@ namespace GridKit
         return status;
       }
       if (const int status = evaluateCooJacobians())
+      {
+        return status;
+      }
+
+      if (const int status = tagDifferentiable())
       {
         return status;
       }
@@ -351,7 +361,7 @@ namespace GridKit
           scale[row]         += std::abs(dfdy) * std::hypot(y[column], yp[column] / omega)
                         + std::abs(dfdyp * yp[column]);
           rate[row] += dfdy * yp[column];
-          if (dfdyp != ZERO<RealT> || (dfdy != ZERO<RealT> && row == column))
+          if (dfdyp != ZERO<RealT> || (dfdy != ZERO<RealT> && !tag_[column]))
           {
             constrains_rate[row] = false;
           }
@@ -597,6 +607,57 @@ namespace GridKit
       {
         component->updateTime(t, a);
       }
+    }
+
+    /// Whether a component records the accepted steps
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::hasHistory() const
+    {
+      return !histories_.empty();
+    }
+
+    /// Apply a solver tolerance override only to components that keep history.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::setHistoryTolerance(RealT rel_tol, RealT abs_tol)
+    {
+      for (auto* component : histories_)
+      {
+        component->setHistoryTolerance(rel_tol, abs_tol);
+      }
+    }
+
+    /// Record the accepted step at every component with history.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::acceptStep(RealT t, bool restart)
+    {
+      for (auto* component : histories_)
+      {
+        component->acceptStep(t, restart);
+      }
+    }
+
+    /// Next arrival at any component
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::RealT SystemModel<scalar_type, index_type>::nextArrival() const
+    {
+      RealT t = std::numeric_limits<RealT>::infinity();
+      for (const auto* component : histories_)
+      {
+        t = std::min(t, component->nextArrival());
+      }
+      return t;
+    }
+
+    /// Apply the arrivals at every component, and return whether a value jumps.
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::applyArrival(RealT t)
+    {
+      bool jump = false;
+      for (auto* component : histories_)
+      {
+        jump = component->applyArrival(t) || jump;
+      }
+      return jump;
     }
 
     /// Return pointer to a bus

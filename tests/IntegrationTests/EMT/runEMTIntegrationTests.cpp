@@ -12,6 +12,11 @@ int main()
   GridKit::Testing::EMTIntegrationTests test;
 
   result += test.switchOpensAndCloses();
+  result += test.lineReflections();
+  result += test.linePulse();
+  result += test.lineSinusoid();
+  result += test.resistanceOpens();
+  result += test.inductanceOpens();
   result += test.inconsistentState();
 
   return result.summary();

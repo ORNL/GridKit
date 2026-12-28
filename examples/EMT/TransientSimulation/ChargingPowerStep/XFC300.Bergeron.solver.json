@@ -1,0 +1,25 @@
+{
+    "system_model_file": "XFC300.Bergeron.case.json",
+    "state_file": "XFC300.Bergeron.state.json",
+    "output_file": "XFC300.Bergeron.csv",
+    "rel_tol": 0.001,
+    "max_order": 2,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 1e-05,
+    "tmax": 0.4,
+    "monitors": {
+        "Bus": {"5": ["v"], "6": ["v"], "8": ["v"], "102": ["v"], "111": ["v"], "1502": ["v"], "1511": ["v"], "3000": ["v"], "3001": ["v"], "3002": ["v"], "3630": ["v"], "3631": ["v"], "3632": ["v"]},
+        "Bridge": {"ds1_xfc1A": ["i", "ig", "vo"], "ds15_xfc1A": ["i", "ig", "vo"]},
+        "DcLinkControl": {"ds1_xfc1A_link": ["ipcmd", "iqcmd"], "ds15_xfc1A_link": ["ipcmd", "iqcmd"]},
+        "DcPowerControl": {"ds1_xfc1A_power": ["p", "duty"], "ds15_xfc1A_power": ["p", "duty"]},
+        "DcDc": {"ds1_xfc1A_dc": ["i", "s"], "ds15_xfc1A_dc": ["i", "s"]},
+        "Pmu": {"ds1_meter1A": ["vrms", "p", "q"], "ds1_poc": ["vrms", "p"], "ds15_meter1A": ["vrms", "p", "q"], "ds15_poc": ["vrms", "p"]},
+        "LineLumped": {"ds1_main": ["i12"], "ds15_main": ["i12"]},
+        "Switch": {"*": ["i12"]}
+    },
+    "events": [
+        { "time": 0.2, "devices": {
+            "ds15_xfc1A_power": {"pref": [-0.00494157752624421]}
+        } }
+    ]
+}
