@@ -227,13 +227,16 @@ namespace GridKit
       }
     }
 
+    /// Replace the monitored variables for one component class.
+    /// An explicit ID overrides the "*" selection for that class.
+    /// Return whether any variables are selected.
     template <typename DataT, typename Id>
-    bool applyMonitors(const json& monitors, std::string_view kind, std::vector<DataT>& instances, Id id)
+    bool applyMonitors(const json& monitors, std::string_view kind, std::vector<DataT>& devices, Id id)
     {
       using Variable         = typename DataT::MonitorableVariables;
       using MonitorSelection = std::map<std::string, std::vector<std::string>>;
 
-      if (instances.empty())
+      if (devices.empty())
       {
         return false;
       }
@@ -257,7 +260,7 @@ namespace GridKit
       const auto wildcard = selection.find("*");
       const auto defaults = wildcard == selection.end() ? std::set<Variable>{} : parse(wildcard->second);
       bool       selected = false;
-      for (auto& data : instances)
+      for (auto& data : devices)
       {
         const auto target         = selection.find(id(data));
         data.monitored_variables  = target == selection.end() ? defaults : parse(target->second);
@@ -266,7 +269,9 @@ namespace GridKit
       return selected;
     }
 
-    /// Replace the monitored variables across the hierarchy and return whether any are selected.
+    /// Apply the solver's monitor selections to this system and its subsystems.
+    /// Buses are keyed by bus number and devices by device ID.
+    /// Return whether any variables are selected in the hierarchy.
     template <typename RealT, typename IdxT>
     bool applyMonitors(const json& monitors, SystemModelData<RealT, IdxT>& model)
     {

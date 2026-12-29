@@ -2,7 +2,7 @@
     "system_model_file": "ACTIVSg2000.case.json",
     "state_file": "ACTIVSg2000.state.json",
     "output_file": "ACTIVSg2000.long.csv",
-    "monitored_variables": {
+    "monitors": {
         "Genrou": { "*": ["omega"] },
         "Gensal": { "*": ["omega"] }
     },

@@ -312,7 +312,7 @@ namespace GridKit
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
       }
 
-      const auto monitors = input.find("monitored_variables");
+      const auto monitors = input.find("monitors");
       if (monitors != input.end() && !applyMonitors(*monitors, data.model_data))
       {
         data.output_file.clear();
