@@ -566,6 +566,26 @@ namespace GridKit
 
         const IdxT n = top.size();
 
+        // Variable orderings differ (see compareSystems()), so map each flat
+        // index to the index of the same variable in the top system.
+        std::vector<IdxT> flat_to_top(static_cast<std::size_t>(n));
+        auto              mapModels = [&](auto* flat_model, auto* top_model)
+        {
+          for (IdxT j = 0; j < flat_model->size(); ++j)
+          {
+            flat_to_top[static_cast<std::size_t>(flat_model->getVariableIndex(j))]
+                = top_model->getVariableIndex(j);
+          }
+        };
+        for (IdxT id = 1; id <= 4; ++id)
+        {
+          mapModels(flat.getBus(id), top.getBus(id));
+        }
+        for (const char* label : {"LoadZ_4", "Genrou_5", "Tgov1_6"})
+        {
+          mapModels(flat.getComponent(label), top.getComponent(label));
+        }
+
         // Duplicate entries may be summed in a different order, and Enzyme
         // and DependencyTracking differentiate the governor's antiwindup
         // sigmoid with different formulas.
@@ -600,13 +620,19 @@ namespace GridKit
             return success.report(__func__);
           }
 
-          // Both systems have the same ordering, see compareSystems().
+          // The flat system is compared after reordering to the top one.
           const auto jacobian_flat = MapFromCsr(flat.getCsrJacobian());
           const auto jacobian_top  = MapFromCsr(top.getCsrJacobian());
           const auto jacobian_dt   = MapFromCsr(top_dt.getCsrJacobian());
           for (IdxT row = 0; row < n; ++row)
           {
-            success *= isEqual(jacobian_top[row], jacobian_flat[row]);
+            DependencyMap flat_row;
+            for (const auto& [column, value] : jacobian_flat[row])
+            {
+              flat_row[flat_to_top[static_cast<std::size_t>(column)]] = value;
+            }
+            success *= isEqual(jacobian_top[flat_to_top[static_cast<std::size_t>(row)]],
+                               flat_row);
             success *= isEqual(jacobian_top[row], jacobian_dt[row], tol);
           }
 
@@ -809,13 +835,16 @@ namespace GridKit
         }
         auto* c = b->getSubsystem(0);
 
-        // Branches have no variables, so both systems order variables as
-        // buses 1-4, then the load, machine and governor.
-        success *= a->offset() == top.getBus(1)->size();
+        // Branches have no variables. Each system orders its variables as
+        // components, subsystems, then its own buses. The flat system thus
+        // has the load, machine, governor, then buses 1-4. The top system
+        // has A (bus 2), B (C (load, machine, governor, bus 4), bus 3),
+        // then bus 1.
+        success *= a->offset() == 0;
         success *= a->size() == a->getBus(2)->size();
         success *= b->offset() == a->offset() + a->size();
         success *= b->size() == b->getBus(3)->size() + c->size();
-        success *= c->offset() == b->offset() + b->getBus(3)->size();
+        success *= c->offset() == b->offset();
         success *= c->size()
                    == c->getBus(4)->size() + c->getComponent(2)->size()
                           + c->getComponent(3)->size() + c->getComponent(4)->size();
@@ -851,9 +880,29 @@ namespace GridKit
           }
           const auto* f_flat = flat.getResidual().getData();
           const auto* f_top  = top.getResidual().getData();
-          for (IdxT variable = 0; variable < flat.size(); ++variable)
+
+          // Variable orderings differ, so compare model by model.
+          auto compareModels = [&](auto* flat_model, auto* top_model)
           {
-            success *= isEqual(f_top[variable], f_flat[variable]);
+            success *= flat_model->size() == top_model->size();
+            if (flat_model->size() != top_model->size())
+            {
+              return;
+            }
+            for (IdxT j = 0; j < flat_model->size(); ++j)
+            {
+              success *= isEqual(f_top[top_model->getResidualIndex(j)],
+                                 f_flat[flat_model->getResidualIndex(j)]);
+            }
+          };
+
+          for (IdxT id = 1; id <= 4; ++id)
+          {
+            compareModels(flat.getBus(id), top.getBus(id));
+          }
+          for (const char* label : {"LoadZ_4", "Genrou_5", "Tgov1_6"})
+          {
+            compareModels(flat.getComponent(label), top.getComponent(label));
           }
         }
       }

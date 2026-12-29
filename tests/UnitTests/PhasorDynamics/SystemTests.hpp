@@ -406,8 +406,10 @@ namespace GridKit
           checkAlias(system.absoluteTolerance(), model.absoluteTolerance(), offset);
         };
 
-        const IdxT bus2_offset = bus1.size();
-        const IdxT load_offset = bus1.size() + bus2.size();
+        // Components are bound first, then buses.
+        const IdxT load_offset = branch.size();
+        const IdxT bus2_offset = branch.size() + load.size() + bus1.size()
+                                 + infinite_bus.size();
         const auto bus2_first  = static_cast<std::size_t>(bus2_offset);
 
         auto rebind = [&](auto& model, IdxT offset)

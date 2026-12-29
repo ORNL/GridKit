@@ -220,30 +220,31 @@ int main()
     // Output time
     out << t << ",";
 
+    // Bus variables come after the 9 generators with 5 variables each.
+    const size_t bus_offset = 45;
+
     // Output voltage magnitudes on buses
     for (size_t i = 0; i < 9; ++i)
     {
-      out << std::sqrt(yval[2 * i] * yval[2 * i]
-                       + yval[2 * i + 1] * yval[2 * i + 1])
-          << ",";
+      const double vr = yval[bus_offset + 2 * i];
+      const double vi = yval[bus_offset + 2 * i + 1];
+      out << std::sqrt(vr * vr + vi * vi) << ",";
     }
 
     // Output generator frequencies
     for (size_t i = 0; i < 9; ++i)
     {
-      // 18 is offset for variables of 9 buses.
       // Each generator has 5 variables.
       // We are outputting second variables of each generator.
-      out << yval[18 + 5 * i + 1] << ",";
+      out << yval[5 * i + 1] << ",";
     }
 
     // Output generator angles
     for (size_t i = 0; i < 9; ++i)
     {
-      // 18 is offset for variables of 9 buses.
       // Each generator has 5 variables.
       // We are outputting first variables of each generator.
-      out << yval[18 + 5 * i] << ",";
+      out << yval[5 * i] << ",";
     }
     out << "\n";
   };
