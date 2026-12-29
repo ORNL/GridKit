@@ -80,14 +80,11 @@ We recommend developers follow these steps when adding new component models:
 5. Once model is tested, add it to the system composer. This requires following steps:
     1. Include `MyModel.hpp` in `ComponentLibrary.hpp` so `MyModel` is visible to
        `SystemModel`. Add its `visit` call to `ComponentLibrary::forEach`.
-    2. Modify `SystemModelDataJSONParser.hpp` so that `MyModel` is recognized by the
-       parser.
-    3. Modify `SystemModelData.hpp` so that `MyModelData` is visible to the system
-       model. Also add the new vector to the device type lists in
-       `Partition/PartitionPlacement.cpp`.
-    4. Modify `SystemModel.hpp` so that `MyModel` components can be connected by the
+    2. Add the `MyModelData` vector to `SystemModelData.hpp` and pair it with its
+       manifest in `visitDeviceData`.
+    3. Modify `SystemModel.hpp` so that `MyModel` components can be connected by the
        system composer.
-    5. Recommended: If applicable, add a smoke test to
+    4. Recommended: If applicable, add a smoke test to
        `tests/UnitTests/PhasorDynamics/SystemSingleComponentTests.hpp` for the
        basic construction of `MyModel` through `SystemModel`.
 6. Recommended: Create an example in `examples/PhasorDynamics` using the new component.
