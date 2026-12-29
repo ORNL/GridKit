@@ -16,7 +16,7 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::signals
       PRIVATE
-      GridKit::enzyme
+      $<BUILD_INTERFACE:GridKit::enzyme>
     COMPILE_OPTIONS PRIVATE -fno-builtin-tan)
 
 else()

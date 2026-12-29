@@ -6,7 +6,7 @@ gridkit_add_library(
   HEADERS ${_install_headers}
   LINK_LIBRARIES
     PRIVATE
-    GridKit::enzyme
+    $<BUILD_INTERFACE:GridKit::enzyme>
     PUBLIC
     GridKit::optimal_power_flow_core)
 

@@ -12,7 +12,7 @@ if(GRIDKIT_ENABLE_ENZYME)
     HEADERS ${_install_headers}
     LINK_LIBRARIES
       PRIVATE
-      GridKit::enzyme
+      $<BUILD_INTERFACE:GridKit::enzyme>
       PUBLIC
       GridKit::phasor_dynamics_core)
 else()

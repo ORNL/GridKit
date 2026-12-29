@@ -16,7 +16,7 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::signals
       PRIVATE
-      GridKit::enzyme)
+      $<BUILD_INTERFACE:GridKit::enzyme>)
 else()
   gridkit_add_library(
     phasor_dynamics_stabilizer_ieeest
