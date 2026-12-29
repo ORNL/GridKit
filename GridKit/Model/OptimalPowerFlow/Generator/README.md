@@ -77,7 +77,7 @@ Q^{\min} &\le Q \le Q^{\max}
 \end{aligned}
 ```
 
-### External Constraints
+### Coupling Terms
 
 Terminal $k$ contributes the following terms to the power balance at bus $b$.
 
