@@ -106,26 +106,24 @@ these ports are always on system base.
 
 ## Model Ports
 
-Name        | Port   | Init    | Description
-------------|--------|---------|------------
-`bus`       | Bus    | Known   | Regulated-bus voltage
-`ir`        | Input  | Known   | Branch-current real component on system base
-`ii`        | Input  | Known   | Branch-current imaginary component on system base
-`p`         | Input  | Known   | Branch active power on system base
-`q`         | Input  | Known   | Branch reactive power on system base
-`freq`      | Input  | Known   | Optional absolute frequency; defaults to 1.0 p.u.[^frequency-measurement]
-`vref`      | Input  | Unknown | Voltage-control reference
-`pref`      | Input  | Unknown | Plant active-power reference on system base
-`qref`      | Input  | Unknown | Reactive-power reference on system base
-`freqref`   | Input  | Unknown | Absolute per-unit frequency reference
-`qext`      | Output | Known   | Reactive-power command on system base
-`pext`      | Output | Known   | Active-power command on system base
+Name        | Port   | Description
+------------|--------|------------
+`bus`       | Bus    | Regulated-bus voltage
+`ir`        | Input  | Branch-current real component on system base
+`ii`        | Input  | Branch-current imaginary component on system base
+`p`         | Input  | Branch active power on system base
+`q`         | Input  | Branch reactive power on system base
+`freq`      | Input  | Optional absolute frequency[^frequency-measurement]
+`vref`      | Input  | Voltage-control reference
+`pref`      | Input  | Plant active-power reference on system base
+`qref`      | Input  | Reactive-power reference on system base
+`freqref`   | Input  | Absolute per-unit frequency reference
+`qext`      | Output | Reactive-power command on system base
+`pext`      | Output | Active-power command on system base
 
-The bus and measurement inputs are required; attached inputs must be linked.
-Optional references are published when attached and latched otherwise. The
-`qext` and `pext` assignments are optional; both remain monitorable.
-Initialization preserves `qext` and preserves `pext` only when
-$s_\mathrm{freq}=1$; otherwise `pext` becomes zero.
+The bus, branch currents, and branch powers are required. Frequency and
+reference inputs are optional. Link all assigned inputs. Both outputs
+remain monitorable without a signal connection.
 
 ## Model Variables
 
@@ -244,11 +242,23 @@ None.
 
 ## Initialization
 
-REPCA reconstructs a steady operating point; arbitrary-state restart is unsupported.
-
 ### Initial Values
 
-None.
+Symbol                          | Units  | JSON      | Description                  | Default
+--------------------------------|--------|-----------|------------------------------|--------
+$Q^\mathrm{ext}$                | [p.u.] | `qext`    | Reactive power command       |
+$P^\mathrm{ext}$                | [p.u.] | `pext`    | Active power command         |
+$I_r$                           | [p.u.] | `ir`      | Real branch current          |
+$I_i$                           | [p.u.] | `ii`      | Imaginary branch current     |
+$P$                             | [p.u.] | `p`       | Branch active power          |
+$Q$                             | [p.u.] | `q`       | Branch reactive power        |
+$f$                             | [p.u.] | `freq`    | Absolute frequency           | 1.0
+$V^\mathrm{ref}$                | [p.u.] | `vref`    | Voltage reference            |
+$P_\mathrm{plant}^\mathrm{ref}$ | [p.u.] | `pref`    | Plant active power reference |
+$Q^\mathrm{ref}$                | [p.u.] | `qref`    | Reactive power reference     |
+$f^\mathrm{ref}$                | [p.u.] | `freqref` | Absolute frequency reference |
+
+REPCA reconstructs a steady operating point. Arbitrary-state restart is unsupported.
 
 ### Input Initialization
 
@@ -307,16 +317,11 @@ values are inverted by bisection.
 \end{aligned}
 ```
 
-An initial PI output outside its configured limits is rejected. The limits are
-not changed. PowerWorld's default `Modify Limits and Run` would widen them
-instead.
-
-Initialization rejects an operating point if a required input or derived value
-is not finite.
-
-Initialization is atomic; candidates are validated before state or signal writes.
-
 ### Output Initialization
+
+REPCA preserves `qext`. It preserves `pext` when $s_\mathrm{freq}=1$ and
+sets it to zero otherwise. It writes the references to connected inputs and
+holds the others constant.
 
 ```math
 \begin{aligned}
@@ -326,6 +331,17 @@ Initialization is atomic; candidates are validated before state or signal writes
   f^\mathrm{ref} &\leftarrow f + \text{ideadband2}(0;\,D_\mathrm{bd1}^{f},D_\mathrm{bd2}^{f})
 \end{aligned}
 ```
+
+### Initialization Validation
+
+An initial PI output outside its configured limits is rejected. The limits are
+not changed. PowerWorld's default `Modify Limits and Run` would widen them
+instead.
+
+Initialization rejects an operating point if a required input or derived value
+is not finite.
+
+REPCA validates the operating point before changing any state or signal.
 
 ## Monitors
 

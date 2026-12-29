@@ -84,8 +84,8 @@ A valid HYGOV parameter set must satisfy the following conditions:
 \end{aligned}
 ```
 
-Real-valued parameters, `Known` initial values, power bases, and base-conversion
-ratios must be finite. The bases and ratios must also be positive.
+Real-valued parameters, `pmech`, `speed`, and `paux` must be finite.
+Power bases and conversion ratios must be finite and positive.
 
 The final condition uses the steady mechanical power and tolerance defined
 under [Internal Initialization](#internal-initialization).
@@ -120,17 +120,14 @@ $S^\mathrm{sys}$ is the system power base in VA.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power/load reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output
+Name    | Port   | Description
+--------|--------|------------
+`speed` | Input  | Machine speed deviation
+`pref`  | Input  | Active-power/load reference
+`paux`  | Input  | Auxiliary power input
+`pmech` | Output | Mechanical power output
 
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached. The
-`pmech` output must be assigned. The signal inputs are optional. Unattached
-`speed` and `paux` inputs default to zero.
+The `pmech` output is required. All signal inputs are optional.
 
 ## Model Variables
 
@@ -247,7 +244,12 @@ None.
 
 ### Initial Values
 
-None.
+Symbol           | Units  | JSON    | Description             | Default
+-----------------|--------|---------|-------------------------|--------
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
+$\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
+$P^\mathrm{aux}$ | [p.u.] | `paux`  | Auxiliary power         | 0.0
+$P^\mathrm{ref}$ | [p.u.] | `pref`  | Active power reference  |
 
 ### Input Initialization
 
@@ -266,9 +268,7 @@ Initialization never replaces the system-base value held in $P_\mathrm{m}$.
 
 ### Internal Initialization
 
-Initialization requires an exactly zero speed deviation, $\omega = 0$.
-Restart initialization of a moving machine is not supported. All internal
-derivatives are set to zero.
+All internal derivatives start at zero.
 
 Initialization solves the gate at the configured dam head over
 $[G^{\min},G^{\max}]$, using the same smooth $N_{\mathrm{GV}}$ curve as the
@@ -304,16 +304,6 @@ residual. The gate limits and dam head are not changed. PowerWorld's default
 \end{aligned}
 ```
 
-A mechanical power up to
-$\epsilon_{\mathrm{init}} = 100\,\epsilon_{\mathrm{mach}}$ outside the range
-reached on $[G^{\min},G^{\max}]$ initializes at the nearer gate limit with a
-mechanical-power residual up to $\epsilon_{\mathrm{init}}$. A value farther
-outside is rejected. All other accepted values initialize with every residual
-at machine rounding.
-
-Every check resolves before state or signals are written, so a rejected
-initialization leaves them unchanged.
-
 ### Output Initialization
 
 ```math
@@ -329,6 +319,20 @@ initialization leaves them unchanged.
       \right]
 \end{aligned}
 ```
+
+### Initialization Validation
+
+Initialization requires exactly zero speed deviation ($\omega=0$).
+
+A mechanical power up to
+$\epsilon_{\mathrm{init}} = 100\,\epsilon_{\mathrm{mach}}$ outside the range
+reached on $[G^{\min},G^{\max}]$ initializes at the nearer gate limit with a
+mechanical-power residual up to $\epsilon_{\mathrm{init}}$. A value farther
+outside is rejected. All other accepted values initialize with every residual
+at machine rounding.
+
+Every check resolves before state or signals are written, so a rejected
+initialization leaves them unchanged.
 
 ## Monitors
 

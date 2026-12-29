@@ -141,15 +141,15 @@ K_E^{\mathrm{eff}}
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|------------
-`bus`   | Bus    | Known   | Terminal bus voltage
-`speed` | Input  | Known   | Machine speed deviation
-`vref`  | Input  | Unknown | Voltage-control reference
-`vs`    | Input  | Known   | Stabilizer input signal
-`vuel`  | Input  | Known   | Under-excitation limiter input
-`voel`  | Input  | Known   | Over-excitation limiter input
-`efd`   | Output | Known   | Field-voltage output seeded by the machine
+Name    | Port   | Description
+--------|--------|------------
+`bus`   | Bus    | Terminal bus voltage
+`speed` | Input  | Machine speed deviation
+`vref`  | Input  | Voltage-control reference
+`vs`    | Input  | Stabilizer input signal
+`vuel`  | Input  | Under-excitation limiter input
+`voel`  | Input  | Over-excitation limiter input
+`efd`   | Output | Field voltage output
 
 ## Model Variables
 
@@ -242,12 +242,19 @@ None.
 
 ### Initial Values
 
-None.
+Symbol             | Units  | JSON    | Description                      | Default
+-------------------|--------|---------|----------------------------------|--------
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`   | Field voltage (machine base)     |
+$\omega$           | [p.u.] | `speed` | Machine speed deviation          | 0.0
+$V_S$              | [p.u.] | `vs`    | Stabilizer voltage               | 0.0
+$V_{\mathrm{uel}}$ | [p.u.] | `vuel`  | Under-excitation limiter voltage | 0.0
+$V_{\mathrm{oel}}$ | [p.u.] | `voel`  | Over-excitation limiter voltage  | 0.0
+$V_\mathrm{ref}$   | [p.u.] | `vref`  | Voltage reference                |
 
-### Procedure
+### Internal Initialization
 
-The machine initializes $E_{\mathrm{fd}}$ first. Set $V_\mathrm{ref}$ to close
-the $V_{\mathrm{tr}}$ equation:
+Use the machine field voltage $E_{\mathrm{fd}}$ to solve for $V_\mathrm{ref}$
+at steady state.
 
 ```math
 \begin{aligned}

@@ -22,12 +22,14 @@ Same as `Bus`.
 
 ## Model Ports
 
-Signal | Direction | Units  | Description                                        | Note
------|-----------|--------|----------------------------------------------------|-----
-`vr` | out       | [p.u.] | Bus voltage, real component $V_r$                  |
-`vi` | out       | [p.u.] | Bus voltage, imaginary component $V_i$             |
-`ir` | in        | [p.u.] | Current injection, real component $I_r^{s}$        | Required, sets $f_0$
-`ii` | in        | [p.u.] | Current injection, imaginary component $I_i^{s}$   | Required, sets $f_1$
+Name | Port   | Description
+-----|--------|------------
+`vr` | Output | Real bus voltage $V_r$
+`vi` | Output | Imaginary bus voltage $V_i$
+`ir` | Input  | Required real current injection $I_r^{s}$ for $f_0$
+`ii` | Input  | Required imaginary current injection $I_i^{s}$ for $f_1$
+
+All signals use per-unit values.
 
 ## Model Variables
 
@@ -70,14 +72,14 @@ Both signal inlets must be connected; see `verify()`.
 
 ### Initial Values
 
-Symbol | Units | JSON | Description | Note
--------|-------|------|-------------|-----
-$V_r$ | [p.u.] | `Vr` | Initial real bus voltage | Defaults to one
-$V_i$ | [p.u.] | `Vi` | Initial imaginary bus voltage | Defaults to zero
+Symbol | Units  | JSON | Description           | Default
+-------|--------|------|-----------------------|--------
+$V_r$  | [p.u.] | `Vr` | Real bus voltage      | 1.0
+$V_i$  | [p.u.] | `Vi` | Imaginary bus voltage | 0.0
 
-### Procedure
+### Internal Initialization
 
-Same as `Bus`.
+Same as [Bus](../README.md#internal-initialization).
 
 ## Monitors
 

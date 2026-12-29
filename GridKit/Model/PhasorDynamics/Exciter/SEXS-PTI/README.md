@@ -43,14 +43,14 @@ None.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`vuel` | Input  | Known   | Under-excitation limiter input
-`voel` | Input  | Known   | Over-excitation limiter input
-`efd`  | Output | Known   | Required field-voltage output seeded by the machine
+Name   | Port   | Description
+-------|--------|------------
+`bus`  | Bus    | Terminal bus voltage
+`vref` | Input  | Voltage-control reference
+`vs`   | Input  | Stabilizer input signal
+`vuel` | Input  | Under-excitation limiter input
+`voel` | Input  | Over-excitation limiter input
+`efd`  | Output | Required field voltage output
 
 ## Model Variables
 
@@ -123,12 +123,18 @@ None.
 
 ### Initial Values
 
-None.
+Symbol             | Units  | JSON   | Description                      | Default
+-------------------|--------|--------|----------------------------------|--------
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`  | Field voltage (machine base)     |
+$V_S$              | [p.u.] | `vs`   | Stabilizer voltage               | 0.0
+$V_{\mathrm{uel}}$ | [p.u.] | `vuel` | Under-excitation limiter voltage | 0.0
+$V_{\mathrm{oel}}$ | [p.u.] | `voel` | Over-excitation limiter voltage  | 0.0
+$V_{\mathrm{ref}}$ | [p.u.] | `vref` | Voltage reference                |
 
-### Procedure
+### Internal Initialization
 
-The generator initializes the EFD signal first. SEXS-PTI then reads that value
-and any attached $V_S$, $V_{\mathrm{oel}}$, and $V_{\mathrm{uel}}$ signals and assumes steady state:
+Use the machine field voltage $E_{\mathrm{fd}}$ and the stabilizer and
+limiter inputs to compute the steady-state reference.
 
 ```math
 \begin{aligned}

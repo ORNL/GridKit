@@ -66,10 +66,10 @@ n = \begin{cases}
 
 ## Model Ports
 
-Name     | Port   | Init  | Description
----------|--------|-------|---------------------------------
-`input`  | Input  | Known | Required stabilizer input signal
-`output` | Output | Known | Limited stabilizer output signal
+Name     | Port   | Description
+---------|--------|---------------------------------
+`input`  | Input  | Required stabilizer input signal
+`output` | Output | Limited stabilizer output signal
 
 ## Model Variables
 
@@ -166,11 +166,14 @@ None.
 
 ### Initial Values
 
-None.
+Symbol            | Units  | JSON     | Description               | Default
+------------------|--------|----------|---------------------------|--------
+$u$               | [p.u.] | `input`  | Stabilizer input          |
+$V_{\mathrm{ss}}$ | [p.u.] | `output` | Limited stabilizer output |
 
-### Procedure
+### Internal Initialization
 
-The initial input determines the steady state; all derivatives initialize to zero.
+The input $u$ determines the steady state. All derivatives start at zero.
 
 ```math
 \begin{aligned}

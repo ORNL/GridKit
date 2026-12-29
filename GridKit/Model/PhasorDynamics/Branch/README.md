@@ -139,12 +139,12 @@ terminal has a trip input. Otherwise, use $Y_k^\mathrm{o} = 0$.
 
 ## Model Ports
 
-Name    | Port  | Init  | Description
---------|-------|-------|-----------------------------------------
-`bus1`  | Bus   | Known | Required bus-1 terminal; the tapped side
-`bus2`  | Bus   | Known | Required bus-2 terminal
-`trip1` | Input | Known | Optional bus-1 breaker trip command
-`trip2` | Input | Known | Optional bus-2 breaker trip command
+Name    | Port  | Description
+--------|-------|-----------------------------------------
+`bus1`  | Bus   | Required bus-1 terminal (tapped side)
+`bus2`  | Bus   | Required bus-2 terminal
+`trip1` | Input | Optional bus-1 breaker trip command
+`trip2` | Input | Optional bus-2 breaker trip command
 
 Trip commands range from 0 (closed) to 1 (open).
 
@@ -230,26 +230,25 @@ None.
 
 ### Initial Values
 
-Symbol | Units | JSON | Description | Note
--------|-------|------|-------------|-----
-$\tau$ | [p.u.] | `tap` | Initial off-nominal tap magnitude on the bus-1 side | Defaults to one
-$\theta$ | [rad] | `phase` | Initial phase-shift angle | Defaults to zero
+Symbol   | Units     | JSON         | Description                        | Default
+---------|-----------|--------------|------------------------------------|--------
+$I_{r1}$ | [p.u.]    | `ir1`        | Real current into bus 1            |
+$I_{i1}$ | [p.u.]    | `ii1`        | Imaginary current into bus 1       |
+$I_{r2}$ | [p.u.]    | `ir2`        | Real current into bus 2            |
+$I_{i2}$ | [p.u.]    | `ii2`        | Imaginary current into bus 2       |
+—        | [boolean] | `in_service` | Service status                     | `true`
+$\tau$   | [p.u.]    | `tap`        | Off-nominal tap magnitude at bus 1 | 1.0
+$\theta$ | [rad]     | `phase`      | Phase shift                        | 0.0
 
-### Procedure
+### Input Initialization
 
-```math
-\begin{aligned}
-  \tau, \theta &\leftarrow \text{state tap and phase}
-\end{aligned}
-```
+The branch uses `tap` and `phase` to compute $\mathbf{Y}$. See
+[Parameter Validation](#parameter-validation).
 
-The state `tap` defaults to one and `phase` to zero.
+### Output Initialization
 
-The Branch model has no internal state to initialize. During construction or
-parameter updates, the component computes $\mathbf{Y}$ from the current
-parameter values. Terminal current and power monitor values are evaluated
-from the connected bus voltages and trip inputs when read. Parameter verification
-enforces the conditions in [Parameter Validation](#parameter-validation).
+Terminal currents and powers follow from $\mathbf{Y}$, the bus voltages,
+and the breaker trip signals. The branch has no internal state.
 
 ## Monitors
 

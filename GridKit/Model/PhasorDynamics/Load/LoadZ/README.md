@@ -25,9 +25,9 @@ B &= -\dfrac{X}{R^2 + X^2}
 
 ## Model Ports
 
-Name  | Port | Init  | Description
-------|------|-------|------------
-`bus` | Bus  | Known | Connected bus that owns terminal voltage variables and current-balance residuals
+Name  | Port | Description
+------|------|------------
+`bus` | Bus  | Connected bus that owns terminal voltage variables and current-balance residuals
 
 ## Model Variables
 
@@ -87,11 +87,15 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 
 ### Initial Values
 
-None; LoadZ derives its terminal currents from the initial bus voltage.
+Symbol | Units     | JSON         | Description                    | Default
+-------|-----------|--------------|--------------------------------|--------
+$I_r$  | [p.u.]    | `ir`         | Real current into the bus      |
+$I_i$  | [p.u.]    | `ii`         | Imaginary current into the bus |
+—      | [boolean] | `in_service` | Service status                 | `true`
 
-### Procedure
+### Internal Initialization
 
-The initial bus voltage determines the terminal currents:
+The model computes the terminal currents from the bus voltage and admittance.
 
 ```math
 \begin{aligned}

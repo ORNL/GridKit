@@ -1,18 +1,21 @@
 # SignalSource
 
-Zero-state component that publishes constant real and imaginary scalar values
-on two output signals.
+A signal source publishes real and imaginary values on two output ports.
 
 ## Model Parameters
+
+`ConstantSignalSource` sets both output values directly.
 
 Symbol | Units       | JSON | Description                     | Typical Value | Note
 -------|-------------|------|---------------------------------|---------------|-----
 $S_r$  | unspecified | `Sr` | Constant real output value      | 0.0           |
 $S_i$  | unspecified | `Si` | Constant imaginary output value | 0.0           |
 
+`FunctionSignalSource` uses `Fr` for the real output and `Fi` for the imaginary output.
+
 ### Parameter Validation
 
-None.
+Each of `Fr` and `Fi` must be `sin` or `cos`.
 
 ### Model Derived Parameters
 
@@ -20,10 +23,10 @@ None.
 
 ## Model Ports
 
-Name | Port   | Init  | Description
------|--------|-------|-----------------------------------
-`sr` | Output | Known | Constant real component $S_r$
-`si` | Output | Known | Constant imaginary component $S_i$
+Name | Port   | Description
+-----|--------|-----------------------------------
+`sr` | Output | Real signal component $S_r$
+`si` | Output | Imaginary signal component $S_i$
 
 ## Model Variables
 
@@ -67,11 +70,15 @@ None.
 
 ### Initial Values
 
-None.
+Symbol | Units  | JSON | Description                | Default
+-------|--------|------|----------------------------|--------
+$S_r$  | [p.u.] | `sr` | Real signal component      |
+$S_i$  | [p.u.] | `si` | Imaginary signal component |
 
-### Procedure
+### Output Initialization
 
-None.
+`ConstantSignalSource` uses `Sr` and `Si`. `FunctionSignalSource` evaluates
+`Fr` and `Fi` at the initial time.
 
 ## Monitors
 

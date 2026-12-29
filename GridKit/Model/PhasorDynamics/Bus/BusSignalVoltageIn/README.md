@@ -24,12 +24,14 @@ Same as `Bus`.
 
 ## Model Ports
 
-Signal | Direction | Units  | Description                                           | Note
------|-----------|--------|-------------------------------------------------------|-----
-`vr` | in        | [p.u.] | Bus voltage, real component $V_r$                     | Required
-`vi` | in        | [p.u.] | Bus voltage, imaginary component $V_i$                | Required
-`ir` | out       | [p.u.] | Sum of real current injections $I_r$                  |
-`ii` | out       | [p.u.] | Sum of imaginary current injections $I_i$             |
+Name | Port   | Description
+-----|--------|------------
+`vr` | Input  | Required real bus voltage $V_r$
+`vi` | Input  | Required imaginary bus voltage $V_i$
+`ir` | Output | Sum of real current injections $I_r$
+`ii` | Output | Sum of imaginary current injections $I_i$
+
+All signals use per-unit values.
 
 ## Model Variables
 
@@ -66,12 +68,15 @@ where $\mathcal{D}$ is the set of devices attached directly to the bus.
 
 ### Initial Values
 
-None; the signal sources own the voltage.
+Symbol | Units  | JSON | Description           | Default
+-------|--------|------|-----------------------|--------
+$V_r$  | [p.u.] | `Vr` | Real bus voltage      |
+$V_i$  | [p.u.] | `Vi` | Imaginary bus voltage |
 
-### Procedure
+### Input Initialization
 
-Current sums are set to zero. The voltage is owned by the signal sources and
-is not initialized by the bus; the initial voltage in bus data is ignored.
+The `vr` and `vi` signals supply the voltage. The bus ignores the stored
+`Vr` and `Vi` values and resets the current sums to zero.
 
 ## Monitors
 

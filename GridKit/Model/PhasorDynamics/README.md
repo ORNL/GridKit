@@ -36,7 +36,7 @@ We recommend developers follow these steps when adding new component models:
     4. `Model Parameters`
        - `Parameter Validation`
        - `Model Derived Parameters`
-    5. `Model Ports`
+    5. `Model Ports` lists each port's name, direction, and connection requirements.
     6. `Model Variables`
        - `Internal Variables`
          - `Differential`
@@ -50,9 +50,13 @@ We recommend developers follow these steps when adding new component models:
          - `Algebraic`
        - `External Equations`
     8. `Initialization`
+       - `Initial Values` lists the [state file](STATE.md) fields in
+         `<Model>InitialValues` order. Use one row per field with the columns
+         `Symbol`, `Units`, `JSON`, `Description`, and `Default`.
        - `Input Initialization` (when applicable)
        - `Internal Initialization` (when applicable)
        - `Output Initialization` (when applicable)
+       - `Initialization Validation` (when applicable)
     9. `Monitors`
     10. `Testing` (optional)
 3. Create all six `MyModel*.*pp` implementation files and `CMakeLists.txt`

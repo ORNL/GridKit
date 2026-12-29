@@ -72,11 +72,11 @@ base. $S^{\mathrm{sys}}$ and $S^{\mathrm{base}}$ are stored in VA.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|------------
-`speed` | Input  | Known   | Optional machine speed deviation; defaults to zero
-`pref`  | Input  | Unknown | Optional active-power/load reference; latches its initialized value when unattached
-`pmech` | Output | Known   | Required mechanical power output
+Name    | Port   | Description
+--------|--------|------------
+`speed` | Input  | Optional machine speed deviation
+`pref`  | Input  | Optional load reference
+`pmech` | Output | Required mechanical power output
 
 ## Model Variables
 
@@ -160,7 +160,11 @@ None.
 
 ### Initial Values
 
-None.
+Symbol           | Units  | JSON    | Description             | Default
+-----------------|--------|---------|-------------------------|--------
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
+$\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
+$P^\mathrm{ref}$ | [p.u.] | `pref`  | Load reference          |
 
 ### Input Initialization
 
@@ -213,13 +217,6 @@ s^{\mathrm{valve}}
   \end{cases}
 ```
 
-When $s^{\mathrm{valve}}=1$, initialization requires a finite positive
-$m_T$ so `iramp` is defined. All candidates are validated before state,
-derivatives, or signals are changed; failed initialization is atomic.
-
-A fuel flow outside $[V^{\min},V^{\max}]$ is rejected. The limits are not
-changed. PowerWorld's default `Modify Limits and Run` would widen them instead.
-
 ### Output Initialization
 
 ```math
@@ -229,9 +226,17 @@ P^\mathrm{ref}
   \left(V_D+\dfrac{\omega}{R}\right)
 ```
 
-Initialization preserves the machine-seeded system-base $P_\mathrm{m}$. An
-attached `pref` signal receives the initialized reference; an unattached port
-latches that value for subsequent residual evaluations.
+GASTPTI preserves $P_\mathrm{m}$ and writes the reference to `pref` when
+connected. Otherwise, it holds the reference constant.
+
+### Initialization Validation
+
+When $s^{\mathrm{valve}}=1$, initialization requires a finite positive
+$m_T$ so `iramp` is defined. GASTPTI validates the operating
+point before changing any state, derivative, or signal.
+
+A fuel flow outside $[V^{\min},V^{\max}]$ is rejected. The limits are not
+changed. PowerWorld's default `Modify Limits and Run` would widen them instead.
 
 ## Monitors
 

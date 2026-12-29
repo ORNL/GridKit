@@ -47,16 +47,16 @@ None.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|------------
-`bus`  | Bus    | Known   | Terminal bus supplying any missing voltage input
-`ec`   | Input  | Known   | Compensated terminal voltage magnitude $E_C$
-`et`   | Input  | Known   | Terminal voltage $E_T$ for the bus-fed source
-`vref` | Input  | Unknown | Optional voltage reference initialized by SCRX
-`vuel` | Input  | Known   | Under-excitation limiter input $V_{\mathrm{uel}}$
-`vs`   | Input  | Known   | Stabilizer input signal $V_S$
-`voel` | Input  | Known   | Over-excitation limiter input $V_{\mathrm{oel}}$
-`efd`  | Output | Known   | Required field voltage seeded by the machine
+Name   | Port   | Description
+-------|--------|------------
+`bus`  | Bus    | Terminal bus supplying any missing voltage input
+`ec`   | Input  | Compensated terminal voltage magnitude $E_C$
+`et`   | Input  | Terminal voltage $E_T$ for the bus-fed source
+`vref` | Input  | Optional voltage reference
+`vuel` | Input  | Under-excitation limiter input $V_{\mathrm{uel}}$
+`vs`   | Input  | Stabilizer input signal $V_S$
+`voel` | Input  | Over-excitation limiter input $V_{\mathrm{oel}}$
+`efd`  | Output | Required field voltage output
 
 An unconnected $E_C$ or bus-fed $E_T$ uses $\sqrt{V_r^2+V_i^2}$ from `bus`.
 
@@ -142,8 +142,22 @@ None.
 
 ## Initialization
 
-The machine initializes $E_{\mathrm{fd}}$ first. SCRX sets all internal
-derivatives to zero and computes the steady-state voltage reference.
+### Initial Values
+
+Symbol             | Units  | JSON   | Description                             | Default
+-------------------|--------|--------|-----------------------------------------|--------
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`  | Field voltage (machine base)            |
+$E_C$              | [p.u.] | `ec`   | Compensated terminal voltage magnitude  |
+$E_T$              | [p.u.] | `et`   | Terminal voltage for the bus-fed source |
+$V_S$              | [p.u.] | `vs`   | Stabilizer voltage                      | 0.0
+$V_{\mathrm{uel}}$ | [p.u.] | `vuel` | Under-excitation limiter voltage        | 0.0
+$V_{\mathrm{oel}}$ | [p.u.] | `voel` | Over-excitation limiter voltage         | 0.0
+$V_{\mathrm{ref}}$ | [p.u.] | `vref` | Voltage reference                       |
+
+### Internal Initialization
+
+SCRX computes the reference from the machine field voltage $E_{\mathrm{fd}}$
+and sets all internal derivatives to zero.
 
 ```math
 \begin{aligned}
@@ -166,10 +180,13 @@ derivatives to zero and computes the steady-state voltage reference.
 \end{aligned}
 ```
 
-Initialization requires $M_{\mathrm{src}}\ne 0$ and
-$E_{\mathrm{fd}}^{\min}\le E_{\mathrm{fd}}'\le E_{\mathrm{fd}}^{\max}$.
 `iclamp` inverts the smooth clamp. At either limit it returns a finite
 input that reproduces $E_{\mathrm{fd}}'$ to roundoff.
+
+### Initialization Validation
+
+Initialization requires $M_{\mathrm{src}}\ne 0$ and
+$E_{\mathrm{fd}}^{\min}\le E_{\mathrm{fd}}'\le E_{\mathrm{fd}}^{\max}$.
 
 ## Monitors
 

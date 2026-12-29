@@ -64,12 +64,12 @@ System bases $f_\mathrm{sys}$ [Hz] and $S^\mathrm{sys}$ [MVA] are taken from the
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|------------
-`bus`   | Bus    | Known   | Terminal bus voltage and current-balance residuals
-`pmech` | Input  | Unknown | Mechanical-power input; held constant when unconnected
-`efd`   | Input  | Unknown | Field-voltage input; held constant when unconnected
-`speed` | Output | Known   | Machine speed-deviation output
+Name    | Port   | Description
+--------|--------|------------
+`bus`   | Bus    | Terminal bus voltage and current-balance residuals
+`pmech` | Input  | Optional mechanical power input, constant when unconnected
+`efd`   | Input  | Optional field voltage input, constant when unconnected
+`speed` | Output | Machine speed-deviation output
 
 ## Model Variables
 
@@ -180,16 +180,24 @@ I_i^{\mathrm{bus}}
 
 ### Initial Values
 
-Symbol | Units | JSON | Description | Note
--------|-------|------|-------------|-----
-$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
-$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
+Symbol            | Units     | JSON         | Description                    | Default
+------------------|-----------|--------------|--------------------------------|--------
+$I_r$             | [p.u.]    | `ir`         | Real current into the bus      | 0.0
+$I_i$             | [p.u.]    | `ii`         | Imaginary current into the bus | 0.0
+—                 | [boolean] | `in_service` | Service status                 | `true`
+$P_\mathrm{m}$    | [p.u.]    | `pmech`      | Mechanical power               |
+$E_{\mathrm{fd}}$ | [p.u.]    | `efd`        | Field voltage (machine base)   |
+$\omega$          | [p.u.]    | `speed`      | Machine speed deviation        | 0.0
 
-### Procedure
+### Input Initialization
 
-The state gives $V_r$, $V_i$, $I_r$, and $I_i$, where `ir` and `ii` default to
-zero. At synchronous speed, the total subtransient-flux magnitude is available
-directly in the network frame and is independent of rotor angle:
+Read $V_r$ and $V_i$ from the bus and convert `ir` and `ii` from system
+base to machine base for $I_r$ and $I_i$.
+
+### Internal Initialization
+
+At synchronous speed, the subtransient flux magnitude in the network
+frame is independent of rotor angle.
 
 ```math
 \begin{aligned}
