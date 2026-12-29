@@ -10,12 +10,6 @@
     "freq_base": 60.0,
     "va_base": 100000000.0
   },
-  "monitors": [
-    {
-      "file_name": "mon.csv",
-      "format": "csv"
-    }
-  ],
   "buses": [
     {
       "number": 0,
@@ -23,10 +17,7 @@
       "name": "Bus 1",
       "params": {
         "kv": 115.0
-      },
-      "mon": [
-        "Vm"
-      ]
+      }
     },
     {
       "number": 1,
@@ -93,10 +84,7 @@
         "S10": 0.0,
         "S12": 0.0,
         "mva": 100.0
-      },
-      "mon": [
-        "speed"
-      ]
+      }
     },
     {
       "class": "Tgov1",
@@ -139,10 +127,7 @@
         "Se1": 0.04,
         "Se2": 0.33,
         "Ispdlim": 0.0
-      },
-      "mon": [
-        "efd"
-      ]
+      }
     }
   ]
 }

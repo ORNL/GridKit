@@ -2,6 +2,13 @@
     "system_model_file": "FourBusLimits.case.json",
     "state_file": "FourBusLimits.state.json",
     "output_file": "FourBusLimits.csv",
+    "monitors": {
+        "Bus": { "2": ["Vm"], "3": ["Vm"], "4": ["Vm"] },
+        "Esdc1a": { "*": ["efd", "vf"] },
+        "Genrou": { "*": ["p", "q", "speed"] },
+        "Regca": { "*": ["p", "q"] },
+        "Repca": { "*": ["qext"] }
+    },
     "dt_monitor": 0.004166666666666667,
     "tmax": 10.0,
     "events": [

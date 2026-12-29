@@ -75,6 +75,13 @@ int runApplication(int argc, const char* argv[])
 
     // Instantiate system
     SystemModel<scalar_type, index_type> sys(study.model_data);
+    if (!study.output_file.empty())
+    {
+      sys.addMonitorSink({.format    = study.output_format,
+                          .file_name = study.output_file.string(),
+                          .delim     = study.output_delim,
+                          .layout    = study.output_layout});
+    }
     sys.allocate();
 
     // Each top-level subsystem is a partition and the remaining variables couple them

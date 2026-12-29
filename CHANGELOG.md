@@ -2,6 +2,7 @@
 
 ## v0.3
 
+- Added `output_format` and `output_delim` solver options for the monitor output.
 - Added `output_layout` solver option for long monitor output and a PostgreSQL example.
 - Restricted monitored bus names and device ids to letters, digits, spaces, `_`, `.` and `-`.
 - Removed unused `VariableMonitorController::addVariable`.
@@ -45,6 +46,7 @@
 - Added the SCRX exciter model.
 - Consolidated the PhasorDynamics device lists used by the case reader, state reader, and partition placement.
 - Added `monitors` to the PhasorDynamics solver file to select variables by class, device ID, or bus number.
+- Removed the `monitors` section and the `mon` lists from the PhasorDynamics case format in favor of the solver `output_file`, now relative to the solver file, and the solver `monitors`.
 
 ## v0.2
 

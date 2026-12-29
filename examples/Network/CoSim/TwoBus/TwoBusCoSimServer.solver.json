@@ -12,6 +12,11 @@
             "inputs": "1_vr,1_vi"
         }
     ],
+    "output_file": "server_mon.csv",
+    "monitors": {
+        "Bus": { "*": ["Vm"] },
+        "Genrou": { "*": ["speed"] }
+    },
     "reference_file": "reference/TwoBusCoSimServer.ref.csv",
     "error_type": "absolute",
     "error_tolerance": 1e-6

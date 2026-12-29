@@ -12,6 +12,9 @@
         }
     ],
     "output_file": "IEEE39Generator.csv",
+    "monitors": {
+        "Genrou": { "*": ["omega"] }
+    },
     "reference_file": "reference/IEEE39Generator.ref.csv",
     "error_type": "absolute",
     "error_tolerance": 1e-4

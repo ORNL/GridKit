@@ -27,7 +27,6 @@
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassicalData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorData.hpp>
-#include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
@@ -64,7 +63,6 @@ namespace GridKit
       using ConstantSourceT   = ConstantSignalSourceData<RealT, IdxT>;
       using FunctionSourceT   = FunctionSignalSourceData<RealT, IdxT>;
       using SignalDataT       = Signals::SignalConnectorData<RealT, IdxT>;
-      using MonitorSinkSpec   = Model::VariableMonitorBase::SinkSpec;
 
       /// The version of the grid dynamics case format this system model was
       /// parsed from
@@ -124,9 +122,6 @@ namespace GridKit
       std::vector<ConstantSourceT>   constant_source; ///< Constant signal sources within the model
       std::vector<FunctionSourceT>   function_source; ///< Function signal sources within the model
       std::vector<SignalDataT>       signal;          ///< Signal connectors
-
-      /// Monitor sink specs
-      std::vector<MonitorSinkSpec> monitor_sink;
 
       /// Subsystem ID, unique in the hierarchy; empty for the top system
       std::string id;

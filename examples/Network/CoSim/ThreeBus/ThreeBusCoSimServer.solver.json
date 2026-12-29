@@ -15,6 +15,9 @@
         }
     ],
     "output_file": "server_mon.csv",
+    "monitors": {
+        "Genrou": { "*": ["speed"] }
+    },
     "reference_file": "reference/ThreeBusCoSimServer.ref.csv",
     "error_type": "absolute",
     "error_tolerance": 0.003

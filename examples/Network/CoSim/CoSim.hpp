@@ -245,6 +245,13 @@ namespace GridKit
         {
           receive(0.0);
         }
+        if (!study.output_file.empty())
+        {
+          sys.addMonitorSink({.format    = study.output_format,
+                              .file_name = study.output_file.string(),
+                              .delim     = study.output_delim,
+                              .layout    = study.output_layout});
+        }
         sys.allocate();
         AnalysisManager::Sundials::Ida<ScalarT, IdxT> ida(&sys);
         ida.setTolerance(study.rel_tol, study.abs_tol);

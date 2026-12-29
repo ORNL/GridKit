@@ -8,6 +8,10 @@
         { "time": 1.1, "type": "fault_off", "bus": 1 }
     ],
     "output_file": "ThreeBus_six_cycle_fault_bus1.csv",
+    "monitors": {
+        "Bus": { "1": ["Vm"], "2": ["Vm"] },
+        "GenClassical": { "*": ["speed"] }
+    },
     "reference_file": "reference/ThreeBusZipLoad.ref.csv",
     "error_type": "relative",
     "error_tolerance": 3e-3

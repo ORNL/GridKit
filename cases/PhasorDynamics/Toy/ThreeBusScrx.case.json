@@ -17,10 +17,7 @@
       "name": "Generator 1",
       "params": {
         "kv": 115.0
-      },
-      "mon": [
-        "Vm"
-      ]
+      }
     },
     {
       "number": 2,
@@ -28,10 +25,7 @@
       "name": "Generator 2",
       "params": {
         "kv": 115.0
-      },
-      "mon": [
-        "Vm"
-      ]
+      }
     },
     {
       "number": 3,
@@ -39,10 +33,7 @@
       "name": "Load",
       "params": {
         "kv": 115.0
-      },
-      "mon": [
-        "Vm"
-      ]
+      }
     }
   ],
   "signals": [
@@ -134,10 +125,7 @@
         "Xl": 0.15,
         "S10": 0.0,
         "S12": 0.0
-      },
-      "mon": [
-        "speed"
-      ]
+      }
     },
     {
       "class": "Genrou",
@@ -164,10 +152,7 @@
         "Xl": 0.15,
         "S10": 0.0,
         "S12": 0.0
-      },
-      "mon": [
-        "speed"
-      ]
+      }
     },
     {
       "class": "Scrx",
@@ -185,13 +170,7 @@
         "Efdmin": -5.0,
         "Cswitch": 0,
         "Rc_Rfd": 0.0
-      },
-      "mon": [
-        "efd",
-        "efd_pre",
-        "vll",
-        "msrc"
-      ]
+      }
     },
     {
       "class": "Scrx",
@@ -209,13 +188,7 @@
         "Efdmin": -5.0,
         "Cswitch": 1,
         "Rc_Rfd": 0.0
-      },
-      "mon": [
-        "efd",
-        "efd_pre",
-        "vll",
-        "msrc"
-      ]
+      }
     }
   ]
 }

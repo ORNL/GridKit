@@ -38,7 +38,7 @@ namespace GridKit
       CaseFormatTests()  = default;
       ~CaseFormatTests() = default;
 
-      /// Identifier restrictions apply during parsing, independently of monitoring.
+      /// Identifier restrictions apply during parsing.
       TestOutcome identifierParse()
       {
         using DataT = PhasorDynamics::SystemModelData<RealT, IdxT>;
@@ -71,45 +71,27 @@ namespace GridKit
           auto& bus      = contents["buses"][0];
           auto& device   = contents["devices"][0];
 
-          // A null selection represents an absent "mon" field.
-          for (const auto& [bus_mon, device_mon] :
-               {std::pair{json(), json()},
-                std::pair{json::array(), json::array()},
-                std::pair{json::array({"Vm"}), json::array({"p1"})}})
+          for (const auto* name : {"", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _.-"})
           {
-            if (bus_mon.is_null())
-            {
-              bus.erase("mon");
-              device.erase("mon");
-            }
-            else
-            {
-              bus["mon"]    = bus_mon;
-              device["mon"] = device_mon;
-            }
+            bus["name"]         = name;
+            device["id"]        = name;
+            const auto  data    = input.template get<DataT>();
+            const auto& parsed  = hierarchical ? data.subsystems[0] : data;
+            success            *= parsed.bus[0].name == name;
+            success            *= parsed.branch[0].disambiguation_string == name;
+          }
 
-            for (const auto* name : {"", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _.-"})
-            {
-              bus["name"]         = name;
-              device["id"]        = name;
-              const auto  data    = input.template get<DataT>();
-              const auto& parsed  = hierarchical ? data.subsystems[0] : data;
-              success            *= parsed.bus[0].name == name;
-              success            *= parsed.branch[0].disambiguation_string == name;
-            }
+          for (const auto* name : {"bad\"id", "bad\\id", "bad,id", "bad\nid", "bad\tid", "bad\rid", "caf\xc3\xa9"})
+          {
+            bus["name"]   = name;
+            device["id"]  = "Branch 1";
+            success      *= throws<std::runtime_error>([&]()
+                                                  { (void) input.template get<DataT>(); });
 
-            for (const auto* name : {"bad\"id", "bad\\id", "bad,id", "bad\nid", "bad\tid", "bad\rid", "caf\xc3\xa9"})
-            {
-              bus["name"]   = name;
-              device["id"]  = "Branch 1";
-              success      *= throws<std::runtime_error>([&]()
-                                                    { (void) input.template get<DataT>(); });
-
-              bus["name"]   = "Bus 1";
-              device["id"]  = name;
-              success      *= throws<std::runtime_error>([&]()
-                                                    { (void) input.template get<DataT>(); });
-            }
+            bus["name"]   = "Bus 1";
+            device["id"]  = name;
+            success      *= throws<std::runtime_error>([&]()
+                                                  { (void) input.template get<DataT>(); });
           }
         }
 
@@ -120,7 +102,6 @@ namespace GridKit
       TestOutcome simpleParse()
       {
         using namespace GridKit::PhasorDynamics;
-        using namespace GridKit::Model;
         using BusData   = BusData<RealT, IdxT>;
         using BusType   = typename BusData::BusType;
         using RegcaData = Converter::RegcaData<RealT, IdxT>;
@@ -133,34 +114,24 @@ namespace GridKit
                    "format_revision": 0,
                    "case_name": "Two-bus test case 1",
                    "case_description": "A two-bus test case for demonstrating the dynamics format",
-                   "case_comments": "This case is set up to monitor the voltage at both buses and the machine angle and speed"
+                   "case_comments": "Bus 2 is the infinite bus"
                },
                "params": {
                    "freq_base": 50.0,
                    "va_base": 50000000.0
                },
-               "monitors": [
-                   {
-                       "file_name": "mon.csv",
-                       "format": "csv"
-                   },
-                   {
-                       "file_name": "mon.json",
-                       "format": "json"
-                   }
-               ],
                "buses": [
-                   { "number": 1, "class": "Bus", "name": "Bus 1", "params": {"kv": 115.0}, "mon": ["Vr", "Vi"] },
+                   { "number": 1, "class": "Bus", "name": "Bus 1", "params": {"kv": 115.0} },
                    { "number": 2, "class": "BusInfinite", "name": "Bus 2", "params": {"kv": 115.0} }
                ],
                "devices": [
                    { "class": "Branch", "ports": {"bus1":1, "bus2":2}, "id": "1", "params": {"R":0.0, "X":0.1, "G":0.0, "B":0.0, "Gmag":0.01, "Bmag":0.02} },
                    { "class": "Genrou", "ports": {"bus":1}, "id": "1", "params": {"H":3.0, "D":0.0, "Ra":0.0, "Tdop":7.0, "Tdopp":0.04, "Tqopp":0.05,
-                          "Tqop":0.75, "Xd":2.1, "Xdp":0.2, "Xdpp":0.18, "Xq":0.5, "Xqp": 0.0, "Xqpp":0.18, "Xl":0.15, "S10":0.0, "S12":0.0}, "mon": ["delta", "omega"] },
+                          "Tqop":0.75, "Xd":2.1, "Xdp":0.2, "Xdpp":0.18, "Xq":0.5, "Xqp": 0.0, "Xqpp":0.18, "Xl":0.15, "S10":0.0, "S12":0.0} },
                    { "class": "Gensal", "ports": {"bus":1}, "id": "2", "params": {"H":3.0, "D":0.0, "Ra":0.0, "Tdop":7.0, "Tdopp":0.04, "Tqopp":0.05,
-                          "Xd":2.1, "Xdp":0.2, "Xdpp":0.18, "Xq":0.5, "Xl":0.15, "S10":0.0, "S12":0.0}, "mon": ["delta", "omega"] },
-                   { "class": "Regca", "ports": {"bus":1}, "id": "CV1", "params": {"mva":100, "Tg":0.02, "TM":0.02, "Rqmax":999.0, "Rqmin":-999.0, "Rpmax":999.0, "sL":true, "IL1":1.1, "VL0":0.4, "VL1":0.9, "VA0":0.4, "VA1":0.9, "Vhvmax":1.2}, "mon": ["ir", "ii", "p", "q"] },
-                   { "class": "Reecb", "ports": {"bus":1}, "id": "REE1", "params": {"mva":50.0, "Pqflag":true}, "mon": ["iqcmd", "ipcmd", "vmeas", "pmeas"] }
+                          "Xd":2.1, "Xdp":0.2, "Xdpp":0.18, "Xq":0.5, "Xl":0.15, "S10":0.0, "S12":0.0} },
+                   { "class": "Regca", "ports": {"bus":1}, "id": "CV1", "params": {"mva":100, "Tg":0.02, "TM":0.02, "Rqmax":999.0, "Rqmin":-999.0, "Rpmax":999.0, "sL":true, "IL1":1.1, "VL0":0.4, "VL1":0.9, "VA0":0.4, "VA1":0.9, "Vhvmax":1.2} },
+                   { "class": "Reecb", "ports": {"bus":1}, "id": "REE1", "params": {"mva":50.0, "Pqflag":true} }
                ]
             })";
 
@@ -172,14 +143,9 @@ namespace GridKit
         success *= result.case_name == "Two-bus test case 1";
         success *= result.case_date_time == std::nullopt;
         success *= result.case_description == "A two-bus test case for demonstrating the dynamics format";
-        success *= result.case_comments == "This case is set up to monitor the voltage at both buses and the machine angle and speed";
+        success *= result.case_comments == "Bus 2 is the infinite bus";
         success *= result.freq_base == 50.0;
         success *= result.va_base == 50.0e6;
-
-        success *= result.monitor_sink[0].file_name == "mon.csv";
-        success *= result.monitor_sink[0].format == VariableMonitorFormat::CSV;
-        success *= result.monitor_sink[1].file_name == "mon.json";
-        success *= result.monitor_sink[1].format == VariableMonitorFormat::JSON;
 
         success *= result.bus.size() == 2;
         success *= result.branch.size() == 1;
@@ -193,13 +159,10 @@ namespace GridKit
         success *= result.bus[0].bus_type == BusType::DEFAULT;
         success *= result.bus[0].name == "Bus 1";
         success *= std::get<RealT>(result.bus[0].parameters[BusData::Parameters::kv]) == 115.0;
-        success *= result.bus[0].monitored_variables.contains(BusData::MonitorableVariables::Vr);
-        success *= result.bus[0].monitored_variables.contains(BusData::MonitorableVariables::Vi);
         success *= result.bus[1].bus_id == 2;
         success *= result.bus[1].bus_type == BusType::SLACK;
         success *= result.bus[1].name == "Bus 2";
         success *= std::get<RealT>(result.bus[1].parameters[BusData::Parameters::kv]) == 115.0;
-        success *= result.bus[1].monitored_variables.empty();
 
         success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::R]) == 0.0;
         success *= std::get<RealT>(result.branch[0].parameters[BranchParameters::X]) == 0.1;
@@ -210,7 +173,6 @@ namespace GridKit
         success *= result.branch[0].buses[BranchBuses::bus1] == 1;
         success *= result.branch[0].buses[BranchBuses::bus2] == 2;
         success *= result.branch[0].disambiguation_string == "1";
-        success *= result.branch[0].monitored_variables.empty();
 
         success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::H]) == 3.0;
         success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::D]) == 0.0;
@@ -230,15 +192,11 @@ namespace GridKit
         success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::S12]) == 0.0;
         success *= result.genrou[0].buses[GenrouBuses::bus] == 1;
         success *= result.genrou[0].disambiguation_string == "1";
-        success *= result.genrou[0].monitored_variables.contains(GenrouMonitorableVariables::delta);
-        success *= result.genrou[0].monitored_variables.contains(GenrouMonitorableVariables::omega);
 
         success *= std::get<RealT>(result.gensal[0].parameters[GensalParameters::Xd]) == 2.1;
         success *= std::get<RealT>(result.gensal[0].parameters[GensalParameters::Xq]) == 0.5;
         success *= result.gensal[0].buses[GensalBuses::bus] == 1;
         success *= result.gensal[0].disambiguation_string == "2";
-        success *= result.gensal[0].monitored_variables.contains(GensalMonitorableVariables::delta);
-        success *= result.gensal[0].monitored_variables.contains(GensalMonitorableVariables::omega);
 
         success *= std::get<IdxT>(result.regca[0].parameters[RegcaData::Parameters::mva]) == 100;
         success *= std::get<bool>(result.regca[0].parameters[RegcaData::Parameters::sL]);
@@ -246,22 +204,10 @@ namespace GridKit
         success *= result.regca[0].disambiguation_string == "CV1";
         success *= result.regca[0].signal_inputs.empty();
         success *= result.regca[0].signal_outputs.empty();
-        success *= result.regca[0].monitored_variables.contains(RegcaData::MonitorableVariables::ir);
-        success *= result.regca[0].monitored_variables.contains(RegcaData::MonitorableVariables::ii);
-        success *= result.regca[0].monitored_variables.contains(RegcaData::MonitorableVariables::p);
-        success *= result.regca[0].monitored_variables.contains(RegcaData::MonitorableVariables::q);
         success *= std::get<RealT>(result.reecb[0].parameters[ReecbData::Parameters::mva]) == 50.0;
         success *= std::get<bool>(result.reecb[0].parameters[ReecbData::Parameters::Pqflag]);
         success *= result.reecb[0].buses[ReecbData::Buses::bus] == 1;
         success *= result.reecb[0].disambiguation_string == "REE1";
-        success *= result.reecb[0].monitored_variables.contains(
-            ReecbData::MonitorableVariables::iqcmd);
-        success *= result.reecb[0].monitored_variables.contains(
-            ReecbData::MonitorableVariables::ipcmd);
-        success *= result.reecb[0].monitored_variables.contains(
-            ReecbData::MonitorableVariables::vmeas);
-        success *= result.reecb[0].monitored_variables.contains(
-            ReecbData::MonitorableVariables::pmeas);
 
         return success.report(__func__);
       }
@@ -328,8 +274,8 @@ namespace GridKit
       /**
        * @brief Check solver monitor selections for buses and subsystem devices.
        *
-       * @return Pass if the solver replaces the case selections and rejects
-       * unknown variable names.
+       * @return Pass if a selection replaces the one before it and unknown
+       * variable names are rejected.
        */
       TestOutcome monitorSelection()
       {
@@ -395,14 +341,14 @@ namespace GridKit
                    "format_revision": 0,
                    "case_name": "Two-bus test case 2",
                    "case_description": "A two-bus test case for demonstrating the dynamics format",
-                   "case_comments": "This case is set up to monitor the voltage at both buses and the machine angle and speed"
+                   "case_comments": "Bus 2 is the infinite bus"
                },
                "params": {
                    "freq_base": 60.0,
                    "va_base": 100000000.0
                },
                "buses": [
-                   { "number": 1, "class": "Bus", "name": "Bus 1", "params": {"kv": 115.0}, "mon": ["Vr", "Vi"] },
+                   { "number": 1, "class": "Bus", "name": "Bus 1", "params": {"kv": 115.0} },
                    { "number": 2, "class": "BusInfinite", "name": "Bus 2", "params": {"kv": 115.0} }
                ],
                "signals": [
@@ -437,19 +383,19 @@ namespace GridKit
                ],
                "devices": [
                    { "class": "Branch", "ports": {"bus1":1, "bus2":2}, "id": "BR1", "params": {"R":0.0, "X":0.1, "G":0.0, "B":0.0} },
-                   { "class": "Genrou", "ports": {"bus":1, "speed": 1, "pmech":2, "efd":3}, "id": "DV1", "params": {"H":3.0, "D":0.0, "Ra":0.0, "Tdop":7.0, "Tdopp":0.04, "Tqopp":0.05, "Tqop":0.75, "Xd":2.1, "Xdp":0.2, "Xdpp":0.18, "Xq":0.5, "Xqp": 0.0, "Xqpp":0.18, "Xl":0.15, "S10":0.0, "S12":0.0}, "mon": ["delta", "omega"] },
+                   { "class": "Genrou", "ports": {"bus":1, "speed": 1, "pmech":2, "efd":3}, "id": "DV1", "params": {"H":3.0, "D":0.0, "Ra":0.0, "Tdop":7.0, "Tdopp":0.04, "Tqopp":0.05, "Tqop":0.75, "Xd":2.1, "Xdp":0.2, "Xdpp":0.18, "Xq":0.5, "Xqp": 0.0, "Xqpp":0.18, "Xl":0.15, "S10":0.0, "S12":0.0} },
                    { "class": "Tgov1", "ports": {"speed": 1, "pref":10, "pmech":2}, "id": "DV2", "params": {"R":0.05, "T1":0.5,"T2":2.5, "T3":7.5, "Pvmax":1.0, "Pvmin":0.0, "Dt":0.0}},
-                   { "class": "Esdc1a", "ports": {"bus":1, "speed":1, "vref":4, "vs":5, "vuel":6, "efd":3}, "id": "DV5", "params": {"Tr":0.0, "Ka":40.0, "Ta":0.1, "Tb":0.0, "Tc":0.0, "Vrmax":1.0, "Vrmin":-1.0, "Ke":0.1, "Te":0.5, "Kf":0.05, "Tf1":0.7, "Spdmlt":false, "E1":2.8, "Se1":0.08, "E2":3.7, "Se2":0.33, "UEL":0, "exclim":true}, "mon": ["efd", "vc", "vr", "vf", "se", "vfe"] },
+                   { "class": "Esdc1a", "ports": {"bus":1, "speed":1, "vref":4, "vs":5, "vuel":6, "efd":3}, "id": "DV5", "params": {"Tr":0.0, "Ka":40.0, "Ta":0.1, "Tb":0.0, "Tc":0.0, "Vrmax":1.0, "Vrmin":-1.0, "Ke":0.1, "Te":0.5, "Kf":0.05, "Tf1":0.7, "Spdmlt":false, "E1":2.8, "Se1":0.08, "E2":3.7, "Se2":0.33, "UEL":0, "exclim":true} },
                    { "class": "Hygov", "ports": {"speed": 1, "pmech": 7, "pref": 8, "paux": 9}, "id": "DV6", "params": {"Trate": 80.0, "Rperm": 0.05, "Rtemp": 0.35, "Tr": 5.0, "Tf": 0.05, "Tg": 0.5,
                           "Velm": 0.2, "Gmax": 0.98, "Gmin": 0.02, "Tw": 1.2, "At": 1.1, "Dturb": 0.4, "Qnl": 0.08, "Tn": 0.7, "Tnp": 1.4, "db1": 0.01, "db2": 0.02, "Hdam": 1.05,
                           "Gv0": 0.0, "Gv1": 0.2, "Gv2": 0.4, "Gv3": 0.6, "Gv4": 0.8, "Gv5": 1.0,
-                          "Pgv0": 0.0, "Pgv1": 0.15, "Pgv2": 0.42, "Pgv3": 0.66, "Pgv4": 0.85, "Pgv5": 1.0}, "mon": ["pmech", "filter", "desiredgate", "gate", "flow", "head"]},
-                   { "class": "Repca", "ports": {"bus":1, "ir":11, "ii":12, "p":13, "q":14, "freq":15, "vref":16, "pref":17, "qref":18, "freqref":19, "qext":20, "pext":21}, "id": "PC1", "params": {"mva":50, "VcompFlag":false, "RefFlag":true, "Freqflag":true, "Tfltr":0.2, "Vfrz":0.65, "Rc":0.02, "Xc":0.03, "Kc":0.4, "dbdlow":-0.02, "dbdupper":0.03, "emax":0.8, "emin":-0.7, "Kp":2.0, "Ki":3.0, "Qmax":0.9, "Qmin":-0.8, "Tft":0.2, "Tfv":1.5, "Tp":0.4, "fdbd1":-0.01, "fdbd2":0.015, "Ddn":2.0, "Dup":1.0, "femax":0.6, "femin":-0.5, "Kpg":1.7, "Kig":1.8, "Pmax":1.2, "Pmin":0.1, "Tlag":0.5}, "mon": ["qext", "pext", "vmeas", "qmeas", "pmeas"] },
+                          "Pgv0": 0.0, "Pgv1": 0.15, "Pgv2": 0.42, "Pgv3": 0.66, "Pgv4": 0.85, "Pgv5": 1.0}},
+                   { "class": "Repca", "ports": {"bus":1, "ir":11, "ii":12, "p":13, "q":14, "freq":15, "vref":16, "pref":17, "qref":18, "freqref":19, "qext":20, "pext":21}, "id": "PC1", "params": {"mva":50, "VcompFlag":false, "RefFlag":true, "Freqflag":true, "Tfltr":0.2, "Vfrz":0.65, "Rc":0.02, "Xc":0.03, "Kc":0.4, "dbdlow":-0.02, "dbdupper":0.03, "emax":0.8, "emin":-0.7, "Kp":2.0, "Ki":3.0, "Qmax":0.9, "Qmin":-0.8, "Tft":0.2, "Tfv":1.5, "Tp":0.4, "fdbd1":-0.01, "fdbd2":0.015, "Ddn":2.0, "Dup":1.0, "femax":0.6, "femin":-0.5, "Kpg":1.7, "Kig":1.8, "Pmax":1.2, "Pmin":0.1, "Tlag":0.5} },
                    { "class": "Ieeet1", "ports": {"bus":1, "speed": 1, "efd":3}, "id": "DV3", "params": {"Tr":0.0, "Ka":50.0, "Ta":0.04, "Ke":-0.06, "Te":0.6, "Kf":0.09, "Tf":1.46, "Vrmin":-1.0, "Vrmax":1.0, "E1":2.8, "E2":3.373, "Se1":0.04, "Se2":0.33, "Ispdlim":0.0}},
-                   { "class": "Scrx", "ports": {"bus":1, "vref":4, "vs":5, "vuel":6, "efd":3}, "id": "DV8", "params": {"Ta":0.1, "Tb":1.0, "K":50.0, "Te":0.05, "Efdmax":5.0, "Efdmin":-4.0, "Cswitch":1, "Rc_Rfd":0.0}, "mon": ["efd", "efd_pre", "vll", "msrc"] },
+                   { "class": "Scrx", "ports": {"bus":1, "vref":4, "vs":5, "vuel":6, "efd":3}, "id": "DV8", "params": {"Ta":0.1, "Tb":1.0, "K":50.0, "Te":0.05, "Efdmax":5.0, "Efdmin":-4.0, "Cswitch":1, "Rc_Rfd":0.0} },
                    { "class": "SexsPti", "ports": {"bus":1, "efd":3}, "id": "DV4", "params": {"Ta":0.1, "Tb":0.5, "Te":0.8, "K":10.0, "Efdmax":5.0, "Efdmin":-5.0}},
-                   { "class": "GastPti", "ports": {"speed":1, "pmech":2, "pref":10}, "id": "DV7", "params": {"R":0.045, "T1":0.42, "T2":0.12, "T3":3.2, "At":0.95, "Kt":2.2, "Vmax":1.05, "Vmin":0.15, "Dturb":0.02, "Trate":120.0}, "mon": ["pmech", "xvalve", "xflow", "xtemp", "vload", "vtemp"] },
-                   { "class": "Reecb", "ports": {"bus":1, "pe":22, "qgen":23, "qext":24, "pfaref":25, "pref":26, "iqcmd":27, "ipcmd":28}, "id": "EC1", "params": {"mva":100.0, "PfFlag":false, "VFlag":true, "QFlag":true, "Pqflag":true, "Trv":0.02, "Tp":0.05, "Vref0":1.0, "Vdip":0.85, "Vup":1.15, "dbd1":-0.01, "dbd2":0.01, "kqv":5.0, "Iql1":-1.1, "Iqh1":1.1, "Qmax":0.436, "Qmin":-0.436, "Kqp":0.1, "Kqi":0.2, "Vmax":1.1, "Vmin":0.9, "Kvp":18.0, "Kvi":5.0, "Tiq":0.02, "Tpord":0.02, "dPmax":99.0, "dPmin":-99.0, "Pmax":1.0, "Pmin":0.0, "Imax":1.3}, "mon": ["iqcmd", "ipcmd", "vmeas", "pmeas"]}
+                   { "class": "GastPti", "ports": {"speed":1, "pmech":2, "pref":10}, "id": "DV7", "params": {"R":0.045, "T1":0.42, "T2":0.12, "T3":3.2, "At":0.95, "Kt":2.2, "Vmax":1.05, "Vmin":0.15, "Dturb":0.02, "Trate":120.0} },
+                   { "class": "Reecb", "ports": {"bus":1, "pe":22, "qgen":23, "qext":24, "pfaref":25, "pref":26, "iqcmd":27, "ipcmd":28}, "id": "EC1", "params": {"mva":100.0, "PfFlag":false, "VFlag":true, "QFlag":true, "Pqflag":true, "Trv":0.02, "Tp":0.05, "Vref0":1.0, "Vdip":0.85, "Vup":1.15, "dbd1":-0.01, "dbd2":0.01, "kqv":5.0, "Iql1":-1.1, "Iqh1":1.1, "Qmax":0.436, "Qmin":-0.436, "Kqp":0.1, "Kqi":0.2, "Vmax":1.1, "Vmin":0.9, "Kvp":18.0, "Kvi":5.0, "Tiq":0.02, "Tpord":0.02, "dPmax":99.0, "dPmin":-99.0, "Pmax":1.0, "Pmin":0.0, "Imax":1.3}}
                ]
             })";
 
@@ -461,7 +407,7 @@ namespace GridKit
         success *= result.case_name == "Two-bus test case 2";
         success *= result.case_date_time == std::nullopt;
         success *= result.case_description == "A two-bus test case for demonstrating the dynamics format";
-        success *= result.case_comments == "This case is set up to monitor the voltage at both buses and the machine angle and speed";
+        success *= result.case_comments == "Bus 2 is the infinite bus";
         success *= result.freq_base == 60.0;
         success *= result.va_base == 100.0e6;
 
@@ -484,13 +430,10 @@ namespace GridKit
         success *= result.bus[0].bus_type == BusType::DEFAULT;
         success *= result.bus[0].name == "Bus 1";
         success *= std::get<RealT>(result.bus[0].parameters[BusData::Parameters::kv]) == 115.0;
-        success *= result.bus[0].monitored_variables.contains(BusData::MonitorableVariables::Vr);
-        success *= result.bus[0].monitored_variables.contains(BusData::MonitorableVariables::Vi);
         success *= result.bus[1].bus_id == 2;
         success *= result.bus[1].bus_type == BusType::SLACK;
         success *= result.bus[1].name == "Bus 2";
         success *= std::get<RealT>(result.bus[1].parameters[BusData::Parameters::kv]) == 115.0;
-        success *= result.bus[1].monitored_variables.empty();
 
         success *= result.signal[0].signal_id == 1;
         success *= result.signal[0].name == "Machine Speed Deviation";
@@ -522,7 +465,6 @@ namespace GridKit
         success *= result.branch[0].buses[BranchBuses::bus1] == 1;
         success *= result.branch[0].buses[BranchBuses::bus2] == 2;
         success *= result.branch[0].disambiguation_string == "BR1";
-        success *= result.branch[0].monitored_variables.empty();
 
         success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::H]) == 3.0;
         success *= std::get<RealT>(result.genrou[0].parameters[GenrouParameters::D]) == 0.0;
@@ -545,8 +487,6 @@ namespace GridKit
         success *= result.genrou[0].signal_inputs[GenrouSignalInputs::pmech] == 2;
         success *= result.genrou[0].signal_inputs[GenrouSignalInputs::efd] == 3;
         success *= result.genrou[0].disambiguation_string == "DV1";
-        success *= result.genrou[0].monitored_variables.contains(GenrouMonitorableVariables::delta);
-        success *= result.genrou[0].monitored_variables.contains(GenrouMonitorableVariables::omega);
 
         success *= std::get<RealT>(result.gov[0].parameters[Governor::Tgov1Parameters::R]) == 0.05;
         success *= std::get<RealT>(result.gov[0].parameters[Governor::Tgov1Parameters::T1]) == 0.5;
@@ -585,12 +525,6 @@ namespace GridKit
         success *= result.esdc1a[0].signal_inputs[Esdc1aData::SignalInputs::vuel] == 6;
         success *= result.esdc1a[0].signal_outputs[Esdc1aData::SignalOutputs::efd] == 3;
         success *= result.esdc1a[0].disambiguation_string == "DV5";
-        success *= result.esdc1a[0].monitored_variables.contains(Esdc1aData::MonitorableVariables::efd);
-        success *= result.esdc1a[0].monitored_variables.contains(Esdc1aData::MonitorableVariables::vc);
-        success *= result.esdc1a[0].monitored_variables.contains(Esdc1aData::MonitorableVariables::vr);
-        success *= result.esdc1a[0].monitored_variables.contains(Esdc1aData::MonitorableVariables::vf);
-        success *= result.esdc1a[0].monitored_variables.contains(Esdc1aData::MonitorableVariables::se);
-        success *= result.esdc1a[0].monitored_variables.contains(Esdc1aData::MonitorableVariables::vfe);
 
         success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::R]) == 0.045;
         success *= std::get<RealT>(result.gastpti[0].parameters[GastPtiData::Parameters::T1]) == 0.42;
@@ -606,12 +540,6 @@ namespace GridKit
         success *= result.gastpti[0].signal_inputs[GastPtiData::SignalInputs::pref] == 10;
         success *= result.gastpti[0].signal_outputs[GastPtiData::SignalOutputs::pmech] == 2;
         success *= result.gastpti[0].disambiguation_string == "DV7";
-        success *= result.gastpti[0].monitored_variables.contains(GastPtiData::MonitorableVariables::pmech);
-        success *= result.gastpti[0].monitored_variables.contains(GastPtiData::MonitorableVariables::xvalve);
-        success *= result.gastpti[0].monitored_variables.contains(GastPtiData::MonitorableVariables::xflow);
-        success *= result.gastpti[0].monitored_variables.contains(GastPtiData::MonitorableVariables::xtemp);
-        success *= result.gastpti[0].monitored_variables.contains(GastPtiData::MonitorableVariables::vload);
-        success *= result.gastpti[0].monitored_variables.contains(GastPtiData::MonitorableVariables::vtemp);
 
         success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Trate]) == 80.0;
         success *= std::get<RealT>(result.hygov[0].parameters[HygovData::Parameters::Rperm]) == 0.05;
@@ -648,13 +576,6 @@ namespace GridKit
         success *= result.hygov[0].signal_inputs[HygovData::SignalInputs::paux] == 9;
         success *= result.hygov[0].signal_outputs[HygovData::SignalOutputs::pmech] == 7;
         success *= result.hygov[0].disambiguation_string == "DV6";
-        success *= result.hygov[0].monitored_variables.contains(HygovData::MonitorableVariables::pmech);
-        success *= result.hygov[0].monitored_variables.contains(HygovData::MonitorableVariables::filter);
-        success *= result.hygov[0].monitored_variables.contains(
-            HygovData::MonitorableVariables::desiredgate);
-        success *= result.hygov[0].monitored_variables.contains(HygovData::MonitorableVariables::gate);
-        success *= result.hygov[0].monitored_variables.contains(HygovData::MonitorableVariables::flow);
-        success *= result.hygov[0].monitored_variables.contains(HygovData::MonitorableVariables::head);
 
         success *= std::get<IdxT>(result.repca[0].parameters[RepcaData::Parameters::mva]) == 50;
         success *= !std::get<bool>(result.repca[0].parameters[RepcaData::Parameters::VcompFlag]);
@@ -700,11 +621,6 @@ namespace GridKit
         success *= result.repca[0].signal_outputs[RepcaData::SignalOutputs::qext] == 20;
         success *= result.repca[0].signal_outputs[RepcaData::SignalOutputs::pext] == 21;
         success *= result.repca[0].disambiguation_string == "PC1";
-        success *= result.repca[0].monitored_variables.contains(RepcaData::MonitorableVariables::qext);
-        success *= result.repca[0].monitored_variables.contains(RepcaData::MonitorableVariables::pext);
-        success *= result.repca[0].monitored_variables.contains(RepcaData::MonitorableVariables::vmeas);
-        success *= result.repca[0].monitored_variables.contains(RepcaData::MonitorableVariables::qmeas);
-        success *= result.repca[0].monitored_variables.contains(RepcaData::MonitorableVariables::pmeas);
 
         success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Tr]) == 0.0;
         success *= std::get<RealT>(result.exciter[0].parameters[Exciter::Ieeet1Parameters::Ka]) == 50.0;
@@ -739,7 +655,6 @@ namespace GridKit
         success        *= result.scrx[0].signal_inputs[ScrxData::SignalInputs::vs] == 5;
         success        *= result.scrx[0].signal_inputs[ScrxData::SignalInputs::vuel] == 6;
         success        *= result.scrx[0].signal_outputs[ScrxData::SignalOutputs::efd] == 3;
-        success        *= result.scrx[0].monitored_variables.size() == 4;
         success        *= result.scrx[0].disambiguation_string == "DV8";
 
         success *= std::get<RealT>(result.sexspti[0].parameters[Exciter::SexsPtiParameters::Ta]) == 0.1;
@@ -793,14 +708,6 @@ namespace GridKit
         success           *= result.reecb[0].signal_outputs[ReecbData::SignalOutputs::iqcmd] == 27;
         success           *= result.reecb[0].signal_outputs[ReecbData::SignalOutputs::ipcmd] == 28;
         success           *= result.reecb[0].disambiguation_string == "EC1";
-        success           *= result.reecb[0].monitored_variables.contains(
-            ReecbData::MonitorableVariables::iqcmd);
-        success *= result.reecb[0].monitored_variables.contains(
-            ReecbData::MonitorableVariables::ipcmd);
-        success *= result.reecb[0].monitored_variables.contains(
-            ReecbData::MonitorableVariables::vmeas);
-        success *= result.reecb[0].monitored_variables.contains(
-            ReecbData::MonitorableVariables::pmeas);
 
         return success.report(__func__);
       }

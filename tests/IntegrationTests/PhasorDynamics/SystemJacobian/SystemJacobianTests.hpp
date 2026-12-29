@@ -92,9 +92,6 @@ namespace GridKit
             PhasorDynamics::applyState(state_file, data);
           }
 
-          // No monitor output
-          data.monitor_sink.clear();
-
           // Jacobian via Enzyme
           JacobianT enzyme_jacobian = EnzymeJacobian(data);
 

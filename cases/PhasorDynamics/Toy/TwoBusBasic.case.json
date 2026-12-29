@@ -10,12 +10,6 @@
     "freq_base": 60.0,
     "va_base": 100000000.0
   },
-  "monitors": [
-    {
-      "file_name": "mon.csv",
-      "format": "csv"
-    }
-  ],
   "buses": [
     {
       "number": 0,
@@ -23,10 +17,7 @@
       "name": "Bus_1",
       "params": {
         "kv": 115.0
-      },
-      "mon": [
-        "Vm"
-      ]
+      }
     },
     {
       "number": 1,
@@ -75,10 +66,7 @@
         "Xl": 0.15,
         "S10": 0.0,
         "S12": 0.0
-      },
-      "mon": [
-        "speed"
-      ]
+      }
     }
   ]
 }

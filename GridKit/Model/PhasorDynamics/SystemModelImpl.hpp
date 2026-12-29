@@ -283,11 +283,6 @@ namespace GridKit
           subsystem.release();
         }
       }
-
-      for (const auto& sink : data.monitor_sink)
-      {
-        monitor_->addSink(sink);
-      }
     }
 
     /**
@@ -678,7 +673,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Add monitors from buses and components and start monitor
+     * @brief Add the monitors of the buses, components and subsystems
      */
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::initializeMonitor()
@@ -714,6 +709,35 @@ namespace GridKit
       {
         subsystem->addMonitorsTo(monitor);
       }
+    }
+
+    /**
+     * @brief Add a destination for the monitored variables
+     *
+     * Call once for each destination. Every sink receives all monitored
+     * variables.
+     *
+     * @param[in] spec Format, file name, delimiter and layout of the sink. An
+     * empty file name selects the standard output.
+     *
+     * @return 0 on success, 1 if the system is already allocated.
+     *
+     * @pre The system is not allocated. `allocate()` opens the sinks and
+     * writes their headers.
+     * @post On failure, no sink is added.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::addMonitorSink(
+        const Model::VariableMonitorBase::SinkSpec& spec)
+    {
+      if (allocated_)
+      {
+        Log::error() << "Monitor sinks must be added before allocate()\n";
+        return 1;
+      }
+
+      monitor_->addSink(spec);
+      return 0;
     }
 
     template <typename scalar_type, typename index_type>

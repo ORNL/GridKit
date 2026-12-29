@@ -14,6 +14,7 @@
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -88,6 +89,10 @@ namespace GridKit
       std::vector<SystemEvent>                       events;
       /// path to output file
       fs::path                                       output_file;
+      /// format of the output file
+      ::GridKit::Model::VariableMonitorFormat        output_format;
+      /// delimiter of the output file in the CSV format
+      std::string                                    output_delim;
       /// table layout of the output file
       ::GridKit::Model::VariableMonitorLayout        output_layout;
       /// path to reference file for validation
@@ -178,6 +183,25 @@ namespace GridKit
       {
         j.at("output_file").get_to(c.output_file);
       }
+
+      using OutputFormat = ::GridKit::Model::VariableMonitorFormat;
+      if (j.contains("output_format"))
+      {
+        auto format_str  = j.at("output_format").get<std::string>();
+        auto format_wrap = enum_cast<OutputFormat>(format_str, case_insensitive);
+        if (!format_wrap.has_value())
+        {
+          Log::error() << "Invalid output format \"" << format_str << "\"; "
+                       << "must be one of \"csv\", \"json\" or \"yaml\"\n";
+        }
+        c.output_format = format_wrap.value();
+      }
+      else
+      {
+        c.output_format = OutputFormat::CSV;
+      }
+
+      c.output_delim = j.value("output_delim", std::string(","));
 
       using OutputLayout = ::GridKit::Model::VariableMonitorLayout;
       if (j.contains("output_layout"))
@@ -286,6 +310,13 @@ namespace GridKit
           data.partition_file = loc / data.partition_file;
         }
       }
+      if (!data.output_file.empty())
+      {
+        if (!data.output_file.is_absolute())
+        {
+          data.output_file = loc / data.output_file;
+        }
+      }
       if (!data.reference_file.empty())
       {
         if (!data.reference_file.is_absolute())
@@ -300,7 +331,16 @@ namespace GridKit
         throw std::invalid_argument("reference_file is not supported with the long output_layout");
       }
 
-      auto csv        = ::GridKit::Model::VariableMonitorFormat::CSV;
+      // The reference comparison reads comma separated values (CSV) file format.
+      using OutputFormat   = ::GridKit::Model::VariableMonitorFormat;
+      const bool comma_csv = data.output_format == OutputFormat::CSV
+                             && data.output_delim == ",";
+      if (!data.reference_file.empty() && !comma_csv)
+      {
+        throw std::invalid_argument(
+            "reference_file requires comma delimited csv output");
+      }
+
       data.model_data = parseSystemModelData(data.system_model_file);
       if (!data.state_file.empty())
       {
@@ -312,53 +352,19 @@ namespace GridKit
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
       }
 
-      const auto monitors = input.find("monitors");
-      if (monitors != input.end() && !applyMonitors(*monitors, data.model_data))
+      // An omitted `monitors` selects no variables. With none selected, the
+      // output file is cleared so that the applications add no monitor sink.
+      const auto monitors = input.value("monitors", json::object());
+      if (!applyMonitors(monitors, data.model_data))
       {
         data.output_file.clear();
-        return data;
       }
 
-      std::string model_output_file;
-      // Find output file (CSV) specified in model input file
-      for (const auto& sink : data.model_data.monitor_sink)
+      // The reference comparison needs recorded output.
+      if (!data.reference_file.empty() && data.output_file.empty())
       {
-        if (sink.format == csv && sink.delim == "," && sink.layout == data.output_layout)
-        {
-          model_output_file = sink.file_name;
-        }
-      }
-
-      if (model_output_file.empty())
-      {
-        if (!data.output_file.empty())
-        {
-          // Add study output file to model if one did not already exist
-          data.model_data.monitor_sink.emplace_back(csv, data.output_file, ",", data.output_layout);
-        }
-      }
-      else
-      {
-        if (data.output_file.empty())
-        {
-          data.output_file = model_output_file;
-        }
-        else
-        {
-          // If model file already specifies a CSV output file, then the study
-          // output file must be a symlink to the model output file
-          if (exists(data.output_file))
-          {
-            if ((!is_symlink(data.output_file)) || (read_symlink(data.output_file) != model_output_file))
-            {
-              Log::error() << "Study output file not usable" << std::endl;
-            }
-          }
-          else
-          {
-            fs::create_symlink(model_output_file, data.output_file);
-          }
-        }
+        throw std::invalid_argument(
+            "reference_file requires output_file and monitors");
       }
 
       return data;

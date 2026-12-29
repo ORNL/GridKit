@@ -15,31 +15,19 @@
             "number": 0,
             "class": "BusInfinite",
             "name": "1",
-            "params": {"kv": 138.0},
-            "mon": [
-                "Vr",
-                "Vi"
-            ]
+            "params": {"kv": 138.0}
         },
         {
             "number": 1,
             "class": "Bus",
             "name": "2",
-            "params": {"kv": 138.0},
-            "mon": [
-                "Vr",
-                "Vi"
-            ]
+            "params": {"kv": 138.0}
         },
         {
             "number": 2,
             "class": "Bus",
             "name": "3",
-            "params": {"kv": 138.0},
-            "mon": [
-                "Vr",
-                "Vi"
-            ]
+            "params": {"kv": 138.0}
         }
     ],
     "signals": [
@@ -148,11 +136,7 @@
                 "Xl": 0.14999,
                 "S10": 0.0,
                 "S12": 0.0
-            },
-            "mon": [
-                "delta",
-                "omega"
-            ]
+            }
         },
         {
             "class": "Genrou",
@@ -180,11 +164,7 @@
                 "Xl": 0.15,
                 "S10": 0.0,
                 "S12": 0.0
-            },
-            "mon": [
-                "delta",
-                "omega"
-            ]
+            }
         }
     ]
 }

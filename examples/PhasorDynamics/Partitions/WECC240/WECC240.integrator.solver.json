@@ -3,6 +3,9 @@
     "state_file": "WECC240.state.json",
     "partition_file": "WECC240.partition.json",
     "output_file": "WECC240.integrator.omega.csv",
+    "monitors": {
+        "Genrou": { "*": ["omega"] }
+    },
     "dt_monitor": 0.004166666666666667,
     "dt_fixed": 0.004166666666666667,
     "tmax": 10.0,

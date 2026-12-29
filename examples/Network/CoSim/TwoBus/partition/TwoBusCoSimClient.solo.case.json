@@ -10,21 +10,12 @@
         "freq_base": 60.0,
         "va_base": 100000000.0
     },
-    "monitors": [
-        {
-            "file_name": "client_mon.csv",
-            "format":"csv"
-        }
-    ],
     "buses": [
         {
             "number": 1,
             "class": "Bus",
             "name": "1",
-            "params": {"kv": 138.0},
-            "mon": [
-                "Vm"
-            ]
+            "params": {"kv": 138.0}
         },
         {
             "number": 2,
@@ -32,10 +23,7 @@
             "ports_in": {"vr": 3, "vi": 4},
             "ports_out": {"ir": 1, "ii": 2},
             "name": "2",
-            "params": {"kv": 138.0},
-            "mon": [
-                "Vm"
-            ]
+            "params": {"kv": 138.0}
         }
     ],
     "signals": [
@@ -82,10 +70,7 @@
                 "Xl": 0.14999,
                 "S10": 0.0,
                 "S12": 0.0
-            },
-            "mon": [
-                "speed"
-            ]
+            }
         },
         {
             "class": "FunctionSignalSource",

@@ -67,7 +67,6 @@ namespace GridKit
         success *= top_data.genrou.empty();
         success *= top_data.loadz.empty();
         success *= top_data.case_name == flat_data.case_name;
-        success *= top_data.monitor_sink.size() == flat_data.monitor_sink.size();
         success *= top_data.subsystems.size() == 2;
         if (top_data.subsystems.size() == 2)
         {
