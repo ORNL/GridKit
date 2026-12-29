@@ -195,7 +195,11 @@ if(GRIDKIT_ENABLE_ENZYME)
   # with Enzyme. Link it privately to targets that use Enzyme. It is declared
   # IMPORTED (like ClangEnzymeFlags) so that static libraries linking it do
   # not require it to be part of the install export set.
-  add_library(gridkit_enzyme INTERFACE IMPORTED GLOBAL)
+  add_library(
+    gridkit_enzyme
+    INTERFACE
+    IMPORTED
+    GLOBAL)
   add_library(GridKit::enzyme ALIAS gridkit_enzyme)
   target_link_libraries(gridkit_enzyme INTERFACE ClangEnzymeFlags)
   target_compile_options(gridkit_enzyme INTERFACE -mllvm -enzyme-auto-sparsity=1 -fno-math-errno)
