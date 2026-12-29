@@ -1,13 +1,12 @@
 # GridKit Installation Guide
 
-GridKit has been built and tested on Linux and macOS. Windows users are
-encouraged to use [Windows Subsystem for Linux (WSL)](https://learn.microsoft.com/en-us/windows/wsl/install),
-which provides a Linux environment on Windows and is the easiest path to
-a working GridKit build on that platform. Native Windows builds (Cygwin or
-MSVC toolchain) are possible but not regularly tested.
+For Windows x64, start with the [native Windows build](#native-windows-build).
+For Linux, macOS, or [WSL](https://learn.microsoft.com/en-us/windows/wsl/install),
+follow the general CMake instructions.
 
 ## Contents
 
+- [Native Windows build](#native-windows-build)
 - [Requirements](#requirements)
 - [Getting the source](#getting-the-source)
 - [Building GridKit](#building-gridkit)
@@ -20,6 +19,44 @@ MSVC toolchain) are possible but not regularly tested.
 - [Building with Spack](#building-with-spack)
 
 ---
+
+## Native Windows build
+
+Install [Git for Windows](https://gitforwindows.org/) with Git Bash and
+[CMake](https://cmake.org/download/) 3.24 or newer. Make sure `git` and
+`cmake` are on your PATH. From the root of the checkout in PowerShell, run
+
+```powershell
+cmake -P buildsystem/windows/build.cmake
+```
+
+The first run initializes the two header submodules and downloads about
+340 MiB of archives using Windows curl. The script verifies the archives
+against pinned SHA-256 hashes and keeps the toolchain and build products in
+`build/windows/`. It leaves your system PATH unchanged.
+
+The build uses MSYS2 CLANG64 with Clang/LLVM 23.1.8 and Ninja. It builds
+static GridKit libraries with `RelWithDebInfo`, SUNDIALS 7.8.0, SuiteSparse
+KLU, OpenMP, and Enzyme 0.0.320. The executables and runtime DLLs are in
+`build/windows/bin/`. Run the tests from the repository root with
+
+```powershell
+ctest --test-dir build/windows --output-on-failure -j 4
+```
+
+For subsequent source edits, run `cmake --build build/windows --parallel 4`.
+Rerun the setup command after dependency or patch changes. To limit memory
+use, set `$env:CMAKE_BUILD_PARALLEL_LEVEL = "2"` before setup. The default
+is four parallel jobs.
+
+### Windows dependency fixes
+
+The script applies the patches in `buildsystem/patches/` to its private
+Enzyme source tree before building the Clang plugin. The LoopInfo fix
+prevents a compiler assertion. The sparse PHI fix corrects SCRX Jacobians.
+The Bash patch lets Ninja run the header generator with Git Bash. When
+updating Enzyme, check both `PhasorDynamicsExciterScrxTest` and
+`PhasorDynamicsIntegrationSystemJacobian` before retiring these fixes.
 
 ## Requirements
 
@@ -54,8 +91,8 @@ revisions.
 
 ## Building GridKit
 
-The build directory must be outside the GridKit source tree. A sibling
-directory is a common convention:
+For a manual build, choose a separate build directory. This example uses a
+sibling of the GridKit checkout.
 
 ```sh
 mkdir GridKit-build && cd GridKit-build
@@ -143,10 +180,10 @@ nonstandard install prefixes to `CMAKE_PREFIX_PATH`.
 
 ### SUNDIALS
 
-GridKit requires the SUNDIALS `develop` branch because it includes an adjoint
-memory fix needed by the dynamic optimization examples. For sparse linear
-algebra support (recommended), SUNDIALS must be built with KLU enabled, which
-requires SuiteSparse.
+The dynamic optimization examples require an adjoint memory fix from the
+SUNDIALS `develop` branch. The native Windows build leaves Ipopt disabled
+and uses the 7.8.0 release. For sparse linear algebra support, build
+SUNDIALS with KLU enabled, which requires SuiteSparse.
 
 **Install SuiteSparse first** (via the system package manager, or from source):
 

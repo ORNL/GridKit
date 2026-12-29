@@ -14,9 +14,15 @@ representations of power grids and possibly other complex engineered systems.
 
 ## Installation Guide
 
-GridKit™ has been built and tested on Linux and Mac platforms. It should
-be possible to build it on Windows, as well, with Cygwin or native.
-Before installing GridKit™ make sure you have all needed dependencies.
+On **Windows x64**, install Git for Windows and CMake 3.24 or newer. From the
+repository root, run the [native Windows build](INSTALL.md#native-windows-build)
+in PowerShell. It fetches the compiler and builds the dependencies locally.
+
+```powershell
+cmake -P buildsystem/windows/build.cmake
+```
+
+For Linux, macOS, and custom builds, see the dependencies below.
 
 ### Dependencies
 You should have all of the following installed before installing GridKit™
