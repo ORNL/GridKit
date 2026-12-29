@@ -5,7 +5,8 @@
 :titlesonly:
 :class: gk-index
 
-Input Format <INPUT_FORMAT>
+Case Format <INPUT_FORMAT>
+State Format <STATE>
 Branch <Branch/README>
 Bus <Bus/README>
 Controller <Controller/README>

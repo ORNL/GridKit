@@ -29,9 +29,9 @@ B &= \dfrac{1}{V_\mathrm{nom}^2}(V_i I_r - V_r I_i) \\
 
 ## Model Ports
 
-Name  | Port | Init  | Description
-------|------|-------|------------
-`bus` | Bus  | Known | Connected bus that owns terminal voltage variables and current-balance residuals
+Name  | Port | Description
+------|------|------------
+`bus` | Bus  | Connected bus that owns terminal voltage variables and current-balance residuals
 
 ## Model Variables
 
@@ -101,15 +101,17 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 
 ## Initialization
 
-```math
-\begin{aligned}
-    I_r, I_i &\leftarrow \text{state terminal current on system base}
-\end{aligned}
-```
+### Initial Values
 
-The state `ir` and `ii` default to zero.
+Symbol | Units     | JSON         | Description                    | Default
+-------|-----------|--------------|--------------------------------|--------
+$I_r$  | [p.u.]    | `ir`         | Real current into the bus      | 0.0
+$I_i$  | [p.u.]    | `ii`         | Imaginary current into the bus | 0.0
+—      | [boolean] | `in_service` | Service status                 | `true`
 
-The derivative vector entries initialize to zero.
+### Internal Initialization
+
+Set $I_r$ and $I_i$ to `ir` and `ii` and both derivatives to zero.
 
 ## Monitors
 

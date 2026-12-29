@@ -106,20 +106,18 @@ Multiplying by $k_\mathrm{base}$ converts system base to component base.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|------------
-`bus`    | Bus    | Known   | Terminal-bus voltage
-`pe`     | Input  | Known   | Active-power feedback
-`qgen`   | Input  | Known   | Reactive-power feedback
-`qext`   | Input  | Unknown | Volt/VAr reference
-`pfaref` | Input  | Unknown | Power-factor angle reference
-`pref`   | Input  | Unknown | Active-power reference
-`iqcmd`  | Output | Known   | Reactive-current command
-`ipcmd`  | Output | Known   | Active-current command
+Name     | Port   | Description
+---------|--------|------------
+`bus`    | Bus    | Terminal-bus voltage
+`pe`     | Input  | Active-power feedback
+`qgen`   | Input  | Reactive-power feedback
+`qext`   | Input  | Volt/VAr reference
+`pfaref` | Input  | Power-factor angle reference
+`pref`   | Input  | Active-power reference
+`iqcmd`  | Output | Reactive-current command
+`ipcmd`  | Output | Active-current command
 
-`bus` is required; signal ports are optional and must be linked when attached.
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached.
+The bus is required. Signal ports are optional. Link all assigned ports.
 
 ## Model Variables
 
@@ -231,6 +229,18 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+Symbol              | Units  | JSON     | Description                        | Default
+--------------------|--------|----------|------------------------------------|--------
+$I_q^\mathrm{cmd}$  | [p.u.] | `iqcmd`  | Reactive current command           |
+$I_p^\mathrm{cmd}$  | [p.u.] | `ipcmd`  | Active current command             |
+$P_\mathrm{e}$      | [p.u.] | `pe`     | Electrical active power            |
+$Q^\mathrm{gen}$    | [p.u.] | `qgen`   | Electrical reactive power          |
+$Q^\mathrm{ext}$    | [p.u.] | `qext`   | Reactive power or terminal voltage |
+$\phi^\mathrm{ref}$ | [rad]  | `pfaref` | Power factor angle reference       |
+$P^\mathrm{ref}$    | [p.u.] | `pref`   | Active power reference             |
+
 REECB reconstructs a steady operating point. Arbitrary-state restart is unsupported.
 
 ### Input Initialization
@@ -246,20 +256,19 @@ REECB reconstructs a steady operating point. Arbitrary-state restart is unsuppor
 
 ### Internal Initialization
 
-Initialization resolves the steady-state quantities in dependency order; all
-internal derivatives start at zero. Initialize the component-base commands:
+All internal derivatives start at zero. On component base, the current commands are
 $I_p\leftarrow k_\mathrm{base}I_p^\mathrm{cmd}$ and
 $I_q\leftarrow k_\mathrm{base}I_q^\mathrm{cmd}$.
 REECB's `iclamp` helper inverts the smooth CommonMath
 [clamp](../../../../CommonMath.md#clamp) during initialization.
 At a bound, REECB uses an outward offset
 $\delta=-\ln(\text{expm1}(\mu\epsilon_\mathrm{init}/2))/\mu$ to keep the clamp error
-within $\epsilon_\mathrm{init}$; collapsed bounds return the bound.
+within $\epsilon_\mathrm{init}$. Collapsed bounds return the bound.
 
 ```math
 \begin{aligned}
   V_T &\leftarrow \sqrt{V_r^2+V_i^2} \\
-  V^\mathrm{ref} &\leftarrow V_T,\quad \text{if omitted} \\
+  V^\mathrm{ref} &\leftarrow V_T,\quad \text{when Vref0 is unset} \\
   V^\mathrm{meas} &\leftarrow V_T \\
   V_\mathrm{safe}^\mathrm{meas} &\leftarrow \text{max}(V^\mathrm{meas},0.01) \\
   s_\mathrm{dip} &\leftarrow \text{inside}(V_T;\,V_\mathrm{dip},V_\mathrm{up}) \\
@@ -271,7 +280,7 @@ within $\epsilon_\mathrm{init}$; collapsed bounds return the bound.
 \end{aligned}
 ```
 
-The current limits follow from the configured $I^{\max}$:
+The configured $I^{\max}$ sets the current limits.
 
 ```math
 \begin{aligned}
@@ -279,12 +288,6 @@ The current limits follow from the configured $I^{\max}$:
   I_L^\mathrm{cap} &\leftarrow \text{sqrtramp}\big((I^{\max}-h)(I^{\max}+h)\big)
 \end{aligned}
 ```
-
-The operating point is rejected if a current command exceeds its limit, if
-$P^\mathrm{ord}$ lies outside $[P^{\min},P^{\max}]$, if an active Q or V
-limiter cannot reproduce $k_\mathrm{base}Q^\mathrm{gen}$ or $V^\mathrm{meas}$,
-or if the reactive-current injection is incompatible. No limit is changed.
-PowerWorld's default `Modify Limits and Run` would widen them instead.
 
 ```math
 \begin{aligned}
@@ -331,9 +334,6 @@ give
 \end{aligned}
 ```
 
-Invalid or non-equilibrium operating points are rejected before any state,
-latch, or signal is changed.
-
 ### Output Initialization
 
 ```math
@@ -353,8 +353,18 @@ latch, or signal is changed.
 \end{aligned}
 ```
 
-REECB writes the resolved references to attached signal inputs; unattached
-ports retain them as constant inputs.
+REECB writes the references to connected inputs and holds the others constant.
+
+### Initialization Validation
+
+The operating point is rejected if a current command exceeds its limit, if
+$P^\mathrm{ord}$ lies outside $[P^{\min},P^{\max}]$, if an active Q or V
+limiter cannot reproduce $k_\mathrm{base}Q^\mathrm{gen}$ or $V^\mathrm{meas}$,
+or if the reactive-current injection is incompatible. No limit is changed.
+PowerWorld's default `Modify Limits and Run` would widen them instead.
+
+Invalid or non-equilibrium operating points are rejected before any state,
+latch, or signal is changed.
 
 ## Monitors
 

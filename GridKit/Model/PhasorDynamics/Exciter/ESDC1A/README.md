@@ -157,20 +157,17 @@ K_E^{\mathrm{eff}}
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|------
-`bus`   | Bus    | Known   | Terminal bus voltage
-`speed` | Input  | Known   | Machine speed deviation
-`vref`  | Input  | Unknown | Voltage-control reference
-`vs`    | Input  | Known   | Stabilizer input signal
-`vuel`  | Input  | Known   | Under-excitation limiter input
-`efd`   | Output | Known   | Field-voltage output
+Name    | Port   | Description
+--------|--------|------------
+`bus`   | Bus    | Terminal bus voltage
+`speed` | Input  | Machine speed deviation
+`vref`  | Input  | Voltage-control reference
+`vs`    | Input  | Stabilizer input signal
+`vuel`  | Input  | Under-excitation limiter input
+`efd`   | Output | Field-voltage output
 
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached. The
-`efd` output must be assigned. The `speed` input is required when
-$s_{\mathrm{spd}} = 1$; every other signal input is optional. Unattached `speed`,
-`vs`, and `vuel` inputs default to zero.
+The `efd` output is required. Connect `speed` when $s_{\mathrm{spd}}=1$.
+All other signal inputs are optional.
 
 ## Model Variables
 
@@ -307,6 +304,16 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+Symbol             | Units  | JSON    | Description                      | Default
+-------------------|--------|---------|----------------------------------|--------
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`   | Field voltage (machine base)     |
+$\omega$           | [p.u.] | `speed` | Machine speed deviation          | 0.0
+$V_S$              | [p.u.] | `vs`    | Stabilizer voltage               | 0.0
+$V_{\mathrm{uel}}$ | [p.u.] | `vuel`  | Under-excitation limiter voltage | 0.0
+$V_{\mathrm{ref}}$ | [p.u.] | `vref`  | Voltage reference                |
+
 ### Input Initialization
 
 ```math
@@ -365,16 +372,6 @@ inverse smooth [ramp](../../../../CommonMath.md#ramp) $\rho^{-1}$:
 \end{aligned}
 ```
 
-Initialization rejects a non-finite or zero bus-voltage magnitude, a
-non-finite field-voltage seed, non-finite Known signal inputs, a nonpositive
-speed multiplier $1 + s_{\mathrm{spd}}\omega$, $E_{\mathrm{fd}}'<0$ while
-$s_{\mathrm{lim}}=1$, initial $V_R$ outside $[V_R^{\min},V_R^{\max}]$,
-and high-value-gate active
-starts with $s_{\mathrm{uel}} = 0$ and
-$V_{\mathrm{HV}}\le V_{\mathrm{uel}}$.
-
-A rejected initialization leaves states and signals unchanged.
-
 ### Output Initialization
 
 ```math
@@ -392,6 +389,18 @@ A rejected initialization leaves states and signals unchanged.
 ESDC1A writes the resolved voltage-control reference to an attached `vref`
 signal input. If no controller is connected, that value is used as a constant
 reference input.
+
+### Initialization Validation
+
+Initialization rejects a non-finite or zero bus-voltage magnitude, a
+non-finite field-voltage seed, non-finite `speed`, `vs`, or `vuel` inputs, a nonpositive
+speed multiplier $1 + s_{\mathrm{spd}}\omega$, $E_{\mathrm{fd}}'<0$ while
+$s_{\mathrm{lim}}=1$, initial $V_R$ outside $[V_R^{\min},V_R^{\max}]$,
+and high-value-gate active
+starts with $s_{\mathrm{uel}} = 0$ and
+$V_{\mathrm{HV}}\le V_{\mathrm{uel}}$.
+
+A rejected initialization leaves states and signals unchanged.
 
 ## Monitors
 

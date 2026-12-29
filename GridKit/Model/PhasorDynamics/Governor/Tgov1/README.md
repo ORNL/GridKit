@@ -49,11 +49,11 @@ raised to that floor in place, so every equation below uses the raised value:
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|------------
-`speed` | Input  | Known   | Machine speed deviation; optional, defaults to zero
-`pref`  | Input  | Unknown | Governor reference; optional
-`pmech` | Output | Known   | Mechanical-power signal seeded by the machine
+Name    | Port   | Description
+--------|--------|------------
+`speed` | Input  | Optional machine speed deviation
+`pref`  | Input  | Optional governor reference
+`pmech` | Output | Required mechanical power output
 
 ## Model Variables
 
@@ -124,7 +124,18 @@ None.
 
 ## Initialization
 
-The machine provides $P_\mathrm{m}$ on system base:
+### Initial Values
+
+Symbol           | Units  | JSON    | Description             | Default
+-----------------|--------|---------|-------------------------|--------
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
+$\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
+$P_\mathrm{ref}$ | [p.u.] | `pref`  | Governor reference      |
+
+### Internal Initialization
+
+The machine supplies $P_\mathrm{m}$. TGOV1 computes the valve position
+and reference at steady state.
 
 ```math
 \begin{aligned}
@@ -134,6 +145,8 @@ P_\mathrm{ref} &\leftarrow \dfrac{T_\mathrm{rate}}{S_\mathrm{sys}}(\omega+RP_\ma
 \dot P_\mathrm{v},\dot x_\mathrm{turb} &\leftarrow 0
 \end{aligned}
 ```
+
+### Initialization Validation
 
 Initialization rejects $P_\mathrm{v}$ outside the configured valve limits.
 

@@ -84,15 +84,15 @@ characteristic above $V_{L1}$.
 
 ## Model Ports
 
-Name       | Port   | Init    | Description
------------|--------|---------|------
-`bus`      | Bus    | Known   | Terminal bus voltage
-`ipcmd`    | Input  | Unknown | Active-current command input
-`iqcmd`    | Input  | Unknown | Reactive-current command input
-`ir`       | Output | Known   | Terminal-current real-component output
-`ii`       | Output | Known   | Terminal-current imaginary-component output
-`pbranch`  | Output | Known   | Branch active-power output
-`qbranch`  | Output | Known   | Branch reactive-power output
+Name       | Port   | Description
+-----------|--------|------------
+`bus`      | Bus    | Terminal bus voltage
+`ipcmd`    | Input  | Optional active current command
+`iqcmd`    | Input  | Optional reactive current command
+`ir`       | Output | Real terminal current
+`ii`       | Output | Imaginary terminal current
+`pbranch`  | Output | Branch active power
+`qbranch`  | Output | Branch reactive power
 
 ## Model Variables
 
@@ -210,6 +210,18 @@ The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values
 
 ## Initialization
 
+### Initial Values
+
+Symbol             | Units     | JSON         | Description                    | Default
+-------------------|-----------|--------------|--------------------------------|--------
+$I_r$              | [p.u.]    | `ir`         | Real current into the bus      | 0.0
+$I_i$              | [p.u.]    | `ii`         | Imaginary current into the bus | 0.0
+—                  | [boolean] | `in_service` | Service status                 | `true`
+$I_p^\mathrm{cmd}$ | [p.u.]    | `ipcmd`      | Active current command         |
+$I_q^\mathrm{cmd}$ | [p.u.]    | `iqcmd`      | Reactive current command       |
+$P^\mathrm{br}$    | [p.u.]    | `pbranch`    | Branch active power            |
+$Q^\mathrm{br}$    | [p.u.]    | `qbranch`    | Branch reactive power          |
+
 ### Input Initialization
 
 ```math
@@ -219,11 +231,8 @@ The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values
 \end{aligned}
 ```
 
-The state `ir` and `ii` default to zero.
-
 ### Internal Initialization
 
-Initialization requires $V_{A1}\le V_T<V_\mathrm{hv}^{\max}$ and, with LVPL enabled, $I_p\le I_L$.
 All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) defines `iramp`.
 
 ```math
@@ -248,6 +257,10 @@ All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) def
   I_q^\mathrm{cmd} &\leftarrow \dfrac{I_q}{k_\mathrm{base}}
 \end{aligned}
 ```
+
+### Initialization Validation
+
+Initialization requires $V_{A1}\le V_T<V_\mathrm{hv}^{\max}$ and, with LVPL enabled, $I_p\le I_L$.
 
 ## Monitors
 

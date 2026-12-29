@@ -44,12 +44,12 @@ the system frequency base in Hz.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|------------
-`bus`   | Bus    | Known   | Terminal bus voltage
-`pmech` | Input  | Unknown | Mechanical-power input
-`efd`   | Input  | Unknown | Field-voltage input
-`speed` | Output | Known   | Speed-deviation output
+Name    | Port   | Description
+--------|--------|------------
+`bus`   | Bus    | Terminal bus voltage
+`pmech` | Input  | Optional mechanical power input, constant when unconnected
+`efd`   | Input  | Optional field voltage input, constant when unconnected
+`speed` | Output | Machine speed deviation
 
 ## Model Variables
 
@@ -78,12 +78,12 @@ None.
 
 #### Algebraic
 
-Symbol          | Units  | Init    | Description                           | Note
-----------------|--------|---------|---------------------------------------|------
-$V_\mathrm{r}$  | [p.u.] | Known   | Terminal voltage, real component      | Bus input
-$V_\mathrm{i}$  | [p.u.] | Known   | Terminal voltage, imaginary component | Bus input
-$P_\mathrm{m}$  | [p.u.] | Unknown | Mechanical power                      | Optional signal port `pmech`; system base
-$E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Optional signal port `efd`; component base
+Symbol          | Units  | Description                           | Note
+----------------|--------|---------------------------------------|------
+$V_\mathrm{r}$  | [p.u.] | Terminal voltage, real component      | Bus input
+$V_\mathrm{i}$  | [p.u.] | Terminal voltage, imaginary component | Bus input
+$P_\mathrm{m}$  | [p.u.] | Mechanical power                      | Optional signal port `pmech`; system base
+$E_\mathrm{fd}$ | [p.u.] | Field voltage                         | Optional signal port `efd`; component base
 
 ## Model Equations
 
@@ -119,6 +119,17 @@ $E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Opt
 
 ## Initialization
 
+### Initial Values
+
+Symbol          | Units     | JSON         | Description                           | Default
+----------------|-----------|--------------|---------------------------------------|--------
+$I_\mathrm{r}$  | [p.u.]    | `ir`         | Real current into the bus             | 0.0
+$I_\mathrm{i}$  | [p.u.]    | `ii`         | Imaginary current into the bus        | 0.0
+—               | [boolean] | `in_service` | Service status                        | `true`
+$P_\mathrm{m}$  | [p.u.]    | `pmech`      | Mechanical power                      |
+$E_\mathrm{fd}$ | [p.u.]    | `efd`        | Internal transient EMF (machine base) |
+$\omega$        | [p.u.]    | `speed`      | Machine speed deviation               | 0.0
+
 ### Input Initialization
 
 ```math
@@ -129,8 +140,6 @@ $E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Opt
     &\leftarrow \text{state terminal current on system base}
 \end{aligned}
 ```
-
-The state `ir` and `ii` default to zero.
 
 ### Internal Initialization
 
