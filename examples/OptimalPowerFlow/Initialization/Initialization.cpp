@@ -180,6 +180,7 @@ namespace
       if (bus->fixVariable(VR, voltage.Vr) != 0
           || bus->fixVariable(VI, voltage.Vi) != 0)
       {
+        std::cout << "Failed to set system state.\n";
         return 1;
       }
       bus->x().getData()[VR] = voltage.Vr;
