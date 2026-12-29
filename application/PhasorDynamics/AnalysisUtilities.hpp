@@ -13,7 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Constants.hpp>
-#include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -310,6 +310,13 @@ namespace GridKit
       {
         Log::summary() << "No state_file supplied. Using model defaults for initialization "
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
+      }
+
+      const auto monitors = input.find("monitors");
+      if (monitors != input.end() && !applyMonitors(*monitors, data.model_data))
+      {
+        data.output_file.clear();
+        return data;
       }
 
       std::string model_output_file;

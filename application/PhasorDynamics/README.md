@@ -17,6 +17,7 @@
   `consistent_ic_type` | IDA consistent initial condition calculation type; one of { "y", "ya_ydp" } (default: "ya_ydp")
   `events`             | An array of event groups (see [Events](#events) below)
   `output_file`        | Path to output (CSV) file (optional)
+  `monitors`           | [Variables to record](#monitors) (default: case `mon` selections)
   `output_layout`      | Layout of `output_file`; one of { "wide", "long" } (default: "wide"). "long" writes one row per variable and sample. Event times are written twice, before and after the event, so use `sample` rather than `t` to identify a sample. Not supported with `reference_file`
   `reference_file`     | A string containing the name of the case (optional)
   `error_type`         | One of { "relative" (default), "absolute" }
@@ -25,6 +26,25 @@
 
 [^1]: See system model [case format](../../GridKit/Model/PhasorDynamics/INPUT_FORMAT.md)
 [^2]: See [partition format](../../GridKit/Model/PhasorDynamics/Partition/README.md)
+
+## Monitors
+
+In the solver file, `monitors` replaces all `mon` lists in the case file.
+Variable names are case-sensitive, including bus variables such as `Vm`.
+Use `"*"` to set the default for a class. A list for a device ID or bus
+number replaces that default. Use `[]` to skip that device or bus.
+
+```json
+{
+    "monitors": {
+        "Genrou": { "*": ["omega"] },
+        "Gensal": { "*": ["omega"] }
+    }
+}
+```
+
+Omit `monitors` to keep the case file selections. Use `"monitors": {}` to
+record no variables.
 
 ## Events
 
