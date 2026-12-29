@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include <GridKit/Model/Evaluator.hpp>
@@ -65,12 +66,12 @@ namespace GridKit
 
       IdxT nnz() override
       {
-        return 0;
+        return csr_jac_ ? csr_jac_->getNnz() : 0;
       }
 
       bool hasJacobian() override
       {
-        return false;
+        return csr_jac_ != nullptr;
       }
 
       IdxT sizeQuadrature() override
@@ -293,7 +294,7 @@ namespace GridKit
       VectorT fB_;
       VectorT gB_;
 
-      GridKit::LinearAlgebra::CsrMatrix<RealT, IdxT>* csr_jac_;
+      GridKit::LinearAlgebra::CsrMatrix<RealT, IdxT>* csr_jac_{nullptr};
 
       VectorT param_;
       VectorT param_up_;
@@ -497,6 +498,72 @@ namespace GridKit
     class IdaTests
     {
     public:
+      /// IDA retries a positive callback status and stops on a negative one.
+      TestOutcome callbackFailures()
+      {
+        using EvaluatorT = Model::NullEvaluator<ScalarT, IdxT>;
+        using AnalysisManager::Sundials::SundialsException;
+
+        TestStatus success = true;
+
+        const auto checkStatus = [&](auto& model)
+        {
+          Ida<ScalarT, IdxT> ida(&model);
+          ida.configureSimulation();
+          ida.initializeSimulation(0.0, false);
+          model.status  = 1;
+          success      *= ida.runSimulation(1.0) == 0;
+          success      *= ida.getStats().num_nonlinear_convergence_fails_ > 0;
+
+          ida.initializeSimulation(0.0, false);
+          model.status  = -1;
+          success      *= throws<SundialsException>([&]
+                                               { ida.runSimulation(1.0); });
+          success      *= ida.getStats().num_steps_ == 0;
+        };
+
+        struct ResidualFailure : EvaluatorT
+        {
+          int status{};
+
+          int evaluateResidual() override
+          {
+            EvaluatorT::evaluateResidual();
+            return std::exchange(status, 0);
+          }
+        } residual;
+
+        checkStatus(residual);
+
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+        struct JacobianFailure : EvaluatorT
+        {
+          int status{};
+
+          JacobianFailure()
+          {
+            // Supply the exact Jacobian of f = y so only the callback status can fail.
+            using RealT        = typename EvaluatorT::RealT;
+            const IdxT  rows[] = {0, 1};
+            const IdxT  col    = 0;
+            const RealT value  = 1.0;
+            jacobian_.copyDataFrom(rows, &col, &value, memory::HOST, memory::HOST);
+            this->csr_jac_ = &jacobian_;
+          }
+
+          int evaluateJacobian() override
+          {
+            return std::exchange(status, 0);
+          }
+
+          typename EvaluatorT::CsrMatrixT jacobian_{1, 1, 1};
+        } jacobian;
+
+        checkStatus(jacobian);
+#endif
+        return success.report(__func__);
+      }
+
       TestOutcome callback()
       {
         const unsigned n_steps = 100;

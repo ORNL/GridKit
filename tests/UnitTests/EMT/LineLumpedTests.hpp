@@ -115,6 +115,15 @@ namespace GridKit
         success *= inconsistent.allocate() == 0;
         success *= inconsistent.getComponent("LineLumped_L1")->initialize() < 0;
 
+        // With zero series current the AC voltages must match in local phase order.
+        auto series = makeLineData(constant({0.0, 0.0, 0.0}));
+        series.parameters.erase(ParametersT::Yp);
+        series.buses[EMT::LineLumpedBuses::bus2].phases = {2, 1};
+        auto reversed                                   = v1;
+        std::swap(reversed.values[0], reversed.values[1]);
+        success *= initializes(makeLineSystem(v1, reversed, series));
+        success *= !initializes(makeLineSystem(v1, v1, series));
+
         // A current that circulates through both conductors of a phase needs a voltage.
         const auto v  = constant({0.0, 0.0});
         success      *= initializes(makeLineSystem(v, v, makeLineData(constant({0.0, 0.0, 0.0}))));
