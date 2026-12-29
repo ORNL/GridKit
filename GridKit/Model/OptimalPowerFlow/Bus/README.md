@@ -1,7 +1,7 @@
 # Bus
 
 Bus voltage in Cartesian coordinates, power balance, and shunt admittance to
-ground. A port to the bus reads its voltage and contributes to its balance.
+ground. The bus owns the active and reactive power balance equations.
 
 ## Model Parameters
 
@@ -49,12 +49,13 @@ None.
 
 #### Equality
 
-Power balance:
+At bus $b$, the power balance sums the signed injections from all connected
+device terminals $k \in \mathcal{T}_b$. Positive power flows into the bus.
 
 ```math
 \begin{aligned}
-0 &= -G (V_\mathrm{r}^2 + V_\mathrm{i}^2) + \Delta P^\mathrm{bus} \\
-0 &= B (V_\mathrm{r}^2 + V_\mathrm{i}^2) + \Delta Q^\mathrm{bus}
+0 &= -G_b |V_b|^2 + \sum_{k \in \mathcal{T}_b} \Delta P_{bk} \\
+0 &= B_b |V_b|^2 + \sum_{k \in \mathcal{T}_b} \Delta Q_{bk}
 \end{aligned}
 ```
 

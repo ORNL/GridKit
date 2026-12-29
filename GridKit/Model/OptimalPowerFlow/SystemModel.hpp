@@ -15,7 +15,7 @@
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
-#include <GridKit/Model/Signal/SignalSet.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 
 namespace GridKit
 {
@@ -46,7 +46,6 @@ namespace GridKit
       using IndexVectorT = LinearAlgebra::Vector<IdxT, IdxT>;
       using CsrMatrixT   = typename EvaluatorT::CsrMatrixT;
       using BusT         = Bus<ScalarT, IdxT>;
-      using SignalT      = Model::Signal<IdxT>;
       using Block        = typename ComponentT::Block;
       using CooBufferT   = typename ComponentT::CooBuffer;
 
@@ -69,7 +68,8 @@ namespace GridKit
       explicit SystemModel(const SystemModelData<RealT, IdxT>& data);
       explicit SystemModel(std::vector<std::unique_ptr<ComponentT>> components);
 
-      void setSystemBase(RealT va_system_base) override;
+      /// Set the power base of the system and all its components [VA].
+      void setSystemBase(RealT va_system_base);
 
       Model::ConfigurationChecks verify() const override;
 
@@ -92,10 +92,10 @@ namespace GridKit
        * @throw std::out_of_range for an unknown device
        * @throw std::bad_cast for a device of another class
        */
-      template <template <typename, typename> typename ModelT>
-      ModelT<ScalarT, IdxT>* getDevice(const std::string& id)
+      template <template <typename, typename> typename model_type>
+      model_type<ScalarT, IdxT>* getDevice(const std::string& id)
       {
-        return &dynamic_cast<ModelT<ScalarT, IdxT>&>(*devices_.at(id));
+        return &dynamic_cast<model_type<ScalarT, IdxT>&>(*devices_.at(id));
       }
 
     private:
@@ -106,16 +106,16 @@ namespace GridKit
         IndexVectorT                   map_to_csr;
       };
 
-      template <typename ModelT>
-      ModelT* addComponent(std::unique_ptr<ModelT> component);
+      template <typename model_type>
+      model_type* addComponent(std::unique_ptr<model_type> component);
 
       void addBus(const BusData<RealT, IdxT>& data);
 
-      template <typename ModelT, typename DataT>
-      void addDevice(const DataT& data);
+      template <typename model_type, typename data_type>
+      void addDevice(const data_type& data);
 
-      template <typename DataT>
-      void connectSignals(const DataT& data);
+      template <typename data_type>
+      void addSignalOutputs(const data_type& data);
 
       int compose();
       int bind(ComponentT& component);
@@ -134,7 +134,7 @@ namespace GridKit
       std::map<std::string, ComponentT*> devices_;
 
       /// Signals by number, each a variable of the device that outputs it
-      Model::SignalSet<IdxT> signals_;
+      Signals::SignalConnectorSet<ScalarT, IdxT> signal_connectors_;
 
       Assembly jacobian_assembly_;
       Assembly hessian_assembly_;

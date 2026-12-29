@@ -5,8 +5,10 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 
+#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/GeneratorData.hpp>
 
@@ -19,13 +21,6 @@ namespace GridKit
     {
       P, ///< \f$P\f$ Active power into the bus [p.u.]
       Q, ///< \f$Q\f$ Reactive power into the bus [p.u.]
-    };
-
-    /// External variables of a `Generator`, the voltage of its bus
-    enum class GeneratorExternalVariables : size_t
-    {
-      VR, ///< \f$V_\mathrm{r}\f$ Real voltage [p.u.]
-      VI, ///< \f$V_\mathrm{i}\f$ Imaginary voltage [p.u.]
     };
 
     /// External constraint contributions of a `Generator`, the power into its bus
@@ -47,6 +42,7 @@ namespace GridKit
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
       using ModelDataT = GeneratorData<RealT, IdxT>;
+      using BusT       = Bus<scalar_type, index_type>;
 
       using ComponentT::x_;
       using ComponentT::x_lower_;
@@ -54,11 +50,13 @@ namespace GridKit
 
     public:
       using InternalVariablesT   = GeneratorInternalVariables;
-      using ExternalVariablesT   = GeneratorExternalVariables;
+      using ExternalVariablesT   = Utilities::EmptyEnum;
       using InternalConstraintsT = Utilities::EmptyEnum;
       using ExternalConstraintsT = GeneratorExternalConstraints;
-      using BusesT               = GeneratorBuses;
-      using SignalInputsT        = GeneratorSignalInputs;
+
+      static constexpr std::array<IdxT, Utilities::enum_size<GeneratorPorts>()> NUM_PORT_VARIABLES{0};
+      static constexpr std::array<IdxT, Utilities::enum_size<GeneratorPorts>()> NUM_PORT_CONSTRAINTS{
+          BusT::NUM_SHARED_CONSTRAINTS};
 
       explicit Generator(const ModelDataT& data);
 

@@ -5,9 +5,11 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 
 #include <GridKit/Model/OptimalPowerFlow/Branch/BranchData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 
 namespace GridKit
@@ -48,6 +50,7 @@ namespace GridKit
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
       using ModelDataT = BranchData<RealT, IdxT>;
+      using BusT       = Bus<scalar_type, index_type>;
 
       using ComponentT::g_upper_;
       using ComponentT::tag_;
@@ -57,8 +60,13 @@ namespace GridKit
       using ExternalVariablesT   = BranchExternalVariables;
       using InternalConstraintsT = BranchInternalConstraints;
       using ExternalConstraintsT = BranchExternalConstraints;
-      using BusesT               = BranchBuses;
-      using SignalInputsT        = BranchSignalInputs;
+
+      static constexpr std::array<IdxT, Utilities::enum_size<BranchPorts>()> NUM_PORT_VARIABLES{
+          BusT::NUM_SHARED_VARIABLES,
+          BusT::NUM_SHARED_VARIABLES};
+      static constexpr std::array<IdxT, Utilities::enum_size<BranchPorts>()> NUM_PORT_CONSTRAINTS{
+          BusT::NUM_SHARED_CONSTRAINTS,
+          BusT::NUM_SHARED_CONSTRAINTS};
 
       explicit Branch(const ModelDataT& data);
 

@@ -100,14 +100,12 @@ P_2^2 + Q_2^2 &\le (S^{\max})^2
 
 ### External Constraints
 
-Power injection terms that enter the power balance of each bus:
+At each end $j \in \{1,2\}$, terminal $k_j$ contributes to the power balance at bus $b_j$.
 
 ```math
 \begin{aligned}
-\Delta P_1^\mathrm{bus} &\mathrel{+}= P_1 \\
-\Delta Q_1^\mathrm{bus} &\mathrel{+}= Q_1 \\
-\Delta P_2^\mathrm{bus} &\mathrel{+}= P_2 \\
-\Delta Q_2^\mathrm{bus} &\mathrel{+}= Q_2
+\Delta P_{b_j k_j} &= P_j \\
+\Delta Q_{b_j k_j} &= Q_j
 \end{aligned}
 ```
 

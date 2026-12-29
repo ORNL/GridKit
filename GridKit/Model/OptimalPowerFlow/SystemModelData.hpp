@@ -30,7 +30,6 @@ namespace GridKit
       using BranchDataT    = BranchData<RealT, IdxT>;
       using GeneratorDataT = GeneratorData<RealT, IdxT>;
       using LoadDataT      = LoadData<RealT, IdxT>;
-      using GenrouDataT    = PhasorSteadyState::GenrouData<RealT, IdxT>;
 
       RealT va_base{100.0e6}; ///< System power base in VA
 
@@ -38,7 +37,8 @@ namespace GridKit
       std::vector<BranchDataT>    branch;
       std::vector<GeneratorDataT> generator;
       std::vector<LoadDataT>      load;
-      std::vector<GenrouDataT>    genrou;
+
+      std::vector<PhasorSteadyState::GenrouData<RealT, IdxT>> genrou;
     };
 
     /**

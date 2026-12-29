@@ -30,7 +30,7 @@ namespace GridKit
       };
 
       /// Buses of a round-rotor machine
-      enum class GenrouBuses : size_t
+      enum class GenrouPorts : size_t
       {
         bus, ///< Terminal bus
       };
@@ -53,7 +53,7 @@ namespace GridKit
       using GenrouData = ComponentData<real_type,
                                        index_type,
                                        GenrouParameters,
-                                       GenrouBuses,
+                                       GenrouPorts,
                                        GenrouSignalInputs,
                                        GenrouSignalOutputs>;
     } // namespace PhasorSteadyState

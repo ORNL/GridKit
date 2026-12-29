@@ -13,26 +13,31 @@ within the component limits.
 \end{aligned}
 ```
 
-The objective and each constraint sum component contributions, and an equality
-has $g_l = g_u = 0$. Every island needs a reference bus, which the system does
+The objective is the sum of the component contributions $f(x) = \sum_k f_k(x)$.
+An equality has $g_l = g_u = 0$. Every island needs a reference bus, which the system does
 not check. Cartesian voltages make a solution a starting point for phasor
 dynamics.
 
 ## Components
 
-A component owns blocks of the variables and constraints. As in
-PhasorDynamics, a device has buses, signal inputs, and signal outputs:
+A component owns blocks of internal variables and constraints. As in
+PhasorDynamics, it can connect to buses, signal inputs, and signal outputs.
 
-- At a bus it reads the voltage and adds its power to the balance.
-- A signal output is one of its variables. A signal input reads the output with
-  the same number, or a variable of the system when it is open. Signals carry
-  values only, through `Model::Signal`.
+- Each port declares how many variables it reads and how many coupling terms
+  it contributes. For example, a generator contributes active and reactive
+  power to its bus balance equations without reading the bus voltage.
+- [Signal ports](../Signals/README.md) connect one output to any number of
+  inputs. They share the same optimization variable and add no constraints.
+  Each open input gets its own variable, which can be fixed through its bounds.
 
 `tagInequality()` marks each constraint as an inequality or an equality, as
 `tagDifferentiable()` marks the variables in PhasorDynamics. `allocate()`
-composes the system and builds the sparsity patterns, and `initialize()` sets
-the bounds and the flat start. Enzyme differentiates the components for the
-gradient, the constraint Jacobian, and the Hessian of
+composes the system and builds the sparsity patterns. `initialize()` sets
+the bounds and default values. Before solving, an application can set its
+starting point in `x()` and fix variables with `fixVariable()`.
+
+Enzyme differentiates the components for the gradient, the constraint
+Jacobian, and the Hessian of
 $\sigma f + \lambda^T g$ at the multipliers `lambda()`.
 
 ## Data

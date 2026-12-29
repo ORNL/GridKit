@@ -48,6 +48,7 @@
 - Added `monitors` to the PhasorDynamics solver file to select variables by class, device ID, or bus number.
 - Removed the `monitors` section and the `mon` lists from the PhasorDynamics case format in favor of the solver `output_file`, now relative to the solver file, and the solver `monitors`.
 - Added a steady-state model of `Genrou` to `OptimalPowerFlow`. The `Initialization` example writes a PhasorDynamics state file from a bus voltage and each `LoadZIP`'s power.
+- Replaced `OptimalPowerFlow::SystemModel::getGenerator(id)` with `getDevice<Generator>(id)`. Include the header of the requested device.
 
 ## v0.2
 

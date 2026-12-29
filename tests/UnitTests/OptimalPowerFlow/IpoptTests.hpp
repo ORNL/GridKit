@@ -106,7 +106,10 @@ namespace GridKit
           return -system.getBus(number)->lambda().getData()[P];
         };
         const auto marginalCost = [&system](const char* id, RealT c1)
-        { return c1 + TWO<RealT> * SystemTestData::C2 * system.getDevice<OPF::Generator>(id)->P(); };
+        {
+          const RealT p = system.getDevice<OPF::Generator>(id)->P();
+          return c1 + TWO<RealT> * SystemTestData::C2 * p;
+        };
 
         success *= isEqual(price(1), marginalCost("gen_1", SystemTestData::C1_GEN_1), kTol);
         success *= isEqual(price(3), marginalCost("gen_3", SystemTestData::C1_GEN_3), kTol);

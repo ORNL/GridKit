@@ -16,7 +16,7 @@ if(GRIDKIT_ENABLE_ENZYME)
       INTERFACE
       GridKit::sparse_matrix
       INTERFACE
-      GridKit::signal
+      GridKit::signals_core
       INTERFACE
       GridKit::utilities_logger)
 
@@ -27,9 +27,11 @@ if(GRIDKIT_ENABLE_ENZYME)
     LINK_LIBRARIES PUBLIC GridKit::optimal_power_flow_core
     INCLUDE_DIRECTORIES PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
-  target_link_libraries(optimal_power_flow_components INTERFACE GridKit::optimal_power_flow_core)
-  target_link_libraries(optimal_power_flow_components_dependency_tracking
-                        INTERFACE GridKit::optimal_power_flow_core)
+  target_link_libraries(optimal_power_flow_components INTERFACE GridKit::optimal_power_flow_core
+                                                                GridKit::signals)
+  target_link_libraries(
+    optimal_power_flow_components_dependency_tracking
+    INTERFACE GridKit::optimal_power_flow_core GridKit::signals_dependency_tracking)
 
   add_subdirectory(Branch)
   add_subdirectory(Bus)

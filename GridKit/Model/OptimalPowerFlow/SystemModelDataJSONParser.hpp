@@ -69,33 +69,42 @@ namespace GridKit
     }
 
     /// Bus or signal number at each port of `device`
-    template <typename RealT, typename IdxT, typename... EnumsT>
-    void readPorts(const json& ports, ComponentData<RealT, IdxT, EnumsT...>& device)
+    template <typename data_type>
+    void readPorts(const json& ports, data_type& device)
     {
-      using DataT = ComponentData<RealT, IdxT, EnumsT...>;
-
       for (const auto& [key, value] : ports.items())
       {
-        if (const auto input = Utilities::enum_cast<typename DataT::SignalInputs>(key))
+        if (const auto input =
+                Utilities::enum_cast<typename data_type::SignalInputs>(key))
         {
           value.get_to(device.signal_inputs[*input]);
         }
-        else if (const auto output = Utilities::enum_cast<typename DataT::SignalOutputs>(key))
+        else if (const auto output =
+                     Utilities::enum_cast<typename data_type::SignalOutputs>(key))
         {
           value.get_to(device.signal_outputs[*output]);
         }
         else
         {
-          value.get_to(device.buses[enumKey<typename DataT::Buses>(key, "port", device.id)]);
+          const auto port = enumKey<typename data_type::Ports>(key, "port", device.id);
+          value.get_to(device.ports[port]);
         }
       }
     }
 
-    template <typename RealT, typename IdxT, typename Parameters, typename... PortsT>
-    void from_json(const json& j, ComponentData<RealT, IdxT, Parameters, PortsT...>& device)
+    template <typename real_type,
+              typename index_type,
+              typename parameters_type,
+              typename... ports_type>
+    void from_json(const json&                   j,
+                   ComponentData<real_type,
+                                 index_type,
+                                 parameters_type,
+                                 ports_type...>& device)
     {
       j.at("id").get_to(device.id);
-      device.parameters = readParameters<Parameters, RealT, IdxT>(j.at("params"), device.id);
+      device.parameters = readParameters<parameters_type, real_type, index_type>(
+          j.at("params"), device.id);
       readPorts(j.at("ports"), device);
     }
 

@@ -8,9 +8,10 @@
 #include <array>
 #include <cstddef>
 
+#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/GenrouData.hpp>
-#include <GridKit/Model/Signal/Signal.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 
 namespace GridKit
 {
@@ -56,68 +57,99 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Genrou final : public Component<scalar_type, index_type>
       {
-        using ComponentT = Component<scalar_type, index_type>;
-        using ScalarT    = scalar_type;
-        using IdxT       = index_type;
-        using RealT      = typename ComponentT::RealT;
-        using ModelDataT = GenrouData<RealT, IdxT>;
-        using SignalT    = Model::Signal<index_type>;
+        using ComponentT   = Component<scalar_type, index_type>;
+        using ScalarT      = scalar_type;
+        using IdxT         = index_type;
+        using RealT        = typename ComponentT::RealT;
+        using ModelDataT   = GenrouData<RealT, IdxT>;
+        using BusT         = Bus<ScalarT, IdxT>;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
 
       public:
         using InternalVariablesT   = GenrouInternalVariables;
         using ExternalVariablesT   = GenrouExternalVariables;
         using InternalConstraintsT = GenrouInternalConstraints;
         using ExternalConstraintsT = GenrouExternalConstraints;
-        using BusesT               = GenrouBuses;
-        using SignalInputsT        = GenrouSignalInputs;
+        using SignalInputPortsT    = typename ModelDataT::SignalInputs;
 
-        /// Internal variable of each signal output
-        static constexpr std::array<InternalVariablesT, Utilities::enum_size<GenrouSignalOutputs>()> SIGNAL_OUTPUTS{
-            InternalVariablesT::OMEGA};
+        static constexpr std::array<IdxT, Utilities::enum_size<GenrouPorts>()>
+            NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES};
+        static constexpr std::array<IdxT, Utilities::enum_size<GenrouPorts>()>
+            NUM_PORT_CONSTRAINTS{BusT::NUM_SHARED_CONSTRAINTS};
 
         explicit Genrou(const ModelDataT& data);
 
         Model::ConfigurationChecks verify() const override;
+        int                        allocate() override;
         int                        initialize() override;
 
         int evaluateGradient() override;
         int evaluateJacobian() override;
         int evaluateHessian(RealT sigma) override;
 
-        [[gnu::always_inline]] ScalarT objective(const ScalarT* x, const ScalarT* external) const override;
-        [[gnu::always_inline]] void    internalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const override;
-        [[gnu::always_inline]] void    externalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const override;
+        [[gnu::always_inline]] ScalarT objective(
+            const ScalarT* x,
+            const ScalarT* external) const override;
+        [[gnu::always_inline]] void internalConstraints(const ScalarT* x,
+                                                        const ScalarT* external,
+                                                        ScalarT*       g) const override;
+        [[gnu::always_inline]] void externalConstraints(const ScalarT* x,
+                                                        const ScalarT* external,
+                                                        ScalarT*       g) const override;
 
-        /// Signal that the machine reads
-        SignalT signal(GenrouSignalInputs input) const
+        SignalPortsT& getPorts()
         {
-          return this->inputSignal(static_cast<IdxT>(input));
+          return signal_ports_;
         }
 
-        /// Signal that the machine is the source of
-        SignalT signal(GenrouSignalOutputs output) const
+        /**
+         * @param[in] input Machine signal input.
+         * @pre The system has been allocated.
+         * @return System column of the source, or of the open input.
+         */
+        IdxT signalIndex(GenrouSignalInputs input) const
         {
-          return this->internalSignal(static_cast<IdxT>(SIGNAL_OUTPUTS[static_cast<size_t>(output)]));
+          return this->inputIndex(static_cast<IdxT>(input));
+        }
+
+        /**
+         * @param[in] output Machine signal output.
+         * @pre The system has been allocated.
+         * @return System column of the internal variable exposed by the output.
+         */
+        IdxT signalIndex(GenrouSignalOutputs output) const
+        {
+          const auto variable = SIGNAL_OUTPUTS[static_cast<size_t>(output)];
+          return this->variableIndex(static_cast<IdxT>(variable));
         }
 
         /// Active power into the bus after evaluateConstraints() [p.u.]
         const ScalarT& P() const
         {
-          return this->externalConstraint(static_cast<IdxT>(GenrouExternalConstraints::DP));
+          return this->externalConstraint(
+              static_cast<IdxT>(GenrouExternalConstraints::DP));
         }
 
         /// Reactive power into the bus after evaluateConstraints() [p.u.]
         const ScalarT& Q() const
         {
-          return this->externalConstraint(static_cast<IdxT>(GenrouExternalConstraints::DQ));
+          return this->externalConstraint(
+              static_cast<IdxT>(GenrouExternalConstraints::DQ));
         }
 
       private:
+        /// Internal variable of each signal output
+        static constexpr std::array<InternalVariablesT,
+                                    Utilities::enum_size<GenrouSignalOutputs>()>
+            SIGNAL_OUTPUTS{InternalVariablesT::OMEGA};
+
         void initializeParameters(const ModelDataT& data);
         void setDerivedParameters();
 
         /// Flux of the `S12` saturation factor [p.u.]
         static constexpr RealT S12_FLUX{1.2};
+
+        SignalPortsT signal_ports_;
 
         RealT Ra_{0.0};
         RealT Xd_{2.1};

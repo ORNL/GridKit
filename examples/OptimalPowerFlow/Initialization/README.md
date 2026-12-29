@@ -1,10 +1,10 @@
 # Initialization
 
 `Initialization` writes the complete initial state of a PhasorDynamics case from
-its slack voltage and load power. It fixes the supplied voltages and signal
-inputs of the
+its slack voltage and load power. It starts the
 [steady-state model](../../../GridKit/Model/OptimalPowerFlow/PhasorSteadyState/README.md)
-and solves for the others. The input requires `Vr` and `Vi` for at least one bus
+at the supplied voltages and signal inputs and holds them fixed during the
+solve. The input requires `Vr` and `Vi` for at least one bus
 and `p` and `q` for each `LoadZIP`. The output gives each load's terminal current
 as `ir` and `ii`.
 
@@ -13,8 +13,11 @@ input state, 0.9 and 1.1 p.u. by default.
 
 ## TwoBusZipLoad
 
-A machine at bus 0 supplies a load at bus 1. The load's power is negative
-because the input specifies power into the bus.
+![TwoBusZipLoad one-line diagram](figures/TwoBusZipLoad.png)
+
+One `Genrou` at bus 0 supplies one `LoadZIP` at bus 1 through a lossless
+`Branch`. The load's power is negative because the input specifies power
+into the bus.
 
 ```json
 "buses": {
@@ -34,7 +37,8 @@ cd /path/to/install/share/gridkit/examples/OptimalPowerFlow/Initialization
 /path/to/install/bin/DynamicSimulation TwoBusZipLoad.solver.json
 ```
 
-The machine is at rest until the fault at bus 1 from 1.0 s to 1.1 s. It has no
-governor, so its speed does not return.
+The machine runs at synchronous speed until the fault at bus 1 from 1.0 s
+to 1.1 s. The plot shows the speed deviation, `speed` minus 1 p.u. With no
+governor, the machine remains above synchronous speed through the end of the run.
 
 ![Machine speed deviation](figures/TwoBusZipLoad.omega.png)

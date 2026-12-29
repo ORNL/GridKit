@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <type_traits>
 
+#include <GridKit/Model/OptimalPowerFlow/ComponentData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
 
 namespace GridKit
@@ -11,7 +13,115 @@ namespace GridKit
   {
     namespace OPF = GridKit::OptimalPowerFlow;
 
-    /// One internal variable, equality, and inequality, coupled to one bus and one signal
+    /// A governor that reads speed and supplies mechanical power without a bus port.
+    class TestGovernor final : public OPF::Component<double, size_t>
+    {
+    public:
+      enum class Inputs : size_t
+      {
+        speed,
+      };
+
+      enum class Outputs : size_t
+      {
+        pmech,
+      };
+
+      using DataT                = OPF::ComponentData<double,
+                                                      size_t,
+                                                      Utilities::EmptyEnum,
+                                                      Utilities::EmptyEnum,
+                                                      Inputs,
+                                                      Outputs>;
+      using InternalVariablesT   = Outputs;
+      using ExternalVariablesT   = Inputs;
+      using InternalConstraintsT = Outputs;
+      using ExternalConstraintsT = Utilities::EmptyEnum;
+      using SignalInputPortsT    = Inputs;
+
+      static constexpr std::array<size_t, 0> NUM_PORT_VARIABLES{};
+      static constexpr std::array<size_t, 0> NUM_PORT_CONSTRAINTS{};
+
+      explicit TestGovernor(const DataT& data)
+        : Component(std::type_identity<TestGovernor>{}, data.id)
+      {
+        setSignalInputs(signal_ports_);
+      }
+
+      Signals::SignalPorts<double, DataT>& getPorts()
+      {
+        return signal_ports_;
+      }
+
+      Model::ConfigurationChecks verify() const override
+      {
+        return {};
+      }
+
+      int allocate() override
+      {
+        linkOutput(signal_ports_.out[Outputs::pmech], 0);
+        return 0;
+      }
+
+      int evaluateJacobian() override;
+
+      [[gnu::always_inline]] void internalConstraints(const double* x,
+                                                      const double* external,
+                                                      double*       g) const override
+      {
+        g[0] = x[0] + 2.0 * external[0] - 1.0;
+      }
+
+    private:
+      Signals::SignalPorts<double, DataT> signal_ports_;
+    };
+
+    /// Two variables and two equality constraints for other components to read and add to
+    class EqualityOwner final : public OPF::Component<double, size_t>
+    {
+      using RealT = double;
+      using IdxT  = size_t;
+
+    public:
+      enum class Variables : size_t
+      {
+        A,
+        B,
+      };
+
+      enum class Constraints : size_t
+      {
+        A,
+        B,
+      };
+
+      using InternalVariablesT   = Variables;
+      using ExternalVariablesT   = Utilities::EmptyEnum;
+      using InternalConstraintsT = Constraints;
+      using ExternalConstraintsT = Utilities::EmptyEnum;
+
+      static constexpr std::array<IdxT, 0> NUM_PORT_VARIABLES{};
+      static constexpr std::array<IdxT, 0> NUM_PORT_CONSTRAINTS{};
+
+      EqualityOwner()
+        : Component(std::type_identity<EqualityOwner>{}, "owner")
+      {
+      }
+
+      Model::ConfigurationChecks verify() const override
+      {
+        return {};
+      }
+
+      void internalConstraints(const RealT*, const RealT*, RealT* g) const override
+      {
+        g[0] = 10.0;
+        g[1] = -10.0;
+      }
+    };
+
+    /// One internal variable, equality, and inequality, coupled to an owner at three ports
     class CoupledComponent final : public OPF::Component<double, size_t>
     {
       using RealT = double;
@@ -25,9 +135,8 @@ namespace GridKit
 
       enum class ExternalVariables : size_t
       {
-        VR,
-        VI,
-        S,
+        Y, ///< Read at port 0
+        Z, ///< Read at port 1
       };
 
       enum class InternalConstraints : size_t
@@ -38,26 +147,17 @@ namespace GridKit
 
       enum class ExternalConstraints : size_t
       {
-        DP,
-        DQ,
-      };
-
-      enum class Buses : size_t
-      {
-        bus,
-      };
-
-      enum class SignalInputs : size_t
-      {
-        signal,
+        C0, ///< Added at port 0
+        C2, ///< Added at port 2
       };
 
       using InternalVariablesT   = InternalVariables;
       using ExternalVariablesT   = ExternalVariables;
       using InternalConstraintsT = InternalConstraints;
       using ExternalConstraintsT = ExternalConstraints;
-      using BusesT               = Buses;
-      using SignalInputsT        = SignalInputs;
+
+      static constexpr std::array<IdxT, 3> NUM_PORT_VARIABLES{1, 1, 0};
+      static constexpr std::array<IdxT, 3> NUM_PORT_CONSTRAINTS{1, 0, 1};
 
       CoupledComponent()
         : Component(std::type_identity<CoupledComponent>{}, "coupled")
@@ -82,19 +182,19 @@ namespace GridKit
 
       [[gnu::always_inline]] RealT objective(const RealT* x, const RealT* external) const override
       {
-        return 0.5 * x[0] * x[0] + external[0] * external[2];
+        return 0.5 * x[0] * x[0] + external[0] * external[1];
       }
 
       [[gnu::always_inline]] void internalConstraints(const RealT* x, const RealT* external, RealT* g) const override
       {
         g[0] = x[0] * external[0];
-        g[1] = x[0] * x[0] + external[0] * external[2];
+        g[1] = x[0] * x[0] + external[0] * external[1];
       }
 
       [[gnu::always_inline]] void externalConstraints(const RealT* x, const RealT* external, RealT* g) const override
       {
-        g[0] = external[0] * external[2];
-        g[1] = x[0] * external[2];
+        g[0] = external[0] * external[1];
+        g[1] = x[0] * external[1];
       }
     };
   } // namespace Testing

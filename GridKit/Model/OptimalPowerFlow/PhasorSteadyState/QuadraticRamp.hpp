@@ -16,10 +16,6 @@ namespace GridKit
   {
     namespace PhasorSteadyState
     {
-      /// Argument beyond which `tanh` is one in double precision
-      template <typename RealT>
-      inline constexpr RealT TANH_SATURATED = 20.0;
-
       /**
        * @brief Quadratic ramp of CommonMath for a Hessian by Enzyme
        *
@@ -30,13 +26,19 @@ namespace GridKit
        * @param[in] x - input signal
        * @return value of the quadratic ramp
        */
-      template <typename ScalarT>
-      [[gnu::always_inline]] inline ScalarT qramp(const ScalarT x)
+      template <typename scalar_type>
+      [[gnu::always_inline]] inline scalar_type qramp(const scalar_type x)
       {
-        using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+        using ScalarT = scalar_type;
+        using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
-        const ScalarT argument    = HALF<RealT> * Math::MU<RealT> * x;
-        const ScalarT bounded     = HALF<RealT> * (std::abs(argument + TANH_SATURATED<RealT>) - std::abs(argument - TANH_SATURATED<RealT>));
+        // Beyond this argument tanh is one in double precision.
+        constexpr RealT TANH_SATURATED{20.0};
+
+        const ScalarT argument = HALF<RealT> * Math::MU<RealT> * x;
+        const ScalarT bounded  = HALF<RealT>
+                                * (std::abs(argument + TANH_SATURATED)
+                                   - std::abs(argument - TANH_SATURATED));
         const ScalarT half_square = HALF<RealT> * x * x;
         return half_square + half_square * std::tanh(bounded);
       }

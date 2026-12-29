@@ -1,0 +1,34 @@
+\documentclass[tikz,border=7pt]{standalone}
+\usetikzlibrary{arrows.meta}
+
+% Line and equipment colors
+\definecolor{network}{RGB}{36,52,69}
+\definecolor{equipment}{RGB}{0,114,178}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily\small, text=network, draw=network, line width=0.85pt,
+    bus/.style={line width=2.3pt},
+    name/.style={font=\sffamily\bfseries\small},
+    rating/.style={font=\sffamily\footnotesize}]
+
+  % Generator, transmission line and load
+  \draw[equipment] (0,0) circle (0.34);
+  \draw[equipment] (-0.22,0) sin (-0.11,0.11) cos (0,0)
+                              sin (0.11,-0.11) cos (0.22,0);
+  \draw (0.34,0) -- (6,0);
+  \draw[equipment, -{Triangle[length=3mm,width=3mm]}] (6,0) -- (7.85,0);
+  \node[name] at (0,0.68) {Genrou};
+  \node[rating] at (0,-0.68) {DV1};
+  \node[name] at (3.9,0.68) {BR1};
+  \node[rating] at (3.9,-0.68) {$X=0.1$ p.u.};
+  \node[name] at (7.8,0.68) {LoadZIP};
+  \node[rating] at (7.8,-0.68) {LD1};
+
+  \foreach \x/\busid in {1.8/0,6/1}{
+    \draw[bus] (\x,-0.36) -- (\x,0.36);
+    \node[name] at (\x,0.68) {Bus \busid};
+    \node[rating] at (\x,-0.68) {115 kV};
+  }
+\end{tikzpicture}
+\end{document}

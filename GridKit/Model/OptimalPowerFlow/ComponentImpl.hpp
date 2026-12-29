@@ -3,7 +3,7 @@
  * @brief Definition of `Component`, included by model translation units.
  *
  * A component evaluates on a local copy. `gather` copies its own variables,
- * the voltage at each bus, then each signal input into one fixed-size array,
+ * the variables at each port and the signal inputs into one fixed-size array,
  * the model evaluates there, and the scatter functions add the results back
  * into the system vectors.
  *
@@ -14,11 +14,12 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <new>
 #include <numeric>
 #include <utility>
 
-#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 
 namespace GridKit
@@ -30,10 +31,13 @@ namespace GridKit
     Component<scalar_type, index_type>::Component(std::type_identity<ModelT>, std::string id)
       : id_(std::move(id)),
         size_(internalSize<ModelT>()),
-        bus_ports_(Utilities::enum_size<typename ModelT::BusesT>(), nullptr),
-        signal_inputs_(Utilities::enum_size<typename ModelT::SignalInputsT>())
+        signal_inputs_(Utilities::enum_size<typename ModelT::SignalInputPortsT>())
     {
       tag_.assign(size_.constraints, false);
+      for (IdxT port = 0; port < ModelT::NUM_PORT_VARIABLES.size(); ++port)
+      {
+        ports_.push_back({{ModelT::NUM_PORT_VARIABLES[port], ModelT::NUM_PORT_CONSTRAINTS[port]}});
+      }
 
       constexpr Block local = localSize<ModelT>();
       if (local_x_.resize(local.variables) != 0
@@ -46,29 +50,52 @@ namespace GridKit
         Log::error() << id_ << ": failed to allocate the local buffers\n";
         throw std::bad_alloc{};
       }
+      const std::span columns(variable_indices_.getData(), local.variables);
+      signal_indices_ = columns.last(signal_inputs_.size());
     }
 
     template <typename scalar_type, typename index_type>
-    int Component<scalar_type, index_type>::connect(IdxT port, const BusT& bus)
+    int Component<scalar_type, index_type>::connect(IdxT port, Component& component, const Block& offset)
     {
-      if (system_ || port >= bus_ports_.size())
+      if (system_ || port >= ports_.size())
       {
         return 1;
       }
 
-      bus_ports_[port] = &bus;
+      const Block& size      = ports_[port].size;
+      const Block& available = component.size_;
+      if (offset.variables > available.variables
+          || size.variables > available.variables - offset.variables
+          || offset.constraints > available.constraints
+          || size.constraints > available.constraints - offset.constraints)
+      {
+        return 1;
+      }
+
+      ports_[port].component = &component;
+      ports_[port].offset    = offset;
       return 0;
     }
 
     template <typename scalar_type, typename index_type>
-    int Component<scalar_type, index_type>::connect(IdxT input, const SignalT& signal)
+    int Component<scalar_type, index_type>::fixVariable(IdxT index, RealT value)
     {
-      if (system_ || input >= signal_inputs_.size() || signal.size() != 1)
+      if (index >= x_lower_.getSize())
       {
+        Log::error() << id_ << ": invalid variable index " << index << '\n';
         return 1;
       }
 
-      signal_inputs_[input] = signal;
+      auto& lower = x_lower_.getData()[index];
+      auto& upper = x_upper_.getData()[index];
+      if (!std::isfinite(value) || value < lower || value > upper)
+      {
+        Log::error() << id_ << ": cannot fix variable " << index << " at "
+                     << value << " within [" << lower << ", " << upper << "]\n";
+        return 1;
+      }
+
+      lower = upper = value;
       return 0;
     }
 
@@ -128,17 +155,42 @@ namespace GridKit
       std::iota(rows, rows + size_.constraints, offset_.constraints);
       columns += size_.variables;
       rows    += size_.constraints;
-      for (const BusT* bus : bus_ports_)
+      for (const Port& port : ports_)
       {
-        std::iota(columns, columns + NUM_BUS_VARIABLES, bus->voltage().variableIndex());
-        std::iota(rows, rows + NUM_BUS_CONSTRAINTS, bus->balance());
-        columns += NUM_BUS_VARIABLES;
-        rows    += NUM_BUS_CONSTRAINTS;
+        std::iota(columns, columns + port.size.variables, port.component->offset_.variables + port.offset.variables);
+        std::iota(rows, rows + port.size.constraints, port.component->offset_.constraints + port.offset.constraints);
+        columns += port.size.variables;
+        rows    += port.size.constraints;
       }
-      for (const auto& signal : signal_inputs_)
+    }
+
+    /// Connected inputs share their source's column. Each open input has its own.
+    template <typename scalar_type, typename index_type>
+    int Component<scalar_type, index_type>::setSignalIndices(IdxT& next_open)
+    {
+      for (IdxT i = 0; i < signal_inputs_.size(); ++i)
       {
-        *columns++ = signal->variableIndex();
+        const auto& inlet = *signal_inputs_[i];
+        if (!inlet.connected())
+        {
+          signal_indices_[i] = next_open++;
+          continue;
+        }
+        if (!inlet.linked())
+        {
+          Log::error() << id_ << ": signal input has no linked source\n";
+          return 1;
+        }
+        const IdxT column = inlet.signalVariableIndex();
+        if (column >= system_->x_.getSize()
+            || &inlet.readSignal() != system_->x_.getData() + column)
+        {
+          Log::error() << id_ << ": signal source must belong to this system\n";
+          return 1;
+        }
+        signal_indices_[i] = column;
       }
+      return 0;
     }
 
     /// Add the local gradient to the system gradient

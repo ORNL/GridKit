@@ -34,6 +34,14 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
+    int Bus<scalar_type, index_type>::allocate()
+    {
+      // Keep the voltage nonzero while building the derivative matrices.
+      x_.getData()[static_cast<IdxT>(BusInternalVariables::VR)] = ONE<RealT>;
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::tagInequality()
     {
       const auto P   = static_cast<size_t>(BusInternalConstraints::P);
@@ -49,15 +57,17 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::initialize()
     {
+      const auto VR  = static_cast<size_t>(BusInternalVariables::VR);
       const auto VI  = static_cast<size_t>(BusInternalVariables::VI);
       const auto VM2 = static_cast<size_t>(BusInternalConstraints::VM2);
 
-      RealT* x_lower = x_lower_.getData();
-      RealT* x_upper = x_upper_.getData();
-      RealT* g_lower = g_lower_.getData();
-      RealT* g_upper = g_upper_.getData();
+      ScalarT* x       = x_.getData();
+      RealT*   x_lower = x_lower_.getData();
+      RealT*   x_upper = x_upper_.getData();
+      RealT*   g_lower = g_lower_.getData();
+      RealT*   g_upper = g_upper_.getData();
 
-      setFlatStart();
+      x[VR] = ONE<RealT>;
 
       if (reference_)
       {

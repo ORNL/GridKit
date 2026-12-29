@@ -41,9 +41,7 @@ $Q$    | [p.u.] | Reactive power into the bus |
 
 ### External Variables
 
-Symbol                         | Units  | Description | Note
--------------------------------|--------|-------------|---------
-$V_\mathrm{r}$, $V_\mathrm{i}$ | [p.u.] | Bus voltage | Not used
+None.
 
 ## Model Equations
 
@@ -51,7 +49,7 @@ $V_\mathrm{r}$, $V_\mathrm{i}$ | [p.u.] | Bus voltage | Not used
 
 ```math
 \begin{aligned}
-f &\mathrel{+}= u (c_0 + c_1 P + c_2 P^2)
+f_k &= u (c_0 + c_1 P + c_2 P^2)
 \end{aligned}
 ```
 
@@ -81,12 +79,12 @@ Q^{\min} &\le Q \le Q^{\max}
 
 ### External Constraints
 
-Power injection terms that enter the power balance of the bus:
+Terminal $k$ contributes the following terms to the power balance at bus $b$.
 
 ```math
 \begin{aligned}
-\Delta P^\mathrm{bus} &\mathrel{+}= P \\
-\Delta Q^\mathrm{bus} &\mathrel{+}= Q
+\Delta P_{bk} &= P \\
+\Delta Q_{bk} &= Q
 \end{aligned}
 ```
 

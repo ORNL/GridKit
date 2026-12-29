@@ -100,7 +100,7 @@ The rotor angle is the angle of $E$, so it is not a variable.
 
 ```math
 \begin{aligned}
-f &\mathrel{+}= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \dfrac{P^2 + Q^2}{|V|^2}
+f_k &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \dfrac{(u P)^2 + (u Q)^2}{|V|^2}
 \end{aligned}
 ```
 
@@ -134,12 +134,12 @@ None.
 
 ### External Constraints
 
-Power injection terms that enter the power balance of the bus:
+Terminal $k$ contributes the following terms to the power balance at bus $b$.
 
 ```math
 \begin{aligned}
-\Delta P^\mathrm{bus} &\mathrel{+}= u P \\
-\Delta Q^\mathrm{bus} &\mathrel{+}= u Q
+\Delta P_{bk} &= u P \\
+\Delta Q_{bk} &= u Q
 \end{aligned}
 ```
 
