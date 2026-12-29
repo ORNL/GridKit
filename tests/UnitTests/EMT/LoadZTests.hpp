@@ -54,9 +54,10 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        // At 4 rad/s the impedance is [3 - j, 0; j, 3 - j].
-        const auto         load = makeLoadData("LD1", IMPEDANCE, {.omega = 4.0, .values = {{1.0, 0.0}, {0.0, 1.0}}});
-        const InitialValue v{.omega = 4.0, .values = {{-3.0, 1.0}, {-1.0, -4.0}}};
+        // At 4 rad/s the impedance in terminal order is [3 - j, 0; j, 3 - j].
+        auto load                               = makeLoadData("LD1", IMPEDANCE, {.omega = 4.0, .values = {{1.0, 0.0}, {0.0, 1.0}}});
+        load.buses[EMT::LoadZBuses::bus].phases = {3, 1};
+        const InitialValue v{.omega = 4.0, .values = {{-1.0, -4.0}, {0.0, 0.0}, {-3.0, 1.0}}};
         SystemT            system(makeSystemData(v, {load}));
         success         *= system.allocate() == 0;
         auto* component  = system.getComponent("LoadZ_LD1");
@@ -66,6 +67,13 @@ namespace GridKit
         success         *= matches("yp", component->yp(), {0.0, -4.0, 0.5, -0.5});
         success         *= system.evaluateResidual() == 0;
         success         *= matches("f", component->getResidual(), {0.0, 0.0, 0.0, 0.0});
+
+        // Bus phase 1 feeds the second load phase. Only its imaginary part changes.
+        auto wrong          = v;
+        wrong.values[0][1] += 1.0;
+        SystemT inconsistent(makeSystemData(wrong, {load}));
+        success *= inconsistent.allocate() == 0;
+        success *= inconsistent.getComponent("LoadZ_LD1")->initialize() < 0;
 
         // The instantaneous voltages and currents all vanish, but the phasors disagree.
         const InitialValue imaginary{.omega = 4.0, .values = {{0.0, 1.0}}};
