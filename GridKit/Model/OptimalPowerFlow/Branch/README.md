@@ -98,7 +98,7 @@ P_2^2 + Q_2^2 &\le (S^{\max})^2
 \end{aligned}
 ```
 
-### External Constraints
+### Coupling Terms
 
 At each end $j \in \{1,2\}$, terminal $k_j$ contributes to the power balance at bus $b_j$.
 
