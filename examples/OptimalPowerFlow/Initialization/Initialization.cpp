@@ -181,6 +181,7 @@ namespace
           || bus->fixVariable(VI, voltage.Vi) != 0)
       {
         std::cout << "Failed to set system state.\n";
+        Log::error() << "Failed to set system state.\n";
         return 1;
       }
       bus->x().getData()[VR] = voltage.Vr;
@@ -194,6 +195,7 @@ namespace
         const auto column = machine->signalIndex(input);
         if (model.fixVariable(column, value) != 0)
         {
+          Log::error() << "Failed to set system state.\n";
           return 1;
         }
         model.x().getData()[column] = value;
