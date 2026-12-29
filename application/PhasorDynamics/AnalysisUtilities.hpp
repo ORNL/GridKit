@@ -331,7 +331,7 @@ namespace GridKit
         throw std::invalid_argument("reference_file is not supported with the long output_layout");
       }
 
-      // The reference comparison reads comma delimited CSV
+      // The reference comparison reads comma separated values (CSV) file format.
       using OutputFormat   = ::GridKit::Model::VariableMonitorFormat;
       const bool comma_csv = data.output_format == OutputFormat::CSV
                              && data.output_delim == ",";
