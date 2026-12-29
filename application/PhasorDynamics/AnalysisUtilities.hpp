@@ -89,6 +89,10 @@ namespace GridKit
       std::vector<SystemEvent>                       events;
       /// path to output file
       fs::path                                       output_file;
+      /// format of the output file
+      ::GridKit::Model::VariableMonitorFormat        output_format;
+      /// delimiter of the output file in the CSV format
+      std::string                                    output_delim;
       /// table layout of the output file
       ::GridKit::Model::VariableMonitorLayout        output_layout;
       /// path to reference file for validation
@@ -179,6 +183,25 @@ namespace GridKit
       {
         j.at("output_file").get_to(c.output_file);
       }
+
+      using OutputFormat = ::GridKit::Model::VariableMonitorFormat;
+      if (j.contains("output_format"))
+      {
+        auto format_str  = j.at("output_format").get<std::string>();
+        auto format_wrap = enum_cast<OutputFormat>(format_str, case_insensitive);
+        if (!format_wrap.has_value())
+        {
+          Log::error() << "Invalid output format \"" << format_str << "\"; "
+                       << "must be one of \"csv\", \"json\" or \"yaml\"\n";
+        }
+        c.output_format = format_wrap.value();
+      }
+      else
+      {
+        c.output_format = OutputFormat::CSV;
+      }
+
+      c.output_delim = j.value("output_delim", std::string(","));
 
       using OutputLayout = ::GridKit::Model::VariableMonitorLayout;
       if (j.contains("output_layout"))
@@ -306,6 +329,16 @@ namespace GridKit
       if (data.output_layout == ::GridKit::Model::VariableMonitorLayout::LONG && !data.reference_file.empty())
       {
         throw std::invalid_argument("reference_file is not supported with the long output_layout");
+      }
+
+      // The reference comparison reads comma delimited CSV
+      using OutputFormat   = ::GridKit::Model::VariableMonitorFormat;
+      const bool comma_csv = data.output_format == OutputFormat::CSV
+                             && data.output_delim == ",";
+      if (!data.reference_file.empty() && !comma_csv)
+      {
+        throw std::invalid_argument(
+            "reference_file requires comma delimited csv output");
       }
 
       data.model_data = parseSystemModelData(data.system_model_file);

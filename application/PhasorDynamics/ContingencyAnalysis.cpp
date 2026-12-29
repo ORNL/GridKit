@@ -35,8 +35,9 @@ TestStatus runStudy(StudyData study_data)
   SystemModel<scalar_type, index_type> sys(study_data.model_data);
   if (!study_data.output_file.empty())
   {
-    sys.addMonitorSink({.format    = GridKit::Model::VariableMonitorFormat::CSV,
+    sys.addMonitorSink({.format    = study_data.output_format,
                         .file_name = study_data.output_file.string(),
+                        .delim     = study_data.output_delim,
                         .layout    = study_data.output_layout});
   }
   sys.allocate();

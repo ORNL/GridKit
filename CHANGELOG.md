@@ -2,6 +2,7 @@
 
 ## v0.3
 
+- Added `output_format` and `output_delim` solver options for the monitor output.
 - Added `output_layout` solver option for long monitor output and a PostgreSQL example.
 - Restricted monitored bus names and device ids to letters, digits, spaces, `_`, `.` and `-`.
 - Removed unused `VariableMonitorController::addVariable`.
