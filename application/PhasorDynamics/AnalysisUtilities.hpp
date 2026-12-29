@@ -352,13 +352,15 @@ namespace GridKit
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
       }
 
-      // Nothing is written without a variable to record
+      // An omitted `monitors` selects no variables. With none selected, the
+      // output file is cleared so that the applications add no monitor sink.
       const auto monitors = input.value("monitors", json::object());
       if (!applyMonitors(monitors, data.model_data))
       {
         data.output_file.clear();
       }
 
+      // The reference comparison needs recorded output.
       if (!data.reference_file.empty() && data.output_file.empty())
       {
         throw std::invalid_argument(

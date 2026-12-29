@@ -116,8 +116,11 @@ TestStatus singleFaultStudy(std::size_t fault_id, StudyData study_data)
   // Make distinct output files
   if (!study_data.output_file.empty())
   {
-    const auto path        = study_data.output_file;
-    study_data.output_file = path.parent_path() / (path.stem().string() + "_" + std::to_string(fault_id) + path.extension().string());
+    const auto path         = study_data.output_file;
+    auto       file_name    = path.stem();
+    file_name              += "_" + std::to_string(fault_id);
+    file_name              += path.extension();
+    study_data.output_file  = path.parent_path() / file_name;
   }
 
   try

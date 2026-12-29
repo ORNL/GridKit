@@ -16,7 +16,7 @@
   `max_order`          | Maximum IDA integration method order from 1 to 5 (default: 5; fixed stepping is capped at 2)
   `consistent_ic_type` | IDA consistent initial condition calculation type; one of { "y", "ya_ydp" } (default: "ya_ydp")
   `events`             | An array of event groups (see [Events](#events) below)
-  `output_file`        | Path to output file (optional)
+  `output_file`        | Path to output file, relative to the solver file unless absolute (optional)
   `monitors`           | [Variables to record](#monitors) in `output_file` (default: none)
   `output_format`      | Format of `output_file`; one of { "csv", "json", "yaml" } (default: "csv"). Only "csv" is supported with `reference_file`
   `output_delim`       | Delimiter of `output_file` in the "csv" format (default: ","). Only "," is supported with `reference_file`
@@ -45,6 +45,25 @@ number replaces that default. Use `[]` to skip that device or bus.
 ```
 
 Without a selection, `output_file` is not written.
+
+## Output file
+
+In the "wide" layout each sample is one row. The "csv" header is `t`, then
+one column per recorded variable named `<class>_<id>_<variable>`, where
+`<id>` is the device `id` or the bus `name`:
+
+```
+t,Genrou_DV1_delta,Genrou_DV1_omega
+```
+
+In the "long" layout each recorded variable of each sample is one row:
+
+```
+sample,t,class,id,variable,value
+```
+
+The "json" and "yaml" formats write the same samples or records as a list.
+In the "wide" layout each sample has `t` and one object per `<class>_<id>`.
 
 ## Events
 
