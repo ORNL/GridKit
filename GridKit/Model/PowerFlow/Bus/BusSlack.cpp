@@ -16,8 +16,8 @@ namespace GridKit
    * - Number of quadratures = 0
    * - Number of optimization parameters = 0
    */
-  template <class ScalarT, typename IdxT>
-  BusSlack<ScalarT, IdxT>::BusSlack()
+  template <typename scalar_type, typename index_type>
+  BusSlack<scalar_type, index_type>::BusSlack()
     : BaseBus<ScalarT, IdxT>(0), V_(0.0), theta_(0.0), P_(0.0), Q_(0.0), PB_(0.0), QB_(0.0)
   {
     size_ = 0;
@@ -32,8 +32,8 @@ namespace GridKit
    * - Number of quadratures = 0
    * - Number of optimization parameters = 0
    */
-  template <class ScalarT, typename IdxT>
-  BusSlack<ScalarT, IdxT>::BusSlack(ScalarT V, ScalarT theta)
+  template <typename scalar_type, typename index_type>
+  BusSlack<scalar_type, index_type>::BusSlack(ScalarT V, ScalarT theta)
     : BaseBus<ScalarT, IdxT>(0), V_(V), theta_(theta), P_(0.0), Q_(0.0), PB_(0.0), QB_(0.0)
   {
     P()   = 0.0;
@@ -41,8 +41,8 @@ namespace GridKit
     size_ = 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  BusSlack<ScalarT, IdxT>::BusSlack(BusData& data)
+  template <typename scalar_type, typename index_type>
+  BusSlack<scalar_type, index_type>::BusSlack(BusData& data)
     : BaseBus<ScalarT, IdxT>(data.bus_i), V_(data.Vm), theta_(data.Va)
   {
     P()   = 0.0;
@@ -50,21 +50,21 @@ namespace GridKit
     size_ = 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  BusSlack<ScalarT, IdxT>::~BusSlack()
+  template <typename scalar_type, typename index_type>
+  BusSlack<scalar_type, index_type>::~BusSlack()
   {
   }
 
-  template <class ScalarT, typename IdxT>
-  int BusSlack<ScalarT, IdxT>::evaluateResidual()
+  template <typename scalar_type, typename index_type>
+  int BusSlack<scalar_type, index_type>::evaluateResidual()
   {
     P() = 0.0;
     Q() = 0.0;
     return 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  int BusSlack<ScalarT, IdxT>::evaluateAdjointResidual()
+  template <typename scalar_type, typename index_type>
+  int BusSlack<scalar_type, index_type>::evaluateAdjointResidual()
   {
     PB() = 0.0;
     QB() = 0.0;

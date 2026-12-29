@@ -6,12 +6,16 @@ namespace GridKit
 {
   namespace PowerElectronics
   {
-    template <typename ScalarT, typename IdxT>
-    class GroundedBus : public NodeBase<ScalarT, IdxT>
+    template <typename scalar_type, typename index_type>
+    class GroundedBus : public NodeBase<scalar_type, index_type>
     {
-      using NodeBase<ScalarT, IdxT>::y_ext_;
-      using NodeBase<ScalarT, IdxT>::yp_ext_;
-      using NodeBase<ScalarT, IdxT>::f_ext_;
+      using NodeBase<scalar_type, index_type>::y_ext_;
+      using NodeBase<scalar_type, index_type>::yp_ext_;
+      using NodeBase<scalar_type, index_type>::f_ext_;
+
+    private:
+      using ScalarT = scalar_type;
+      using IdxT    = index_type;
 
     public:
       GroundedBus(ScalarT voltage)

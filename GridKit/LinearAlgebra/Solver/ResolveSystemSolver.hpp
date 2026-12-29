@@ -12,12 +12,15 @@ namespace GridKit
 {
   namespace LinearAlgebra
   {
-    template <class ScalarT, typename IdxT>
-    class ResolveSystemSolver : public LinearSolver<ScalarT, IdxT>
+    template <typename scalar_type, typename index_type>
+    class ResolveSystemSolver : public LinearSolver<scalar_type, index_type>
     {
-    public:
-      using RealT = LinearSolver<ScalarT, IdxT>::RealT;
+    private:
+      using ScalarT = scalar_type;
+      using IdxT    = index_type;
+      using RealT   = LinearSolver<ScalarT, IdxT>::RealT;
 
+    public:
       ResolveSystemSolver(ReSolve::SystemSolver& lin_solver, GridKit::memory::MemorySpace memspace = GridKit::memory::HOST);
 
       int configureSolver(GridKit::LinearAlgebra::CsrMatrix<RealT, IdxT>& matrix) final;

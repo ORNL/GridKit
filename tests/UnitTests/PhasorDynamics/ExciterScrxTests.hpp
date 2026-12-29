@@ -16,6 +16,7 @@
 #include <GridKit/Model/PhasorDynamics/Exciter/SCRX/ScrxData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
+#include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -33,7 +34,7 @@ namespace GridKit
     public:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
-      using RealT   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
       // The limited gain rests at most 4 epsilon from zero, at Efdmax.
       static constexpr RealT kTol = 8.0 * std::numeric_limits<RealT>::epsilon();

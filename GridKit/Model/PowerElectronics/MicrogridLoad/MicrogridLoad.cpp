@@ -19,8 +19,8 @@ namespace GridKit
         "Modeling, Analysis and Testing of Autonomous Operation of an Inverter-Based Microgrid" Nagaraju Pogaku, Milan Prodanovic, and Timothy C. Green"
      * Section D
      */
-    template <class ScalarT, typename IdxT>
-    MicrogridLoad<ScalarT, IdxT>::MicrogridLoad(IdxT id, RealT R, RealT L, NodeT* node_ref, NodeT* node_bus)
+    template <typename scalar_type, typename index_type>
+    MicrogridLoad<scalar_type, index_type>::MicrogridLoad(IdxT id, RealT R, RealT L, NodeT* node_ref, NodeT* node_bus)
       : R_(R),
         L_(L),
         node_ref_(node_ref),
@@ -38,16 +38,16 @@ namespace GridKit
       nnz_            = 10;
     }
 
-    template <class ScalarT, typename IdxT>
-    MicrogridLoad<ScalarT, IdxT>::~MicrogridLoad()
+    template <typename scalar_type, typename index_type>
+    MicrogridLoad<scalar_type, index_type>::~MicrogridLoad()
     {
     }
 
     /**
      * Initialization of the grid model
      */
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::initialize()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::initialize()
     {
       return 0;
     }
@@ -55,8 +55,8 @@ namespace GridKit
     /*
      * \brief Identify differential variables
      */
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::tagDifferentiable()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::tagDifferentiable()
     {
       // All variables are differentials
       std::fill(tag_.begin(), tag_.end(), true);
@@ -75,8 +75,8 @@ namespace GridKit
      * This represents a "noise" level close to zero for which pure relative
      * error cannot be used.
      */
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::setAbsoluteTolerance(RealT rel_tol)
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
       abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
       return 0;
@@ -85,8 +85,8 @@ namespace GridKit
     /**
      * @brief Eval Micro Load
      */
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::evaluateInternalResidual()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::evaluateInternalResidual()
     {
       f_int_[0] = -yp_int_[0] - (R_ / L_) * y_int_[0] + *y_ext_[0] * y_int_[1] + *y_ext_[1] / L_;
       f_int_[1] = -yp_int_[1] - (R_ / L_) * y_int_[1] - *y_ext_[0] * y_int_[0] + *y_ext_[2] / L_;
@@ -94,8 +94,8 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::evaluateExternalResidual()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::evaluateExternalResidual()
     {
       // only input for loads
 
@@ -113,8 +113,8 @@ namespace GridKit
      * @tparam IdxT
      * @return int
      */
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::evaluateJacobian()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::evaluateJacobian()
     {
       this->zeroJacMatrix();
 
@@ -139,10 +139,10 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::allocate()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::allocate()
     {
-      Component<ScalarT, IdxT>::allocate();
+      Component<scalar_type, index_type>::allocate();
 
       this->setExternalConnectionNodes(0, node_ref_->getNodeConnection(0));
       this->setExternalConnectionNodes(1, node_bus_->getNodeConnection(0));
@@ -151,32 +151,32 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::evaluateIntegrand()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::evaluateIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::initializeAdjoint()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::initializeAdjoint()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::evaluateAdjointResidual()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::evaluateAdjointResidual()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridLoad<ScalarT, IdxT>::evaluateAdjointIntegrand()
+    template <typename scalar_type, typename index_type>
+    int MicrogridLoad<scalar_type, index_type>::evaluateAdjointIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    Component<ScalarT, IdxT>* MicrogridLoad<ScalarT, IdxT>::clone() const
+    template <typename scalar_type, typename index_type>
+    Component<scalar_type, index_type>* MicrogridLoad<scalar_type, index_type>::clone() const
     {
       return new MicrogridLoad<ScalarT, IdxT>(*this);
     }

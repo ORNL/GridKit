@@ -12,11 +12,14 @@ namespace AnalysisManager
      * @brief Interface for error norms. Used to calculate the `err` parameter in `StepController::nextStep` based on a residual state error vector.
      *
      */
-    template <class ScalarT, typename IdxT>
+    template <typename scalar_type, typename index_type>
     class ErrorNorm
     {
-      using State = GridKit::LinearAlgebra::Vector<ScalarT, IdxT>;
-      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+    private:
+      using ScalarT = scalar_type;
+      using IdxT    = index_type;
+      using State   = GridKit::LinearAlgebra::Vector<ScalarT, IdxT>;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
     public:
       /**

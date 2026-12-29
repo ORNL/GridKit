@@ -11,9 +11,13 @@ namespace GridKit
   namespace LinearAlgebra
   {
 
-    template <typename RealT, typename IdxT>
+    template <typename real_type, typename index_type>
     class CooMatrix
     {
+    private:
+      using RealT = real_type;
+      using IdxT  = index_type;
+
     public:
       CooMatrix();
 

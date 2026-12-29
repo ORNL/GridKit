@@ -11,10 +11,12 @@ namespace GridKit
   {
     using namespace LinearAlgebra;
 
-    template <class ScalarT, typename IdxT>
+    template <typename scalar_type, typename index_type>
     class SparseCooTests
     {
-
+    private:
+      using ScalarT   = scalar_type;
+      using IdxT      = index_type;
       using CooMatrix = LinearAlgebra::CooMatrix<ScalarT, IdxT>;
 
     public:

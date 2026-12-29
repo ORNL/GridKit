@@ -12,9 +12,12 @@ namespace AnalysisManager
      *        based on an error estimate.
      *
      */
-    template <typename RealT>
-    class AdaptiveStep : public StepController<RealT>
+    template <typename real_type>
+    class AdaptiveStep : public StepController<real_type>
     {
+    private:
+      using RealT = real_type;
+
     public:
       /**
        * @brief Parameters for the step controller.

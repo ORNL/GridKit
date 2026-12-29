@@ -16,8 +16,8 @@ namespace GridKit
      *
      * Calls default ModelEvaluatorImpl constructor.
      */
-    template <class ScalarT, typename IdxT>
-    Capacitor<ScalarT, IdxT>::Capacitor(IdxT id, RealT C)
+    template <typename scalar_type, typename index_type>
+    Capacitor<scalar_type, index_type>::Capacitor(IdxT id, RealT C)
       : C_(C)
     {
       size_           = 3;
@@ -28,16 +28,16 @@ namespace GridKit
       nnz_            = 5;
     }
 
-    template <class ScalarT, typename IdxT>
-    Capacitor<ScalarT, IdxT>::~Capacitor()
+    template <typename scalar_type, typename index_type>
+    Capacitor<scalar_type, index_type>::~Capacitor()
     {
     }
 
     /**
      * Initialization of the grid model
      */
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::initialize()
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::initialize()
     {
       return 0;
     }
@@ -45,8 +45,8 @@ namespace GridKit
     /*
      * \brief Identify differential variables
      */
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::tagDifferentiable()
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::tagDifferentiable()
     {
       // All variables are differentials
       std::fill(tag_.begin(), tag_.end(), true);
@@ -65,8 +65,8 @@ namespace GridKit
      * This represents a "noise" level close to zero for which pure relative
      * error cannot be used.
      */
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::setAbsoluteTolerance(RealT rel_tol)
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
       abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
       return 0;
@@ -76,15 +76,15 @@ namespace GridKit
      * @brief Evaluate the residual of the Capacitor
      *
      */
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::evaluateInternalResidual()
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::evaluateInternalResidual()
     {
       f_int_[0] = -C_ * yp_int_[0] + *y_ext_[0] - *y_ext_[1] - y_int_[0];
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::evaluateExternalResidual()
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::evaluateExternalResidual()
     {
       // input
       *f_ext_[0] += C_ * yp_int_[0];
@@ -100,8 +100,8 @@ namespace GridKit
      * @tparam IdxT
      * @return int
      */
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::evaluateJacobian()
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::evaluateJacobian()
     {
       this->zeroJacMatrix();
       // Create dF/dy
@@ -113,32 +113,32 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::evaluateIntegrand()
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::evaluateIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::initializeAdjoint()
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::initializeAdjoint()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::evaluateAdjointResidual()
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::evaluateAdjointResidual()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Capacitor<ScalarT, IdxT>::evaluateAdjointIntegrand()
+    template <typename scalar_type, typename index_type>
+    int Capacitor<scalar_type, index_type>::evaluateAdjointIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    Component<ScalarT, IdxT>* Capacitor<ScalarT, IdxT>::clone() const
+    template <typename scalar_type, typename index_type>
+    Component<scalar_type, index_type>* Capacitor<scalar_type, index_type>::clone() const
     {
       return new Capacitor<ScalarT, IdxT>(*this);
     }

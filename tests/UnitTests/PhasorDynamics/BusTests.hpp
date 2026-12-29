@@ -15,11 +15,13 @@ namespace GridKit
 {
   namespace Testing
   {
-    template <class ScalarT, typename IdxT>
+    template <typename scalar_type, typename index_type>
     class BusTests
     {
     private:
-      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+      using ScalarT = scalar_type;
+      using IdxT    = index_type;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
     public:
       BusTests()  = default;

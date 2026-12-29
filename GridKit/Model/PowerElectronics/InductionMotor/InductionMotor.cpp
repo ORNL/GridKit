@@ -22,8 +22,8 @@ namespace GridKit
      * @param[in] id - unique identifier for the component
      * @param[in] Lls - stator leakage inductance
      */
-    template <class ScalarT, typename IdxT>
-    InductionMotor<ScalarT, IdxT>::InductionMotor(IdxT id, RealT Lls, RealT Rs, RealT Llr, RealT Rr, RealT Lms, RealT RJ, RealT P)
+    template <typename scalar_type, typename index_type>
+    InductionMotor<scalar_type, index_type>::InductionMotor(IdxT id, RealT Lls, RealT Rs, RealT Llr, RealT Rr, RealT Lms, RealT RJ, RealT P)
       : Lls_(Lls),
         Rs_(Rs),
         Llr_(Llr),
@@ -39,16 +39,16 @@ namespace GridKit
       idc_            = id;
     }
 
-    template <class ScalarT, typename IdxT>
-    InductionMotor<ScalarT, IdxT>::~InductionMotor()
+    template <typename scalar_type, typename index_type>
+    InductionMotor<scalar_type, index_type>::~InductionMotor()
     {
     }
 
     /**
      * Initialization of the grid model
      */
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::initialize()
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::initialize()
     {
       return 0;
     }
@@ -56,8 +56,8 @@ namespace GridKit
     /*
      * \brief Identify differential variables
      */
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::tagDifferentiable()
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::tagDifferentiable()
     {
       // All variables are differentials
       std::fill(tag_.begin(), tag_.end(), true);
@@ -76,8 +76,8 @@ namespace GridKit
      * This represents a "noise" level close to zero for which pure relative
      * error cannot be used.
      */
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::setAbsoluteTolerance(RealT rel_tol)
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
       abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
       return 0;
@@ -87,8 +87,8 @@ namespace GridKit
      * @brief Contributes to the residual
      *
      */
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::evaluateInternalResidual()
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::evaluateInternalResidual()
     {
       f_int_[0] = (1.0 / 3.0) * (2.0 * *y_ext_[0] - *y_ext_[1] - *y_ext_[2]) - Rs_ * y_int_[0] - (Lls_ + Lms_) * yp_int_[0] - Lms_ * yp_int_[1];
       f_int_[1] = (1.0 / std::sqrt(3.0)) * (-*y_ext_[1] + *y_ext_[2]) - Rs_ * y_int_[1] - (Lls_ + Lms_) * yp_int_[1] - Lms_ * yp_int_[0];
@@ -98,8 +98,8 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::evaluateExternalResidual()
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::evaluateExternalResidual()
     {
       *f_ext_[0] += y_int_[0] + y_int_[2];
       *f_ext_[1] += (-1.0 / 2.0) * y_int_[0] - (std::sqrt(3.0) / 2.0) * y_int_[1] + y_int_[2];
@@ -118,39 +118,39 @@ namespace GridKit
      * @tparam IdxT
      * @return int
      */
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::evaluateJacobian()
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::evaluateJacobian()
     {
 
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::evaluateIntegrand()
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::evaluateIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::initializeAdjoint()
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::initializeAdjoint()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::evaluateAdjointResidual()
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::evaluateAdjointResidual()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int InductionMotor<ScalarT, IdxT>::evaluateAdjointIntegrand()
+    template <typename scalar_type, typename index_type>
+    int InductionMotor<scalar_type, index_type>::evaluateAdjointIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    Component<ScalarT, IdxT>* InductionMotor<ScalarT, IdxT>::clone() const
+    template <typename scalar_type, typename index_type>
+    Component<scalar_type, index_type>* InductionMotor<scalar_type, index_type>::clone() const
     {
       return new InductionMotor<ScalarT, IdxT>(*this);
     }

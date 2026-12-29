@@ -197,11 +197,11 @@ namespace GridKit
        *
        * @details This takes in a row, column and value and stores them in buffers
        *
-       * @tparam ScalarT - scalar data type
-       * @tparam IdxT - matrix index data type
+       * @tparam scalar_type - scalar data type
+       * @tparam index_type - matrix index data type
        *
        * @param[in] val - value to be stored
-       * @param[in] offset - byte offset of the value; its row is offset / sizeof(ScalarT)
+       * @param[in] offset - byte offset of the value; its row is offset / sizeof(scalar_type)
        * @param[in] col - column to be stored
        * @param[in] scaling - scaling factor for values
        * @param[in] res_indices - Global residual indices
@@ -211,38 +211,38 @@ namespace GridKit
        * @param[in,out] vals - buffer where val will be stored
        * @param[in,out] nnz - number of nonzeros
        */
-      template <typename ScalarT, typename IdxT>
+      template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) static void sparse_store(
-          ScalarT     val,
-          OffsetT     offset,
-          size_t      col,
-          ScalarT     scaling,
-          const IdxT* row_indices,
-          const IdxT* col_indices,
-          IdxT*       rows,
-          IdxT*       cols,
-          ScalarT*    vals,
-          IdxT*       nnz)
+          scalar_type       val,
+          OffsetT           offset,
+          size_t            col,
+          scalar_type       scaling,
+          const index_type* row_indices,
+          const index_type* col_indices,
+          index_type*       rows,
+          index_type*       cols,
+          scalar_type*      vals,
+          index_type*       nnz)
       {
         if (val == 0.0)
           return;
 
-        const auto row = static_cast<IdxT>(offset / static_cast<OffsetT>(sizeof(ScalarT)));
+        const auto row = static_cast<index_type>(offset / static_cast<OffsetT>(sizeof(scalar_type)));
 
         // this template nightmare is because __attribute__((enzyme_sparse_accumulate)) does not support templates yet
-        if constexpr (std::is_same<IdxT, size_t>::value)
+        if constexpr (std::is_same<index_type, size_t>::value)
         {
-          if constexpr (std::is_same<ScalarT, float>::value)
-            inner_store_float_size_t(row, static_cast<IdxT>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
+          if constexpr (std::is_same<scalar_type, float>::value)
+            inner_store_float_size_t(row, static_cast<index_type>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
           else
-            inner_store_double_size_t(row, static_cast<IdxT>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
+            inner_store_double_size_t(row, static_cast<index_type>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
         }
-        else if constexpr (std::is_same<IdxT, long int>::value)
+        else if constexpr (std::is_same<index_type, long int>::value)
         {
-          if constexpr (std::is_same<ScalarT, float>::value)
-            inner_store_float_long_int(row, static_cast<IdxT>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
+          if constexpr (std::is_same<scalar_type, float>::value)
+            inner_store_float_long_int(row, static_cast<index_type>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
           else
-            inner_store_double_long_int(row, static_cast<IdxT>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
+            inner_store_double_long_int(row, static_cast<index_type>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
         }
         else
         {
@@ -255,11 +255,11 @@ namespace GridKit
        *
        * Returns zero, so an accumulation stores its increment.
        *
-       * @tparam ScalarT - scalar data type
-       * @tparam IdxT - matrix index data type
+       * @tparam scalar_type - scalar data type
+       * @tparam index_type - matrix index data type
        */
-      template <typename ScalarT, typename IdxT>
-      [[gnu::always_inline]] static ScalarT sparse_load(OffsetT, size_t, ScalarT, const IdxT*, const IdxT*, IdxT*, IdxT*, ScalarT*, IdxT*)
+      template <typename scalar_type, typename index_type>
+      [[gnu::always_inline]] static scalar_type sparse_load(OffsetT, size_t, scalar_type, const index_type*, const index_type*, index_type*, index_type*, scalar_type*, index_type*)
       {
         return 0.0;
       }
@@ -267,11 +267,11 @@ namespace GridKit
       /**
        * @brief Enzyme identity store
        *
-       * @tparam ScalarT - scalar data type
-       * @tparam IdxT - matrix index data type
+       * @tparam scalar_type - scalar data type
+       * @tparam index_type - matrix index data type
        */
-      template <typename ScalarT, typename IdxT>
-      __attribute__((always_inline)) static void ident_store(ScalarT, OffsetT, size_t)
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) static void ident_store(scalar_type, OffsetT, size_t)
       {
         assert(0 && "should never store");
       }
@@ -279,13 +279,13 @@ namespace GridKit
       /**
        * @brief Enzyme identity load
        *
-       * @tparam ScalarT - scalar data type
-       * @tparam IdxT - matrix index data type
+       * @tparam scalar_type - scalar data type
+       * @tparam index_type - matrix index data type
        */
-      template <typename ScalarT, typename IdxT>
-      __attribute__((always_inline)) static ScalarT ident_load(OffsetT offset, size_t col)
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) static scalar_type ident_load(OffsetT offset, size_t col)
       {
-        return (ScalarT) (offset / static_cast<OffsetT>(sizeof(ScalarT)) == static_cast<OffsetT>(col));
+        return (scalar_type) (offset / static_cast<OffsetT>(sizeof(scalar_type)) == static_cast<OffsetT>(col));
       }
     } // namespace Sparse
   } // namespace Enzyme

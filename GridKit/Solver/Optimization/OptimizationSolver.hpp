@@ -6,12 +6,16 @@
 
 namespace AnalysisManager
 {
-  template <class ScalarT, typename IdxT>
+  template <typename scalar_type, typename index_type>
   class DynamicSolver;
 
-  template <class ScalarT, typename IdxT>
+  template <typename scalar_type, typename index_type>
   class OptimizationSolver
   {
+  private:
+    using ScalarT = scalar_type;
+    using IdxT    = index_type;
+
   public:
     OptimizationSolver()
     {

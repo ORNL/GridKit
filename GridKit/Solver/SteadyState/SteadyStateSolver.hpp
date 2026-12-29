@@ -4,9 +4,13 @@
 
 namespace AnalysisManager
 {
-  template <class ScalarT, typename IdxT>
+  template <typename scalar_type, typename index_type>
   class SteadyStateSolver
   {
+  private:
+    using ScalarT = scalar_type;
+    using IdxT    = index_type;
+
   public:
     SteadyStateSolver(GridKit::Model::Evaluator<ScalarT, IdxT>* model)
       : model_(model)

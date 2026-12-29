@@ -31,12 +31,14 @@ namespace GridKit
 
     using Log = ::GridKit::Utilities::Logger;
 
-    template <class ScalarT, typename IdxT>
+    template <typename scalar_type, typename index_type>
     class SystemTests
     {
     private:
+      using ScalarT    = scalar_type;
+      using IdxT       = index_type;
+      using RealT      = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using ComponentT = PhasorDynamics::Component<ScalarT, IdxT>;
-      using RealT      = typename ComponentT::RealT;
 
       static PhasorDynamics::BranchData<RealT, IdxT> branchData(const RealT R,
                                                                 const RealT X,

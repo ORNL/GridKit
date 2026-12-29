@@ -6,9 +6,13 @@ namespace GridKit
 {
   namespace PowerElectronics
   {
-    template <typename ScalarT, typename IdxT>
-    class Bus : public NodeBase<ScalarT, IdxT>
+    template <typename scalar_type, typename index_type>
+    class Bus : public NodeBase<scalar_type, index_type>
     {
+    private:
+      using ScalarT = scalar_type;
+      using IdxT    = index_type;
+
     public:
       Bus()
         : NodeBase<ScalarT, IdxT>(1, 0)
