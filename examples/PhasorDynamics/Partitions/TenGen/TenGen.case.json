@@ -225,10 +225,7 @@
         "bus": 2
       },
       "id": "gen_2",
-      "params": {},
-      "mon": [
-        "speed"
-      ]
+      "params": {}
     },
     {
       "class": "Genrou",
@@ -236,10 +233,7 @@
         "bus": 3
       },
       "id": "gen_3",
-      "params": {},
-      "mon": [
-        "speed"
-      ]
+      "params": {}
     },
     {
       "class": "Genrou",
@@ -247,10 +241,7 @@
         "bus": 4
       },
       "id": "gen_4",
-      "params": {},
-      "mon": [
-        "speed"
-      ]
+      "params": {}
     },
     {
       "class": "Genrou",
@@ -258,10 +249,7 @@
         "bus": 5
       },
       "id": "gen_5",
-      "params": {},
-      "mon": [
-        "speed"
-      ]
+      "params": {}
     },
     {
       "class": "Genrou",
@@ -269,10 +257,7 @@
         "bus": 6
       },
       "id": "gen_6",
-      "params": {},
-      "mon": [
-        "speed"
-      ]
+      "params": {}
     },
     {
       "class": "Genrou",
@@ -280,10 +265,7 @@
         "bus": 7
       },
       "id": "gen_7",
-      "params": {},
-      "mon": [
-        "speed"
-      ]
+      "params": {}
     },
     {
       "class": "Genrou",
@@ -291,10 +273,7 @@
         "bus": 8
       },
       "id": "gen_8",
-      "params": {},
-      "mon": [
-        "speed"
-      ]
+      "params": {}
     },
     {
       "class": "Genrou",
@@ -302,10 +281,7 @@
         "bus": 9
       },
       "id": "gen_9",
-      "params": {},
-      "mon": [
-        "speed"
-      ]
+      "params": {}
     },
     {
       "class": "Genrou",
@@ -313,10 +289,7 @@
         "bus": 10
       },
       "id": "gen_10",
-      "params": {},
-      "mon": [
-        "speed"
-      ]
+      "params": {}
     }
   ]
 }

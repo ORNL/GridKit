@@ -72,7 +72,6 @@ a bus and has the following fields:
   `class`            | A string indicating the class of node. See the table below for more information
   `name`             | String containing the name of the node. This may be empty or non-unique. Only ASCII letters, digits, spaces, `_`, `.` and `-` are allowed
   `params`           | Object mapping bus parameter names to values. Supported parameter: `kv`, the bus voltage base in kV.
-  `mon`              | Optional array of variables to monitor. See the bus classes below.
   `extension`        | Optional field containing an object with implementation-defined keys
 
 #### Bus classes
@@ -111,7 +110,6 @@ represent a device and has the following fields:
   `ports`           | An object mapping the device's port names to associated bus numbers or signal IDs
   `id`              | A string disambiguating the device from others of the same `class`. It must be unique per `class` across the whole hierarchy, since lookups and events (e.g. branch outages) find devices by `class` and `id`. Only ASCII letters, digits, spaces, `_`, `.` and `-` are allowed
   `params`          | An object mapping initialization parameters to Boolean or numerical values
-  `mon`             | Optional field, which is an array specifying variables to record in an output channel
   `extension`       | Optional field containing an object with implementation-defined keys
 
 For more information, see the detailed documentation for each device class containing equations, electrical bus configuration, and signal inlets/outlets specifications.
@@ -178,14 +176,14 @@ The input must already be partitioned:
        "format_revision": 0,
        "case_name": "Two-bus test case 1",
        "case_description": "A two-bus test case for demonstrating the dynamics format",
-       "case_comments": "This case is set up to monitor the voltage at both buses and the machine angle and speed"
+       "case_comments": "Bus 2 is the infinite bus"
    },
    "params": {
        "freq_base": 60.0,
        "va_base": 100e6
    },
    "buses": [
-       { "number": 1, "class": "Bus", "name": "Bus 1", "params": {"kv": 115.0}, "mon": ["Vr", "Vi"] },
+       { "number": 1, "class": "Bus", "name": "Bus 1", "params": {"kv": 115.0} },
        { "number": 2, "class": "BusInfinite", "name": "Bus 2", "params": {"kv": 115.0} }
    ],
    "signals": [
@@ -195,37 +193,9 @@ The input must already be partitioned:
    ],
    "devices": [
        { "class": "Branch", "ports": {"bus1":1, "bus2":2}, "id": "BR1", "params": {"R":0.0, "X":0.1, "G":0.0, "B":0.0} },
-       { "class": "Genrou", "ports": {"bus":1, "speed": 1, "pmech":2, "efd":3}, "id": "DV1", "params": {"H":3.0, "D":0.0, "Ra":0.0, "Tdop":7.0, "Tdopp":0.04, "Tqopp":0.05, "Tqop":0.75, "Xd":2.1, "Xdp":0.2, "Xdpp":0.18, "Xq":0.5, "Xqp": 0.0, "Xqpp":0.18, "Xl":0.15, "S10":0.0, "S12":0.0}, "mon": ["delta", "omega"] },
+       { "class": "Genrou", "ports": {"bus":1, "speed": 1, "pmech":2, "efd":3}, "id": "DV1", "params": {"H":3.0, "D":0.0, "Ra":0.0, "Tdop":7.0, "Tdopp":0.04, "Tqopp":0.05, "Tqop":0.75, "Xd":2.1, "Xdp":0.2, "Xdpp":0.18, "Xq":0.5, "Xqp": 0.0, "Xqpp":0.18, "Xl":0.15, "S10":0.0, "S12":0.0} },
        { "class": "Tgov1", "ports": {"speed": 1, "pmech":2}, "id": "DV2", "params": {"Trate":100.0, "R":0.05, "T1":0.5,"T2":2.5, "T3":7.5, "Pvmax":1, "Pvmin":0, "Dt":0}},
        { "class": "Ieeet1", "ports": {"bus":1, "speed": 1, "efd":3}, "id": "DV3", "params": {"Tr":0.0, "Ka":50.0, "Ta":0.04, "Ke":-0.06, "Te":0.6, "Kf":0.09, "Tf":1.46, "Vrmin":-1, "Vrmax":1, "E1":2.8, "E2":3.373, "Se1":0.04, "Se2":0.33, "Ispdlim":0}}
    ]
 }
-```
-
-## Appendix: Output file format
-
-There could be multiple output file formats, but the simplest output
-file format is a comma-separated text file table. The first row is a
-list of headers for the monitor channels. Then each subsequent row
-represents a time point and gives the value for each channel. The first
-channel is always "Time [s]". The second channel is always "Solver
-Status", an integer where 0 is success, positive integers are warnings
-and negative integers are terminal errors. Then the other channels come
-from any buses or devices which have the `mon` property specified, with
-one channel for each item in the `mon` array.
-The channels must be in the order they appear in the input file. In the
-example above, 4 channels are identified: "Vr" and "Vi" for Bus 1 and
-"delta" and "omega" for the GENROU device at Bus 1. A sample output file
-might look like this:
-
-```
-Time [s], Solver Status, Bus 1 (1) Vr, Bus 1 (1) Vi, GENROU Bus 1 (1-1) delta, GENROU Bus 1 (1-1) omega
-
-0, 0, 0.994988, 0.099997, 0.553983, 0
-0.00416667, 0, 0.994988, 0.099999, 0.553983, 6.84E-09
-0.00833333, 0, 0.994988, 0.0999991, 0.553983, 1.32E-08
-0.0125, 0, 0.994988, 0.0999992, 0.553984, 1.92E-08
-0.0166667, 0, 0.994988, .0999992, 0.553984, 2.49E-08
-0.0208333, 0, 0.994988, 0.0999993, 0.553984, 3.02E-08
-0.025, 0, 0.994988, 0.0999993, 0.553984, 3.51E-08
 ```

@@ -17,10 +17,7 @@
       "name": "1",
       "params": {
         "kv": 138.0
-      },
-      "mon": [
-        "Vm"
-      ]
+      }
     },
     {
       "number": 2,
@@ -32,10 +29,7 @@
       "name": "2",
       "params": {
         "kv": 138.0
-      },
-      "mon": [
-        "Vm"
-      ]
+      }
     },
     {
       "number": 3,
@@ -43,10 +37,7 @@
       "name": "3",
       "params": {
         "kv": 138.0
-      },
-      "mon": [
-        "Vm"
-      ]
+      }
     }
   ],
   "signals": [
@@ -136,10 +127,7 @@
         "Xl": 0.14999,
         "S10": 0.0,
         "S12": 0.0
-      },
-      "mon": [
-        "speed"
-      ]
+      }
     },
     {
       "class": "ConstantSignalSource",

@@ -12,6 +12,10 @@
             "inputs": "2_ir,2_ii"
         }
     ],
+    "output_file": "client_mon.csv",
+    "monitors": {
+        "Bus": { "*": ["Vm"] }
+    },
     "reference_file": "reference/TwoBusCoSimClient.ref.csv",
     "error_type": "absolute",
     "error_tolerance": 1e-6

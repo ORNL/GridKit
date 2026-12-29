@@ -26,7 +26,7 @@ cd /path/to/install/share/gridkit/examples/PhasorDynamics/Validation/IEEE39
 The solver file names its case using a local basename, such as
 `"system_model_file": "IEEE39.case.json"`. Run the build-tree or installed
 study, where CMake has supplied that case file. Monitor output is written
-relative to the working directory.
+relative to the solver file.
 
 Each validation folder contains the solver file, reference data, and comparison
 figures. Its README links to the reusable case description.

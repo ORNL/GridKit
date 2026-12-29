@@ -139,26 +139,6 @@ namespace GridKit
           }
         }
       }
-
-      if (j.contains("mon"))
-      {
-        using MonitorableVariables = typename BusData<RealT, IdxT>::MonitorableVariables;
-        for (auto& raw_monitored_variable : j.at("mon"))
-        {
-          auto var_name  = raw_monitored_variable.get<std::string>();
-          auto monitored = Utilities::enum_cast<MonitorableVariables>(var_name);
-          if (monitored.has_value())
-          {
-            bd.monitored_variables.insert(monitored.value());
-          }
-          else
-          {
-            Log::error() << "\n\tInvalid monitored variable: \"" << var_name
-                         << "\" in \"mon\" list." << error_context.str()
-                         << std::endl;
-          }
-        }
-      }
     }
   } // namespace PhasorDynamics
 } // namespace GridKit

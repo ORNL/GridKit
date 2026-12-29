@@ -15,8 +15,7 @@
             "number": 1,
             "class": "Bus",
             "name": "1",
-            "params": {"kv": 138.0},
-            "mon": []
+            "params": {"kv": 138.0}
         },
         {
             "number": 2,
@@ -24,15 +23,13 @@
             "ports_in": {"ir": 3, "ii": 4},
             "ports_out": {"vr": 1, "vi": 2},
             "name": "2",
-            "params": {"kv": 138.0},
-            "mon": []
+            "params": {"kv": 138.0}
         },
         {
             "number": 3,
             "class": "Bus",
             "name": "3",
-            "params": {"kv": 138.0},
-            "mon": []
+            "params": {"kv": 138.0}
         }
     ],
     "signals": [
@@ -118,10 +115,7 @@
                 "Xl": 0.14999,
                 "S10": 0.0,
                 "S12": 0.0
-            },
-            "mon": [
-                "speed"
-            ]
+            }
         }
     ]
 }

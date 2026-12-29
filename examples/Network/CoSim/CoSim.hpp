@@ -245,6 +245,12 @@ namespace GridKit
         {
           receive(0.0);
         }
+        if (!study.output_file.empty())
+        {
+          sys.addMonitorSink({.format    = Model::VariableMonitorFormat::CSV,
+                              .file_name = study.output_file.string(),
+                              .layout    = study.output_layout});
+        }
         sys.allocate();
         AnalysisManager::Sundials::Ida<ScalarT, IdxT> ida(&sys);
         ida.setTolerance(study.rel_tol, study.abs_tol);

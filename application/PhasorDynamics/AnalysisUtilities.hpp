@@ -14,6 +14,7 @@
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -301,11 +302,6 @@ namespace GridKit
         }
       }
 
-      if (!data.reference_file.empty() && data.output_file.empty())
-      {
-        throw std::invalid_argument("reference_file requires output_file");
-      }
-
       // TODO: Support reference comparison for the long layout
       if (data.output_layout == ::GridKit::Model::VariableMonitorLayout::LONG && !data.reference_file.empty())
       {
@@ -323,11 +319,17 @@ namespace GridKit
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
       }
 
-      const auto monitors = input.find("monitors");
-      if (monitors != input.end() && !applyMonitors(*monitors, data.model_data))
+      // Nothing is written without a variable to record
+      const auto monitors = input.value("monitors", json::object());
+      if (!applyMonitors(monitors, data.model_data))
       {
         data.output_file.clear();
-        return data;
+      }
+
+      if (!data.reference_file.empty() && data.output_file.empty())
+      {
+        throw std::invalid_argument(
+            "reference_file requires output_file and monitors");
       }
 
       return data;

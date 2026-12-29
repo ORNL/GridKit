@@ -16,6 +16,9 @@
         { "time": 1.15, "type": "fault_off", "bus": 16 }
     ],
     "output_file": "IEEE39Grid.csv",
+    "monitors": {
+        "Genrou": { "*": ["omega"] }
+    },
     "reference_file": "reference/IEEE39Grid.ref.csv",
     "error_type": "absolute",
     "error_tolerance": 2e-4

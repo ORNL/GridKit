@@ -2,6 +2,9 @@
     "system_model_file": "ACTIVSg200.case.json",
     "state_file": "ACTIVSg200.state.json",
     "output_file": "ACTIVSg200.omega.csv",
+    "monitors": {
+        "Genrou": { "*": ["omega"] }
+    },
     "dt_monitor": 0.004166666666666667,
     "tmax": 10.0,
     "events": [

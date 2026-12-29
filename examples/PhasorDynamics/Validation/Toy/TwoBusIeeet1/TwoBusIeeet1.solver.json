@@ -8,6 +8,11 @@
         { "time": 1.1, "type": "fault_off", "bus": 0 }
     ],
     "output_file": "TwoBusIeeet1.csv",
+    "monitors": {
+        "Bus": { "0": ["Vm"] },
+        "Genrou": { "*": ["speed"] },
+        "Ieeet1": { "*": ["efd"] }
+    },
     "reference_file": "reference/TwoBusIeeet1.ref.csv",
     "error_type": "relative",
     "error_tolerance": [2.5e-4, 1e-4, 1e-2]

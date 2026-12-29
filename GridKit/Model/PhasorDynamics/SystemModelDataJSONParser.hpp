@@ -285,7 +285,7 @@ namespace GridKit
      * @return `true` if the system or any subsystem has a variable to monitor.
      *
      * @pre The case file has been read into `model`.
-     * @post The solver selections replace all case file `mon` selections.
+     * @post Each bus and device monitors only the variables selected for it.
      *
      * @throws std::invalid_argument If a selected variable name is unknown.
      */
