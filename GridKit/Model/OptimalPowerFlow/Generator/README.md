@@ -79,7 +79,7 @@ Q^{\min} &\le Q \le Q^{\max}
 
 ### Coupling Terms
 
-Terminal $k$ contributes the following terms to the power balance at bus $b$.
+Generator at terminal $k$ connected to bus $b$ contributes active and reactive power $P$ and $Q$ as coupling terms in power balance equality constraints equations:
 
 ```math
 \begin{aligned}
