@@ -78,7 +78,7 @@ formed partition.
 5. Some components are connected to each other by signals.
 Place signal-connected devices together, 
 in the first partition containing all bus ports of all of them. 
-Signal nodes go with the devices that use them.
+Signal connectors go with the devices that use them.
 If a `Component` is left unassigned or if two connected
 components are assigned to different partitions,
 raise an exception indicating a badly 

@@ -7,9 +7,9 @@
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPtiData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -60,9 +60,9 @@ namespace GridKit
         bus.allocate();
         bus.initialize();
 
-        PhasorDynamics::SignalNode<ScalarT, IdxT> efd_node;
-        ScalarT                                   efd_value{0.0};
-        IdxT                                      efd_index = INVALID_INDEX<IdxT>;
+        Signals::SignalConnector<ScalarT, IdxT> efd_node;
+        ScalarT                                 efd_value{0.0};
+        IdxT                                    efd_index = INVALID_INDEX<IdxT>;
         efd_node.link(&efd_value, &efd_index);
 
         using namespace GridKit::PhasorDynamics::Exciter;
@@ -108,12 +108,12 @@ namespace GridKit
         bus.allocate();
         bus.initialize();
 
-        PhasorDynamics::SignalNode<ScalarT, IdxT> efd_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> vs_node;
-        ScalarT                                   efd_value{0.0};
-        ScalarT                                   vs_value{0.25};
-        IdxT                                      efd_index = INVALID_INDEX<IdxT>;
-        IdxT                                      vs_index  = 4;
+        Signals::SignalConnector<ScalarT, IdxT> efd_node;
+        Signals::SignalConnector<ScalarT, IdxT> vs_node;
+        ScalarT                                 efd_value{0.0};
+        ScalarT                                 vs_value{0.25};
+        IdxT                                    efd_index = INVALID_INDEX<IdxT>;
+        IdxT                                    vs_index  = 4;
         efd_node.link(&efd_value, &efd_index);
         vs_node.link(&vs_value, &vs_index);
 
@@ -150,18 +150,18 @@ namespace GridKit
         bus.allocate();
         bus.initialize();
 
-        PhasorDynamics::SignalNode<ScalarT, IdxT> efd_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> vref_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> vuel_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> voel_node;
-        ScalarT                                   efd_value{0.0};
-        ScalarT                                   vref_value{0.0};
-        ScalarT                                   vuel_value{-0.4};
-        ScalarT                                   voel_value{0.2};
-        IdxT                                      efd_index  = INVALID_INDEX<IdxT>;
-        IdxT                                      vref_index = 5;
-        IdxT                                      vuel_index = 6;
-        IdxT                                      voel_index = 7;
+        Signals::SignalConnector<ScalarT, IdxT> efd_node;
+        Signals::SignalConnector<ScalarT, IdxT> vref_node;
+        Signals::SignalConnector<ScalarT, IdxT> vuel_node;
+        Signals::SignalConnector<ScalarT, IdxT> voel_node;
+        ScalarT                                 efd_value{0.0};
+        ScalarT                                 vref_value{0.0};
+        ScalarT                                 vuel_value{-0.4};
+        ScalarT                                 voel_value{0.2};
+        IdxT                                    efd_index  = INVALID_INDEX<IdxT>;
+        IdxT                                    vref_index = 5;
+        IdxT                                    vuel_index = 6;
+        IdxT                                    voel_index = 7;
         efd_node.link(&efd_value, &efd_index);
         vref_node.link(&vref_value, &vref_index);
         vuel_node.link(&vuel_value, &vuel_index);

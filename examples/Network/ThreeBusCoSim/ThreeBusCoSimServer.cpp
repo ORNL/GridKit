@@ -2,9 +2,9 @@
 #include <sstream>
 #include <string>
 
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 #include "CoSim.hpp"
@@ -38,14 +38,14 @@ private:
   using IdxT         = index_type;
   /// Alias for SystemModel
   using SystemModelT = SystemModel<ScalarT, IdxT>;
-  /// Alias for SignalNode
-  using SignalT      = SignalNode<ScalarT, IdxT>;
+  /// Alias for SignalConnector
+  using SignalT      = Signals::SignalConnector<ScalarT, IdxT>;
 
 public:
   CoSimServer() = delete;
 
   /**
-   * @brief Construct with set of signal nodes to connect
+   * @brief Construct with set of signal connectors to connect
    *
    * This also binds the tcp port to which the client is expected to connect
    *
@@ -128,7 +128,7 @@ int main()
   sys.allocate();
 
   // Set up cosim
-  CoSimServer<ScalarT, IdxT> server(sys.getSignalNode(1), sys.getSignalNode(2));
+  CoSimServer<ScalarT, IdxT> server(sys.getSignalConnector(1), sys.getSignalConnector(2));
   server.start();
 
   return 0;

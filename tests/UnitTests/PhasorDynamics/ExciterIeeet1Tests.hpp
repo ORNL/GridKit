@@ -7,7 +7,7 @@
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -102,9 +102,9 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Ieeet1Buses::bus>().connect(&bus);
-        PhasorDynamics::SignalNode<ScalarT, IdxT> efd_node;
-        ScalarT                                   efd_value{0.0};
-        IdxT                                      efd_index = INVALID_INDEX<IdxT>;
+        Signals::SignalConnector<ScalarT, IdxT> efd_node;
+        ScalarT                                 efd_value{0.0};
+        IdxT                                    efd_index = INVALID_INDEX<IdxT>;
 
         efd_node.link(&efd_value, &efd_index);
         exciter.getPorts().out.template get<PhasorDynamics::Exciter::Ieeet1SignalOutputs::efd>().connect(&efd_node);
@@ -219,18 +219,18 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Ieeet1Buses::bus>().connect(&bus);
-        PhasorDynamics::SignalNode<ScalarT, IdxT> efd_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> vref_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> vuel_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> voel_node;
-        ScalarT                                   efd_value{0.0};
-        ScalarT                                   vref_value{0.0};
-        ScalarT                                   vuel_value{-0.4};
-        ScalarT                                   voel_value{0.2};
-        IdxT                                      efd_index  = INVALID_INDEX<IdxT>;
-        IdxT                                      vref_index = 11;
-        IdxT                                      vuel_index = 12;
-        IdxT                                      voel_index = 13;
+        Signals::SignalConnector<ScalarT, IdxT> efd_node;
+        Signals::SignalConnector<ScalarT, IdxT> vref_node;
+        Signals::SignalConnector<ScalarT, IdxT> vuel_node;
+        Signals::SignalConnector<ScalarT, IdxT> voel_node;
+        ScalarT                                 efd_value{0.0};
+        ScalarT                                 vref_value{0.0};
+        ScalarT                                 vuel_value{-0.4};
+        ScalarT                                 voel_value{0.2};
+        IdxT                                    efd_index  = INVALID_INDEX<IdxT>;
+        IdxT                                    vref_index = 11;
+        IdxT                                    vuel_index = 12;
+        IdxT                                    voel_index = 13;
 
         efd_node.link(&efd_value, &efd_index);
         vref_node.link(&vref_value, &vref_index);

@@ -1,5 +1,5 @@
 /**
- * @file SignalNodeData.hpp
+ * @file SignalConnectorData.hpp
  * @author Slaven Peles (peless@ornl.gov)
  * @brief Modeling data for buses (nodes)
  *
@@ -13,7 +13,7 @@
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     /**
      * @brief Contains modeling data for a Bus
@@ -26,12 +26,12 @@ namespace GridKit
      * @todo Decide on naming scheme for model parameters.
      */
     template <typename real_type, typename index_type>
-    struct SignalNodeData
+    struct SignalConnectorData
     {
       using IdxT = index_type;
 
       std::string name;         ///< A name given to this bus
-      IdxT        signal_id{0}; ///< The unique ID of the signal node
+      IdxT        signal_id{0}; ///< The unique ID of the signal connector
     };
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

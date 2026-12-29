@@ -11,8 +11,8 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPtiData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -72,15 +72,15 @@ namespace GridKit
         using Component<scalar_type, index_type>::yp_;
 
       private:
-        using ScalarT            = scalar_type;
-        using IdxT               = index_type;
-        using RealT              = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT         = GastPtiData<RealT, IdxT>;
-        using MonitorT           = Model::VariableMonitor<GastPti, GastPtiData>;
-        using InternalVariablesT = GastPtiInternalVariables;
-        using ExternalVariablesT = GastPtiExternalVariables;
-        using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
-        using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
+        using ScalarT             = scalar_type;
+        using IdxT                = index_type;
+        using RealT               = typename Component<ScalarT, IdxT>::RealT;
+        using ModelDataT          = GastPtiData<RealT, IdxT>;
+        using MonitorT            = Model::VariableMonitor<GastPti, GastPtiData>;
+        using InternalVariablesT  = GastPtiInternalVariables;
+        using ExternalVariablesT  = GastPtiExternalVariables;
+        using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
+        using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
 
       public:
         GastPti(const ModelDataT& data);

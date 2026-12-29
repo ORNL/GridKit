@@ -12,8 +12,8 @@
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassical.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -318,9 +318,9 @@ namespace GridKit
         data.parameters[Parameter::mva] = RealT{50.0};
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
-        PhasorDynamics::SignalNode<ScalarT, IdxT>   speed;
-        PhasorDynamics::SignalNode<ScalarT, IdxT>   pmech;
-        PhasorDynamics::SignalNode<ScalarT, IdxT>   efd;
+        Signals::SignalConnector<ScalarT, IdxT>     speed;
+        Signals::SignalConnector<ScalarT, IdxT>     pmech;
+        Signals::SignalConnector<ScalarT, IdxT>     efd;
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
@@ -378,8 +378,8 @@ namespace GridKit
         data.parameters[Parameter::Xdp] = RealT{0.5};
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
-        PhasorDynamics::SignalNode<ScalarT, IdxT>   pmech;
-        PhasorDynamics::SignalNode<ScalarT, IdxT>   efd;
+        Signals::SignalConnector<ScalarT, IdxT>     pmech;
+        Signals::SignalConnector<ScalarT, IdxT>     efd;
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 

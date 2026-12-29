@@ -14,7 +14,7 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::phasor_dynamics_core
       PUBLIC
-      GridKit::phasor_dynamics_signal
+      GridKit::signals
       PRIVATE
       ClangEnzymeFlags
     COMPILE_OPTIONS
@@ -27,13 +27,13 @@ else()
     phasor_dynamics_exciter_sexspti
     SOURCES SexsPti.cpp
     HEADERS ${_install_headers}
-    LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::phasor_dynamics_signal)
+    LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::signals)
 endif()
 
 gridkit_add_library(
   phasor_dynamics_exciter_sexspti_dependency_tracking
   SOURCES SexsPtiDependencyTracking.cpp
-  LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::phasor_dynamics_signal_dependency_tracking)
+  LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::signals_dependency_tracking)
 
 target_link_libraries(
   phasor_dynamics_components

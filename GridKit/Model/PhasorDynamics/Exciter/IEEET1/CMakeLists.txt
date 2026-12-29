@@ -15,7 +15,7 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::phasor_dynamics_core
       PUBLIC
-      GridKit::phasor_dynamics_signal
+      GridKit::signals
       PRIVATE
       ClangEnzymeFlags
     COMPILE_OPTIONS
@@ -28,13 +28,13 @@ else()
     phasor_dynamics_exciter_ieeet1
     SOURCES Ieeet1.cpp
     HEADERS ${_install_headers}
-    LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::phasor_dynamics_signal)
+    LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::signals)
 endif()
 
 gridkit_add_library(
   phasor_dynamics_exciter_ieeet1_dependency_tracking
   SOURCES Ieeet1DependencyTracking.cpp
-  LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::phasor_dynamics_signal_dependency_tracking)
+  LINK_LIBRARIES GridKit::phasor_dynamics_core GridKit::signals_dependency_tracking)
 
 # Link to interface target for all components
 target_link_libraries(

@@ -88,7 +88,7 @@ target_link_libraries(
   GridKit::phasor_dynamics_genrou_dependency_tracking
   GridKit::phasor_dynamics_governor_tgov1
   GridKit::phasor_dynamics_governor_tgov1_dependency_tracking
-  GridKit::phasor_dynamics_signal
+  GridKit::signals
   GridKit::phasor_dynamics_bus
   GridKit::phasor_dynamics_bus_dependency_tracking
   GridKit::testing)
@@ -181,7 +181,7 @@ target_link_libraries(
   GridKit::definitions
   GridKit::phasor_dynamics_stabilizer_ieeest
   GridKit::phasor_dynamics_stabilizer_ieeest_dependency_tracking
-  GridKit::phasor_dynamics_signal
+  GridKit::signals
   GridKit::testing)
 
 add_executable(test_phasor_gen_classical runGenClassicalTests.cpp)

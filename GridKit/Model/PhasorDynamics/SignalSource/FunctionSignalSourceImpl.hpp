@@ -80,7 +80,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Link up assigned signal nodes
+     * @brief Link up assigned signal connectors
      */
     template <typename scalar_type, typename index_type>
     int FunctionSignalSource<scalar_type, index_type>::allocate()

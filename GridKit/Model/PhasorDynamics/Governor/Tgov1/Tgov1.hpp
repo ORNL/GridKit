@@ -11,10 +11,10 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/IEEEST/IeeestData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 
 namespace GridKit
 {
@@ -63,13 +63,13 @@ namespace GridKit
         using Component<scalar_type, index_type>::allocated_;
 
       private:
-        using ScalarT        = scalar_type;
-        using IdxT           = index_type;
-        using RealT          = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT     = Tgov1Data<RealT, IdxT>;
-        using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-        using SignalNodeT    = SignalNodeSetT::SignalNodeT;
-        using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
+        using ScalarT             = scalar_type;
+        using IdxT                = index_type;
+        using RealT               = typename Component<ScalarT, IdxT>::RealT;
+        using ModelDataT          = Tgov1Data<RealT, IdxT>;
+        using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+        using SignalConnectorT    = SignalConnectorSetT::SignalConnectorT;
+        using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
 
       public:
         Tgov1(const ModelDataT& data);

@@ -8,8 +8,7 @@
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -28,7 +27,7 @@ namespace GridKit
       using BusT      = PhasorDynamics::BusSignalVoltageIn<ScalarT, IdxT>;
       using RealT     = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using BusTypeT  = typename PhasorDynamics::BusData<RealT, IdxT>::BusType;
-      using SignalT   = PhasorDynamics::SignalNode<ScalarT, IdxT>;
+      using SignalT   = Signals::SignalConnector<ScalarT, IdxT>;
       using SignalIn  = PhasorDynamics::BusSignalInputs;
       using SignalOut = PhasorDynamics::BusSignalOutputs;
 
@@ -236,7 +235,7 @@ namespace GridKit
 
         using VariableT = DependencyTracking::Variable;
         using DtBusT    = PhasorDynamics::BusSignalVoltageIn<VariableT, IdxT>;
-        using DtSignalT = PhasorDynamics::SignalNode<VariableT, IdxT>;
+        using DtSignalT = Signals::SignalConnector<VariableT, IdxT>;
 
         const size_t vr_var_number{10};
         const size_t vi_var_number{11};

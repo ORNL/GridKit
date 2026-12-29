@@ -158,7 +158,7 @@ namespace GridKit
         success *= b->getComponent("Branch_3") == c->getComponent(1);
         success *= top.getBranch("1") == a->getComponent(0);
         success *= top.getBranch("3") == c->getComponent(1);
-        success *= top.getSignalNode(5) == c->getSignalNode(5);
+        success *= top.getSignalConnector(5) == c->getSignalConnector(5);
 
         // Unknown labels and IDs, and those only in a sibling subsystem
         const auto previous_verbosity = Log::verbosity();
@@ -774,7 +774,7 @@ namespace GridKit
         bool throws = false;
         try
         {
-          system.getSignalNode(signal_id);
+          system.getSignalConnector(signal_id);
         }
         catch (const std::runtime_error&)
         {

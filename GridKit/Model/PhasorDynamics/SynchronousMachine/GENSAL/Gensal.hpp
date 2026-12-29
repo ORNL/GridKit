@@ -10,9 +10,9 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -73,15 +73,15 @@ namespace GridKit
       using Component<scalar_type, index_type>::allocated_;
 
     private:
-      using ScalarT        = scalar_type;
-      using IdxT           = index_type;
-      using RealT          = typename Component<ScalarT, IdxT>::RealT;
-      using BusT           = BusBase<ScalarT, IdxT>;
-      using ModelDataT     = GensalData<RealT, IdxT>;
-      using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-      using SignalNodeT    = SignalNodeSetT::SignalNodeT;
-      using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
-      using MonitorT       = Model::VariableMonitor<Gensal, GensalData>;
+      using ScalarT             = scalar_type;
+      using IdxT                = index_type;
+      using RealT               = typename Component<ScalarT, IdxT>::RealT;
+      using BusT                = BusBase<ScalarT, IdxT>;
+      using ModelDataT          = GensalData<RealT, IdxT>;
+      using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+      using SignalConnectorT    = SignalConnectorSetT::SignalConnectorT;
+      using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
+      using MonitorT            = Model::VariableMonitor<Gensal, GensalData>;
 
     public:
       explicit Gensal(const ModelDataT& data);

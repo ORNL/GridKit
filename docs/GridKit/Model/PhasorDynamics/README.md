@@ -14,7 +14,6 @@ Exciter <Exciter/README>
 Governor <Governor/README>
 Load <Load/README>
 Relay <Relay/README>
-SignalNode <SignalNode/README>
 SignalSource <SignalSource/README>
 Stabilizer <Stabilizer/README>
 SynchronousMachine <SynchronousMachine/README>

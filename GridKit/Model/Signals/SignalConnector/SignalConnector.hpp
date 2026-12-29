@@ -3,46 +3,46 @@
 #include <cassert>
 
 #include <GridKit/Constants.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorData.hpp>
 #include <GridKit/ScalarTraits.hpp>
 
 namespace GridKit
 {
-  namespace PhasorDynamics
+  namespace Signals
   {
     /*!
-     * @brief SignalNode model implementation base class.
+     * @brief SignalConnector model implementation base class.
      *
-     * A signal node conceptually carries a signal (scalar value) from an
+     * A signal connector conceptually carries a signal (scalar value) from an
      * output port of one component to an input port of another component (or
      * multiple components).
      *
-     * (Component):[SignalOut] -> {SignalNode} -> [SignalIn]:(Component)
+     * (Component):[SignalOutlet] -> {SignalConnector} -> [SignalInlet]:(Component)
      *
-     * A SignalNode can be "connected" to a Port. When that port is an
-     * SignalOut, the SignalNode is considered `assigned()` since it can be
-     * connected to only one SignalOut. The SignalNode is considered `linked()`
+     * A SignalConnector can be "connected" to a Port. When that port is an
+     * SignalOutlet, the SignalConnector is considered `assigned()` since it can be
+     * connected to only one SignalOutlet. The SignalConnector is considered `linked()`
      * when the actual signal (scalar variable) has been made available.
      *
      */
     template <typename scalar_type, typename index_type>
-    class SignalNode
+    class SignalConnector
     {
     public:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
-      SignalNode()
+      SignalConnector()
       {
       }
 
-      SignalNode(const SignalNodeData<RealT, IdxT>& data)
+      SignalConnector(const SignalConnectorData<RealT, IdxT>& data)
         : signal_id_(data.signal_id)
       {
       }
 
-      virtual ~SignalNode() = default;
+      virtual ~SignalConnector() = default;
 
       [[gnu::always_inline]]
       IdxT signalId() const noexcept
@@ -104,5 +104,5 @@ namespace GridKit
       bool     assigned_{false};
     };
 
-  } // namespace PhasorDynamics
+  } // namespace Signals
 } // namespace GridKit

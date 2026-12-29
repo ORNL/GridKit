@@ -6,7 +6,7 @@
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 
 namespace GridKit
 {
@@ -16,17 +16,17 @@ namespace GridKit
     class BusFactory
     {
     private:
-      using ScalarT        = scalar_type;
-      using IdxT           = index_type;
-      using RealT          = typename Model::Evaluator<ScalarT, IdxT>::RealT;
-      using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-      using BusData        = GridKit::PhasorDynamics::BusData<RealT, IdxT>;
-      using BusTypeT       = typename GridKit::PhasorDynamics::BusData<RealT, IdxT>::BusType;
+      using ScalarT             = scalar_type;
+      using IdxT                = index_type;
+      using RealT               = typename Model::Evaluator<ScalarT, IdxT>::RealT;
+      using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+      using BusData             = GridKit::PhasorDynamics::BusData<RealT, IdxT>;
+      using BusTypeT            = typename GridKit::PhasorDynamics::BusData<RealT, IdxT>::BusType;
 
     public:
       BusFactory() = delete;
 
-      static BusBase<ScalarT, IdxT>* create(const BusData& data, SignalNodeSetT& signal_nodes)
+      static BusBase<ScalarT, IdxT>* create(const BusData& data, SignalConnectorSetT& signal_connectors)
       {
         switch (data.bus_type)
         {
@@ -37,13 +37,13 @@ namespace GridKit
         case BusTypeT::SIGNAL_VOLTAGE_IN:
         {
           auto* bus = new BusSignalVoltageIn<ScalarT, IdxT>(data);
-          bus->getPorts().connect(data, signal_nodes);
+          bus->getPorts().connect(data, signal_connectors);
           return bus;
         }
         case BusTypeT::SIGNAL_VOLTAGE_OUT:
         {
           auto* bus = new BusSignalVoltageOut<ScalarT, IdxT>(data);
-          bus->getPorts().connect(data, signal_nodes);
+          bus->getPorts().connect(data, signal_connectors);
           return bus;
         }
         default:

@@ -14,7 +14,7 @@
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SCRX/Scrx.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SCRX/ScrxData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -91,8 +91,8 @@ namespace GridKit
 
         for (auto input : Utilities::enum_values<External>())
         {
-          PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
-          Fixture<ScalarT>                          unlinked(makeData());
+          Signals::SignalConnector<ScalarT, IdxT> unlinked_node;
+          Fixture<ScalarT>                        unlinked(makeData());
           unlinked.scrx.getPorts().in[input].connect(&unlinked_node);
           success *= (unlinked.initialize(2.5) != 0);
         }
@@ -307,17 +307,17 @@ namespace GridKit
       using External = typename Data::SignalInputs;
       using Rows     = std::vector<std::pair<Internal, RealT>>;
 
-      /// SCRX with its terminal bus of magnitude 1.25 and its signal nodes.
+      /// SCRX with its terminal bus of magnitude 1.25 and its signal connectors.
       template <typename T>
       class Fixture
       {
       private:
         static constexpr size_t INPUTS = Utilities::enum_size<External>();
 
-        std::array<T, INPUTS>                                   input_values_{};
-        std::array<IdxT, INPUTS>                                input_indices_{};
-        std::array<PhasorDynamics::SignalNode<T, IdxT>, INPUTS> input_nodes_{};
-        PhasorDynamics::SignalNode<T, IdxT>                     efd_node_;
+        std::array<T, INPUTS>                                 input_values_{};
+        std::array<IdxT, INPUTS>                              input_indices_{};
+        std::array<Signals::SignalConnector<T, IdxT>, INPUTS> input_connectors_{};
+        Signals::SignalConnector<T, IdxT>                     efd_node_;
 
       public:
         PhasorDynamics::Bus<T, IdxT>           bus;
@@ -341,8 +341,8 @@ namespace GridKit
           {
             const auto i      = static_cast<size_t>(port);
             input_indices_[i] = scrx.size() + bus.size() + static_cast<IdxT>(i);
-            input_nodes_[i].link(&input_values_[i], &input_indices_[i]);
-            scrx.getPorts().in[port].connect(&input_nodes_[i]);
+            input_connectors_[i].link(&input_values_[i], &input_indices_[i]);
+            scrx.getPorts().in[port].connect(&input_connectors_[i]);
           }
         }
 

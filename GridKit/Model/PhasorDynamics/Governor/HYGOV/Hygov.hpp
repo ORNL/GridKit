@@ -12,16 +12,15 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
-    template <typename scalar_type, typename index_type>
-    class SignalNode;
 
     namespace Governor
     {
@@ -82,16 +81,16 @@ namespace GridKit
         using Component<scalar_type, index_type>::yp_;
 
       private:
-        using ScalarT            = scalar_type;
-        using IdxT               = index_type;
-        using RealT              = typename Component<ScalarT, IdxT>::RealT;
-        using SignalT            = SignalNode<ScalarT, IdxT>;
-        using ModelDataT         = HygovData<RealT, IdxT>;
-        using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
-        using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
-        using MonitorT           = Model::VariableMonitor<Hygov, HygovData>;
-        using InternalVariablesT = HygovInternalVariables;
-        using ExternalVariablesT = HygovExternalVariables;
+        using ScalarT             = scalar_type;
+        using IdxT                = index_type;
+        using RealT               = typename Component<ScalarT, IdxT>::RealT;
+        using SignalT             = Signals::SignalConnector<ScalarT, IdxT>;
+        using ModelDataT          = HygovData<RealT, IdxT>;
+        using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+        using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
+        using MonitorT            = Model::VariableMonitor<Hygov, HygovData>;
+        using InternalVariablesT  = HygovInternalVariables;
+        using ExternalVariablesT  = HygovExternalVariables;
 
       public:
         Hygov(const ModelDataT& data);
