@@ -16,7 +16,6 @@ gridkit_add_library(
           ModelData.hpp
           BusPorts.hpp
           BusPort.hpp
-          SignalTypes.hpp
   LINK_LIBRARIES
     INTERFACE
     GridKit::definitions

@@ -2,9 +2,9 @@
 #include <sstream>
 #include <string>
 
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 #include "CoSim.hpp"
@@ -39,7 +39,7 @@ private:
   /// Alias for SystemModel
   using SystemModelT = SystemModel<ScalarT, IdxT>;
   /// Alias for SignalConnector
-  using SignalT      = SignalConnector<ScalarT, IdxT>;
+  using SignalT      = Signals::SignalConnector<ScalarT, IdxT>;
 
 public:
   CoSimServer() = delete;

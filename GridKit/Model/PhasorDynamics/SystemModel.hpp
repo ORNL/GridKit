@@ -6,7 +6,7 @@
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 
 namespace GridKit
 {
@@ -71,7 +71,7 @@ namespace GridKit
       using CsrMatrixT          = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT          = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using BusT                = BusBase<ScalarT, IdxT>;
-      using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
+      using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
       using SignalConnectorT    = SignalConnectorSetT::SignalConnectorT;
       using ComponentT          = Component<ScalarT, IdxT>;
       using BranchT             = Branch<ScalarT, IdxT>;

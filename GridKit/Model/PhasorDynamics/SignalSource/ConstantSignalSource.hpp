@@ -2,7 +2,8 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 
 namespace GridKit
 {
@@ -36,8 +37,8 @@ namespace GridKit
       using IdxT                = index_type;
       using RealT               = typename Component<ScalarT, IdxT>::RealT;
       using ModelDataT          = ConstantSignalSourceData<RealT, IdxT>;
-      using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
-      using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+      using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+      using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
 
     public:
       ConstantSignalSource(const ModelDataT& data);

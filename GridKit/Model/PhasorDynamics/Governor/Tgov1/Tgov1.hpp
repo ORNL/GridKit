@@ -11,9 +11,10 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/IEEEST/IeeestData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 
 namespace GridKit
 {
@@ -66,9 +67,9 @@ namespace GridKit
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
         using ModelDataT          = Tgov1Data<RealT, IdxT>;
-        using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
+        using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalConnectorT    = SignalConnectorSetT::SignalConnectorT;
-        using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+        using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
 
       public:
         Tgov1(const ModelDataT& data);

@@ -11,7 +11,7 @@
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 
 namespace GridKit
 {
@@ -59,7 +59,7 @@ namespace GridKit
       using MonitorT     = typename BusBase<ScalarT, IdxT>::MonitorT;
       using ModelDataT   = BusData<RealT, IdxT>;
       using BusTypeT     = typename BusData<RealT, IdxT>::BusType;
-      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+      using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
 
     public:
       BusSignalVoltageIn();

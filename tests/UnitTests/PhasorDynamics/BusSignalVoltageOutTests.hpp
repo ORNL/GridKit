@@ -9,7 +9,7 @@
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -28,7 +28,7 @@ namespace GridKit
       using BusT      = PhasorDynamics::BusSignalVoltageOut<ScalarT, IdxT>;
       using RealT     = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using BusTypeT  = typename PhasorDynamics::BusData<RealT, IdxT>::BusType;
-      using SignalT   = PhasorDynamics::SignalConnector<ScalarT, IdxT>;
+      using SignalT   = Signals::SignalConnector<ScalarT, IdxT>;
       using SignalIn  = PhasorDynamics::BusSignalInputs;
       using SignalOut = PhasorDynamics::BusSignalOutputs;
 
@@ -220,7 +220,7 @@ namespace GridKit
 
         using VariableT = DependencyTracking::Variable;
         using DtBusT    = PhasorDynamics::BusSignalVoltageOut<VariableT, IdxT>;
-        using DtSignalT = PhasorDynamics::SignalConnector<VariableT, IdxT>;
+        using DtSignalT = Signals::SignalConnector<VariableT, IdxT>;
 
         const size_t ir_var_number{10};
         const size_t ii_var_number{11};

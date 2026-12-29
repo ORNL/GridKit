@@ -11,7 +11,8 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPtiData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -78,8 +79,8 @@ namespace GridKit
         using MonitorT            = Model::VariableMonitor<GastPti, GastPtiData>;
         using InternalVariablesT  = GastPtiInternalVariables;
         using ExternalVariablesT  = GastPtiExternalVariables;
-        using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
-        using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
+        using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
+        using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
 
       public:
         GastPti(const ModelDataT& data);

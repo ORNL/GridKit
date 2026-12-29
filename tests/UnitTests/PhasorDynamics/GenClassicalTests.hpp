@@ -12,8 +12,8 @@
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassical.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -317,11 +317,11 @@ namespace GridKit
         auto data                       = makeGenClassicalData();
         data.parameters[Parameter::mva] = RealT{50.0};
 
-        PhasorDynamics::Bus<ScalarT, IdxT>             bus(1.0, 0.0);
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> speed;
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> pmech;
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> efd;
-        PhasorDynamics::GenClassical<ScalarT, IdxT>    gen(data);
+        PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
+        Signals::SignalConnector<ScalarT, IdxT>     speed;
+        Signals::SignalConnector<ScalarT, IdxT>     pmech;
+        Signals::SignalConnector<ScalarT, IdxT>     efd;
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         ScalarT pmech_value{0.0};
@@ -377,10 +377,10 @@ namespace GridKit
         data.parameters[Parameter::Ra]  = RealT{0.5};
         data.parameters[Parameter::Xdp] = RealT{0.5};
 
-        PhasorDynamics::Bus<ScalarT, IdxT>             bus(1.0, 1.0);
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> pmech;
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> efd;
-        PhasorDynamics::GenClassical<ScalarT, IdxT>    gen(data);
+        PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
+        Signals::SignalConnector<ScalarT, IdxT>     pmech;
+        Signals::SignalConnector<ScalarT, IdxT>     efd;
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         ScalarT pmech_value{1.0};

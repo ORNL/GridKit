@@ -15,7 +15,7 @@
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -881,11 +881,11 @@ namespace GridKit
       private:
         std::array<T, Utilities::enum_size<External>()>    input_values_{};
         std::array<IdxT, Utilities::enum_size<External>()> input_indices_{};
-        std::array<PhasorDynamics::SignalConnector<T, IdxT>,
+        std::array<Signals::SignalConnector<T, IdxT>,
                    Utilities::enum_size<External>()>
             input_nodes_{};
 
-        PhasorDynamics::SignalConnector<T, IdxT> pmech_node_;
+        Signals::SignalConnector<T, IdxT> pmech_node_;
 
       public:
         explicit Fixture(const Data&                                     data,
@@ -1193,8 +1193,8 @@ namespace GridKit
       template <External variable>
       bool unlinkedSignalRejected() const
       {
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> unlinked_node;
-        Fixture<ScalarT>                               fixture(makeData());
+        Signals::SignalConnector<ScalarT, IdxT> unlinked_node;
+        Fixture<ScalarT>                        fixture(makeData());
         fixture.hygov.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.hygov.verify().passed();
       }

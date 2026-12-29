@@ -14,7 +14,7 @@
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPti.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPtiData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -73,8 +73,8 @@ namespace GridKit
         bound_yp.resize(bound_size);
         bound_f.resize(bound_size);
         bound_abs_tol.resize(bound_size);
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> bound_pmech;
-        GastPtiT                                       bound(makeData());
+        Signals::SignalConnector<ScalarT, IdxT> bound_pmech;
+        GastPtiT                                bound(makeData());
         bound.getPorts().out.template get<SignalOutputs::pmech>().connect(&bound_pmech);
         success *= (bound.bind(bound_y, bound_yp, bound_f, bound_abs_tol, 0) == 0);
         success *= (bound.verify().passed());
@@ -836,11 +836,11 @@ namespace GridKit
       class Fixture
       {
       private:
-        std::array<T, Utilities::enum_size<External>()>                                        input_values_{};
-        std::array<IdxT, Utilities::enum_size<External>()>                                     input_indices_{};
-        std::array<PhasorDynamics::SignalConnector<T, IdxT>, Utilities::enum_size<External>()> input_nodes_{};
+        std::array<T, Utilities::enum_size<External>()>                                 input_values_{};
+        std::array<IdxT, Utilities::enum_size<External>()>                              input_indices_{};
+        std::array<Signals::SignalConnector<T, IdxT>, Utilities::enum_size<External>()> input_nodes_{};
 
-        PhasorDynamics::SignalConnector<T, IdxT> pmech_node_;
+        Signals::SignalConnector<T, IdxT> pmech_node_;
 
       public:
         explicit Fixture(const Data& data, RealT system_va_base = 100.0e6)
@@ -1105,7 +1105,7 @@ namespace GridKit
 
       Model::ConfigurationChecks verifyData(const Data& data) const
       {
-        PhasorDynamics::SignalConnector<ScalarT, IdxT>   pmech;
+        Signals::SignalConnector<ScalarT, IdxT>          pmech;
         PhasorDynamics::Governor::GastPti<ScalarT, IdxT> model(data);
         model.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech);
         return model.verify();
@@ -1114,8 +1114,8 @@ namespace GridKit
       template <External variable>
       bool unlinkedSignalRejected() const
       {
-        PhasorDynamics::SignalConnector<ScalarT, IdxT>   unlinked_node;
-        PhasorDynamics::SignalConnector<ScalarT, IdxT>   pmech_node;
+        Signals::SignalConnector<ScalarT, IdxT>          unlinked_node;
+        Signals::SignalConnector<ScalarT, IdxT>          pmech_node;
         PhasorDynamics::Governor::GastPti<ScalarT, IdxT> model(makeData());
         model.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech_node);
         model.getPorts().in.template get<variable>().connect(&unlinked_node);
@@ -1125,7 +1125,7 @@ namespace GridKit
       bool aliasedSignalsRejected() const
       {
         using ModelT = PhasorDynamics::Governor::GastPti<ScalarT, IdxT>;
-        using NodeT  = PhasorDynamics::SignalConnector<ScalarT, IdxT>;
+        using NodeT  = Signals::SignalConnector<ScalarT, IdxT>;
 
         bool success = true;
 

@@ -12,7 +12,9 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -82,10 +84,10 @@ namespace GridKit
         using ScalarT             = scalar_type;
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
-        using SignalT             = SignalConnector<ScalarT, IdxT>;
+        using SignalT             = Signals::SignalConnector<ScalarT, IdxT>;
         using ModelDataT          = HygovData<RealT, IdxT>;
-        using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
-        using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+        using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+        using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Hygov, HygovData>;
         using InternalVariablesT  = HygovInternalVariables;
         using ExternalVariablesT  = HygovExternalVariables;

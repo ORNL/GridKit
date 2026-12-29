@@ -12,7 +12,7 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SCRX/ScrxData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -76,7 +76,7 @@ namespace GridKit
         using IdxT               = index_type;
         using RealT              = typename Component<ScalarT, IdxT>::RealT;
         using ModelDataT         = ScrxData<RealT, IdxT>;
-        using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
+        using SignalPortsT       = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT           = Model::VariableMonitor<Scrx, ScrxData>;
         using InternalVariablesT = ScrxInternalVariables;
         using ExternalVariablesT = ScrxExternalVariables;

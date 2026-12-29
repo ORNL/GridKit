@@ -15,7 +15,7 @@
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/Repca.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -1281,12 +1281,12 @@ namespace GridKit
       class Fixture
       {
       private:
-        std::array<T, Utilities::enum_size<Ext>()>                                        input_values_{};
-        std::array<IdxT, Utilities::enum_size<Ext>()>                                     input_indices_{};
-        std::array<PhasorDynamics::SignalConnector<T, IdxT>, Utilities::enum_size<Ext>()> input_nodes_{};
+        std::array<T, Utilities::enum_size<Ext>()>                                 input_values_{};
+        std::array<IdxT, Utilities::enum_size<Ext>()>                              input_indices_{};
+        std::array<Signals::SignalConnector<T, IdxT>, Utilities::enum_size<Ext>()> input_nodes_{};
 
-        PhasorDynamics::SignalConnector<T, IdxT> qext_node_;
-        PhasorDynamics::SignalConnector<T, IdxT> pext_node_;
+        Signals::SignalConnector<T, IdxT> qext_node_;
+        Signals::SignalConnector<T, IdxT> pext_node_;
 
       public:
         explicit Fixture(const Data& data,
@@ -1688,7 +1688,7 @@ namespace GridKit
       {
         Fixture<ScalarT> fixture(makeData());
         fixture.attachAllInputs();
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> unlinked_node;
+        Signals::SignalConnector<ScalarT, IdxT> unlinked_node;
         fixture.repca.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.repca.verify().passed();
       }

@@ -13,7 +13,9 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -88,10 +90,10 @@ namespace GridKit
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
         using BusT                = BusBase<ScalarT, IdxT>;
-        using SignalT             = SignalConnector<ScalarT, IdxT>;
+        using SignalT             = Signals::SignalConnector<ScalarT, IdxT>;
         using ModelDataT          = RegcaData<RealT, IdxT>;
-        using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
-        using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+        using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+        using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Regca, RegcaData>;
         using InternalVariablesT  = RegcaInternalVariables;
         using ExternalVariablesT  = RegcaExternalVariables;

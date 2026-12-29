@@ -6,7 +6,7 @@
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 
 namespace GridKit
 {
@@ -19,7 +19,7 @@ namespace GridKit
       using ScalarT             = scalar_type;
       using IdxT                = index_type;
       using RealT               = typename Model::Evaluator<ScalarT, IdxT>::RealT;
-      using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
+      using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
       using BusData             = GridKit::PhasorDynamics::BusData<RealT, IdxT>;
       using BusTypeT            = typename GridKit::PhasorDynamics::BusData<RealT, IdxT>::BusType;
 

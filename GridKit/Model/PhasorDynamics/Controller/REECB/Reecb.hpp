@@ -13,7 +13,8 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -99,8 +100,8 @@ namespace GridKit
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
         using BusT                = BusBase<ScalarT, IdxT>;
         using ModelDataT          = ReecbData<RealT, IdxT>;
-        using SignalConnectorSetT = SignalConnectorSet<ScalarT, IdxT>;
-        using SignalPortsT        = SignalPorts<ScalarT, ModelDataT>;
+        using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+        using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Reecb, ReecbData>;
         using InternalVariablesT  = ReecbInternalVariables;
         using ExternalVariablesT  = ReecbExternalVariables;

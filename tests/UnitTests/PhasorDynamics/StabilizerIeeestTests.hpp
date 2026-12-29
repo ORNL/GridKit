@@ -6,9 +6,9 @@
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Definitions.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/IEEEST/Ieeest.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/IEEEST/IeeestData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -53,12 +53,12 @@ namespace GridKit
         TestStatus success = true;
 
         // Create signal connectors for input (u) and output (Vss)
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> u_node;
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> vss_node;
-        ScalarT                                        u_value{0.0};
-        IdxT                                           u_index = 12; // beyond internal variables
-        ScalarT                                        vss_value{0.0};
-        IdxT                                           vss_index = INVALID_INDEX<IdxT>;
+        Signals::SignalConnector<ScalarT, IdxT> u_node;
+        Signals::SignalConnector<ScalarT, IdxT> vss_node;
+        ScalarT                                 u_value{0.0};
+        IdxT                                    u_index = 12; // beyond internal variables
+        ScalarT                                 vss_value{0.0};
+        IdxT                                    vss_index = INVALID_INDEX<IdxT>;
 
         // Link signal connectors to backing storage
         u_node.link(&u_value, &u_index);
@@ -108,12 +108,12 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> u_node;
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> vss_node;
-        ScalarT                                        u_value{0.5};
-        IdxT                                           u_index = 12;
-        ScalarT                                        vss_value{0.0};
-        IdxT                                           vss_index = INVALID_INDEX<IdxT>;
+        Signals::SignalConnector<ScalarT, IdxT> u_node;
+        Signals::SignalConnector<ScalarT, IdxT> vss_node;
+        ScalarT                                 u_value{0.5};
+        IdxT                                    u_index = 12;
+        ScalarT                                 vss_value{0.0};
+        IdxT                                    vss_index = INVALID_INDEX<IdxT>;
 
         u_node.link(&u_value, &u_index);
         vss_node.link(&vss_value, &vss_index);
@@ -223,12 +223,12 @@ namespace GridKit
         using DepVar = DependencyTracking::Variable;
 
         // Set up signal connectors with DependencyTracking scalar type
-        PhasorDynamics::SignalConnector<DepVar, IdxT> u_node;
-        PhasorDynamics::SignalConnector<DepVar, IdxT> vss_node;
-        DepVar                                        u_value{0.5};
-        IdxT                                          u_index = 12;
-        DepVar                                        vss_value{0.0};
-        IdxT                                          vss_index = INVALID_INDEX<IdxT>;
+        Signals::SignalConnector<DepVar, IdxT> u_node;
+        Signals::SignalConnector<DepVar, IdxT> vss_node;
+        DepVar                                 u_value{0.5};
+        IdxT                                   u_index = 12;
+        DepVar                                 vss_value{0.0};
+        IdxT                                   vss_index = INVALID_INDEX<IdxT>;
 
         u_node.link(&u_value, &u_index);
         vss_node.link(&vss_value, &vss_index);
@@ -261,12 +261,12 @@ namespace GridKit
       std::vector<DependencyTracking::Variable::DependencyMap> EnzymeJacobian(
           PhasorDynamics::Stabilizer::IeeestData<RealT, IdxT> ieeestdata)
       {
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> u_node;
-        PhasorDynamics::SignalConnector<ScalarT, IdxT> vss_node;
-        ScalarT                                        u_value{0.5};
-        IdxT                                           u_index = 12;
-        ScalarT                                        vss_value{0.0};
-        IdxT                                           vss_index = INVALID_INDEX<IdxT>;
+        Signals::SignalConnector<ScalarT, IdxT> u_node;
+        Signals::SignalConnector<ScalarT, IdxT> vss_node;
+        ScalarT                                 u_value{0.5};
+        IdxT                                    u_index = 12;
+        ScalarT                                 vss_value{0.0};
+        IdxT                                    vss_index = INVALID_INDEX<IdxT>;
 
         u_node.link(&u_value, &u_index);
         vss_node.link(&vss_value, &vss_index);

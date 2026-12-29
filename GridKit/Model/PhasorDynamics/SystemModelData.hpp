@@ -22,11 +22,11 @@
 #include <GridKit/Model/PhasorDynamics/Load/LoadZIP/LoadZIPData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSourceData.hpp>
-#include <GridKit/Model/PhasorDynamics/SignalTypes.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/IEEEST/IeeestData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassicalData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -63,7 +63,7 @@ namespace GridKit
       using LoadZIPDataT      = LoadZIPData<RealT, IdxT>;
       using ConstantSourceT   = ConstantSignalSourceData<RealT, IdxT>;
       using FunctionSourceT   = FunctionSignalSourceData<RealT, IdxT>;
-      using SignalDataT       = SignalConnectorData<RealT, IdxT>;
+      using SignalDataT       = Signals::SignalConnectorData<RealT, IdxT>;
       using MonitorSinkSpec   = Model::VariableMonitorBase::SinkSpec;
 
       /// The version of the grid dynamics case format this system model was
