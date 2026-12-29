@@ -315,6 +315,7 @@ int runApplication(int argc, const char* argv[])
   if (model.allocate() != 0 || model.initialize() != 0
       || applyState(data, model) != 0)
   {
+    Log::error() << "Failed to configure model.\n";
     return 1;
   }
 
@@ -323,6 +324,7 @@ int runApplication(int argc, const char* argv[])
   if (!app->Options()->SetNumericValue("bound_relax_factor", 0.0)
       || app->Initialize() != Ipopt::Solve_Succeeded)
   {
+    Log::error() << "Failed to configure solver.\n";
     return 1;
   }
 
