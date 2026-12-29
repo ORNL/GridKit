@@ -100,7 +100,8 @@ P_2^2 + Q_2^2 &\le (S^{\max})^2
 
 ### Coupling Terms
 
-At each end $j \in \{1,2\}$, terminal $k_j$ contributes to the power balance at bus $b_j$.
+At each branch end $j \in \{1,2\}$, connected at terminal $k_j$, the branch
+contributes the following terms to the power balance equations at bus $b_j$.
 
 ```math
 \begin{aligned}

@@ -71,7 +71,7 @@ At a reference bus:
 (V^{\min})^2 \le V_\mathrm{r}^2 + V_\mathrm{i}^2 \le (V^{\max})^2
 ```
 
-### External Constraints
+### Coupling Terms
 
 None.
 

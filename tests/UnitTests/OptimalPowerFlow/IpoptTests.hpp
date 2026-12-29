@@ -23,8 +23,8 @@ namespace GridKit
       using SystemT = OPF::SystemModel<RealT, IdxT>;
 
     public:
-      // Ipopt stops with the constraints and the stationarity within its tolerance. They reach 5e-13 and 2e-13,
-      // and the marginal prices 8e-13.
+      /// Observed errors were 5e-13 for feasibility, 7e-13 for stationarity,
+      /// and 9e-12 for marginal prices.
       static constexpr RealT kTol = static_cast<RealT>(1.0e-10);
 
       TestOutcome reference()

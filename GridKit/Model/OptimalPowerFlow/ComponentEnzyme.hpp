@@ -21,9 +21,12 @@ namespace GridKit
   namespace OptimalPowerFlow
   {
     template <typename scalar_type, typename index_type>
-    template <ComponentKernels<scalar_type, index_type> ModelT>
-    int Component<scalar_type, index_type>::evaluateGradient(const ModelT& model)
+    template <ComponentKernels<scalar_type, index_type> model_type>
+    int Component<scalar_type, index_type>::evaluateGradient(
+        const model_type& model)
     {
+      using ModelT = model_type;
+
       std::array<ScalarT, localSize<ModelT>().variables> x;
       std::array<RealT, localSize<ModelT>().variables>   gradient;
       gather(x.data());
@@ -34,9 +37,12 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    template <ComponentKernels<scalar_type, index_type> ModelT>
-    int Component<scalar_type, index_type>::evaluateJacobian(const ModelT& model)
+    template <ComponentKernels<scalar_type, index_type> model_type>
+    int Component<scalar_type, index_type>::evaluateJacobian(
+        const model_type& model)
     {
+      using ModelT = model_type;
+
       if constexpr (localSize<ModelT>().constraints == 0)
       {
         jacobian_entries_.nnz = 0;
@@ -58,14 +64,19 @@ namespace GridKit
                                            jacobian_entries_.values.getData(),
                                            jacobian_entries_.nnz);
         assert(jacobian_entries_.nnz <= jacobian_entries_.values.getSize());
+        jacobian_entries_.setDataUpdated();
         return 0;
       }
     }
 
     template <typename scalar_type, typename index_type>
-    template <ComponentKernels<scalar_type, index_type> ModelT>
-    int Component<scalar_type, index_type>::evaluateHessian(const ModelT& model, RealT sigma)
+    template <ComponentKernels<scalar_type, index_type> model_type>
+    int Component<scalar_type, index_type>::evaluateHessian(
+        const model_type& model,
+        RealT             sigma)
     {
+      using ModelT = model_type;
+
       std::array<ScalarT, localSize<ModelT>().variables> x;
       std::array<RealT, localSize<ModelT>().constraints> lambda;
       gather(x.data());
@@ -84,29 +95,9 @@ namespace GridKit
                                            hessian_entries_.nnz);
       assert(hessian_entries_.nnz <= hessian_entries_.values.getSize());
 
-      keepLowerTriangle(hessian_entries_);
+      hessian_entries_.keepLowerTriangle();
+      hessian_entries_.setDataUpdated();
       return 0;
-    }
-
-    /// Keep the entries on or below the diagonal, which the others mirror
-    template <typename scalar_type, typename index_type>
-    void Component<scalar_type, index_type>::keepLowerTriangle(CooBuffer& entries)
-    {
-      IdxT*  rows   = entries.rows.getData();
-      IdxT*  cols   = entries.cols.getData();
-      RealT* values = entries.values.getData();
-      IdxT   kept   = 0;
-      for (IdxT k = 0; k < entries.nnz; ++k)
-      {
-        if (rows[k] >= cols[k])
-        {
-          rows[kept]   = rows[k];
-          cols[kept]   = cols[k];
-          values[kept] = values[k];
-          ++kept;
-        }
-      }
-      entries.nnz = kept;
     }
   } // namespace OptimalPowerFlow
 } // namespace GridKit

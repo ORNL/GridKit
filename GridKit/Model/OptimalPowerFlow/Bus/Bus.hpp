@@ -5,12 +5,10 @@
 
 #pragma once
 
-#include <array>
 #include <cstddef>
-#include <stdexcept>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/BusData.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Component.hpp>
+#include <GridKit/Model/OptimalPowerFlow/BusBase.hpp>
 
 namespace GridKit
 {
@@ -36,20 +34,21 @@ namespace GridKit
      * admittance to ground
      */
     template <typename scalar_type, typename index_type>
-    class Bus final : public Component<scalar_type, index_type>
+    class Bus final : public BusBase<scalar_type, index_type>
     {
-      using ComponentT = Component<scalar_type, index_type>;
+      using BusBaseT   = BusBase<scalar_type, index_type>;
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
-      using RealT      = typename ComponentT::RealT;
+      using RealT      = typename BusBaseT::RealT;
       using ModelDataT = BusData<RealT, IdxT>;
 
-      using ComponentT::g_lower_;
-      using ComponentT::g_upper_;
-      using ComponentT::tag_;
-      using ComponentT::x_;
-      using ComponentT::x_lower_;
-      using ComponentT::x_upper_;
+      using BusBaseT::g_;
+      using BusBaseT::g_lower_;
+      using BusBaseT::g_upper_;
+      using BusBaseT::tag_;
+      using BusBaseT::x_;
+      using BusBaseT::x_lower_;
+      using BusBaseT::x_upper_;
 
     public:
       using InternalVariablesT   = BusInternalVariables;
@@ -57,16 +56,13 @@ namespace GridKit
       using InternalConstraintsT = BusInternalConstraints;
       using ExternalConstraintsT = Utilities::EmptyEnum;
 
-      static constexpr std::array<IdxT, 0> NUM_PORT_VARIABLES{};
-      static constexpr std::array<IdxT, 0> NUM_PORT_CONSTRAINTS{};
-
       /// A port to the bus reads its voltage and contributes to its power balance, the constraints before `VM2`
       static constexpr IdxT NUM_SHARED_VARIABLES   = Utilities::enum_size<BusInternalVariables>();
       static constexpr IdxT NUM_SHARED_CONSTRAINTS = static_cast<IdxT>(BusInternalConstraints::VM2);
 
       explicit Bus(const ModelDataT& data);
 
-      IdxT number() const
+      IdxT number() const override
       {
         return number_;
       }
@@ -76,47 +72,32 @@ namespace GridKit
       int                        tagInequality() override;
       int                        initialize() override;
 
-      int evaluateGradient() override;
+      int evaluateConstraints() override;
       int evaluateJacobian() override;
       int evaluateHessian(RealT sigma) override;
 
-      [[gnu::always_inline]] void internalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const override;
+      [[gnu::always_inline]] void internalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const;
+
+      // Enzyme evaluates the full Lagrangian. This bus has no cost or external terms.
+      static ScalarT objective(const ScalarT*, const ScalarT*)
+      {
+        return ScalarT{ZERO<RealT>};
+      }
+
+      static void externalConstraints(const ScalarT*, const ScalarT*, ScalarT*)
+      {
+      }
 
       /// Real voltage [p.u.]
-      const ScalarT& Vr() const
+      const ScalarT& Vr() const override
       {
         return x_.getData()[static_cast<size_t>(BusInternalVariables::VR)];
       }
 
       /// Imaginary voltage [p.u.]
-      const ScalarT& Vi() const
+      const ScalarT& Vi() const override
       {
         return x_.getData()[static_cast<size_t>(BusInternalVariables::VI)];
-      }
-
-      /// Current into the bus [p.u.]
-      struct Current
-      {
-        ScalarT ir;
-        ScalarT ii;
-      };
-
-      /**
-       * @brief Terminal current into the bus on the system base [p.u.]
-       * @param[in] P Active power injection [p.u.]
-       * @param[in] Q Reactive power injection [p.u.]
-       * @return Real and imaginary parts of the current.
-       * @throw std::invalid_argument if the terminal voltage is zero.
-       */
-      Current current(const ScalarT& P, const ScalarT& Q) const
-      {
-        const ScalarT v2 = Vr() * Vr() + Vi() * Vi();
-        if (v2 == ZERO<RealT>)
-        {
-          throw std::invalid_argument(this->id()
-                                      + ": cannot compute current at zero voltage");
-        }
-        return {(P * Vr() + Q * Vi()) / v2, (P * Vi() - Q * Vr()) / v2};
       }
 
     private:

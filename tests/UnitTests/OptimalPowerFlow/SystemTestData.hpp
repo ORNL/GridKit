@@ -25,15 +25,17 @@ namespace GridKit
       static constexpr RealT C1_GEN_3 = 20.0;
       static constexpr RealT C2       = 0.01;
 
-      /// Constraints of the buses in order, P, Q, and VM2 each, then S1 and S2
-      /// of the rated branch, then of the unrated branches
-      static constexpr std::array<IdxT, 6> BALANCE_ROWS{0, 1, 3, 4, 6, 7};
-      static constexpr std::array<IdxT, 3> MAGNITUDE_ROWS{2, 5, 8};
-      static constexpr std::array<IdxT, 2> FLOW_ROWS{9, 10};
-      static constexpr std::array<IdxT, 4> UNRATED_ROWS{11, 12, 13, 14};
+      /// S1 and S2 of the rated branch, then of the unrated branches, then the
+      /// constraints of the buses in order, P, Q, and VM2 each
+      static constexpr std::array<IdxT, 2> FLOW_ROWS{0, 1};
+      static constexpr std::array<IdxT, 4> UNRATED_ROWS{2, 3, 4, 5};
+      static constexpr std::array<IdxT, 6> BALANCE_ROWS{6, 7, 9, 10, 12, 13};
+      static constexpr std::array<IdxT, 3> MAGNITUDE_ROWS{8, 11, 14};
 
-      /// A point away from the flat start
-      static constexpr std::array<RealT, 10> POINT{1.02, 0.0, 0.97, -0.07, 1.01, -0.03, 0.8, 0.2, 0.4, -0.1};
+      /// A point away from the flat start, with generator P and Q followed
+      /// by bus Vr and Vi.
+      static constexpr std::array<RealT, 10> POINT{
+          0.8, 0.2, 0.4, -0.1, 1.02, 0.0, 0.97, -0.07, 1.01, -0.03};
 
       static OPF::SystemModelData<RealT, IdxT> data()
       {

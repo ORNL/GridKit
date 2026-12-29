@@ -132,7 +132,7 @@ Out of service:
 
 None.
 
-### External Constraints
+### Coupling Terms
 
 Terminal $k$ contributes the following terms to the power balance at bus $b$.
 

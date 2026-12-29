@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -86,7 +87,10 @@ namespace GridKit
         }
 
         // The imaginary voltage of reference bus 1 is fixed at zero
-        success *= isEqual(system.xLower().getData()[1], ZERO<RealT>) && isEqual(system.xUpper().getData()[1], ZERO<RealT>);
+        const auto  VI   = static_cast<IdxT>(OPF::BusInternalVariables::VI);
+        const auto* bus  = system.getBus(1);
+        success         *= isEqual(bus->xLower().getData()[VI], ZERO<RealT>);
+        success         *= isEqual(bus->xUpper().getData()[VI], ZERO<RealT>);
 
         return success.report(__func__);
       }
@@ -367,8 +371,11 @@ namespace GridKit
         gen->getPorts().connect(machine, signals);
         gov->getPorts().connect(governor, signals);
 
-        auto system  = makeSystem<RealT>(std::move(bus), std::move(gen), std::move(gov));
-        success     *= system.allocate() == 0 && system.initialize() == 0;
+        SystemT system;
+        system.addBus(std::move(bus));
+        system.addDevice(std::move(gen));
+        system.addDevice(std::move(gov));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -379,17 +386,18 @@ namespace GridKit
         const IdxT pmech            = signals[20]->getVariableIndex();
         system.x().getData()[speed] = 0.125;
         system.x().getData()[pmech] = 0.75;
+        system.x().setDataUpdated();
 
         success             *= system.evaluateConstraints() == 0;
         success             *= system.evaluateJacobian() == 0;
         const auto jacobian  = MapFromCsr(system.getCsrJacobian());
 
-        // Three bus equations, four machine equations, then the governor.
-        success *= isEqual(system.g().getData()[4], -0.75);
-        success *= isEqual(system.g().getData()[7], 0.0);
-        success *= isEqual(jacobian.at(4).at(pmech), -1.0);
+        // Four machine equations, then the governor, then three bus equations.
+        success *= isEqual(system.g().getData()[1], -0.75);
+        success *= isEqual(system.g().getData()[4], 0.0);
+        success *= isEqual(jacobian.at(1).at(pmech), -1.0);
         const DependencyMap governor_row{{speed, 2.0}, {pmech, 1.0}};
-        success *= isEqual(jacobian.at(7), governor_row, kTol);
+        success *= isEqual(jacobian.at(4), governor_row, kTol);
         return success.report(__func__);
       }
 
@@ -407,27 +415,36 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        success     *= component.connect(3, owner) != 0;
-        success     *= component.connect(0, owner, {2, 0}) != 0;
-        success     *= component.connect(0, owner, {0, 2}) != 0;
-        success     *= component.connect(0, owner, {INVALID_INDEX<IdxT>, 0}) != 0;
-        success     *= component.ports()[0].offset.variables == 1;
-        success     *= component.ports()[0].offset.constraints == 1;
-        auto system  = makeSystem<RealT>(std::move(owner_ptr), std::move(component_ptr));
-        success     *= system.allocate() == 0 && system.initialize() == 0;
+        success *= component.connect(3, owner) != 0;
+        success *= component.connect(0, owner, {2, 0}) != 0;
+        success *= component.connect(0, owner, {0, 2}) != 0;
+        success *= component.connect(0, owner, {INVALID_INDEX<IdxT>, 0}) != 0;
+        success *= component.ports()[0].offset.variables == 1;
+        success *= component.ports()[0].offset.constraints == 1;
+        SystemT system;
+        system.addBus(std::move(owner_ptr));
+        system.addDevice(std::move(component_ptr));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
         }
+        // The bus follows the component's one variable and two constraints.
+        success *= component.x().getData() == system.x().getData();
+        success *= component.g().getData() == system.g().getData();
+        success *= owner.x().getData() == system.x().getData() + 1;
+        success *= owner.g().getData() == system.g().getData() + 2;
+        success *= owner.lambda().getData() == system.lambda().getData() + 2;
         success *= component.connect(1, owner, {1, 0}) != 0;
         return success.report(__func__);
       }
 
       TestOutcome objectiveAssembly()
       {
-        TestStatus success  = true;
-        auto       system   = coupledSystem();
-        success            *= system.allocate() == 0 && system.initialize() == 0;
+        TestStatus success = true;
+        SystemT    system;
+        addCoupled(system);
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -441,9 +458,9 @@ namespace GridKit
         }
         success               *= isEqual(system.f(), 18.5);
         const RealT* gradient  = system.gradient().getData();
-        success               *= isEqual(gradient[0], 3.0);
-        success               *= isEqual(gradient[1], 2.0);
-        success               *= isEqual(gradient[2], 5.0);
+        success               *= isEqual(gradient[0], 5.0);
+        success               *= isEqual(gradient[1], 3.0);
+        success               *= isEqual(gradient[2], 2.0);
         return success.report(__func__);
       }
 
@@ -451,19 +468,22 @@ namespace GridKit
       /// tagged inequality starts unbounded
       TestOutcome constraintAssembly()
       {
-        TestStatus success  = true;
-        auto       system   = coupledSystem();
-        success            *= system.allocate() == 0 && system.initialize() == 0;
+        TestStatus success = true;
+        SystemT    system;
+        addCoupled(system);
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
         }
-        success *= system.tag() == std::vector<bool>{false, false, false, true};
-        for (IdxT i = 0; i < 3; ++i)
+        success *= system.tag() == std::vector<bool>{false, true, false, false};
+        for (const IdxT i : std::array<IdxT, 3>{0, 2, 3})
         {
-          success *= isEqual(system.gLower().getData()[i], ZERO<RealT>) && isEqual(system.gUpper().getData()[i], ZERO<RealT>);
+          success *= isEqual(system.gLower().getData()[i], ZERO<RealT>)
+                     && isEqual(system.gUpper().getData()[i], ZERO<RealT>);
         }
-        success *= std::isinf(system.gLower().getData()[3]) && std::isinf(system.gUpper().getData()[3]);
+        success *= std::isinf(system.gLower().getData()[1])
+                   && std::isinf(system.gUpper().getData()[1]);
 
         setVariables(system, COUPLED_X);
         success *= system.evaluateConstraints() == 0;
@@ -472,24 +492,30 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        const RealT* g     = system.g().getData();
-        success           *= isEqual(g[0], 20.0);
-        success           *= isEqual(g[1], -4.0);
-        success           *= isEqual(g[2], 15.0);
-        success           *= isEqual(g[3], 31.0);
-        const auto actual  = MapFromCsr(system.getCsrJacobian());
-        success           *= isEqual(actual.at(0), DependencyMap{{0, 5.0}, {2, 2.0}}, kTol);
-        success           *= isEqual(actual.at(1), DependencyMap{{0, 3.0}, {1, 2.0}}, kTol);
-        success           *= isEqual(actual.at(2), DependencyMap{{1, 5.0}, {2, 3.0}}, kTol);
-        success           *= isEqual(actual.at(3), DependencyMap{{0, 3.0}, {1, 2.0}, {2, 10.0}}, kTol);
+        const RealT* g = system.g().getData();
+
+        success *= isEqual(g[0], 15.0);
+        success *= isEqual(g[1], 31.0);
+        success *= isEqual(g[2], 20.0);
+        success *= isEqual(g[3], -4.0);
+
+        const auto actual = MapFromCsr(system.getCsrJacobian());
+
+        success *= isEqual(actual.at(0), DependencyMap{{0, 3.0}, {2, 5.0}}, kTol);
+        success *= isEqual(actual.at(1),
+                           DependencyMap{{0, 10.0}, {1, 3.0}, {2, 2.0}},
+                           kTol);
+        success *= isEqual(actual.at(2), DependencyMap{{0, 2.0}, {1, 5.0}}, kTol);
+        success *= isEqual(actual.at(3), DependencyMap{{1, 3.0}, {2, 2.0}}, kTol);
         return success.report(__func__);
       }
 
       TestOutcome hessianAssembly()
       {
-        TestStatus success  = true;
-        auto       system   = coupledSystem();
-        success            *= system.allocate() == 0 && system.initialize() == 0;
+        TestStatus success = true;
+        SystemT    system;
+        addCoupled(system);
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -501,18 +527,20 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        const auto actual  = MapFromCsr(system.getCsrHessian());
-        success           *= actual.at(0).empty();
-        success           *= isEqual(actual.at(1), DependencyMap{{0, 18.0}}, kTol);
-        success           *= isEqual(actual.at(2), DependencyMap{{0, 3.0}, {1, 7.0}, {2, 24.0}}, kTol);
+        const auto actual = MapFromCsr(system.getCsrHessian());
+
+        success *= isEqual(actual.at(0), DependencyMap{{0, 24.0}}, kTol);
+        success *= isEqual(actual.at(1), DependencyMap{{0, 3.0}}, kTol);
+        success *= isEqual(actual.at(2), DependencyMap{{0, 7.0}, {1, 18.0}}, kTol);
         return success.report(__func__);
       }
 
       TestOutcome repeatedVariables()
       {
-        TestStatus success  = true;
-        auto       system   = coupledSystem(true);
-        success            *= system.allocate() == 0 && system.initialize() == 0;
+        TestStatus success = true;
+        SystemT    system;
+        addCoupled(system, true);
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -525,14 +553,17 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        const RealT* gradient  = system.gradient().getData();
-        success               *= isEqual(gradient[0], 0.0);
-        success               *= isEqual(gradient[1], 6.0);
-        success               *= isEqual(gradient[2], 5.0);
-        const auto actual      = MapFromCsr(system.getCsrHessian());
-        success               *= actual.at(0).empty();
-        success               *= isEqual(actual.at(1), DependencyMap{{1, 36.0}}, kTol);
-        success               *= isEqual(actual.at(2), DependencyMap{{1, 10.0}, {2, 24.0}}, kTol);
+        const RealT* gradient = system.gradient().getData();
+
+        success *= isEqual(gradient[0], 5.0);
+        success *= isEqual(gradient[1], 0.0);
+        success *= isEqual(gradient[2], 6.0);
+
+        const auto actual = MapFromCsr(system.getCsrHessian());
+
+        success *= isEqual(actual.at(0), DependencyMap{{0, 24.0}}, kTol);
+        success *= actual.at(1).empty();
+        success *= isEqual(actual.at(2), DependencyMap{{0, 10.0}, {2, 36.0}}, kTol);
         return success.report(__func__);
       }
 
@@ -549,17 +580,20 @@ namespace GridKit
             return success.report(__func__);
           }
         }
-        auto system  = makeSystem<RealT>(std::move(component));
-        success     *= !system.verify().passed();
-        success     *= system.allocate() != 0;
+        SystemT system;
+        system.addDevice(std::move(component));
+        success *= !system.verify().passed();
+        success *= system.allocate() != 0;
         return success.report(__func__);
       }
 
     private:
-      static constexpr std::array<RealT, 3> COUPLED_X{2.0, 3.0, 5.0};
-      static constexpr std::array<RealT, 4> COUPLED_LAMBDA{3.0, 5.0, 7.0, 11.0};
+      /// Component, then owner
+      static constexpr std::array<RealT, 3> COUPLED_X{5.0, 2.0, 3.0};
+      static constexpr std::array<RealT, 4> COUPLED_LAMBDA{7.0, 11.0, 3.0, 5.0};
 
-      static SystemT coupledSystem(bool repeated = false)
+      /// Add an equality owner and a component coupled to it
+      static void addCoupled(SystemT& system, bool repeated = false)
       {
         auto owner           = std::make_unique<EqualityOwner>();
         auto component       = std::make_unique<CoupledComponent>();
@@ -574,7 +608,8 @@ namespace GridKit
         {
           throw std::invalid_argument("Invalid component test connections");
         }
-        return makeSystem<RealT>(std::move(owner), std::move(component));
+        system.addBus(std::move(owner));
+        system.addDevice(std::move(component));
       }
 
       static constexpr RealT SIGMA        = 0.7;

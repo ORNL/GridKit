@@ -22,10 +22,15 @@ dynamics.
 
 A component owns blocks of internal variables and constraints. As in
 PhasorDynamics, it can connect to buses, signal inputs, and signal outputs.
+Buses derive from `BusBase` and devices from `Component`. Each binds its own
+blocks of the system vectors. Device blocks come first, followed by open
+signal inputs and then bus blocks. Buses start the balance equations before
+devices add their injections through ports connected to those buses.
 
 - Each port declares how many variables it reads and how many coupling terms
-  it contributes. For example, a generator contributes active and reactive
-  power to its bus balance equations without reading the bus voltage.
+  it contributes. The bus shares only its voltage and power balance equations.
+  For example, a generator contributes active and reactive power to the bus
+  balance equations without reading the bus voltage.
 - [Signal ports](../Signals/README.md) connect one output to any number of
   inputs. They share the same optimization variable and add no constraints.
   Each open input gets its own variable, which can be fixed through its bounds.

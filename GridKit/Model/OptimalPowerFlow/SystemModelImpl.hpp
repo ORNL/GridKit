@@ -17,17 +17,21 @@
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Branch/Branch.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
+#include <GridKit/Model/OptimalPowerFlow/BusBaseImpl.hpp>
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
 #include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Utilities/Enum.hpp>
+#include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
 {
   namespace OptimalPowerFlow
   {
+    using Log = ::GridKit::Utilities::Logger;
+
     /**
      * @throw std::invalid_argument for a duplicate bus, an invalid parameter,
      * a port without a bus of this system, a signal with more than one source,
@@ -36,9 +40,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel(const SystemModelData<RealT, IdxT>& data)
     {
+      setSystemBase(data.va_base);
       for (const auto& bus : data.bus)
       {
-        addBus(bus);
+        addBus(std::make_unique<BusT>(bus));
       }
 
       const auto visit_devices = [&data](auto visit)
@@ -69,37 +74,15 @@ namespace GridKit
       // Declare every signal before connecting devices, regardless of their order.
       visit_devices(add_outputs);
       visit_devices(add_devices);
-      setSystemBase(data.va_base);
-    }
-
-    template <typename scalar_type, typename index_type>
-    SystemModel<scalar_type, index_type>::SystemModel(std::vector<std::unique_ptr<ComponentT>> components)
-    {
-      for (auto& component : components)
-      {
-        if (!component)
-        {
-          throw std::invalid_argument("OptimalPowerFlow::SystemModel: null component");
-        }
-        ComponentT* const added = addComponent(std::move(component));
-        if (auto* bus = dynamic_cast<BusT*>(added))
-        {
-          buses_.emplace(bus->number(), bus);
-        }
-        else
-        {
-          devices_.emplace(added->id(), added);
-        }
-      }
     }
 
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::setSystemBase(RealT va_system_base)
     {
-      this->va_system_base_ = va_system_base;
-      for (const auto& component : components_)
+      ComponentT::setSystemBase(va_system_base);
+      for (const auto& device : devices_)
       {
-        component->va_system_base_ = va_system_base;
+        device->setSystemBase(va_system_base);
       }
     }
 
@@ -112,51 +95,52 @@ namespace GridKit
                        && this->va_system_base_ > ZERO<RealT>,
                    "va_base must be finite and positive");
 
-      bool                                  has_cost    = false;
-      bool                                  has_current = false;
-      std::unordered_set<const ComponentT*> components;
-      for (const auto& component : components_)
+      std::set<std::string> ids;
+      const auto            verify_model = [&checks, &ids](const auto& model)
       {
-        components.insert(component.get());
+        checks.check(ids.insert(model.id()).second,
+                     std::format("{}: duplicate id", model.id()));
+
+        const auto model_checks = model.verify();
+        for (const auto& error : model_checks.errors())
+        {
+          checks.fail(std::format("{}: {}", model.id(), error));
+        }
+      };
+
+      std::unordered_set<const BusBaseT*> buses;
+      for (const auto& bus : buses_)
+      {
+        buses.insert(bus.get());
+        checks.check(bus->number() != INVALID_INDEX<IdxT>,
+                     std::format("{}: invalid bus number", bus->id()));
+        verify_model(*bus);
+      }
+
+      bool has_cost    = false;
+      bool has_current = false;
+      for (const auto& device : devices_)
+      {
+        verify_model(*device);
         has_cost =
-            has_cost || dynamic_cast<const Generator<ScalarT, IdxT>*>(component.get());
+            has_cost || dynamic_cast<const Generator<ScalarT, IdxT>*>(device.get());
         has_current = has_current
                       || dynamic_cast<const PhasorSteadyState::Genrou<ScalarT, IdxT>*>(
-                          component.get());
+                          device.get());
+
+        const auto& ports = device->ports();
+        for (IdxT port = 0; port < ports.size(); ++port)
+        {
+          checks.check(buses.contains(ports[port].bus),
+                       std::format("{}: port {} must connect to a bus of this system",
+                                   device->id(),
+                                   port));
+        }
+
+        device->checkSignalInputs(checks);
       }
       checks.check(!has_cost || !has_current,
                    "Cannot combine generation cost and machine current objectives");
-
-      for (const auto& [number, bus] : buses_)
-      {
-        checks.check(number != INVALID_INDEX<IdxT>,
-                     std::format("{}: invalid bus number", bus->id()));
-      }
-
-      std::set<std::string> ids;
-      for (const auto& component : components_)
-      {
-        checks.check(ids.insert(component->id()).second, std::format("{}: duplicate id", component->id()));
-
-        const auto component_checks = component->verify();
-        for (const auto& error : component_checks.errors())
-        {
-          checks.fail(std::format("{}: {}", component->id(), error));
-        }
-
-        const auto& ports = component->ports();
-        for (IdxT port = 0; port < ports.size(); ++port)
-        {
-          checks.check(components.contains(ports[port].component),
-                       std::format("{}: port {} must connect to a component in this system", component->id(), port));
-        }
-
-        for (const auto* inlet : component->signal_inputs_)
-        {
-          checks.check(inlet != nullptr,
-                       std::format("{}: missing signal inlet", component->id()));
-        }
-      }
 
       return checks;
     }
@@ -185,25 +169,38 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::tagInequality()
     {
-      for (auto& component : components_)
+      for (const auto& bus : buses_)
       {
-        const int status = component->tagInequality();
+        const int status = bus->tagInequality();
         if (status != 0)
         {
           return status;
         }
-
-        const auto& tag = component->tag();
-        for (IdxT i = 0; i < tag.size(); ++i)
+        IdxT row = bus->blockOffset().constraints;
+        for (bool inequality : bus->tag())
         {
-          tag_[component->offset_.constraints + i] = tag[i];
+          tag_[row++] = inequality;
+        }
+      }
+
+      for (const auto& device : devices_)
+      {
+        const int status = device->tagInequality();
+        if (status != 0)
+        {
+          return status;
+        }
+        IdxT row = device->blockOffset().constraints;
+        for (bool inequality : device->tag())
+        {
+          tag_[row++] = inequality;
         }
       }
 
       return 0;
     }
 
-    /// Equalities at zero and inequalities unbounded until the components set their limits
+    /// Set equality bounds to zero and leave inequalities unbounded.
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
     {
@@ -230,9 +227,18 @@ namespace GridKit
         }
       }
 
-      for (auto& component : components_)
+      for (const auto& bus : buses_)
       {
-        const int status = component->initialize();
+        const int status = bus->initialize();
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+
+      for (const auto& device : devices_)
+      {
+        const int status = device->initialize();
         if (status != 0)
         {
           return status;
@@ -250,6 +256,10 @@ namespace GridKit
       }
 
       x_.setDataUpdated();
+      x_lower_.setDataUpdated();
+      x_upper_.setDataUpdated();
+      g_lower_.setDataUpdated();
+      g_upper_.setDataUpdated();
 
       return 0;
     }
@@ -258,14 +268,24 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::evaluateObjective()
     {
       f_ = ZERO<RealT>;
-      for (auto& component : components_)
+      for (const auto& bus : buses_)
       {
-        const int status = component->evaluateObjective();
+        const int status = bus->evaluateObjective();
         if (status != 0)
         {
           return status;
         }
-        f_ += component->f();
+        f_ += bus->f();
+      }
+
+      for (const auto& device : devices_)
+      {
+        const int status = device->evaluateObjective();
+        if (status != 0)
+        {
+          return status;
+        }
+        f_ += device->f();
       }
 
       return 0;
@@ -275,43 +295,101 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::evaluateConstraints()
     {
       g_.setToZero();
-      for (auto& component : components_)
+      for (const auto& bus : buses_)
       {
-        const int status = component->evaluateConstraints();
+        const int status = bus->evaluateConstraints();
         if (status != 0)
         {
           return status;
         }
       }
-      g_.setDataUpdated();
 
-      return 0;
-    }
-
-    /// @throw std::out_of_range for an unknown bus
-    template <typename scalar_type, typename index_type>
-    typename SystemModel<scalar_type, index_type>::BusT* SystemModel<scalar_type, index_type>::getBus(IdxT number)
-    {
-      return buses_.at(number);
-    }
-
-    /// Take ownership of the component and return it for port connections.
-    template <typename scalar_type, typename index_type>
-    template <typename model_type>
-    model_type* SystemModel<scalar_type, index_type>::addComponent(
-        std::unique_ptr<model_type> component)
-    {
-      model_type* const added = component.get();
-      components_.push_back(std::move(component));
-      return added;
-    }
-
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::addBus(const BusData<RealT, IdxT>& data)
-    {
-      if (!buses_.emplace(data.number, addComponent(std::make_unique<BusT>(data))).second)
+      for (const auto& device : devices_)
       {
-        throw std::invalid_argument(std::format("OptimalPowerFlow::SystemModel: duplicate bus {}", data.number));
+        const int status = device->evaluateConstraints();
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+      return g_.setDataUpdated();
+    }
+
+    /**
+     * @param[in] number Bus number in the case.
+     * @return The bus owned by this system.
+     * @throw std::out_of_range for an unknown bus number.
+     */
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::BusBaseT*
+    SystemModel<scalar_type, index_type>::getBus(IdxT number)
+    {
+      return buses_by_number_.at(number);
+    }
+
+    /**
+     * @brief Take ownership of a bus. Bus blocks follow insertion order.
+     *
+     * @param[in] bus Bus with a unique number in this system.
+     * @pre `allocate()` has not been called.
+     * @post On failure the system is unchanged.
+     * @throw std::invalid_argument for a null bus or a duplicate bus number
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::addBus(std::unique_ptr<BusBaseT> bus)
+    {
+      if (!bus)
+      {
+        throw std::invalid_argument("OptimalPowerFlow::SystemModel: null bus");
+      }
+
+      const IdxT number = bus->number();
+      if (buses_by_number_.contains(number))
+      {
+        throw std::invalid_argument(
+            std::format("OptimalPowerFlow::SystemModel: duplicate bus {}", number));
+      }
+
+      buses_.push_back(std::move(bus));
+      try
+      {
+        buses_by_number_.emplace(number, buses_.back().get());
+      }
+      catch (...)
+      {
+        buses_.pop_back();
+        throw;
+      }
+    }
+
+    /**
+     * @brief Take ownership of a device. Device blocks follow insertion order.
+     *
+     * @param[in] device Device whose ports connect to buses of this system.
+     * @pre `allocate()` has not been called.
+     * @post On failure the system is unchanged.
+     * @throw std::invalid_argument for a null device
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::addDevice(
+        std::unique_ptr<ComponentT> device)
+    {
+      if (!device)
+      {
+        throw std::invalid_argument("OptimalPowerFlow::SystemModel: null device");
+      }
+
+      device->setSystemBase(this->va_system_base_);
+      devices_.push_back(std::move(device));
+      try
+      {
+        auto* added = devices_.back().get();
+        devices_by_id_.emplace(added->id(), added);
+      }
+      catch (...)
+      {
+        devices_.pop_back();
+        throw;
       }
     }
 
@@ -333,7 +411,14 @@ namespace GridKit
       }
     }
 
-    /// Device from `data`, connected to its buses and named signals
+    /**
+     * @brief Add a device and connect it to its buses and named signals.
+     * @tparam model_type Concrete device type.
+     * @tparam data_type Case data for this device type.
+     * @param[in] data Device parameters and connections.
+     * @pre All buses and signal sources have been registered.
+     * @throw std::invalid_argument for an invalid connection.
+     */
     template <typename scalar_type, typename index_type>
     template <typename model_type, typename data_type>
     void SystemModel<scalar_type, index_type>::addDevice(const data_type& data)
@@ -342,8 +427,9 @@ namespace GridKit
       static_assert(model_type::NUM_PORT_VARIABLES.size()
                     == Utilities::enum_size<PortsT>());
 
-      model_type* const device = addComponent(std::make_unique<model_type>(data));
-      devices_.emplace(data.id, device);
+      auto              owner  = std::make_unique<model_type>(data);
+      model_type* const device = owner.get();
+      addDevice(std::move(owner));
       for (const PortsT port : Utilities::enum_values<PortsT>())
       {
         const auto number = data.ports.find(port);
@@ -352,8 +438,8 @@ namespace GridKit
           throw std::invalid_argument(std::format("{}: port '{}' has no bus", data.id, Utilities::enum_name(port)));
         }
 
-        const auto bus = buses_.find(number->second);
-        if (bus == buses_.end())
+        const auto bus = buses_by_number_.find(number->second);
+        if (bus == buses_by_number_.end())
         {
           throw std::invalid_argument(
               std::format("{}: port '{}' names unknown bus {}", data.id, Utilities::enum_name(port), number->second));
@@ -385,27 +471,35 @@ namespace GridKit
       }
     }
 
-    /// Size the system vectors and bind each component to its blocks
+    /**
+     * @brief Size the system vectors and bind each model to its blocks.
+     *
+     * Blocks go to the devices, then the open signal inputs, then the buses,
+     * so that the bus variables and constraints end the system vectors.
+     *
+     * @pre The system configuration has passed `verify()`.
+     * @return 0 on success, 1 on allocation or connection failure.
+     */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::compose()
     {
-      Block size;
-      IdxT  open_inputs = 0;
-      for (const auto& component : components_)
+      BlockT size;
+      IdxT   open_inputs = 0;
+      for (const auto& device : devices_)
       {
-        component->offset_  = size;
-        size               += component->size_;
-        for (const auto* inlet : component->signal_inputs_)
-        {
-          if (!inlet->connected())
-          {
-            ++open_inputs;
-          }
-        }
+        size        += device->blockSize();
+        open_inputs += device->numOpenInputs();
       }
+
       IdxT next_open  = size.variables;
       size.variables += open_inputs;
-      this->size_     = size;
+
+      BlockT bus_offset = size;
+      for (const auto& bus : buses_)
+      {
+        size += bus->blockSize();
+      }
+      this->size_ = size;
 
       if (x_.resize(size.variables) != 0
           || x_lower_.resize(size.variables) != 0
@@ -422,52 +516,35 @@ namespace GridKit
       }
       tag_.assign(size.constraints, false);
 
-      for (const auto& component : components_)
+      // Each port needs the offset of its bus before it can be mapped.
+      for (const auto& bus : buses_)
       {
-        if (bind(*component) != 0)
+        if (bus->bind(x_, x_lower_, x_upper_, gradient_, g_, g_lower_, g_upper_, lambda_, bus_offset) != 0
+            || bus->allocate() != 0)
         {
           return 1;
         }
-        component->setIndices();
-        if (component->allocate() != 0)
+        bus_offset += bus->blockSize();
+      }
+
+      BlockT device_offset;
+      for (const auto& device : devices_)
+      {
+        if (device->bind(*this, device_offset) != 0 || device->allocate() != 0)
         {
           return 1;
         }
+        device_offset += device->blockSize();
       }
 
       // All producers must be linked before a consumer can read its columns.
-      for (const auto& component : components_)
+      for (const auto& device : devices_)
       {
-        if (component->setSignalIndices(next_open) != 0)
+        if (device->setSignalIndices(next_open) != 0)
         {
           return 1;
         }
       }
-      return 0;
-    }
-
-    /// View the internal blocks of the system vectors
-    template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::bind(ComponentT& component)
-    {
-      const Block& offset = component.offset_;
-      const Block& size   = component.size_;
-
-      const auto view = [](auto& local, auto& global, IdxT start, IdxT count)
-      { return local.setData(global.getData() + start, count) != 0; };
-
-      if (view(component.x_, x_, offset.variables, size.variables)
-          || view(component.x_lower_, x_lower_, offset.variables, size.variables)
-          || view(component.x_upper_, x_upper_, offset.variables, size.variables)
-          || view(component.gradient_, gradient_, offset.variables, size.variables)
-          || view(component.g_, g_, offset.constraints, size.constraints)
-          || view(component.g_lower_, g_lower_, offset.constraints, size.constraints)
-          || view(component.g_upper_, g_upper_, offset.constraints, size.constraints)
-          || view(component.lambda_, lambda_, offset.constraints, size.constraints))
-      {
-        return 1;
-      }
-      component.system_ = this;
       return 0;
     }
   } // namespace OptimalPowerFlow

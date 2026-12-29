@@ -11,6 +11,7 @@ int main()
   result += test.unsupported();
   result += test.jacobian();
   result += test.hessian();
+  result += test.addMachine();
   result += test.atRest();
 
   return result.summary();

@@ -4,6 +4,7 @@
  * load power.
  */
 
+#include <cmath>
 #include <cstddef>
 #include <exception>
 #include <format>
@@ -101,9 +102,14 @@ namespace
       const auto number = std::to_string(bus.number);
       if (buses.contains(number))
       {
-        const auto& v = buses.at(number);
-        data.voltage.emplace(
-            bus.number, Voltage{v.at("Vr").get<double>(), v.at("Vi").get<double>()});
+        const auto&   v = buses.at(number);
+        const Voltage voltage{v.at("Vr").get<double>(), v.at("Vi").get<double>()};
+        if (voltage.Vr == 0.0 && voltage.Vi == 0.0)
+        {
+          throw std::invalid_argument(
+              "Bus " + number + ": supplied voltage must be nonzero");
+        }
+        data.voltage.emplace(bus.number, voltage);
       }
     }
     if (data.voltage.empty())
@@ -180,12 +186,12 @@ namespace
       if (bus->fixVariable(VR, voltage.Vr) != 0
           || bus->fixVariable(VI, voltage.Vi) != 0)
       {
-        std::cout << "Failed to set system state.\n";
         Log::error() << "Failed to set system state.\n";
         return 1;
       }
       bus->x().getData()[VR] = voltage.Vr;
       bus->x().getData()[VI] = voltage.Vi;
+      bus->x().setDataUpdated();
     }
     for (const auto& [id, inputs] : data.signals)
     {
@@ -201,6 +207,7 @@ namespace
         model.x().getData()[column] = value;
       }
     }
+    model.x().setDataUpdated();
     return 0;
   }
 
@@ -238,10 +245,14 @@ namespace
     {
       const auto* bus     = model.getBus(device.ports.at(data_type::Ports::bus));
       const auto  current = bus->current(solution->P(), solution->Q());
-      const auto& status  = device.parameters.at(data_type::Parameters::in_service);
-      devices[device.id]  = {{"ir", current.ir},
-                             {"ii", current.ii},
-                             {"in_service", std::get<bool>(status)}};
+      if (!std::isfinite(current.ir) || !std::isfinite(current.ii))
+      {
+        throw std::runtime_error(device.id + ": nonfinite terminal current");
+      }
+      const auto& status = device.parameters.at(data_type::Parameters::in_service);
+      devices[device.id] = {{"ir", current.ir},
+                            {"ii", current.ii},
+                            {"in_service", std::get<bool>(status)}};
     };
     for (const auto& load : data.load)
     {

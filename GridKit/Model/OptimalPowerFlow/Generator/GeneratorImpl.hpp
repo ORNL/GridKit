@@ -51,6 +51,8 @@ namespace GridKit
         x_lower[Q] = Qmin_;
         x_upper[Q] = Qmax_;
       }
+      x_lower_.setDataUpdated();
+      x_upper_.setDataUpdated();
       return 0;
     }
 

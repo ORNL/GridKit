@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <type_traits>
 
+#include <GridKit/Model/OptimalPowerFlow/BusBaseImpl.hpp>
 #include <GridKit/Model/OptimalPowerFlow/ComponentData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
 
@@ -77,8 +78,9 @@ namespace GridKit
       Signals::SignalPorts<double, DataT> signal_ports_;
     };
 
-    /// Two variables and two equality constraints for other components to read and add to
-    class EqualityOwner final : public OPF::Component<double, size_t>
+    /// Bus with two variables and two equality constraints for components to
+    /// read and add to
+    class EqualityOwner final : public OPF::BusBase<double, size_t>
     {
       using RealT = double;
       using IdxT  = size_t;
@@ -97,16 +99,34 @@ namespace GridKit
       };
 
       using InternalVariablesT   = Variables;
-      using ExternalVariablesT   = Utilities::EmptyEnum;
       using InternalConstraintsT = Constraints;
-      using ExternalConstraintsT = Utilities::EmptyEnum;
 
-      static constexpr std::array<IdxT, 0> NUM_PORT_VARIABLES{};
-      static constexpr std::array<IdxT, 0> NUM_PORT_CONSTRAINTS{};
+      static constexpr IdxT NUM_SHARED_VARIABLES =
+          Utilities::enum_size<InternalVariablesT>();
+      static constexpr IdxT NUM_SHARED_CONSTRAINTS =
+          Utilities::enum_size<InternalConstraintsT>();
+
+      /// Number of the only owner in a test system
+      static constexpr IdxT NUMBER{1};
 
       EqualityOwner()
-        : Component(std::type_identity<EqualityOwner>{}, "owner")
+        : BusBase(std::type_identity<EqualityOwner>{}, "owner")
       {
+      }
+
+      IdxT number() const override
+      {
+        return NUMBER;
+      }
+
+      const RealT& Vr() const override
+      {
+        return x_.getData()[static_cast<IdxT>(Variables::A)];
+      }
+
+      const RealT& Vi() const override
+      {
+        return x_.getData()[static_cast<IdxT>(Variables::B)];
       }
 
       Model::ConfigurationChecks verify() const override
@@ -114,10 +134,12 @@ namespace GridKit
         return {};
       }
 
-      void internalConstraints(const RealT*, const RealT*, RealT* g) const override
+      int evaluateConstraints() override
       {
-        g[0] = 10.0;
-        g[1] = -10.0;
+        RealT* g = g_.getData();
+        g[0]     = 10.0;
+        g[1]     = -10.0;
+        return g_.setDataUpdated();
       }
     };
 

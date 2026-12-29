@@ -8,7 +8,6 @@
 #include <array>
 #include <cstddef>
 
-#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/GeneratorData.hpp>
 
@@ -42,7 +41,6 @@ namespace GridKit
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
       using ModelDataT = GeneratorData<RealT, IdxT>;
-      using BusT       = Bus<scalar_type, index_type>;
 
       using ComponentT::x_;
       using ComponentT::x_lower_;
@@ -54,9 +52,8 @@ namespace GridKit
       using InternalConstraintsT = Utilities::EmptyEnum;
       using ExternalConstraintsT = GeneratorExternalConstraints;
 
-      static constexpr std::array<IdxT, Utilities::enum_size<GeneratorPorts>()> NUM_PORT_VARIABLES{0};
-      static constexpr std::array<IdxT, Utilities::enum_size<GeneratorPorts>()> NUM_PORT_CONSTRAINTS{
-          BusT::NUM_SHARED_CONSTRAINTS};
+      static constexpr std::array<IdxT, 1> NUM_PORT_VARIABLES{0};
+      static constexpr std::array<IdxT, 1> NUM_PORT_CONSTRAINTS{2};
 
       explicit Generator(const ModelDataT& data);
 

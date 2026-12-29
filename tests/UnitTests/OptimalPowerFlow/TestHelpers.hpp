@@ -1,9 +1,7 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <map>
-#include <memory>
 #include <span>
 #include <stdexcept>
 #include <type_traits>
@@ -11,7 +9,7 @@
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
-#include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
+#include <GridKit/Model/OptimalPowerFlow/CooBuffer.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
@@ -23,18 +21,12 @@ namespace GridKit
 
     using EntryMap = std::map<std::pair<size_t, size_t>, double>;
 
-    template <typename ScalarT, typename... ModelsT>
-    OPF::SystemModel<ScalarT, size_t> makeSystem(std::unique_ptr<ModelsT>... models)
+    template <typename scalar_type>
+    void setVariables(OPF::SystemModel<scalar_type, size_t>& system,
+                      std::span<const double>                values)
     {
-      std::vector<std::unique_ptr<OPF::Component<ScalarT, size_t>>> components;
-      components.reserve(sizeof...(ModelsT));
-      (components.push_back(std::move(models)), ...);
-      return OPF::SystemModel<ScalarT, size_t>(std::move(components));
-    }
+      using ScalarT = scalar_type;
 
-    template <typename ScalarT>
-    void setVariables(OPF::SystemModel<ScalarT, size_t>& system, std::span<const double> values)
-    {
       if (values.size() != system.size())
       {
         throw std::invalid_argument("Incorrect number of test variables");
@@ -51,8 +43,9 @@ namespace GridKit
       system.x().setDataUpdated();
     }
 
-    template <typename ScalarT>
-    void setMultipliers(OPF::SystemModel<ScalarT, size_t>& system, std::span<const double> values)
+    template <typename scalar_type>
+    void setMultipliers(OPF::SystemModel<scalar_type, size_t>& system,
+                        std::span<const double>                values)
     {
       if (values.size() != system.sizeConstraints())
       {
@@ -62,7 +55,7 @@ namespace GridKit
       system.lambda().setDataUpdated();
     }
 
-    inline EntryMap sum(const OPF::Component<double, size_t>::CooBuffer& entries)
+    inline EntryMap sum(const OPF::CooBuffer<double, size_t>& entries)
     {
       EntryMap result;
       for (size_t k = 0; k < entries.nnz; ++k)
@@ -72,7 +65,7 @@ namespace GridKit
       return result;
     }
 
-    inline auto pattern(const OPF::Component<double, size_t>::CooBuffer& entries)
+    inline auto pattern(const OPF::CooBuffer<double, size_t>& entries)
     {
       return std::pair{
           std::vector<size_t>(entries.rows.getData(), entries.rows.getData() + entries.nnz),

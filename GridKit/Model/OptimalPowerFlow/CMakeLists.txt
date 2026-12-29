@@ -5,7 +5,10 @@ if(GRIDKIT_ENABLE_ENZYME)
   gridkit_add_library(
     optimal_power_flow_core
     INTERFACE_TARGET
-    HEADERS Component.hpp ComponentData.hpp
+    HEADERS BusBase.hpp
+            Component.hpp
+            ComponentData.hpp
+            CooBuffer.hpp
     LINK_LIBRARIES
       INTERFACE
       GridKit::definitions

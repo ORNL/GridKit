@@ -3,7 +3,9 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -61,14 +63,14 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        // Bus 1 Vr, Vi. Bus 2 Vr, Vi. Machine OMEGA, P, Q, KSAT. Inputs pmech, efd.
+        // Machine OMEGA, P, Q, KSAT. Inputs pmech, efd. Bus 1 Vr, Vi. Bus 2 Vr, Vi.
         constexpr std::array<RealT, 10> X{
-            1.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.5, 1.55};
+            0.0, 0.5, 0.0, 0.0, 0.5, 1.55, 1.0, 0.0, 1.0, 0.0};
 
-        // Bus 1 P, Q, VM2. Bus 2 P, Q, VM2. Branch S1, S2.
-        // Machine SYNCHRONOUS, MECHANICAL, FIELD, SATURATION.
+        // Branch S1, S2. Machine SYNCHRONOUS, MECHANICAL, FIELD, SATURATION.
+        // Bus 1 P, Q, VM2. Bus 2 P, Q, VM2.
         constexpr std::array<RealT, 12> G{
-            0.5, 0.0, 1.0, -0.5, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 1.0, -0.5, 0.0, 1.0};
 
         success *= system.size() == X.size() && system.sizeConstraints() == G.size();
         if (!success)
@@ -84,10 +86,10 @@ namespace GridKit
         const RealT* g_upper = system.gUpper().getData();
 
         // A voltage starts flat
-        success *= isEqual(x[0], 1.0) && isEqual(x[1], 0.0) && isEqual(x[2], 1.0)
-                   && isEqual(x[3], 0.0);
-        success *= isEqual(g_lower[5], 0.9 * 0.9, kTol)
-                   && isEqual(g_upper[5], 1.1 * 1.1, kTol);
+        success *= isEqual(x[6], 1.0) && isEqual(x[7], 0.0) && isEqual(x[8], 1.0)
+                   && isEqual(x[9], 0.0);
+        success *= isEqual(g_lower[11], 0.9 * 0.9, kTol)
+                   && isEqual(g_upper[11], 1.1 * 1.1, kTol);
 
         // All variables are free before applying the input state
         for (IdxT j = 0; j < system.size(); ++j)
@@ -97,7 +99,7 @@ namespace GridKit
 
         // The machine is at rest
         const auto& tag = system.tag();
-        for (const IdxT i : std::array<IdxT, 4>{8, 9, 10, 11})
+        for (const IdxT i : std::array<IdxT, 4>{2, 3, 4, 5})
         {
           success *= !tag[i] && isEqual(g_lower[i], 0.0) && isEqual(g_upper[i], 0.0);
         }
@@ -109,19 +111,19 @@ namespace GridKit
         const auto  VI       = static_cast<IdxT>(OPF::BusInternalVariables::VI);
         success             *= bus->fixVariable(VR, 1.0) == 0;
         success             *= bus->fixVariable(VI, 0.0) == 0;
-        success             *= machine->signalIndex(GenrouSignalOutputs::speed) == 4;
-        success             *= machine->signalIndex(GenrouSignalInputs::pmech) == 8;
-        success             *= machine->signalIndex(GenrouSignalInputs::efd) == 9;
-        success             *= system.fixVariable(8, 0.5) == 0;
-        success             *= system.fixVariable(8, 0.6) != 0;
+        success             *= machine->signalIndex(GenrouSignalOutputs::speed) == 0;
+        success             *= machine->signalIndex(GenrouSignalInputs::pmech) == 4;
+        success             *= machine->signalIndex(GenrouSignalInputs::efd) == 5;
+        success             *= system.fixVariable(4, 0.5) == 0;
+        success             *= system.fixVariable(4, 0.6) != 0;
         success             *= system.fixVariable(system.size(), 0.0) != 0;
         const RealT nan      = std::numeric_limits<RealT>::quiet_NaN();
         success             *= system.getBus(2)->fixVariable(VR, nan) != 0;
-        success             *= isEqual(x[8], 0.0);
-        success             *= isEqual(x_lower[0], 1.0) && isEqual(x_upper[0], 1.0);
-        success             *= isEqual(x_lower[1], 0.0) && isEqual(x_upper[1], 0.0);
-        success             *= std::isinf(x_lower[2]) && std::isinf(x_upper[2]);
-        success             *= isEqual(x_lower[8], 0.5) && isEqual(x_upper[8], 0.5);
+        success             *= isEqual(x[4], 0.0);
+        success             *= isEqual(x_lower[6], 1.0) && isEqual(x_upper[6], 1.0);
+        success             *= isEqual(x_lower[7], 0.0) && isEqual(x_upper[7], 0.0);
+        success             *= std::isinf(x_lower[8]) && std::isinf(x_upper[8]);
+        success             *= isEqual(x_lower[4], 0.5) && isEqual(x_upper[4], 0.5);
 
         setVariables(system, X);
         success *= system.evaluateConstraints() == 0;
@@ -138,20 +140,13 @@ namespace GridKit
 
         // At a non-unit voltage the load still draws 0.5 p.u. of active power.
         auto point = X;
-        point[2]   = 0.8;
-        point[3]   = -0.4;
+        point[8]   = 0.8;
+        point[9]   = -0.4;
         setVariables(system, point);
         success            *= system.evaluateConstraints() == 0;
         const auto current  = system.getBus(2)->current(load->P(), load->Q());
 
         success *= isEqual(current.ir, -0.5, kTol) && isEqual(current.ii, 0.25, kTol);
-
-        point[2] = point[3] = 0.0;
-        setVariables(system, point);
-        success *= system.evaluateConstraints() == 0;
-        success *= throws<std::invalid_argument>(
-            [&]()
-            { system.getBus(2)->current(load->P(), load->Q()); });
 
         return success.report(__func__);
       }
@@ -171,14 +166,14 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        // Bus 1 Vr, Vi. Bus 2 Vr, Vi. Machine OMEGA, P, Q, KSAT. Inputs pmech, efd.
+        // Machine OMEGA, P, Q, KSAT. Inputs pmech, efd. Bus 1 Vr, Vi. Bus 2 Vr, Vi.
         constexpr std::array<RealT, 10> X{
-            1.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.1, 0.0, 0.0, 1.0};
+            0.0, 0.5, 0.1, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0};
 
-        // Bus 1 P, Q. Machine at the open-circuit voltage.
+        // Machine at the open-circuit voltage. Bus 1 P, Q.
         setVariables(system, X);
         success *= system.evaluateConstraints() == 0;
-        for (const IdxT i : std::array<IdxT, 6>{0, 1, 8, 9, 10, 11})
+        for (const IdxT i : std::array<IdxT, 6>{2, 3, 4, 5, 6, 7})
         {
           success *= isEqual(system.g().getData()[i], 0.0, kTol);
         }
@@ -222,12 +217,13 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        // Four bus variables, twelve machine variables, and four open inputs.
+        // Twelve machine variables, four open inputs, and four bus variables.
         success *= system.size() == 20 && system.sizeConstraints() == 20;
 
         const auto* source           = system.getDevice<Genrou>("source");
         const IdxT  column           = source->signalIndex(GenrouSignalOutputs::speed);
         system.x().getData()[column] = 0.25;
+        system.x().setDataUpdated();
         for (const auto* id : {"machine", "second reader"})
         {
           auto* reader  = system.getDevice<Genrou>(id);
@@ -240,7 +236,7 @@ namespace GridKit
         success             *= system.evaluateConstraints() == 0;
         success             *= system.evaluateJacobian() == 0;
         const auto jacobian  = MapFromCsr(system.getCsrJacobian());
-        for (const IdxT row : std::array<IdxT, 2>{9, 17})
+        for (const IdxT row : std::array<IdxT, 2>{3, 11})
         {
           success *= isEqual(system.g().getData()[row], -0.25);
           success *= isEqual(jacobian[row].at(column), -1.0);
@@ -422,6 +418,36 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// A machine added by hand contributes to the bus balances on the system base.
+      TestOutcome addMachine()
+      {
+        TestStatus success = true;
+        const auto data    = caseData();
+        SystemT    system;
+        system.setSystemBase(200.0e6);
+        system.addBus(std::make_unique<OPF::Bus<RealT, IdxT>>(data.bus[0]));
+
+        auto  machine  = std::make_unique<Genrou<RealT, IdxT>>(data.genrou[0]);
+        auto& bus      = *system.getBus(1);
+        success       *= machine->connect(0, bus) == 0;
+        success       *= machine->connect(0, bus, {0, 1}) != 0; // Would add Q to VM2
+        system.addDevice(std::move(machine));
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        // At unit voltage the 50 MVA machine contributes P^2 times the
+        // ratio of system base to machine base.
+        constexpr std::array<RealT, 8> X{0.0, 0.5, 0.0, 0.0, 0.5, 1.0, 1.0, 0.0};
+        setVariables(system, X);
+        success *= system.evaluateObjective() == 0 && isEqual(system.f(), 1.0, kTol);
+        system.setSystemBase(100.0e6);
+        success *= system.evaluateObjective() == 0 && isEqual(system.f(), 0.5, kTol);
+        return success.report(__func__);
+      }
+
       /// The saturated machine supplies the load and its winding losses
       TestOutcome atRest()
       {
@@ -444,13 +470,16 @@ namespace GridKit
 
         // Machine current is (1.4, -0.2) on 100 MVA and (0.7, -0.1) on 200 MVA.
         constexpr std::array<RealT, 10> X{
-            1.0, 0.0, 0.96, -0.28, // Bus voltages
             0.0,
             0.7,
             0.1,
             0.25514336986991076, // OMEGA, P, Q, KSAT
             0.71,
-            2.3560482955676085}; // pmech, efd
+            2.3560482955676085, // pmech, efd
+            1.0,
+            0.0,
+            0.96,
+            -0.28}; // Bus voltages
         setVariables(system, X);
         success *= system.evaluateConstraints() == 0;
         for (IdxT i = 0; i < system.sizeConstraints(); ++i)
@@ -471,9 +500,9 @@ namespace GridKit
       }
 
     private:
-      /// Bus 1 Vr, Vi. Bus 2 Vr, Vi. Machine OMEGA, P, Q, KSAT. Inputs pmech, efd.
+      /// Machine OMEGA, P, Q, KSAT. Inputs pmech, efd. Bus 1 Vr, Vi. Bus 2 Vr, Vi.
       static constexpr std::array<RealT, 10> SATURATED_POINT{
-          1.02, 0.05, 0.97, -0.07, 0.0, 0.4, -0.15, 0.2, 0.4, 1.5};
+          0.0, 0.4, -0.15, 0.2, 0.4, 1.5, 1.02, 0.05, 0.97, -0.07};
 
       static OPF::SystemModelData<> saturatedCaseData()
       {

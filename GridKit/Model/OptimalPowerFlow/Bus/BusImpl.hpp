@@ -10,7 +10,7 @@
 
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
-#include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
+#include <GridKit/Model/OptimalPowerFlow/BusBaseImpl.hpp>
 
 namespace GridKit
 {
@@ -18,7 +18,7 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::Bus(const ModelDataT& data)
-      : ComponentT(std::type_identity<Bus>{}, std::format("bus {}", data.number)),
+      : BusBaseT(std::type_identity<Bus>{}, std::format("bus {}", data.number)),
         number_(data.number)
     {
       initializeParameters(data);
@@ -38,6 +38,7 @@ namespace GridKit
     {
       // Keep the voltage nonzero while building the derivative matrices.
       x_.getData()[static_cast<IdxT>(BusInternalVariables::VR)] = ONE<RealT>;
+      x_.setDataUpdated();
       return 0;
     }
 
@@ -80,7 +81,21 @@ namespace GridKit
       {
         g_lower[VM2] = Vmin_ * Vmin_;
       }
+
+      x_.setDataUpdated();
+      x_lower_.setDataUpdated();
+      x_upper_.setDataUpdated();
+      g_lower_.setDataUpdated();
+      g_upper_.setDataUpdated();
       return 0;
+    }
+
+    /// Start each balance in its own bus row before devices add their injections.
+    template <typename scalar_type, typename index_type>
+    int Bus<scalar_type, index_type>::evaluateConstraints()
+    {
+      internalConstraints(x_.getData(), nullptr, g_.getData());
+      return g_.setDataUpdated();
     }
 
     /// Shunt power into the bus, which starts its balance, and the squared voltage magnitude

@@ -55,6 +55,7 @@ namespace GridKit
 
       g_upper[S1] = Smax_ * Smax_;
       g_upper[S2] = Smax_ * Smax_;
+      g_upper_.setDataUpdated();
       return 0;
     }
 
