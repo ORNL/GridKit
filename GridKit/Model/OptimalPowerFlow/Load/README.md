@@ -57,7 +57,7 @@ None.
 
 None.
 
-### External Constraints
+### Coupling Terms
 
 At bus $b$ with $|V| = \sqrt{V_\mathrm{r}^2 + V_\mathrm{i}^2}$, load terminal
 $k$ contributes the following terms to the power balance.
