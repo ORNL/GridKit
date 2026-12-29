@@ -29,9 +29,10 @@
 
 ## Monitors
 
-In the solver file, `monitors` replaces the case file's `mon` selections.
-Use `"*"` to select all components of a class. An explicit device ID
-or bus number overrides the wildcard selection.
+In the solver file, `monitors` replaces all `mon` lists in the case file.
+Variable names are case-sensitive, including bus variables such as `Vm`.
+Use `"*"` to set the default for a class. A list for a device ID or bus
+number replaces that default. Use `[]` to skip that device or bus.
 
 ```json
 {
@@ -42,7 +43,8 @@ or bus number overrides the wildcard selection.
 }
 ```
 
-Omit `monitors` to retain the case file selections.
+Omit `monitors` to keep the case file selections. Use `"monitors": {}` to
+record no variables.
 
 ## Events
 

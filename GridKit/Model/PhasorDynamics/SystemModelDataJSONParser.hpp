@@ -227,30 +227,57 @@ namespace GridKit
       }
     }
 
-    /// Replace the monitored variables for one component class.
-    /// An explicit ID overrides the "*" selection for that class.
-    /// Return whether any variables are selected.
-    template <typename DataT, typename Id>
-    bool applyMonitors(const json& monitors, std::string_view kind, std::vector<DataT>& devices, Id id)
+    /**
+     * @brief Select variables to monitor for one component class.
+     *
+     * A bus or device with its own list uses it in place of the class
+     * default (`"*"`). An empty list turns off monitoring for that component.
+     *
+     * @tparam data_type Bus or device data type.
+     * @tparam id_type Type of the function that identifies a component.
+     *
+     * @param[in] monitors The solver file's `monitors` object.
+     * @param[in] kind Class name in `monitors`.
+     * @param[in,out] devices Buses or devices of this class.
+     * @param[in] id Returns the bus number or device ID as a string.
+     *
+     * @return `true` if any component in `devices` has a variable to monitor.
+     *
+     * @pre All entries in `devices` belong to the class named by `kind`.
+     * @post Unmatched components have no monitored variables.
+     *
+     * @throws std::invalid_argument If a selected variable name is unknown.
+     */
+    template <typename data_type, typename id_type>
+    bool applyMonitors(const json&             monitors,
+                       std::string_view        kind,
+                       std::vector<data_type>& devices,
+                       id_type                 id)
     {
-      using Variable         = typename DataT::MonitorableVariables;
-      using MonitorSelection = std::map<std::string, std::vector<std::string>>;
+      using VariableT         = typename data_type::MonitorableVariables;
+      using MonitorSelectionT = std::map<std::string, std::vector<std::string>>;
 
       if (devices.empty())
       {
         return false;
       }
 
-      const auto selection = monitors.value(kind, MonitorSelection{});
-      auto       parse     = [&](const std::vector<std::string>& names)
+      const auto selection = monitors.value(kind, MonitorSelectionT{});
+
+      /**
+       * Match names to the variables this class can monitor. Reject unknown
+       * names and count repeated names only once.
+       */
+      const auto parse_variables = [kind](const std::vector<std::string>& names)
       {
-        std::set<Variable> variables;
+        std::set<VariableT> variables;
         for (const auto& name : names)
         {
-          const auto variable = Utilities::enum_cast<Variable>(name);
+          const auto variable = Utilities::enum_cast<VariableT>(name);
           if (!variable)
           {
-            throw std::invalid_argument(std::format("Unknown {} monitor '{}'", kind, name));
+            throw std::invalid_argument(
+                std::format("Unknown {} monitor '{}'", kind, name));
           }
           variables.insert(*variable);
         }
@@ -258,22 +285,42 @@ namespace GridKit
       };
 
       const auto wildcard = selection.find("*");
-      const auto defaults = wildcard == selection.end() ? std::set<Variable>{} : parse(wildcard->second);
+      const auto defaults = wildcard == selection.end()
+                                ? std::set<VariableT>{}
+                                : parse_variables(wildcard->second);
       bool       selected = false;
       for (auto& data : devices)
       {
         const auto target         = selection.find(id(data));
-        data.monitored_variables  = target == selection.end() ? defaults : parse(target->second);
+        data.monitored_variables  = target == selection.end()
+                                        ? defaults
+                                        : parse_variables(target->second);
         selected                 |= !data.monitored_variables.empty();
       }
       return selected;
     }
 
-    /// Apply the solver's monitor selections to this system and its subsystems.
-    /// Buses are keyed by bus number and devices by device ID.
-    /// Return whether any variables are selected in the hierarchy.
-    template <typename RealT, typename IdxT>
-    bool applyMonitors(const json& monitors, SystemModelData<RealT, IdxT>& model)
+    /**
+     * @brief Apply solver monitor selections to a system and its subsystems.
+     *
+     * Buses use their case bus numbers. Devices use their class names and IDs.
+     *
+     * @tparam real_type Real parameter type.
+     * @tparam index_type Integer index type.
+     *
+     * @param[in] monitors The solver file's `monitors` object.
+     * @param[in,out] model Data for the system and its subsystems.
+     *
+     * @return `true` if the system or any subsystem has a variable to monitor.
+     *
+     * @pre The case file has been read into `model`.
+     * @post The solver selections replace all case file `mon` selections.
+     *
+     * @throws std::invalid_argument If a selected variable name is unknown.
+     */
+    template <typename real_type, typename index_type>
+    bool applyMonitors(const json&                             monitors,
+                       SystemModelData<real_type, index_type>& model)
     {
       const auto bus_id = [](const auto& bus)
       { return std::to_string(bus.bus_id); };
@@ -281,8 +328,16 @@ namespace GridKit
       { return device.disambiguation_string; };
 
       bool selected = applyMonitors(monitors, "Bus", model.bus, bus_id);
+
+      /**
+       * Apply each class's selection to its devices. Use `|=` so every
+       * class and subsystem is processed even after the first match.
+       */
       visitDeviceData([&](const auto& manifest, auto& devices)
-                      { selected |= applyMonitors(monitors, manifest.class_name, devices, device_id); },
+                      { selected |= applyMonitors(monitors,
+                                                  manifest.class_name,
+                                                  devices,
+                                                  device_id); },
                       model);
       for (auto& subsystem : model.subsystems)
       {

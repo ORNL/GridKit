@@ -8,6 +8,7 @@ int main()
   result += test.simpleParse();
   result += test.signalParse();
   result += test.stateParse();
+  result += test.monitorSelection();
   result += test.identifierParse();
 
   return result.summary();
