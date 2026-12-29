@@ -316,7 +316,7 @@ namespace GridKit
 
         std::array<T, INPUTS>                                 input_values_{};
         std::array<IdxT, INPUTS>                              input_indices_{};
-        std::array<Signals::SignalConnector<T, IdxT>, INPUTS> input_nodes_{};
+        std::array<Signals::SignalConnector<T, IdxT>, INPUTS> input_connectors_{};
         Signals::SignalConnector<T, IdxT>                     efd_node_;
 
       public:
@@ -341,8 +341,8 @@ namespace GridKit
           {
             const auto i      = static_cast<size_t>(port);
             input_indices_[i] = scrx.size() + bus.size() + static_cast<IdxT>(i);
-            input_nodes_[i].link(&input_values_[i], &input_indices_[i]);
-            scrx.getPorts().in[port].connect(&input_nodes_[i]);
+            input_connectors_[i].link(&input_values_[i], &input_indices_[i]);
+            scrx.getPorts().in[port].connect(&input_connectors_[i]);
           }
         }
 
