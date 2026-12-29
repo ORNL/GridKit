@@ -10,9 +10,7 @@ if(GRIDKIT_ENABLE_ENZYME)
 
   add_library(test_opf_coupled_component OBJECT CoupledComponentEnzyme.cpp)
   target_link_libraries(test_opf_coupled_component PRIVATE GridKit::optimal_power_flow_systemmodel
-                                                           ClangEnzymeFlags)
-  target_compile_options(test_opf_coupled_component PRIVATE -mllvm -enzyme-auto-sparsity=1
-                                                            -fno-math-errno)
+                                                           GridKit::enzyme)
 
   add_executable(test_opf_system runSystemTests.cpp)
   target_link_libraries(

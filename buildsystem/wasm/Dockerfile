@@ -70,8 +70,6 @@ RUN --mount=type=bind,target=/src \
       -DCMAKE_EXE_LINKER_FLAGS="-fwasm-exceptions -sENVIRONMENT=node -sNODERAWFS -sEXIT_RUNTIME \
         -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=8MB" \
       -DSUNDIALS_DIR=/opt/wasm/lib/cmake/sundials -DEnzyme_DIR=/opt/enzyme/lib/cmake/Enzyme \
-      -DENZYME_LLVM_PLUGIN_LIBRARY=/opt/enzyme/lib/LLVMEnzyme-${LLVM_VERSION}.so \
-      -DENZYME_CLANG_PLUGIN_LIBRARY=/opt/enzyme/lib/ClangEnzyme-${LLVM_VERSION}.so \
     && cmake --build /build --target DynamicSimulation
 
 FROM build AS test

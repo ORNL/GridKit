@@ -11,13 +11,8 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::signals
       PRIVATE
-      ClangEnzymeFlags
-    COMPILE_OPTIONS
-      PRIVATE
-      -mllvm
-      -enzyme-auto-sparsity=1
-      -fno-math-errno
-      -fno-vectorize)
+      $<BUILD_INTERFACE:GridKit::enzyme>
+    COMPILE_OPTIONS PRIVATE -fno-vectorize)
 else()
   gridkit_add_library(
     phasor_dynamics_gensal

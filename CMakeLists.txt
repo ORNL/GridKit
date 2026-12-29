@@ -171,7 +171,38 @@ if(GRIDKIT_ENABLE_ZMQ)
 endif()
 
 if(GRIDKIT_ENABLE_ENZYME)
-  include(FindEnzyme)
+  # Enzyme builds only support Release and RelWithDebInfo due to an Enzyme bug
+  if(NOT
+     CMAKE_BUILD_TYPE
+     MATCHES
+     "^(Release|RelWithDebInfo)$")
+    message(FATAL_ERROR "Enzyme builds currently only support Release and RelWithDebInfo as "
+                        "CMAKE_BUILD_TYPE due to a bug within the Enzyme library.")
+  endif()
+
+  # Enzyme provides the imported target ClangEnzymeFlags, which loads the
+  # Clang plugin (-fplugin=...).
+  find_package(
+    Enzyme
+    REQUIRED
+    CONFIG
+    HINTS
+    ${ENZYME_DIR}
+    ${ENZYME_DIR}/lib/cmake/Enzyme)
+  message(STATUS "Enzyme configuration found: ${Enzyme_CONFIG}")
+
+  # Interface target carrying all compile options needed to differentiate code
+  # with Enzyme. Link it privately to targets that use Enzyme. It is declared
+  # IMPORTED (like ClangEnzymeFlags) so that static libraries linking it do
+  # not require it to be part of the install export set.
+  add_library(
+    gridkit_enzyme
+    INTERFACE
+    IMPORTED
+    GLOBAL)
+  add_library(GridKit::enzyme ALIAS gridkit_enzyme)
+  target_link_libraries(gridkit_enzyme INTERFACE ClangEnzymeFlags)
+  target_compile_options(gridkit_enzyme INTERFACE -mllvm -enzyme-auto-sparsity=1 -fno-math-errno)
 endif()
 
 if(GRIDKIT_ENABLE_OPENMP)
