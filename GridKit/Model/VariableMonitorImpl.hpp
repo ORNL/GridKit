@@ -21,10 +21,8 @@ namespace GridKit
      */
     template <typename scalar_type,
               typename index_type,
-              template <typename, typename>
-              typename eval_type,
-              template <typename, typename>
-              typename model_data_type>
+              template <typename, typename> typename eval_type,
+              template <typename, typename> typename model_data_type>
     class VariableMonitor<eval_type<scalar_type, index_type>, model_data_type>
       : public VariableMonitorBase
     {
