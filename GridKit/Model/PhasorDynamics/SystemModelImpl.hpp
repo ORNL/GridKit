@@ -13,7 +13,7 @@
 #include <GridKit/Model/VariableMonitorController.hpp>
 
 // Include all components
-#include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentRegistryImpl.hpp>
 
 namespace GridKit
 {
@@ -57,12 +57,6 @@ namespace GridKit
                                                       const std::vector<BusT*>&           external_buses)
       : SystemModel()
     {
-      using namespace Governor;
-      using namespace Exciter;
-      using namespace Stabilizer;
-      using namespace Controller;
-      using namespace Converter;
-
       owns_components_ = true;
       id_              = data.id;
       monitor_         = std::make_unique<MonitorT>(time_);
@@ -97,174 +91,15 @@ namespace GridKit
       const auto lookup_bus = [this](IdxT bus_id)
       { return getBus(bus_id); };
 
-      // Add REGCA converters
-      for (const auto& regcadata : data.regca)
+      // Add devices in case order
+      const auto& registry = ComponentRegistry<ScalarT, IdxT>::instance();
+      for (const auto& device : data.devices)
       {
-        auto* regca = new Regca<ScalarT, IdxT>(regcadata);
-        addComponent(regca, regcadata.label());
-        regca->getBusPorts().connect(regcadata, lookup_bus);
-
-        regca->getPorts().connect(regcadata, signal_connectors_);
-      }
-
-      // Add branches
-      for (const auto& branchdata : data.branch)
-      {
-        auto* branch = new BranchT(branchdata);
-        addComponent(branch, branchdata.label());
-        branch->getBusPorts().connect(branchdata, lookup_bus);
-      }
-
-      // Add loads
-      /// @todo Add loads to JSON parser
-      for (const auto& loaddata : data.loadz)
-      {
-        auto* load = new LoadZ<ScalarT, IdxT>(loaddata);
-        addComponent(load, loaddata.label());
-        load->getBusPorts().connect(loaddata, lookup_bus);
-      }
-
-      // Add zip loads
-      /// @todo Add zip loads to JSON parser
-      for (const auto& loadzipdata : data.loadzip)
-      {
-        auto* loadzip = new LoadZIP<ScalarT, IdxT>(loadzipdata);
-        addComponent(loadzip, loadzipdata.label());
-        loadzip->getBusPorts().connect(loadzipdata, lookup_bus);
-      }
-
-      // Add GENROU generators
-      for (const auto& gendata : data.genrou)
-      {
-        auto* gen = new Genrou<ScalarT, IdxT>(gendata);
-        addComponent(gen, gendata.label());
-        gen->getBusPorts().connect(gendata, lookup_bus);
-        gen->getPorts().connect(gendata, signal_connectors_);
-      }
-
-      // Add GENSAL generators
-      for (const auto& gendata : data.gensal)
-      {
-        auto* gen = new Gensal<ScalarT, IdxT>(gendata);
-        addComponent(gen, gendata.label());
-        gen->getBusPorts().connect(gendata, lookup_bus);
-        gen->getPorts().connect(gendata, signal_connectors_);
-      }
-
-      // Add classical generators
-      for (const auto& gendata : data.genclassical)
-      {
-        auto* gen = new GenClassical<ScalarT, IdxT>(gendata);
-        addComponent(gen, gendata.label());
-        gen->getBusPorts().connect(gendata, lookup_bus);
-        gen->getPorts().connect(gendata, signal_connectors_);
-      }
-
-      // Add REECB controllers
-      for (const auto& reecbdata : data.reecb)
-      {
-        auto* reecb = new Reecb<ScalarT, IdxT>(reecbdata);
-        addComponent(reecb, reecbdata.label());
-        reecb->getBusPorts().connect(reecbdata, lookup_bus);
-
-        reecb->getPorts().connect(reecbdata, signal_connectors_);
-      }
-
-      // Add Tgov1 governors
-      for (const auto& govdata : data.gov)
-      {
-        auto* gov = new Tgov1<ScalarT, IdxT>(govdata);
-        addComponent(gov, govdata.label());
-
-        gov->getPorts().connect(govdata, signal_connectors_);
-      }
-
-      // Add GASTPTI governors
-      for (const auto& gastptidata : data.gastpti)
-      {
-        auto* gastpti = new GastPti<ScalarT, IdxT>(gastptidata);
-        addComponent(gastpti, gastptidata.label());
-
-        gastpti->getPorts().connect(gastptidata, signal_connectors_);
-      }
-
-      // Add HYGOV governors
-      for (const auto& hygovdata : data.hygov)
-      {
-        auto* hygov = new Hygov<ScalarT, IdxT>(hygovdata);
-        addComponent(hygov, hygovdata.label());
-
-        hygov->getPorts().connect(hygovdata, signal_connectors_);
-      }
-
-      // Add IEEEST stabilizers
-      for (const auto& stabdata : data.stabilizer)
-      {
-        auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
-        addComponent(stabilizer, stabdata.label());
-        stabilizer->getPorts().connect(stabdata, signal_connectors_);
-      }
-
-      for (const auto& excitedata : data.exciter)
-      {
-        auto* exciter = new Ieeet1<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
-        exciter->getBusPorts().connect(excitedata, lookup_bus);
-
-        exciter->getPorts().connect(excitedata, signal_connectors_);
-      }
-
-      for (const auto& excitedata : data.esdc1a)
-      {
-        auto* exciter = new Esdc1a<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
-        exciter->getBusPorts().connect(excitedata, lookup_bus);
-
-        exciter->getPorts().connect(excitedata, signal_connectors_);
-      }
-
-      for (const auto& excitedata : data.scrx)
-      {
-        auto* exciter = new Scrx<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
-        exciter->getBusPorts().connect(excitedata, lookup_bus);
-
-        exciter->getPorts().connect(excitedata, signal_connectors_);
-      }
-
-      for (const auto& excitedata : data.sexspti)
-      {
-        auto* exciter = new SexsPti<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
-        exciter->getBusPorts().connect(excitedata, lookup_bus);
-
-        exciter->getPorts().connect(excitedata, signal_connectors_);
-      }
-
-      // Add REPCA plant controllers
-      for (const auto& repcadata : data.repca)
-      {
-        auto* repca = new Repca<ScalarT, IdxT>(repcadata);
-        addComponent(repca, repcadata.label());
-        repca->getBusPorts().connect(repcadata, lookup_bus);
-
-        repca->getPorts().connect(repcadata, signal_connectors_);
-      }
-
-      // Add constant signal sources
-      for (const auto& srcdata : data.constant_source)
-      {
-        auto* source = new ConstantSignalSource<ScalarT, IdxT>(srcdata);
-        addComponent(source, srcdata.label());
-        source->getPorts().connect(srcdata, signal_connectors_);
-      }
-
-      // Add constant signal sources
-      for (const auto& srcdata : data.function_source)
-      {
-        auto* source = new FunctionSignalSource<ScalarT, IdxT>(srcdata);
-        addComponent(source, srcdata.label());
-        source->getPorts().connect(srcdata, signal_connectors_);
+        const auto& entry     = registry.at(device.device_class);
+        ComponentT* component = entry.create(device,
+                                             lookup_bus,
+                                             signal_connectors_);
+        addComponent(component, device.label());
       }
 
       // Add subsystems; they may use this system's buses and its external
@@ -906,7 +741,7 @@ namespace GridKit
      * Add component at the end of the components array and set GridKit's component ID
      *
      * @param[in] component - Component to add
-     * @param[in] label     - ComponentData::label() of the device (e.g. "Genrou_1"),
+     * @param[in] label     - DeviceData::label() of the device (e.g. "Genrou_1"),
      *                        or empty for components without case-file data
      *
      * @pre This system has no subsystems.

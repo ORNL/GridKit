@@ -47,6 +47,7 @@
 - Consolidated the PhasorDynamics device lists used by the case reader, state reader, and partition placement.
 - Added `monitors` to the PhasorDynamics solver file to select variables by class, device ID, or bus number.
 - Removed the `monitors` section and the `mon` lists from the PhasorDynamics case format in favor of the solver `output_file`, now relative to the solver file, and the solver `monitors`.
+- Added `ComponentRegistry`, which builds PhasorDynamics devices by class and accepts models from outside the component library; `SystemModelData` holds one `devices` list, built and monitored in case order.
 
 ## v0.2
 

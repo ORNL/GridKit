@@ -84,11 +84,10 @@ We recommend developers follow these steps when adding new component models:
 5. Once model is tested, add it to the system composer. This requires following steps:
     1. Include `MyModel.hpp` in `ComponentLibrary.hpp` so `MyModel` is visible to
        `SystemModel`. Add its `visit` call to `ComponentLibrary::forEach`.
-    2. Add the `MyModelData` vector to `SystemModelData.hpp` and pair it with its
-       manifest in `visitDeviceData`.
-    3. Modify `SystemModel.hpp` so that `MyModel` components can be connected by the
-       system composer.
-    4. Recommended: If applicable, add a smoke test to
+       A model built outside GridKit is added with
+       `ComponentRegistry<ScalarT, IdxT>::instance().add<MyModel, MyModelData>(MY_MODEL_MANIFEST)`
+       before the case is parsed, as in `examples/PhasorDynamics/CustomComponent`.
+    2. Recommended: If applicable, add a smoke test to
        `tests/UnitTests/PhasorDynamics/SystemSingleComponentTests.hpp` for the
        basic construction of `MyModel` through `SystemModel`.
 6. Recommended: Create an example in `examples/PhasorDynamics` using the new component.

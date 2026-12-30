@@ -1,0 +1,41 @@
+{
+    "header": {
+        "format_version": 0.2,
+        "format_revision": 0,
+        "description": "Initial operating point of the CustomComponent case"
+    },
+    "buses": {
+        "0": {
+            "Vr": 0.99498743710662,
+            "Vi": 0.1
+        },
+        "1": {
+            "Vr": 1.0,
+            "Vi": 0.0
+        }
+    },
+    "devices": {
+        "BR1": {
+            "ir1": -0.9999999999999999,
+            "ii1": -0.05012562893380057,
+            "ir2": 0.9999999999999999,
+            "ii2": 0.05012562893380057,
+            "in_service": true,
+            "tap": 1.0,
+            "phase": 0.0
+        },
+        "DV1": {
+            "ir": 1.0,
+            "ii": 0.05012562893380035,
+            "in_service": true,
+            "pmech": 0.9999999999999999,
+            "efd": 1.9140319990757353,
+            "speed": 0.0
+        },
+        "DV2": {
+            "pmech": 0.9999999999999999,
+            "speed": 0.0,
+            "pref": 0.049999999999999996
+        }
+    }
+}
