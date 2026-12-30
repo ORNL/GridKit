@@ -5,7 +5,6 @@
  */
 
 #pragma once
-
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -19,6 +18,7 @@
 #include <GridKit/Model/EMT/ComponentRegistry.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
+#include <GridKit/Utilities/Parallel.hpp>
 
 namespace GridKit
 {
@@ -640,24 +640,29 @@ namespace GridKit
     {
       const auto* w_indices = w_indices_.getData();
       auto*       w         = w_.getData();
-      for (IdxT j = 0; j < w_size_; ++j)
-      {
-        if (w_indices[j] == INVALID_INDEX<IdxT>)
-        {
-          continue;
-        }
-        if (w_tag_[j])
-        {
-          w[j] = yp[w_indices[j]];
-        }
-        else
-        {
-          w[j] = y[w_indices[j]];
-        }
-      }
+      Utilities::forEachBlock(w_size_,
+                              [&](IdxT first, IdxT last)
+                              {
+                                for (IdxT j = first; j < last; ++j)
+                                {
+                                  if (w_indices[j] == INVALID_INDEX<IdxT>)
+                                  {
+                                    continue;
+                                  }
+                                  if (w_tag_[j])
+                                  {
+                                    w[j] = yp[w_indices[j]];
+                                  }
+                                  else
+                                  {
+                                    w[j] = y[w_indices[j]];
+                                  }
+                                }
+                              });
       w_.setDataUpdated();
     }
 
+    /// Add the coupling terms to their residuals.
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::scatter()
     {
@@ -668,23 +673,54 @@ namespace GridKit
     void SystemModel<scalar_type, index_type>::scatter(View f)
     {
       if (!h_size_)
+      {
         return;
+      }
       const auto* h = h_.getData();
-      for (IdxT row = 0; row < size_; ++row)
-        for (const auto entry : coupling_[row])
-          f[row] += h[entry];
+      Utilities::forEachBlock(size_,
+                              [&](IdxT first, IdxT last)
+                              {
+                                for (IdxT row = first; row < last; ++row)
+                                {
+                                  for (const IdxT entry : coupling_[row])
+                                  {
+                                    f[row] += h[entry];
+                                  }
+                                }
+                              });
     }
 
+    /// Independent components have different costs. Return errors in component order.
     template <typename scalar_type, typename index_type>
     template <typename Visit>
     int SystemModel<scalar_type, index_type>::evaluateComponents(const Visit& visit)
     {
-      for (const auto& component : components_)
-        if (const int status = visit(*component))
+      constexpr size_t GRAIN = 32;
+      if (components_.size() <= GRAIN || !Utilities::useThreads())
+      {
+        for (const auto& device : components_)
+        {
+          if (const int status = visit(*device))
+          {
+            return status;
+          }
+        }
+        return 0;
+      }
+      status_.resize(components_.size());
+      Utilities::parallelFor(components_.size(), GRAIN, [&](size_t i)
+                             { status_[i] = visit(*components_[i]); });
+      for (int status : status_)
+      {
+        if (status)
+        {
           return status;
+        }
+      }
       return 0;
     }
 
+    /// The component already owns a slice of the accepted state. Restore it even on failure.
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::Trial::Trial(ComponentT& component, View values, View rates, View residual)
       : device(component), y(device.y().getData()), yp(device.yp().getData()), f(device.getResidual().getData())
@@ -727,8 +763,8 @@ namespace GridKit
     {
       if (linear_y_.empty())
       {
-        for (IdxT row = 0; row < size_; ++row)
-          f[row] = ZERO<ScalarT>;
+        Utilities::forEachBlock(size_, [&](IdxT first, IdxT last)
+                                { for (IdxT row=first;row<last;++row) f[row]=ZERO<ScalarT>; });
       }
       else
         linearResidual(y, yp, f);
@@ -752,14 +788,14 @@ namespace GridKit
     void SystemModel<scalar_type, index_type>::updateTime(RealT t, RealT a)
     {
       ComponentT::updateTime(t, a);
-      for (const auto& bus : buses_)
-      {
-        bus->updateTime(t, a);
-      }
-      for (const auto& component : components_)
-      {
-        component->updateTime(t, a);
-      }
+      Utilities::forEachBlock(components_.size(),
+                              [&](size_t first, size_t last)
+                              {
+                                for (size_t i = first; i < last; ++i)
+                                {
+                                  components_[i]->updateTime(t, a);
+                                }
+                              });
     }
 
     /// Whether a component records the accepted steps

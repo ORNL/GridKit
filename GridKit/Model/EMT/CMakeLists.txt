@@ -55,4 +55,8 @@ gridkit_add_library(
     GridKit::sparse_matrix
   INCLUDE_DIRECTORIES PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+if(GRIDKIT_ENABLE_OPENMP)
+  target_link_libraries(emt_systemmodel PUBLIC OpenMP::OpenMP_CXX)
+endif()
+
 install(TARGETS emt_components EXPORT gridkit-targets)

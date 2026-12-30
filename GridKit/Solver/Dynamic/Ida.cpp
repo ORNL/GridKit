@@ -18,6 +18,8 @@
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
+#include "ParallelVector.hpp"
+
 namespace AnalysisManager
 {
 
@@ -136,8 +138,8 @@ namespace AnalysisManager
       const auto n = static_cast<sunindextype>(model_->size());
       if (dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model_))
       {
-        yy_ = N_VMake_Serial(n, model_->y().getData(), context_);
-        yp_ = N_VMake_Serial(n, model_->yp().getData(), context_);
+        yy_ = makeParallelVector(n, model_->y().getData(), context_);
+        yp_ = makeParallelVector(n, model_->yp().getData(), context_);
       }
       else
       {

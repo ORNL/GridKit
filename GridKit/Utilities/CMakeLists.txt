@@ -20,6 +20,7 @@ install(
         Errors.hpp
         FileIO.hpp
         MapFromCsr.hpp
+        Parallel.hpp
         Stream.hpp
         String.hpp
   DESTINATION include/GridKit/Utilities)

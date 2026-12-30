@@ -166,17 +166,28 @@ namespace GridKit
       {
         values = csr_jac_->getValues();
       }
-      for (IdxT entry = 0; entry < nnz(); ++entry)
-      {
-        RealT sum = linear_y_.empty() ? ZERO<RealT> : linear_y_[entry] + this->alpha_ * linear_yp_[entry];
-        for (const auto& [component, local] : partials_[entry])
-        {
-          sum += component->coo().values[local];
-        }
-        values[entry] = sum;
-      }
-      for (const auto& term : saturations_)
-        values[term.entry] += term.scale * term.curve.addedSlope(y[term.variable]);
+      Utilities::forEachBlock(nnz(),
+                              [&](IdxT first, IdxT last)
+                              {
+                                for (IdxT entry = first; entry < last; ++entry)
+                                {
+                                  RealT sum = !linear_y_.empty() ? linear_y_[entry] + this->alpha_ * linear_yp_[entry] : ZERO<RealT>;
+                                  for (const auto& [component, local] : partials_[entry])
+                                  {
+                                    sum += component->coo().values[local];
+                                  }
+                                  values[entry] = sum;
+                                }
+                              });
+      Utilities::forEachBlock(saturations_.size(),
+                              [&](size_t first, size_t last)
+                              {
+                                for (size_t i = first; i < last; ++i)
+                                {
+                                  const auto& term    = saturations_[i];
+                                  values[term.entry] += term.scale * term.curve.addedSlope(y[term.variable]);
+                                }
+                              });
       return 0;
     }
 
@@ -194,10 +205,21 @@ namespace GridKit
           }
         }
       };
-      csr_jac_ = Model::assembleSparse<RealT>(size_, size_, [&](const auto& add)
+      csr_jac_         = Model::assembleSparse<RealT>(size_, size_, [&](const auto& add)
                                               { visit([&](IdxT row, IdxT column, Partial)
                                                       { add(row, column); });
       for (const auto& stamp:stamps_) add(IdxT{stamp.row},IdxT{stamp.column}); });
+      // Keep rows together, with roughly one block of coefficients per job.
+      const auto* rows = csr_jac_->getRowData();
+      row_blocks_      = {0};
+      for (IdxT i = 1; i < size_; ++i)
+      {
+        if (rows[i] - rows[row_blocks_.back()] >= Utilities::BLOCK_SIZE)
+        {
+          row_blocks_.push_back(i);
+        }
+      }
+      row_blocks_.push_back(size_);
       if (!stamps_.empty())
       {
         linear_y_.assign(nnz(), ZERO<RealT>);
@@ -265,18 +287,30 @@ namespace GridKit
     {
       const auto* rows    = csr_jac_->getRowData();
       const auto* columns = csr_jac_->getColData();
-      for (IdxT row = 0; row < size_; ++row)
-      {
-        RealT sum = ZERO<RealT>;
-        for (IdxT j = rows[row]; j < rows[row + 1]; ++j)
-          sum += linear_y_[j] * y[columns[j]] + linear_yp_[j] * yp[columns[j]];
-        f[row] = sum;
-      }
-      for (const auto& term : saturations_)
-      {
-        const auto psi  = y[term.variable];
-        f[term.row]    += term.scale * (term.curve.value(psi) - psi);
-      }
+      Utilities::staticFor(row_blocks_.size() - 1,
+                           [&](size_t block)
+                           {
+                             for (IdxT row = row_blocks_[block]; row < row_blocks_[block + 1]; ++row)
+                             {
+                               RealT sum = ZERO<RealT>;
+                               for (IdxT entry = rows[row]; entry < rows[row + 1]; ++entry)
+                               {
+                                 const auto col  = columns[entry];
+                                 sum            += linear_y_[entry] * y[col] + linear_yp_[entry] * yp[col];
+                               }
+                               f[row] = sum;
+                             }
+                           });
+      Utilities::forEachBlock(saturations_.size(),
+                              [&](size_t first, size_t last)
+                              {
+                                for (size_t i = first; i < last; ++i)
+                                {
+                                  const auto& term  = saturations_[i];
+                                  const RealT psi   = y[term.variable];
+                                  f[term.row]      += term.scale * (term.curve.value(psi) - psi);
+                                }
+                              });
     }
 
     // Available template instantiations

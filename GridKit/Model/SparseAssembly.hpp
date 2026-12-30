@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <GridKit/LinearAlgebra/SparseMatrix/CsrMatrix.hpp>
+#include <GridKit/Utilities/Parallel.hpp>
 
 namespace GridKit
 {
@@ -22,34 +23,46 @@ namespace GridKit
     auto assembleSparse(IdxT nrows, IdxT ncols, const Visit& visit)
     {
       std::vector<IdxT> first(nrows + 1, 0);
-      visit([&](IdxT row, IdxT col)
+      visit(
+          [&](IdxT row, IdxT col)
+          {
+            if (row >= nrows || col >= ncols)
             {
-              if (row>=nrows || col>=ncols)
-              {
-                throw std::out_of_range("Sparse entry outside matrix");
-              }
-              ++first[row+1]; });
+              throw std::out_of_range("Sparse entry outside matrix");
+            }
+            ++first[row + 1];
+          });
       std::partial_sum(first.begin(), first.end(), first.begin());
       std::vector<IdxT> grouped(first.back());
-      auto              next = first;
+
       visit([&](IdxT row, IdxT col)
-            { grouped[next[row]++] = col; });
+            { grouped[first[row]++] = col; });
+      std::move_backward(first.begin(), first.end() - 1, first.end());
+      first.front() = 0;
 
       auto rows = std::make_unique<IdxT[]>(nrows + 1);
-      for (IdxT row = 0; row < nrows; ++row)
-      {
-        auto begin = grouped.begin() + static_cast<std::ptrdiff_t>(first[row]);
-        auto end   = grouped.begin() + static_cast<std::ptrdiff_t>(first[row + 1]);
-        std::stable_sort(begin, end);
-        rows[row + 1] = static_cast<IdxT>(std::unique(begin, end) - begin);
-      }
+      Utilities::parallelFor(nrows,
+                             512,
+                             [&](IdxT row)
+                             {
+                               auto begin = grouped.begin() + static_cast<std::ptrdiff_t>(first[row]);
+                               auto end   = grouped.begin() + static_cast<std::ptrdiff_t>(first[row + 1]);
+                               std::sort(begin, end);
+                               rows[row + 1] = static_cast<IdxT>(std::unique(begin, end) - begin);
+                             });
       std::partial_sum(rows.get(), rows.get() + nrows + 1, rows.get());
       const IdxT nnz  = rows[nrows];
       auto       cols = std::make_unique<IdxT[]>(nnz);
-      for (IdxT row = 0; row < nrows; ++row)
-      {
-        std::copy_n(grouped.data() + first[row], rows[row + 1] - rows[row], cols.get() + rows[row]);
-      }
+      Utilities::forEachBlock(nrows,
+                              [&](IdxT first_row, IdxT last_row)
+                              {
+                                for (IdxT row = first_row; row < last_row; ++row)
+                                {
+                                  std::copy_n(grouped.data() + first[row], rows[row + 1] - rows[row], cols.get() + rows[row]);
+                                }
+                              });
+      std::vector<IdxT>().swap(grouped);
+      std::vector<IdxT>().swap(first);
       auto values = std::make_unique<RealT[]>(nnz);
 
       // CsrMatrix takes ownership of all three arrays.

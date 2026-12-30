@@ -227,6 +227,9 @@ namespace GridKit
       std::map<IdxT, PendingOpening> pending_openings_;
       std::vector<Opening>           openings_;
 
+      std::vector<IdxT> row_blocks_;
+      std::vector<int>  status_;
+
       struct Partial
       {
         const ComponentT* component;

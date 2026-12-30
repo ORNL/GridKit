@@ -4,7 +4,7 @@
  * @brief EMT transient simulation of a solver file.
  */
 
-#include <ctime>
+#include <chrono>
 #include <exception>
 
 #include <GridKit/Model/EMT/CaseReader.hpp>
@@ -92,7 +92,7 @@ int runApplication(int argc, const char* argv[])
     return 1;
   }
 
-  real_type start = static_cast<real_type>(clock());
+  const auto start = std::chrono::steady_clock::now();
 
   for (const auto& event : solver_data.events)
   {
@@ -108,7 +108,7 @@ int runApplication(int argc, const char* argv[])
   }
   ida.runSimulation(solver_data.tmax, solver_data.dt_monitor);
 
-  real_type stop = static_cast<real_type>(clock());
+  const auto stop = std::chrono::steady_clock::now();
 
   sys.stopMonitor();
 
@@ -125,7 +125,7 @@ int runApplication(int argc, const char* argv[])
     Log::summary() << std::format("Opened {} phase {} at {:.17g} s\n", opening.label, opening.phase, opening.time);
   }
   Log::summary() << "Pending openings " << sys.sizeRoots() << '\n';
-  Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
+  Log::summary() << "Complete in " << std::chrono::duration<double>(stop - start).count() << " seconds\n";
   return failed ? 1 : 0;
 }
 

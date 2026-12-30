@@ -5,8 +5,8 @@
 #    - Cameron Rutherford <cameron.rutherford@pnnl.gov>
 #]]
 
-set(_dynamic_solver_sources Ida.cpp)
-set(_dynamic_solver_headers Ida.hpp DynamicSolver.hpp)
+set(_dynamic_solver_sources Ida.cpp ParallelVector.cpp)
+set(_dynamic_solver_headers Ida.hpp DynamicSolver.hpp ParallelVector.hpp)
 set(_dynamic_solver_libraries
     PUBLIC
     SUNDIALS::nvecserial
@@ -33,6 +33,10 @@ gridkit_add_library(
   SOURCES ${_dynamic_solver_sources}
   HEADERS ${_dynamic_solver_headers}
   LINK_LIBRARIES ${_dynamic_solver_libraries})
+
+if(GRIDKIT_ENABLE_OPENMP)
+  target_link_libraries(solvers_dyn PRIVATE OpenMP::OpenMP_CXX)
+endif()
 
 # PDAEStep creates IDA memory, whereas Ida.cpp requires IDAS for adjoints.
 # IDA and IDAS export the same IDA* symbols but have incompatible memory layouts.

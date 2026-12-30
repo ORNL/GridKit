@@ -5,6 +5,7 @@
 
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
+#include <GridKit/Solver/Dynamic/ParallelVector.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
@@ -498,6 +499,34 @@ namespace GridKit
     class IdaTests
     {
     public:
+      /// One active entry still uses the full SUNDIALS WRMS denominator.
+      TestOutcome vectorKernels()
+      {
+        TestStatus success = true;
+        SUNContext context{};
+        success                    *= SUNContext_Create(SUN_COMM_NULL, &context) == SUN_SUCCESS;
+        constexpr sunindextype   n  = 131073;
+        std::vector<sunrealtype> values(n);
+        values.back()  = 2.;
+        auto small     = AnalysisManager::Sundials::makeParallelVector(1, values.data(), context);
+        success       *= small && N_VGetArrayPointer(small) == values.data();
+        N_VDestroy(small);
+        auto x    = AnalysisManager::Sundials::makeParallelVector(n, values.data(), context);
+        auto w    = N_VClone(x);
+        auto mask = N_VClone(x);
+        N_VConst(3., w);
+        N_VScale(0.5, x, mask);
+        success *= isEqual(N_VWrmsNorm(x, w), 6. / std::sqrt(n));
+        success *= isEqual(N_VWrmsNormMask(x, w, mask), 6. / std::sqrt(n));
+        N_VLinearSum(1., x, -2., mask, w);
+        success *= N_VMaxNorm(w) == 0.;
+        N_VDestroy(mask);
+        N_VDestroy(w);
+        N_VDestroy(x);
+        SUNContext_Free(&context);
+        return success.report(__func__);
+      }
+
       /// IDA retries a positive callback status and stops on a negative one.
       TestOutcome callbackFailures()
       {
