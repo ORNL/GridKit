@@ -48,8 +48,8 @@ namespace AnalysisManager
       return handler.amax(workspace_.out_.get(), memspace);
     }
 
-    template <class ScalarT, typename IdxT>
-    int InfNorm<ScalarT, IdxT>::allocate(size_t size)
+    template <typename scalar_type, typename index_type>
+    int InfNorm<scalar_type, index_type>::allocate(size_t size)
     {
       workspace_.out_       = std::make_unique<State>(size);
       workspace_.scale_     = std::make_unique<State>(size);

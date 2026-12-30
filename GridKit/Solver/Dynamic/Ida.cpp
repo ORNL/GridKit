@@ -255,8 +255,8 @@ namespace AnalysisManager
      *
      * @param[in] time Stopping time to set.
      */
-    template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setStopTime(RealT time)
+    template <typename scalar_type, typename index_type>
+    void Ida<scalar_type, index_type>::setStopTime(RealT time)
     {
       checkOutput(IDASetStopTime(solver_, time), "IDASetStopTime");
     }
@@ -306,8 +306,8 @@ namespace AnalysisManager
       model_->updateTime(t, 0.0);
     }
 
-    template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::getIDAConsistentICType() const
+    template <typename scalar_type, typename index_type>
+    int Ida<scalar_type, index_type>::getIDAConsistentICType() const
     {
       switch (consistent_ic_type_)
       {
@@ -346,8 +346,8 @@ namespace AnalysisManager
       return retval;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::runSimulationStep(
+    template <typename scalar_type, typename index_type>
+    int Ida<scalar_type, index_type>::runSimulationStep(
         RealT tf, RealT dt_monitor, int step, int nsteps, const std::optional<StepCallback> callback)
     {
       const RealT tout = getMonitorTime(tf, dt_monitor, step, nsteps);
@@ -1141,8 +1141,8 @@ namespace AnalysisManager
      * @tparam ScalarT Scalar data type
      * @tparam IdxT Index data type
      */
-    template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setConsistentICType(IdaConsistentICType consistent_ic_type)
+    template <typename scalar_type, typename index_type>
+    void Ida<scalar_type, index_type>::setConsistentICType(IdaConsistentICType consistent_ic_type)
     {
       consistent_ic_type_ = consistent_ic_type;
     }
@@ -1176,8 +1176,8 @@ namespace AnalysisManager
      * @tparam ScalarT Scalar data type
      * @tparam IdxT Index data type
      */
-    template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setMaxOrder(int max_order)
+    template <typename scalar_type, typename index_type>
+    void Ida<scalar_type, index_type>::setMaxOrder(int max_order)
     {
       max_order_ = max_order;
     }
@@ -1189,8 +1189,8 @@ namespace AnalysisManager
      * @tparam ScalarT Scalar data type
      * @tparam IdxT Index data type
      */
-    template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setBackwardMaxOrder(int max_order)
+    template <typename scalar_type, typename index_type>
+    void Ida<scalar_type, index_type>::setBackwardMaxOrder(int max_order)
     {
       backward_max_order_ = max_order;
     }

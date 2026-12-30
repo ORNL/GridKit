@@ -15,7 +15,7 @@ namespace GridKit
      *        \ref AnalysisManager::NativeDynamicSolver::Rosenbrock "Rosenbrock".
      *
      */
-    template <class scalar_type, typename index_type>
+    template <typename scalar_type, typename index_type>
     class LinearSolver
     {
     private:

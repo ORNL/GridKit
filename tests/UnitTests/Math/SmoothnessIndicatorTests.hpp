@@ -11,7 +11,7 @@ namespace GridKit
 {
   namespace Testing
   {
-    template <class scalar_type>
+    template <typename scalar_type>
     class SmoothnessIndicatorTests
     {
     private:

@@ -3,6 +3,7 @@
 #include <memory>
 
 #include <GridKit/LinearAlgebra/Solver/LinearSolver.hpp>
+#include <GridKit/ScalarTraits.hpp>
 
 #include <resolve/MemoryUtils.hpp>
 #include <resolve/SystemSolver.hpp>
@@ -18,7 +19,7 @@ namespace GridKit
     private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
-      using RealT   = LinearSolver<ScalarT, IdxT>::RealT;
+      using RealT   = GridKit::ScalarTraits<ScalarT>::RealT;
 
     public:
       ResolveSystemSolver(ReSolve::SystemSolver& lin_solver, GridKit::memory::MemorySpace memspace = GridKit::memory::HOST);

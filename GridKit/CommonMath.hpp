@@ -169,19 +169,19 @@ namespace GridKit
      * Smooth approximation to a deadband that returns zero inside the band and
      * passes the input through unchanged outside the band.
      *
-     * @tparam ScalarT - scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam scalar_type - scalar data type
+     * @tparam real_type - Real data type (see GridKit::ScalarTraits<scalar_type>::RealT)
      *
      * @param[in] x - Input signal
      * @param[in] lower - Lower breakpoint
      * @param[in] upper - Upper breakpoint
      * @return Smooth no-offset deadbanded value
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT deadband1(
-        const ScalarT x,
-        const RealT   lower,
-        const RealT   upper)
+    template <typename scalar_type, typename real_type>
+    __attribute__((always_inline)) inline scalar_type deadband1(
+        const scalar_type x,
+        const real_type   lower,
+        const real_type   upper)
     {
       assert(lower <= upper);
       return x * (sigmoid(lower - x) + sigmoid(x - upper));
@@ -399,8 +399,8 @@ namespace GridKit
     /**
      * @brief First-order lead-lag control block
      *
-     * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam scalar_type - Scalar data type
+     * @tparam real_type - Real data type (see GridKit::ScalarTraits<scalar_type>::RealT)
      *
      * @param[in] input - Input signal
      * @param[in] state - Lag state
@@ -408,14 +408,14 @@ namespace GridKit
      * @param[in] t_lag - Nonzero lag time constant
      * @return Lead-lag output for the supplied input and state
      */
-    template <class ScalarT, typename RealT>
-    __attribute__((always_inline)) inline ScalarT leadlag(
-        const ScalarT input,
-        const ScalarT state,
-        const RealT   t_lead,
-        const RealT   t_lag)
+    template <typename scalar_type, typename real_type>
+    __attribute__((always_inline)) inline scalar_type leadlag(
+        const scalar_type input,
+        const scalar_type state,
+        const real_type   t_lead,
+        const real_type   t_lag)
     {
-      assert(t_lag != ZERO<RealT>);
+      assert(t_lag != ZERO<real_type>);
       return state + (t_lead / t_lag) * (input - state);
     }
   } // namespace Math

@@ -214,10 +214,10 @@ namespace GridKit
      *
      * @return 0 if successful, 1 otherwise.
      */
-    template <typename ScalarT, typename IdxT>
-    int Vector<ScalarT, IdxT>::setData(ScalarT*            data,
-                                       IdxT                size,
-                                       memory::MemorySpace memspace)
+    template <typename scalar_type, typename index_type>
+    int Vector<scalar_type, index_type>::setData(ScalarT*            data,
+                                                 IdxT                size,
+                                                 memory::MemorySpace memspace)
     {
       if (data == nullptr && size != IdxT{})
       {
