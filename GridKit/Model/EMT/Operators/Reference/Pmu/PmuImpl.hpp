@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -93,30 +94,38 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Pmu<scalar_type, index_type>::initialize()
     {
-      if (i_.values.empty())
+      if (i_.omega != ZERO<RealT> && !this->getPorts().in[PmuSignalInputs::i].connected())
       {
-        Log::error() << "Pmu: missing initial values\n";
+        Log::error() << "Pmu: an open current input requires constant values\n";
         return -1;
       }
-
-      if (!this->getPorts().in[PmuSignalInputs::i].connected())
-      {
-        if (i_.omega != ZERO<RealT>)
-        {
-          Log::error() << "Pmu: an open current input requires constant values\n";
-          return -1;
-        }
-        auto* w = this->w_.getData();
-        for (IdxT phase = 0; phase < 3; ++phase)
-        {
-          w[IA + phase] = i_.values[phase][0];
-        }
-        this->w_.setDataUpdated();
-      }
-
       const RealT omega_base = TWO<RealT> * std::numbers::pi_v<RealT> * this->freq_system_base_;
-      auto*       y          = y_.getData();
-      auto*       yp         = yp_.getData();
+
+      auto* y  = y_.getData();
+      auto* yp = yp_.getData();
+      auto* w  = this->w_.getData();
+
+      const auto v_base = bus_ports_[PmuBuses::bus].baseVoltage();
+      const auto v      = bus_ports_[PmuBuses::bus].initialVoltage();
+      if (i_.values.size() != 3 || v.values.size() != 3 || vrms_ < ZERO<RealT>)
+      {
+        return -1;
+      }
+      std::array<RealT, 3> vi, ii;
+      for (size_t k = 0; k < 3; ++k)
+      {
+        w[VA + k] = v.values[k][0];
+        w[IA + k] = i_.values[k][0];
+        vi[k]     = v.values[k][1];
+        ii[k]     = i_.values[k][1];
+      }
+      const auto voltage = park(w + VA, theta_);
+      const auto imag    = park(vi.data(), theta_);
+      if (std::abs(voltage.q + imag.d) > INITIAL_STATE_TOLERANCE<RealT> * v_base
+          || (v.omega != ZERO<RealT> && vrms_ > ZERO<RealT> && std::abs(v.omega - omega_) > INITIAL_STATE_TOLERANCE<RealT> * omega_base))
+      {
+        return -1;
+      }
 
       yp_.setToZero();
 
@@ -124,11 +133,28 @@ namespace GridKit
       y[P]      = p_;
       y[Q]      = q_;
       y[THETA]  = theta_;
-      y[X]      = omega_ - omega_base;
+      y[X]      = omega_ - omega_base - kp_ * voltage.q;
       y[VRMS]   = vrms_;
       y[OMEGA]  = omega_;
       y[FREQ]   = freq_;
       yp[THETA] = omega_;
+      yp[X]     = ki_ * voltage.q;
+
+      if (v.omega != ZERO<RealT>)
+      {
+        // Twice the base frequency times the instantaneous ripple about the cycle mean.
+        const auto current    = park(w + IA, theta_);
+        const auto quadrature = park(ii.data(), theta_);
+        const auto dot        = [](auto a, auto b)
+        { return a.d * b.d + a.q * b.q; };
+        const auto reactive = [](auto a, auto b)
+        { return a.q * b.d - a.d * b.q; };
+        const RealT rate = THREE<RealT> * HALF<RealT> * this->freq_system_base_;
+        yp[VMS]          = rate * (dot(voltage, voltage) - dot(imag, imag)) / (v_base * v_base);
+        yp[P]            = rate * (dot(voltage, current) - dot(imag, quadrature)) / this->va_system_base_;
+        yp[Q]            = rate * (reactive(voltage, current) - reactive(imag, quadrature)) / this->va_system_base_;
+      }
+      this->w_.setDataUpdated();
       y_.setDataUpdated();
       return yp_.setDataUpdated();
     }

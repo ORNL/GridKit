@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 #include <GridKit/CommonMath.hpp>
@@ -173,71 +174,104 @@ namespace GridKit
 
       const auto v = bus_ports_[MachineBuses::bus].initialVoltage();
 
-      const RealT omega = ONE<RealT> + speed_;
-      if (omega <= ZERO<RealT>)
+      const RealT omega    = ONE<RealT> + speed_;
+      const auto  at_speed = [&](const auto& wave)
       {
-        Log::error() << "Machine: the rotor speed must be positive\n";
-        return -1;
-      }
-
-      // Both terminal waveforms must be stationary in the rotor frame.
-      const auto balanced = [this, omega](const InitialValue<RealT>& abc)
-      {
-        if (abc.values.size() != 3)
-        {
-          return false;
-        }
-        const auto [re, im] = abc.values.front();
-        const RealT s       = std::numbers::sqrt3_v<RealT> * HALF<RealT>;
-        return abc.matches({omega_b_ * omega, {{re, im}, {-HALF<RealT> * re + s * im, -HALF<RealT> * im - s * re}, {-HALF<RealT> * re - s * im, -HALF<RealT> * im + s * re}}});
+        return std::abs(wave.omega - omega_b_ * omega) <= INITIAL_STATE_TOLERANCE<RealT> * omega_b_ * omega
+               || std::ranges::all_of(wave.values, [](const auto& phase)
+                                      { return magnitude(phase) == ZERO<RealT>; });
       };
-      if (!balanced(v) || !balanced(i_))
+      if (omega <= ZERO<RealT> || v.values.size() != 3 || !at_speed(v) || !at_speed(i_))
       {
-        Log::error() << "Machine: expected balanced terminal phasors at rotor speed\n";
         return -1;
       }
-
-      // Voltage and current of the stator windings in per unit of the machine
-      std::array<RealT, 3> voltage;
-      std::array<RealT, 3> current;
-      for (size_t phase = 0; phase < 3; ++phase)
-      {
-        voltage[phase] = v.values[phase][0] / Vpk_;
-        current[phase] = (i_.values[phase][0] + Gfe_ * v.values[phase][0]) / Ipk_;
-      }
-      const auto [vd, vq] = park(voltage.data(), theta_);
-      const auto [id, iq] = park(current.data(), theta_);
-
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
       auto* w  = w_.getData();
+      w[PMECH] = pmech_;
+      w[EFD]   = efd_;
 
-      if (!this->getPorts().in[MachineSignalInputs::pmech].connected())
+      // Integrate each stator voltage phasor before projecting onto the rotor.
+      // Negative sequence contributes to instantaneous flux and twice-frequency torque.
+      std::array<RealT, 3> voltage, current, quadrature, flux, flux_quadrature;
+      for (size_t phase = 0; phase < 3; ++phase)
       {
-        w[PMECH] = pmech_;
+        const auto [re, im]    = v.values[phase];
+        w[VA + phase]          = re;
+        voltage[phase]         = re / Vpk_;
+        current[phase]         = (i_.values[phase][0] + Gfe_ * re) / Ipk_;
+        quadrature[phase]      = (i_.values[phase][1] + Gfe_ * im) / Ipk_;
+        flux[phase]            = (im / Vpk_ + Rs_ * quadrature[phase]) / omega;
+        flux_quadrature[phase] = -(re / Vpk_ + Rs_ * current[phase]) / omega;
       }
-      if (!this->getPorts().in[MachineSignalInputs::efd].connected())
+      const auto [id, iq] = park(current.data(), theta_);
+      const auto [jd, jq] = park(quadrature.data(), theta_);
+      const auto [pd, pq] = park(flux.data(), theta_);
+      const auto [qd, qq] = park(flux_quadrature.data(), theta_);
+      const auto damping  = [&](RealT psi, RealT i, RealT Lm, RealT field)
       {
-        w[EFD] = efd_;
-      }
+        const RealT saturation = SB_ * (Math::qramp(psi - SA_) + Math::qramp(-psi - SA_));
+        return (ONE<RealT> + saturation) * psi + Lm * i - field;
+      };
+      // Check the steady component separately from the instantaneous DAE.
+      const RealT mean_d = HALF<RealT> * (id - jq);
+      const RealT mean_q = HALF<RealT> * (iq + jd);
+      const RealT torque = HALF<RealT> * (pd * iq - pq * id + qd * jq - qq * jd);
+      const auto  zero   = [](const auto& x)
+      { return (x[0] + x[1] + x[2]) / THREE<RealT>; };
+      // In a balanced system the rotor fluxes are constant. Keep the exact
+      // zero slopes and let the system check the steady equations directly.
+      const auto ripple   = std::max({std::abs(id + jq), std::abs(iq - jd), std::abs(pd + qq), std::abs(pq - qd), std::abs(zero(flux)), std::abs(zero(flux_quadrature)), std::abs(zero(current)), std::abs(zero(quadrature))});
+      const bool balanced = ripple <= 16 * std::numeric_limits<RealT>::epsilon();
+      const auto [vd, vq] = park(voltage.data(), theta_);
+      y[THETA]            = theta_;
+      y[OMEGA]            = speed_;
+      y[PSID]             = balanced ? (vq + Rs_ * iq) / omega : pd;
+      y[PSIQ]             = balanced ? -(vd + Rs_ * id) / omega : pq;
+      y[PSI0]             = balanced ? ZERO<RealT> : zero(flux);
+      y[PSIAD]            = y[PSID] + Ll_ * id;
+      y[PSIAQ]            = y[PSIQ] + Ll_ * iq;
+      y[PSIFD]            = y[PSIAD] + Llfd_ / Lmd_ * ifd_;
+      y[IFD]              = ifd_;
       w_.setDataUpdated();
-
-      y[THETA]  = theta_;
-      y[OMEGA]  = speed_;
-      y[PSID]   = (vq + Rs_ * iq) / omega;
-      y[PSIQ]   = -(vd + Rs_ * id) / omega;
-      y[PSI0]   = ZERO<RealT>;
-      y[PSIAD]  = y[PSID] + Ll_ * id;
-      y[PSIAQ]  = y[PSIQ] + Ll_ * iq;
-      y[PSIFD]  = y[PSIAD] + Llfd_ / Lmd_ * ifd_;
-      y[PSI1D]  = y[PSIAD];
-      y[PSI1Q]  = y[PSIAQ];
-      y[PSI2Q]  = y[PSIAQ];
-      y[IFD]    = ifd_;
-      yp[THETA] = omega_b_ * omega;
       y_.setDataUpdated();
       yp_.setDataUpdated();
+      if (balanced)
+      {
+        y[PSI1D] = y[PSIAD];
+        y[PSI1Q] = y[PSI2Q] = y[PSIAQ];
+        yp[THETA]           = omega_b_ * omega;
+        return 0;
+      }
+      const RealT imbalance[] = {ifd_ - efd_,
+                                 damping(HALF<RealT> * (pd - qq) + Ll_ * mean_d, mean_d, Lmd_, ifd_),
+                                 damping(HALF<RealT> * (pq + qd) + Ll_ * mean_q, mean_q, Lmq_, ZERO<RealT>),
+                                 this->va_system_base_ / S_ * pmech_ / omega - torque - F_ * omega,
+                                 std::hypot(zero(flux) + L0_ * zero(current), zero(flux_quadrature) + L0_ * zero(quadrature))};
+      for (RealT value : imbalance)
+      {
+        if (!(std::abs(value) <= INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, std::abs(ifd_))))
+        {
+          return -1;
+        }
+      }
 
+      y[PSI1D] = y[PSIAD] + Ll1d_ / Lmd_ * damping(y[PSIAD], id, Lmd_, ifd_);
+      // Both q-axis dampers have the same flux linkage.
+      y[PSI1Q] = y[PSIAQ] + damping(y[PSIAQ], iq, Lmq_, ZERO<RealT>) / (Lmq_ * (ONE<RealT> / Ll1q_ + ONE<RealT> / Ll2q_));
+      y[PSI2Q] = y[PSI1Q];
+
+      std::array<RealT, Utilities::enum_size<MachineInternalVariables>()> residual{};
+      if (const int status = evaluateInternalResidual(y, yp, w, residual.data()))
+      {
+        return status;
+      }
+      yp[THETA] = residual[THETA];
+      yp[OMEGA] = residual[OMEGA] / (TWO<RealT> * H_);
+      for (size_t k = PSID; k < PSIAD; ++k)
+      {
+        yp[k] = omega_b_ * residual[k];
+      }
       return 0;
     }
 

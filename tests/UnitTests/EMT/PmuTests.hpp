@@ -99,8 +99,8 @@ namespace GridKit
         success    *= system.initialize() == 0;
         auto& unit  = *system.getComponent("Pmu_PMU1");
         success    *= !unit.openInput("i");
-        success    *= matches("y", unit.y(), {7.5, 1.5, 3.0, angle, 0.0, std::sqrt(7.5), OMEGA_BASE, 1.0});
-        success    *= matches("yp", unit.yp(), {0.0, 0.0, 0.0, OMEGA_BASE, 0.0, 0.0, 0.0, 0.0});
+        success    *= matches("y", unit.y(), {7.5, 1.5, 3.0, angle, 0.0, std::sqrt(7.5), OMEGA_BASE, 1.0}, 1e-12);
+        success    *= matches("yp", unit.yp(), {0.0, 0.0, 0.0, OMEGA_BASE, 0.0, 0.0, 0.0, 0.0}, 1e-12);
 
         for (const auto* name : {"vrms", "theta", "freq", "p", "q"})
         {
@@ -136,6 +136,20 @@ namespace GridKit
         success            *= jacobianMatchesResidual(system);
         success            *= system.initialize() == 0;
         success            *= matches("balance", system.getBus(1)->getResidual(), {0.0, 0.0, 0.0});
+
+        // A negative-sequence voltage leaves a twice-frequency ripple about the mean.
+        auto voltage = balanced(OMEGA_BASE, 2000.0, 0.0);
+        for (auto& phase : voltage.values)
+        {
+          phase[0] *= 1.1;
+          phase[1] *= 0.9;
+        }
+        auto meter                                = makePmuData();
+        meter.initial_values[InitialValueT::vrms] = constant({std::sqrt(6.06)});
+        SystemT ripple(makePmuSystem(voltage, meter));
+        success *= ripple.allocate() == 0;
+        success *= ripple.initialize() == 0;
+        success *= matches("ripple", ripple.getComponent("Pmu_PMU1")->yp(), {144.0, 0.0, 0.0, OMEGA_BASE, 0.0, 0.0, 0.0, 0.0}, 1e-12);
 
         auto off_nominal                                  = makePmuData();
         off_nominal.initial_values[InitialValueT::omega]  = constant({1.25 * OMEGA_BASE});

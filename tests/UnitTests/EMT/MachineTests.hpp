@@ -134,6 +134,19 @@ namespace GridKit
         success *= matches("y", component->y(), y);
         success *= matches("yp", component->yp(), yp);
 
+        // A negative sequence rotates at twice the rated speed relative to the rotor.
+        auto reverse = balanced(4.0, 0.2, 0.0);
+        std::swap(reverse.values[1], reverse.values[2]);
+        auto unloaded = makeMachineData();
+        unloaded.parameters.erase(Parameters::Rfe);
+        unloaded.parameters[Parameters::F] = 0.0;
+        SystemT ripple(makeMachineSystem(reverse, unloaded));
+        success     *= ripple.allocate() == 0;
+        success     *= ripple.initialize() == 0;
+        auto* rotor  = ripple.getComponent("Machine_G1");
+        success     *= std::abs(rotor->y().getData()[3] - 0.1) < 1e-12;
+        success     *= std::abs(rotor->yp().getData()[2] - 0.8) < 1e-12;
+
         // Each value must agree with the others.
         for (const auto value : {InitialValues::pmech, InitialValues::efd, InitialValues::speed, InitialValues::ifd, InitialValues::theta})
         {

@@ -197,8 +197,10 @@ namespace GridKit
       const value_type target    = Math::linseg(vt, VL0_, VL1_, IL1_);
       const value_type available = y[IL] * Math::linseg(vt, VA0_, VA1_, ONE<RealT>);
       const value_type absorbed  = Khv_ * Math::ramp(vt - Vhvmax_);
-      const value_type ip_order  = Math::min(ipcmd, available);
-      const value_type iq_order  = Math::max(iqcmd - absorbed, Math::min(iqcmd, Qmin_));
+      // Keep both inputs in the sparse derivative even when one limit is active.
+      const value_type ip_order  = HALF<RealT> * (ipcmd + available - std::abs(ipcmd - available));
+      const value_type floor     = HALF<RealT> * (iqcmd + Qmin_ - std::abs(iqcmd - Qmin_));
+      const value_type iq_order  = HALF<RealT> * (iqcmd - absorbed + floor + std::abs(iqcmd - absorbed - floor));
       const value_type iq_rate   = (iq_order - y[IQ]) / Tg_;
 
       // Active and reactive current in stationary coordinates
