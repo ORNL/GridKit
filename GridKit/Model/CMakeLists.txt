@@ -16,6 +16,8 @@ add_subdirectory(OptimalPowerFlow)
 install(
   FILES ComponentManifest.hpp
         ConfigurationChecks.hpp
+        ContributionMap.hpp
+        SparseAssembly.hpp
         DataReader.hpp
         Evaluator.hpp
         EvaluatorTraits.hpp

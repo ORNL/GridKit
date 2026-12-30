@@ -5,7 +5,6 @@
  */
 
 #pragma once
-
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -22,6 +21,7 @@
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSourceData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/SparseAssembly.hpp>
 
 #include "PortModels.hpp"
 #include "TestHelpers.hpp"
@@ -178,6 +178,32 @@ namespace GridKit
       }
 
       /// A device connects to a bus, or to one phase of it.
+      /// Duplicate entries keep their order, even across empty rows.
+      TestOutcome assembly()
+      {
+        TestStatus                success = true;
+        const std::vector<size_t> rows{2, 0, 2, 2, 0};
+        const std::vector<size_t> cols{3, 2, 1, 3, 2};
+        auto                      matrix  = Model::assembleSparse<double>(size_t{3}, size_t{4}, [&](const auto& add)
+                                                    {
+          for (size_t i=0;i<rows.size();++i)
+          {
+            add(rows[i],cols[i]);
+          } });
+        success                          *= matrix->getNnz() == 3 && matrix->getRowData()[1] == 1 && matrix->getRowData()[2] == 1;
+        Model::ContributionMap<size_t> sources;
+        sources.build(matrix->getNnz(), [&](const auto& add)
+                      {
+          for (size_t i=0;i<rows.size();++i)
+          {
+            add(Model::findEntry(*matrix,rows[i],cols[i]),i);
+          } });
+        success *= std::ranges::equal(sources[0], std::vector<size_t>{1, 4});
+        success *= std::ranges::equal(sources[1], std::vector<size_t>{2});
+        success *= std::ranges::equal(sources[2], std::vector<size_t>{0, 3});
+        return success.report(__func__);
+      }
+
       TestOutcome busPhases()
       {
         TestStatus success = true;

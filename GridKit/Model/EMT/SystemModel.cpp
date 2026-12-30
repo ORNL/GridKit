@@ -50,6 +50,8 @@
 #include <GridKit/Model/EMT/Operators/Reference/Pmu/Pmu.hpp>
 #endif
 
+#include <GridKit/Model/SparseAssembly.hpp>
+
 #include "SystemModelImpl.hpp"
 
 namespace GridKit
@@ -152,61 +154,45 @@ namespace GridKit
         constructCsr();
       }
 
-      RealT* vals = csr_jac_->getValues();
-      std::fill_n(vals, nnz(), ZERO<RealT>);
-
-      const IdxT* csr = map_to_csr_.data();
-      for (const auto& component : components_)
+      auto* values = csr_jac_->getValues();
+      for (IdxT entry = 0; entry < nnz(); ++entry)
       {
-        for (const auto value : component->coo().values)
+        RealT sum = ZERO<RealT>;
+        for (const auto& [component, local] : partials_[entry])
         {
-          vals[*csr++] += value;
+          sum += component->coo().values[local];
         }
+        values[entry] = sum;
       }
-
       return csr_jac_->setUpdated(memory::HOST);
     }
 
-    /// Sort and deduplicate the COO entries into the CSR pattern, and map each entry to its value.
+    /// Resolve each local partial once and retain component order within a destination.
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::constructCsr()
     {
-      IdxT nnz_dup = 0;
-      for (const auto& component : components_)
+      const auto visit = [this](const auto& add)
       {
-        nnz_dup += component->nnz();
-      }
-
-      // The COO matrix takes ownership
-      IdxT*  rows_dup = new IdxT[nnz_dup];
-      IdxT*  cols_dup = new IdxT[nnz_dup];
-      RealT* vals_dup = new RealT[nnz_dup]{};
-
-      IdxT first = 0;
-      for (const auto& component : components_)
-      {
-        const auto& coo = component->coo();
-        std::ranges::copy(coo.rows, rows_dup + first);
-        std::ranges::copy(coo.columns, cols_dup + first);
-        first += component->nnz();
-      }
-      CooMatrixT jac(size_, size_, nnz_dup, &rows_dup, &cols_dup, &vals_dup);
-
-      IdxT*      row_ptrs = jac.getCsrRowData();
-      const IdxT count    = jac.getNnz();
-
-      IdxT*  cols = new IdxT[count];
-      RealT* vals = new RealT[count]{};
-      std::copy_n(jac.getColData(), count, cols);
-      csr_jac_ = std::make_unique<CsrMatrixT>(size_, size_, count, &row_ptrs, &cols, &vals);
-
-      const IdxT* map_to_sorted = jac.getMapToSorted();
-      const IdxT* map_to_dedup  = jac.getMapToDeduplicated();
-      map_to_csr_.resize(nnz_dup);
-      for (IdxT i = 0; i < nnz_dup; ++i)
-      {
-        map_to_csr_[map_to_sorted[i]] = map_to_dedup[i];
-      }
+        for (const auto& component : components_)
+        {
+          for (IdxT i = 0; i < component->nnz(); ++i)
+          {
+            add(component->coo().rows[i], component->coo().columns[i], Partial{component.get(), i});
+          }
+        }
+      };
+      csr_jac_ = Model::assembleSparse<RealT>(size_, size_, [&](const auto& add)
+                                              { visit([&](IdxT row, IdxT column, Partial)
+                                                      { add(row, column); }); });
+      partials_.build(nnz(), [&](const auto& add)
+                      { visit([&](IdxT row, IdxT column, Partial source)
+                              { add(Model::findEntry(*csr_jac_, row, column), source); }); });
+      coupling_.build(size_, [&](const auto& add)
+                      {
+        for (IdxT i=0; i<h_size_; ++i)
+        {
+          add(h_indices_.getData()[i],i);
+        } });
     }
 
     // Available template instantiations

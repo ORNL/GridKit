@@ -8,6 +8,7 @@ int main()
   result += test.validation();
   result += test.operatingPoint();
   result += test.currentBalance();
+  result += test.assembly();
   result += test.busPhases();
   result += test.terminalMapping();
   result += test.externalVariables();

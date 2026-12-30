@@ -548,20 +548,18 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::scatter()
     {
-      const auto* h         = h_.getData();
-      const auto* h_indices = h_indices_.getData();
-      auto*       f         = f_.getData();
-      for (IdxT j = 0; j < h_size_; ++j)
+      const auto* h = h_.getData();
+      auto*       f = f_.getData();
+      for (IdxT row = 0; row < size_; ++row)
       {
-        f[h_indices[j]] += h[j];
+        for (const IdxT i : coupling_[row])
+        {
+          f[row] += h[i];
+        }
       }
     }
 
-    /**
-     * @brief Gather inputs, evaluate local equations and sum current injections.
-     * @pre All models are bound and their ports mapped.
-     * @return 0 on success or the first failing model status.
-     */
+    /// Evaluate the local equations, then reduce injections in source order.
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {

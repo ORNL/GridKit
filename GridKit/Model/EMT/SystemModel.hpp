@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include <GridKit/Model/ContributionMap.hpp>
 #include <GridKit/Model/EMT/BusBase.hpp>
 #include <GridKit/Model/EMT/Component.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
@@ -60,7 +61,6 @@ namespace GridKit
       using IdxT       = index_type;
       using RealT      = typename Component<ScalarT, IdxT>::RealT;
       using CsrMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
-      using CooMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using ModelDataT = SystemModelData<RealT, IdxT>;
       using BusT       = BusBase<ScalarT, IdxT>;
       using ComponentT = Component<ScalarT, IdxT>;
@@ -149,7 +149,14 @@ namespace GridKit
 
       std::map<IdxT, IdxT> pending_openings_; ///< Command in w to current in y, one per waiting phase
 
-      std::vector<IdxT> map_to_csr_; ///< CSR value of each COO entry, in component order
+      struct Partial
+      {
+        const ComponentT* component;
+        IdxT              entry;
+      };
+
+      Model::ContributionMap<IdxT>          coupling_;
+      Model::ContributionMap<IdxT, Partial> partials_;
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
