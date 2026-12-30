@@ -102,7 +102,7 @@ P_2^2 + Q_2^2 &\le (S^{\max})^2
 
 At each branch end $j \in \lbrace 1, 2 \rbrace$, connected at terminal $k_j$, the
 branch contributes the following terms to the power balance equations at bus
-$b_j$. Each term depends on the voltages at both buses, which couples the buses.
+$b_j$. They couple the branch to that bus and depend on the voltages at both buses.
 
 ```math
 \begin{aligned}
