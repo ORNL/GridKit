@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <exception>
 #include <fstream>
 #include <limits>
@@ -650,8 +651,19 @@ namespace GridKit
             const IdxT begin    = subsystem->offset();
             const IdxT end      = begin + subsystem->size();
 
-            success *= static_cast<IdxT>(jacobian.size()) >= end;
-            if (static_cast<IdxT>(jacobian.size()) < end)
+            // The Jacobian covers the subsystem's own variables and its
+            // external buses, which are bound after the subsystem.
+            IdxT expected_size = end;
+            for (auto* bus : subsystem->getExternalBuses())
+            {
+              for (IdxT j = 0; j < bus->size(); ++j)
+              {
+                expected_size = std::max(expected_size, bus->getVariableIndex(j) + 1);
+              }
+            }
+
+            success *= static_cast<IdxT>(jacobian.size()) == expected_size;
+            if (static_cast<IdxT>(jacobian.size()) != expected_size)
             {
               return success.report(__func__);
             }
