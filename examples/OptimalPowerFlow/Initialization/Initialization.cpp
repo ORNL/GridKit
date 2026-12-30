@@ -44,10 +44,11 @@ namespace
   using SystemT = OPF::SystemModel<double, size_t>;
   using json    = nlohmann::json;
 
+  /// Bus voltage from the input state
   struct Voltage
   {
-    double Vr;
-    double Vi;
+    double Vr; ///< \f$V_\mathrm{r}\f$ Real voltage [p.u.]
+    double Vi; ///< \f$V_\mathrm{i}\f$ Imaginary voltage [p.u.]
   };
 
   /// The case and the values that the input state gives
@@ -81,7 +82,7 @@ namespace
 
     if (network.contains("subsystems") && !network.at("subsystems").empty())
     {
-      throw std::invalid_argument("Initialization does not support subsystems");
+      throw std::invalid_argument("Initialization does not support subsystems.");
     }
 
     InitializationData data;
@@ -93,7 +94,7 @@ namespace
     {
       if (entry.at("class") != "Bus")
       {
-        throw std::invalid_argument(std::format("No steady-state model for {}",
+        throw std::invalid_argument(std::format("No steady-state model for {}.",
                                                 entry.at("class").get<std::string>()));
       }
 
@@ -114,7 +115,7 @@ namespace
     }
     if (data.voltage.empty())
     {
-      throw std::invalid_argument("The state needs the voltage of at least one bus");
+      throw std::invalid_argument("The state needs the voltage of at least one bus.");
     }
 
     const auto& devices = state.at("devices");
@@ -130,7 +131,7 @@ namespace
         if (!in_service)
         {
           throw std::invalid_argument(
-              id + ": PhasorDynamics cannot initialize an out-of-service branch");
+              id + ": PhasorDynamics cannot initialize an out-of-service branch.");
         }
         auto& branch = system.branch.emplace_back();
         entry.get_to(branch);
@@ -143,7 +144,7 @@ namespace
         if (!values.contains("p") || !values.contains("q"))
         {
           throw std::invalid_argument(
-              std::format("{}: initial p and q are required", id));
+              std::format("{}: initial p and q are required.", id));
         }
         auto& load = system.load.emplace_back();
         load.id    = id;
@@ -169,7 +170,7 @@ namespace
       else
       {
         throw std::invalid_argument(
-            std::format("{}: no steady-state model for {}", id, kind));
+            std::format("{}: no steady-state model for {}.", id, kind));
       }
     }
     return data;
@@ -217,7 +218,7 @@ namespace
   {
     if (model.evaluateConstraints() != 0)
     {
-      throw std::runtime_error("Could not evaluate terminal power");
+      throw std::runtime_error("Could not evaluate terminal power.");
     }
 
     nlohmann::ordered_json state;
@@ -247,7 +248,7 @@ namespace
       const auto  current = bus->current(solution->P(), solution->Q());
       if (!std::isfinite(current.ir) || !std::isfinite(current.ii))
       {
-        throw std::runtime_error(device.id + ": nonfinite terminal current");
+        throw std::runtime_error(device.id + ": nonfinite terminal current.");
       }
       const auto& status = device.parameters.at(data_type::Parameters::in_service);
       devices[device.id] = {{"ir", current.ir},
@@ -278,7 +279,7 @@ namespace
     stream << state.dump(4) << '\n';
     if (!stream)
     {
-      throw std::runtime_error("Could not write the state file");
+      throw std::runtime_error("Could not write the state file.");
     }
   }
 } // namespace
@@ -308,7 +309,7 @@ int runApplication(int argc, const char* argv[])
   std::ifstream state_file(args["state-file"]());
   if (!case_file || !state_file)
   {
-    Log::error() << "Could not open the case or input state file\n";
+    Log::error() << "Could not open the case or input state file.\n";
     return 1;
   }
 
@@ -343,7 +344,7 @@ int runApplication(int argc, const char* argv[])
       new AnalysisManager::SteadyState::IpoptInterface<double, size_t>(&model);
   if (app->OptimizeTNLP(problem) != Ipopt::Solve_Succeeded)
   {
-    Log::error() << "Ipopt did not find a steady state\n";
+    Log::error() << "Ipopt did not find a steady state.\n";
     return 1;
   }
 

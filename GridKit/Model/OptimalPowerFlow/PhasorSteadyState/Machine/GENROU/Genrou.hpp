@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 
+#include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/Signals/SignalPorts.hpp>
@@ -61,6 +62,7 @@ namespace GridKit
         using IdxT         = index_type;
         using RealT        = typename ComponentT::RealT;
         using ModelDataT   = GenrouData<RealT, IdxT>;
+        using BusT         = Bus<scalar_type, index_type>;
         using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
 
       public:
@@ -70,8 +72,10 @@ namespace GridKit
         using ExternalConstraintsT = GenrouExternalConstraints;
         using SignalInputPortsT    = typename ModelDataT::SignalInputs;
 
-        static constexpr std::array<IdxT, 1> NUM_PORT_VARIABLES{2};
-        static constexpr std::array<IdxT, 1> NUM_PORT_CONSTRAINTS{2};
+        static constexpr std::array<IdxT, Utilities::enum_size<GenrouPorts>()> NUM_PORT_VARIABLES{
+            BusT::NUM_SHARED_VARIABLES};
+        static constexpr std::array<IdxT, Utilities::enum_size<GenrouPorts>()> NUM_PORT_CONSTRAINTS{
+            BusT::NUM_SHARED_CONSTRAINTS};
 
         explicit Genrou(const ModelDataT& data);
 
