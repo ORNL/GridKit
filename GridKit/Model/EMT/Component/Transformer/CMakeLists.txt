@@ -1,12 +1,17 @@
 gridkit_add_library(
   emt_transformer
   SOURCES TransformerEnzyme.cpp
-  HEADERS Transformer.hpp TransformerData.hpp
+  HEADERS Transformer.hpp TransformerCore.hpp TransformerData.hpp
   LINK_LIBRARIES
-    PRIVATE
-    $<BUILD_INTERFACE:GridKit::enzyme>
     PUBLIC
-    GridKit::emt_core)
+    GridKit::emt_bus
+    PRIVATE
+    ClangEnzymeFlags
+  COMPILE_OPTIONS
+    PRIVATE
+    -mllvm
+    -enzyme-auto-sparsity=1
+    -fno-math-errno)
 
 target_link_libraries(
   emt_components

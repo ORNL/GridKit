@@ -7,6 +7,7 @@ gridkit_add_library(
           BusPorts.hpp
           Component.hpp
           ComponentData.hpp
+          Saturation.hpp
           InitialValue.hpp
           Device.hpp
   LINK_LIBRARIES

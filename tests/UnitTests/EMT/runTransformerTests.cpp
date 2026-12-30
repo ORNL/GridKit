@@ -8,6 +8,7 @@ int main()
   result += test.validation();
   result += test.caseFile();
   result += test.operatingPoint();
+  result += test.windings();
   result += test.equations();
   result += test.solverSettings();
 

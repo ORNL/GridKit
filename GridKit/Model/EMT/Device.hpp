@@ -113,10 +113,19 @@ namespace GridKit
         auto* h = this->h_indices_.getData();
         for (const auto key : Utilities::enum_values<typename ModelDataT::Buses>())
         {
-          const auto& bus    = bus_ports_[key];
-          const auto& block  = buses_[key];
-          const auto  phases = block.phases;
-          const IdxT  n      = bus.size(phases);
+          const auto& bus   = bus_ports_[key];
+          const auto& block = buses_[key];
+          if (!block.active)
+          {
+            if (bus.connected())
+            {
+              Log::error() << "Unexpected bus at " << Utilities::enum_name(key) << '\n';
+              return -1;
+            }
+            continue;
+          }
+          const auto phases = block.phases;
+          const IdxT n      = bus.size(phases);
           if ((!block.voltage && !block.derivative && !block.current)
               || (block.voltage && !fits(*block.voltage, n, this->w_size_))
               || (block.derivative && !fits(*block.derivative, n, this->w_size_))
@@ -179,6 +188,7 @@ namespace GridKit
         std::optional<IdxT>   derivative{}; ///< First voltage derivative in w
         std::optional<IdxT>   current{};    ///< First injection in h
         std::span<const IdxT> phases{};     ///< Model-owned local phase map, from 1
+        bool                  active{true}; ///< Inactive terminals must be disconnected
       };
 
       BusPorts<ScalarT, IdxT, ModelDataT>                                  bus_ports_;

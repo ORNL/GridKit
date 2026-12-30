@@ -322,6 +322,65 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome windings()
+      {
+        TestStatus success                  = true;
+        using Bus                           = EMT::TransformerBuses;
+        auto t                              = makeTransformerData();
+        t.parameters[Parameters::num_cores] = size_t{1};
+        t.parameters.erase(Parameters::P2);
+        t.parameters[Parameters::R]          = 0.0;
+        t.parameters[Parameters::tap]        = 1.0;
+        t.parameters[Parameters::V1]         = std::sqrt(2.0);
+        t.parameters[Parameters::V2]         = std::sqrt(0.5);
+        t.initial_values[InitialValues::i12] = constant({0.0});
+
+        const InitialValue v1{2.0, {{2.0, 0.0}}};
+        const InitialValue v2{2.0, {{1.0, 0.0}, {-1.0, 0.0}}};
+        t.buses[Bus::bus2].phases = {1};
+        SystemT single(makeTransformerSystem(v1, v2, t));
+        success *= single.allocate() == 0;
+        success *= single.getComponent("Transformer_T1")->initialize() == 0;
+        success *= single.getComponent("Transformer_T1")->size() == 5;
+        success *= jacobianMatchesResidual(single);
+
+        // One core, split secondary. Both windings share a bus with opposite polarities.
+        t.parameters[Parameters::V3]         = std::sqrt(0.5);
+        t.parameters[Parameters::P3]         = Matrix{{-1.0}};
+        t.parameters[Parameters::X13]        = 8.0;
+        t.parameters[Parameters::X23]        = 6.0;
+        t.buses[Bus::bus3]                   = {2, {2}};
+        t.initial_values[InitialValues::i13] = constant({0.0});
+        SystemT split(makeTransformerSystem(v1, v2, t));
+        success      *= split.allocate() == 0;
+        success      *= split.getBus(1)->initialize() == 0;
+        success      *= split.getBus(2)->initialize() == 0;
+        auto* device  = split.getComponent("Transformer_T1");
+        success      *= device->initialize() == 0;
+        success      *= device->size() == 8;
+        success      *= split.evaluateResidual() == 0;
+        success      *= matches("f", device->getResidual(), std::vector<double>(8), ROUNDING);
+        success      *= jacobianMatchesResidual(split);
+
+        t.parameters[Parameters::X23]  = 100.0;
+        success                       *= rejects(makeTransformerSystem(v1, v2, t));
+        t.parameters[Parameters::X23]  = 6.0;
+        t.buses.erase(Bus::bus3);
+        success *= rejects(makeTransformerSystem(v1, v2, t));
+
+        // Independent unbalanced cores at rated frequency with no leakage drop.
+        auto bank = makeTransformerData();
+        bank.parameters.erase(Parameters::P2);
+        bank.parameters[Parameters::V2]  = bank.parameters.at(Parameters::V1);
+        bank.parameters[Parameters::R]   = 0.0;
+        bank.parameters[Parameters::tap] = 1.0;
+        const InitialValue v{2.0, {{1.0, 0.0}, {0.0, 0.5}, {0.25, 0.5}}};
+        SystemT            unbalanced(makeTransformerSystem(v, v, bank));
+        success *= unbalanced.allocate() == 0;
+        success *= unbalanced.getComponent("Transformer_T1")->initialize() == 0;
+        return success.report(__func__);
+      }
+
     private:
       static SystemDataT makeTransformerSystem(const InitialValue& v1, const InitialValue& v2, const TransformerDataT& transformer)
       {
