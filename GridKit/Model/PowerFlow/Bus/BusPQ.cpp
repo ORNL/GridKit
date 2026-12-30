@@ -16,8 +16,8 @@ namespace GridKit
    * - Number of quadratures = 0
    * - Number of optimization parameters = 0
    */
-  template <class ScalarT, typename IdxT>
-  BusPQ<ScalarT, IdxT>::BusPQ()
+  template <typename scalar_type, typename index_type>
+  BusPQ<scalar_type, index_type>::BusPQ()
     : BaseBus<ScalarT, IdxT>(0), V0_(0.0), theta0_(0.0)
   {
     size_ = 2;
@@ -34,30 +34,30 @@ namespace GridKit
    * - Number of quadratures = 0
    * - Number of optimization parameters = 0
    */
-  template <class ScalarT, typename IdxT>
-  BusPQ<ScalarT, IdxT>::BusPQ(ScalarT V, ScalarT theta)
+  template <typename scalar_type, typename index_type>
+  BusPQ<scalar_type, index_type>::BusPQ(ScalarT V, ScalarT theta)
     : BaseBus<ScalarT, IdxT>(0), V0_(V), theta0_(theta)
   {
     size_ = 2;
   }
 
-  template <class ScalarT, typename IdxT>
-  BusPQ<ScalarT, IdxT>::BusPQ(BusData& data)
+  template <typename scalar_type, typename index_type>
+  BusPQ<scalar_type, index_type>::BusPQ(BusData& data)
     : BaseBus<ScalarT, IdxT>(data.bus_i), V0_(data.Vm), theta0_(data.Va)
   {
     size_ = 2;
   }
 
-  template <class ScalarT, typename IdxT>
-  BusPQ<ScalarT, IdxT>::~BusPQ()
+  template <typename scalar_type, typename index_type>
+  BusPQ<scalar_type, index_type>::~BusPQ()
   {
   }
 
   /*!
    * @brief allocate method resizes local solution and residual vectors.
    */
-  template <class ScalarT, typename IdxT>
-  int BusPQ<ScalarT, IdxT>::allocate()
+  template <typename scalar_type, typename index_type>
+  int BusPQ<scalar_type, index_type>::allocate()
   {
     this->allocateVectors(size_);
     tag_.resize(static_cast<size_t>(size_));
@@ -69,8 +69,8 @@ namespace GridKit
     return 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  int BusPQ<ScalarT, IdxT>::tagDifferentiable()
+  template <typename scalar_type, typename index_type>
+  int BusPQ<scalar_type, index_type>::tagDifferentiable()
   {
     tag_[0] = false;
     tag_[1] = false;
@@ -82,15 +82,13 @@ namespace GridKit
    *
    * @param rel_tol The relative tolerance which can be used to pick the
    *        absolute tolerance.
-   * @tparam ScalarT Scalar data type
-   * @tparam IdxT Index data type
    * @return int 0 if successful, non-zero otherwise.
    *
    * This represents a "noise" level close to zero for which pure relative
    * error cannot be used.
    */
-  template <class ScalarT, typename IdxT>
-  int BusPQ<ScalarT, IdxT>::setAbsoluteTolerance(RealT rel_tol)
+  template <typename scalar_type, typename index_type>
+  int BusPQ<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
   {
     abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
     return 0;
@@ -99,8 +97,8 @@ namespace GridKit
   /*!
    * @brief initialize method sets bus variables to stored initial values.
    */
-  template <class ScalarT, typename IdxT>
-  int BusPQ<ScalarT, IdxT>::initialize()
+  template <typename scalar_type, typename index_type>
+  int BusPQ<scalar_type, index_type>::initialize()
   {
     auto* y  = y_.getData();
     auto* yp = yp_.getData();
@@ -122,8 +120,8 @@ namespace GridKit
    * _before_ component model residuals.
    *
    */
-  template <class ScalarT, typename IdxT>
-  int BusPQ<ScalarT, IdxT>::evaluateResidual()
+  template <typename scalar_type, typename index_type>
+  int BusPQ<scalar_type, index_type>::evaluateResidual()
   {
     auto* f = f_.getData();
     f[0]    = 0.0;
@@ -135,8 +133,8 @@ namespace GridKit
   /*!
    * @brief initialize method sets bus variables to stored initial values.
    */
-  template <class ScalarT, typename IdxT>
-  int BusPQ<ScalarT, IdxT>::initializeAdjoint()
+  template <typename scalar_type, typename index_type>
+  int BusPQ<scalar_type, index_type>::initializeAdjoint()
   {
     auto* yB  = yB_.getData();
     auto* ypB = ypB_.getData();
@@ -151,8 +149,8 @@ namespace GridKit
     return 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  int BusPQ<ScalarT, IdxT>::evaluateAdjointResidual()
+  template <typename scalar_type, typename index_type>
+  int BusPQ<scalar_type, index_type>::evaluateAdjointResidual()
   {
     auto* fB = fB_.getData();
     fB[0]    = 0.0;

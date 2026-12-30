@@ -29,7 +29,7 @@ namespace GridKit
       template <typename>
       friend class VariableMonitorController;
 
-    public:
+    private:
       /// Underlying scalar value type
       using ScalarT      = scalar_type;
       /// Index type
@@ -41,6 +41,7 @@ namespace GridKit
       /// Enum of valid monitorable variables
       using VariableEnum = typename ObjData::MonitorableVariables;
 
+    public:
       VariableMonitor() = default;
 
       /**
@@ -89,10 +90,10 @@ namespace GridKit
        * @note This does not designate the variable for printing. It defines how
        * to get the variable if it is printed.
        */
-      template <typename FuncT>
-      void set(VariableEnum v, FuncT f)
+      template <typename func_type>
+      void set(VariableEnum v, func_type f)
       {
-        using RetT = std::remove_cvref_t<std::invoke_result_t<FuncT>>;
+        using RetT = std::remove_cvref_t<std::invoke_result_t<func_type>>;
         static_assert(std::is_floating_point_v<RetT> || std::is_same_v<RetT, ScalarT>,
                       "Monitored variables must be real valued");
         f_[static_cast<size_t>(enum_integer(v))] = [f]

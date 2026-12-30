@@ -13,8 +13,8 @@ namespace GridKit
      *
      * Calls default ModelEvaluatorImpl constructor.
      */
-    template <class ScalarT, typename IdxT>
-    Inductor<ScalarT, IdxT>::Inductor(IdxT id, RealT L, NodeT* node1, NodeT* node2)
+    template <typename scalar_type, typename index_type>
+    Inductor<scalar_type, index_type>::Inductor(IdxT id, RealT L, NodeT* node1, NodeT* node2)
       : L_(L), node1_(node1), node2_(node2)
     {
       assert(node1_->size() == 1);
@@ -27,16 +27,16 @@ namespace GridKit
       nnz_            = 5;
     }
 
-    template <class ScalarT, typename IdxT>
-    Inductor<ScalarT, IdxT>::~Inductor()
+    template <typename scalar_type, typename index_type>
+    Inductor<scalar_type, index_type>::~Inductor()
     {
     }
 
     /**
      * Initialization of the grid model
      */
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::initialize()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::initialize()
     {
       return 0;
     }
@@ -44,8 +44,8 @@ namespace GridKit
     /*
      * \brief Identify differential variables
      */
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::tagDifferentiable()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::tagDifferentiable()
     {
       // All variables are differentials
       std::fill(tag_.begin(), tag_.end(), true);
@@ -64,8 +64,8 @@ namespace GridKit
      * This represents a "noise" level close to zero for which pure relative
      * error cannot be used.
      */
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::setAbsoluteTolerance(RealT rel_tol)
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
       abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
       return 0;
@@ -75,15 +75,15 @@ namespace GridKit
      * @brief Compute the residual of the component
      *
      */
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::evaluateInternalResidual()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::evaluateInternalResidual()
     {
       f_int_[0] = -L_ * yp_int_[0] + *y_ext_[1] - *y_ext_[0];
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::evaluateExternalResidual()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::evaluateExternalResidual()
     {
       // input
       *f_ext_[0] += -y_int_[0];
@@ -99,8 +99,8 @@ namespace GridKit
      * @tparam IdxT
      * @return int
      */
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::evaluateJacobian()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::evaluateJacobian()
     {
       this->zeroJacMatrix();
 
@@ -113,42 +113,42 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::allocate()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::allocate()
     {
-      Component<ScalarT, IdxT>::allocate();
+      Component<scalar_type, index_type>::allocate();
       this->setExternalConnectionNodes(0, node1_->getNodeConnection(0));
       this->setExternalConnectionNodes(1, node2_->getNodeConnection(0));
 
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::evaluateIntegrand()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::evaluateIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::initializeAdjoint()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::initializeAdjoint()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::evaluateAdjointResidual()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::evaluateAdjointResidual()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int Inductor<ScalarT, IdxT>::evaluateAdjointIntegrand()
+    template <typename scalar_type, typename index_type>
+    int Inductor<scalar_type, index_type>::evaluateAdjointIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    Component<ScalarT, IdxT>* Inductor<ScalarT, IdxT>::clone() const
+    template <typename scalar_type, typename index_type>
+    Component<scalar_type, index_type>* Inductor<scalar_type, index_type>::clone() const
     {
       return new Inductor<ScalarT, IdxT>(*this);
     }

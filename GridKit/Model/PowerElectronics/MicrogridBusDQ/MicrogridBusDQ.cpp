@@ -19,8 +19,8 @@ namespace GridKit
      * of an Inverter-Based Microgrid", Nagaraju Pogaku, Milan Prodanovic, and
      * Timothy C. Green, Section E
      */
-    template <class ScalarT, typename IdxT>
-    MicrogridBusDQ<ScalarT, IdxT>::MicrogridBusDQ(IdxT id, RealT RN, NodeT* node1)
+    template <typename scalar_type, typename index_type>
+    MicrogridBusDQ<scalar_type, index_type>::MicrogridBusDQ(IdxT id, RealT RN, NodeT* node1)
       : RN_(RN), node1_(node1)
     {
       assert(node1_->size() == 2);
@@ -33,23 +33,23 @@ namespace GridKit
       nnz_            = 2;
     }
 
-    template <class ScalarT, typename IdxT>
-    MicrogridBusDQ<ScalarT, IdxT>::~MicrogridBusDQ()
+    template <typename scalar_type, typename index_type>
+    MicrogridBusDQ<scalar_type, index_type>::~MicrogridBusDQ()
     {
     }
 
     /**
      * Initialization of the grid model
      */
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::initialize()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::initialize()
     {
       return 0;
     }
 
     /// There are no internal variables in this component, so \ref tag_ can be set arbitrarily.
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::tagDifferentiable()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::tagDifferentiable()
     {
       return 0;
     }
@@ -66,14 +66,14 @@ namespace GridKit
      * This represents a "noise" level close to zero for which pure relative
      * error cannot be used.
      */
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::setAbsoluteTolerance(RealT)
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::setAbsoluteTolerance(RealT)
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::evaluateInternalResidual()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::evaluateInternalResidual()
     {
       return 0;
     }
@@ -86,8 +86,8 @@ namespace GridKit
      * reference to equations in class header
      *
      */
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::evaluateExternalResidual()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::evaluateExternalResidual()
     {
       // bus voltage
       *f_ext_[0] += -*y_ext_[0] / RN_;
@@ -103,8 +103,8 @@ namespace GridKit
      * @tparam IdxT
      * @return int
      */
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::evaluateJacobian()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::evaluateJacobian()
     {
       this->zeroJacMatrix();
 
@@ -117,10 +117,10 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::allocate()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::allocate()
     {
-      Component<ScalarT, IdxT>::allocate();
+      Component<scalar_type, index_type>::allocate();
 
       this->setExternalConnectionNodes(0, node1_->getNodeConnection(0));
       this->setExternalConnectionNodes(1, node1_->getNodeConnection(1));
@@ -128,32 +128,32 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::evaluateIntegrand()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::evaluateIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::initializeAdjoint()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::initializeAdjoint()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::evaluateAdjointResidual()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::evaluateAdjointResidual()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int MicrogridBusDQ<ScalarT, IdxT>::evaluateAdjointIntegrand()
+    template <typename scalar_type, typename index_type>
+    int MicrogridBusDQ<scalar_type, index_type>::evaluateAdjointIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    Component<ScalarT, IdxT>* MicrogridBusDQ<ScalarT, IdxT>::clone() const
+    template <typename scalar_type, typename index_type>
+    Component<scalar_type, index_type>* MicrogridBusDQ<scalar_type, index_type>::clone() const
     {
       return new MicrogridBusDQ<ScalarT, IdxT>(*this);
     }

@@ -46,11 +46,14 @@ namespace AnalysisManager
       YA_YDP
     };
 
-    template <class ScalarT, typename IdxT>
-    class Ida : public DynamicSolver<ScalarT, IdxT>
+    template <typename scalar_type, typename index_type>
+    class Ida : public DynamicSolver<scalar_type, index_type>
     {
-      using DynamicSolver<ScalarT, IdxT>::model_;
+      using DynamicSolver<scalar_type, index_type>::model_;
 
+    private:
+      using ScalarT      = scalar_type;
+      using IdxT         = index_type;
       using EvaluatorT   = GridKit::Model::Evaluator<ScalarT, IdxT>;
       using RealT        = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using VectorT      = typename EvaluatorT::VectorT;

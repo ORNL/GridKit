@@ -20,9 +20,13 @@ namespace GridKit
     /// JSON parser function implementation for the `BusData` type
     ///
     /// See the `README.md` in `GridKit/Model/PhasorDynamics` for more information
-    template <typename RealT, typename IdxT>
-    void from_json(const json& j, BusData<RealT, IdxT>& bd)
+    template <typename real_type, typename index_type>
+    void from_json(const json& j, BusData<real_type, index_type>& bd)
     {
+      using RealT    = real_type;
+      using IdxT     = index_type;
+      using BusDataT = BusData<RealT, IdxT>;
+
       j.at("name").get_to(bd.name);
       j.at("number").get_to(bd.bus_id);
 
@@ -51,11 +55,11 @@ namespace GridKit
       auto string_class = j.at("class").get<std::string>();
       if (string_class == "Bus")
       {
-        bd.bus_type = BusData<RealT, IdxT>::BusType::DEFAULT;
+        bd.bus_type = BusDataT::BusType::DEFAULT;
       }
       else if (string_class == "BusInfinite")
       {
-        bd.bus_type = BusData<RealT, IdxT>::BusType::SLACK;
+        bd.bus_type = BusDataT::BusType::SLACK;
       }
       else if (string_class == "SignalVoltageIn")
       {

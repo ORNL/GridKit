@@ -21,6 +21,7 @@
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
 namespace GridKit
@@ -37,7 +38,7 @@ namespace GridKit
     public:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
-      using RealT   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
       ComponentConnectionTests()  = default;
       ~ComponentConnectionTests() = default;
@@ -439,7 +440,7 @@ namespace GridKit
     public:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
-      using RealT   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
       GastPtiConnectionTests()  = default;
       ~GastPtiConnectionTests() = default;

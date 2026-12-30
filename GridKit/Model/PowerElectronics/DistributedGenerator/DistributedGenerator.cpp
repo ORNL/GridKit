@@ -15,12 +15,12 @@ namespace GridKit
      *
      * Calls default ModelEvaluatorImpl constructor.
      */
-    template <class ScalarT, typename IdxT>
-    DistributedGenerator<ScalarT, IdxT>::DistributedGenerator(IdxT                                        id,
-                                                              DistributedGeneratorParameters<RealT, IdxT> parm,
-                                                              bool                                        reference_frame,
-                                                              NodeT*                                      node_ref,
-                                                              NodeT*                                      node_bus)
+    template <typename scalar_type, typename index_type>
+    DistributedGenerator<scalar_type, index_type>::DistributedGenerator(IdxT                                        id,
+                                                                        DistributedGeneratorParameters<RealT, IdxT> parm,
+                                                                        bool                                        reference_frame,
+                                                                        NodeT*                                      node_ref,
+                                                                        NodeT*                                      node_bus)
       : wb_(parm.wb_),
         wc_(parm.wc_),
         mp_(parm.mp_),
@@ -53,16 +53,16 @@ namespace GridKit
       extern_indices_ = {0, 1, 2};
     }
 
-    template <class ScalarT, typename IdxT>
-    DistributedGenerator<ScalarT, IdxT>::~DistributedGenerator()
+    template <typename scalar_type, typename index_type>
+    DistributedGenerator<scalar_type, index_type>::~DistributedGenerator()
     {
     }
 
     /**
      * Initialization of the grid model
      */
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::initialize()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::initialize()
     {
       return 0;
     }
@@ -70,8 +70,8 @@ namespace GridKit
     /*
      * \brief Identify differential variables
      */
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::tagDifferentiable()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::tagDifferentiable()
     {
       // All variables are differentials
       std::fill(tag_.begin(), tag_.end(), true);
@@ -90,8 +90,8 @@ namespace GridKit
      * This represents a "noise" level close to zero for which pure relative
      * error cannot be used.
      */
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::setAbsoluteTolerance(RealT rel_tol)
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
       abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
       return 0;
@@ -101,8 +101,8 @@ namespace GridKit
      * @brief Contributes to the residual of the Distributed Generator
      *
      */
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::evaluateInternalResidual()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::evaluateInternalResidual()
     {
       ScalarT omega = wb_ - mp_ * y_int_[0];
       ScalarT delta = refframe_ ? ScalarT(0.0) : y_int_[12];
@@ -153,8 +153,8 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::evaluateExternalResidual()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::evaluateExternalResidual()
     {
       ScalarT omega = wb_ - mp_ * y_int_[0];
       ScalarT delta = refframe_ ? ScalarT(0.0) : y_int_[12];
@@ -199,8 +199,8 @@ namespace GridKit
      * @tparam IdxT
      * @return int
      */
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::evaluateJacobian()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::evaluateJacobian()
     {
       this->zeroJacMatrix();
 
@@ -386,10 +386,10 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::allocate()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::allocate()
     {
-      Component<ScalarT, IdxT>::allocate();
+      Component<scalar_type, index_type>::allocate();
 
       this->setExternalConnectionNodes(0, node_ref_->getNodeConnection(0));
       this->setExternalConnectionNodes(1, node_bus_->getNodeConnection(0));
@@ -398,32 +398,32 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::evaluateIntegrand()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::evaluateIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::initializeAdjoint()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::initializeAdjoint()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::evaluateAdjointResidual()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::evaluateAdjointResidual()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int DistributedGenerator<ScalarT, IdxT>::evaluateAdjointIntegrand()
+    template <typename scalar_type, typename index_type>
+    int DistributedGenerator<scalar_type, index_type>::evaluateAdjointIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    Component<ScalarT, IdxT>* DistributedGenerator<ScalarT, IdxT>::clone() const
+    template <typename scalar_type, typename index_type>
+    Component<scalar_type, index_type>* DistributedGenerator<scalar_type, index_type>::clone() const
     {
       return new DistributedGenerator<ScalarT, IdxT>(*this);
     }

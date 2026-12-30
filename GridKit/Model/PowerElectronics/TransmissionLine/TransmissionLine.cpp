@@ -19,8 +19,8 @@ namespace GridKit
      * @todo needs to used in a model
      * @todo test for correctness
      */
-    template <class ScalarT, typename IdxT>
-    TransmissionLine<ScalarT, IdxT>::TransmissionLine(IdxT id, RealT R, RealT X, RealT B)
+    template <typename scalar_type, typename index_type>
+    TransmissionLine<scalar_type, index_type>::TransmissionLine(IdxT id, RealT R, RealT X, RealT B)
       : R_(R),
         X_(X),
         B_(B)
@@ -40,16 +40,16 @@ namespace GridKit
       YImMatDi_           = B_ / (2.0) - YImMatOff_;
     }
 
-    template <class ScalarT, typename IdxT>
-    TransmissionLine<ScalarT, IdxT>::~TransmissionLine()
+    template <typename scalar_type, typename index_type>
+    TransmissionLine<scalar_type, index_type>::~TransmissionLine()
     {
     }
 
     /**
      * Initialization of the grid model
      */
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::initialize()
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::initialize()
     {
       return 0;
     }
@@ -57,8 +57,8 @@ namespace GridKit
     /*
      * \brief Identify differential variables
      */
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::tagDifferentiable()
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::tagDifferentiable()
     {
       // All variables are algebraics
       std::fill(tag_.begin(), tag_.end(), false);
@@ -77,8 +77,8 @@ namespace GridKit
      * This represents a "noise" level close to zero for which pure relative
      * error cannot be used.
      */
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::setAbsoluteTolerance(RealT rel_tol)
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
       abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
       return 0;
@@ -102,8 +102,8 @@ namespace GridKit
      *
      * To express this for Modified Nodal Analysis the Voltages of the admittance matrix are put into voltage drops
      */
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::evaluateInternalResidual()
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::evaluateInternalResidual()
     {
       // Voltage drop across terminals
       ScalarT V1re = *y_ext_[0] - *y_ext_[4];
@@ -123,8 +123,8 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::evaluateExternalResidual()
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::evaluateExternalResidual()
     {
       // input
       *f_ext_[0] += y_int_[0];
@@ -149,8 +149,8 @@ namespace GridKit
      * @tparam IdxT
      * @return int
      */
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::evaluateJacobian()
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::evaluateJacobian()
     {
       this->zeroJacMatrix();
 
@@ -181,32 +181,32 @@ namespace GridKit
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::evaluateIntegrand()
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::evaluateIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::initializeAdjoint()
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::initializeAdjoint()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::evaluateAdjointResidual()
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::evaluateAdjointResidual()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    int TransmissionLine<ScalarT, IdxT>::evaluateAdjointIntegrand()
+    template <typename scalar_type, typename index_type>
+    int TransmissionLine<scalar_type, index_type>::evaluateAdjointIntegrand()
     {
       return 0;
     }
 
-    template <class ScalarT, typename IdxT>
-    Component<ScalarT, IdxT>* TransmissionLine<ScalarT, IdxT>::clone() const
+    template <typename scalar_type, typename index_type>
+    Component<scalar_type, index_type>* TransmissionLine<scalar_type, index_type>::clone() const
     {
       return new TransmissionLine<ScalarT, IdxT>(*this);
     }

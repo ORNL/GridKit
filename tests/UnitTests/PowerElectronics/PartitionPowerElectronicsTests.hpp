@@ -53,7 +53,7 @@ namespace GridKit
       {
         using TestOutcome = GridKit::Testing::TestOutcome;
         using TestStatus  = GridKit::Testing::TestStatus;
-        using RealT       = typename Component<ScalarT, IdxT>::RealT;
+        using RealT       = typename GridKit::ScalarTraits<ScalarT>::RealT;
         using System      = SystemModel<ScalarT, IdxT>;
         using Subsystem   = SubsystemModel<ScalarT, IdxT>;
 

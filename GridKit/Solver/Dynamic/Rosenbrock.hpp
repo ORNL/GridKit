@@ -39,11 +39,14 @@ namespace AnalysisManager
      *        We can use this by evaluating \f(F(t, y, 0) = f(t,y)\f) and constructing the mass matrix
      *        based on the tag.
      */
-    template <class ScalarT, typename IdxT>
+    template <typename scalar_type, typename index_type>
     class Rosenbrock
     {
-      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
-      using State = GridKit::LinearAlgebra::Vector<ScalarT, IdxT>;
+    private:
+      using ScalarT = scalar_type;
+      using IdxT    = index_type;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
+      using State   = GridKit::LinearAlgebra::Vector<ScalarT, IdxT>;
 
     public:
       /**

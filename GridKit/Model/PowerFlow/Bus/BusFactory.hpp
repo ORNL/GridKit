@@ -9,13 +9,16 @@
 namespace GridKit
 {
 
-  template <typename ScalarT = double, typename IdxT = int>
+  template <typename scalar_type = double, typename index_type = int>
   class BusFactory
   {
-  public:
-    using RealT   = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
+  private:
+    using ScalarT = scalar_type;
+    using IdxT    = index_type;
+    using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
     using BusData = GridKit::PowerFlowData::BusData<RealT, IdxT>;
 
+  public:
     BusFactory() = delete;
 
     static BaseBus<ScalarT, IdxT>* create(BusData& data)

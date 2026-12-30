@@ -21,7 +21,7 @@ namespace GridKit
     template <typename scalar_type>
     class VariableMonitorController : public VariableMonitorBase
     {
-    public:
+    private:
       /// Underlying scalar value type
       using ScalarT  = scalar_type;
       /// Underlying real value type
@@ -33,6 +33,7 @@ namespace GridKit
       using SinkSpec = VariableMonitorBase::SinkSpec;
       ///@}
 
+    public:
       /// Default to empty monitor
       VariableMonitorController() = default;
 
@@ -117,8 +118,8 @@ namespace GridKit
       /**
        * @brief Organize header output for this and all submonitors
        */
-      template <typename SinkT>
-      void printFullHeader(const SinkT& sink) const
+      template <typename sink_type>
+      void printFullHeader(const sink_type& sink) const
       {
         buffer_.clear();
         appendHeader(buffer_, sink);
@@ -142,11 +143,11 @@ namespace GridKit
       /**
        * @brief Organize variable output for this and all submonitors
        */
-      template <typename SinkT>
-      void printFull(const SinkT& sink) const
+      template <typename sink_type>
+      void printFull(const sink_type& sink) const
       {
         buffer_.clear();
-        if constexpr (SinkT::layout == Layout::LONG)
+        if constexpr (sink_type::layout == Layout::LONG)
         {
           const auto  sample = std::to_string(sample_);
           std::string t;
@@ -181,8 +182,8 @@ namespace GridKit
       /**
        * @brief Organize footer output for this and all submonitors
        */
-      template <typename SinkT>
-      void printFullFooter(const SinkT& sink) const
+      template <typename sink_type>
+      void printFullFooter(const sink_type& sink) const
       {
         buffer_.clear();
         appendFooter(buffer_, sink);
@@ -206,10 +207,10 @@ namespace GridKit
       /**
        * @brief Append column names (CSV) or the opening bracket (JSON)
        */
-      template <typename SinkT>
-      void appendHeader(std::string& out, const SinkT& sink) const
+      template <typename sink_type>
+      void appendHeader(std::string& out, const sink_type& sink) const
       {
-        if constexpr (SinkT::format == Format::CSV && SinkT::layout == Layout::WIDE)
+        if constexpr (sink_type::format == Format::CSV && sink_type::layout == Layout::WIDE)
         {
           out += "t";
           for (auto&& entry : entries_)
@@ -222,7 +223,7 @@ namespace GridKit
             out += entry.variable;
           }
         }
-        else if constexpr (SinkT::format == Format::CSV)
+        else if constexpr (sink_type::format == Format::CSV)
         {
           for (auto* column : {"sample", "t", "class", "id", "variable"})
           {
@@ -231,7 +232,7 @@ namespace GridKit
           }
           out += "value";
         }
-        else if constexpr (SinkT::format == Format::JSON)
+        else if constexpr (sink_type::format == Format::JSON)
         {
           out += "[\n";
         }
@@ -240,10 +241,10 @@ namespace GridKit
       /**
        * @brief Append one wide layout row for the current sample
        */
-      template <typename SinkT>
-      void append(std::string& out, const SinkT& sink) const
+      template <typename sink_type>
+      void append(std::string& out, const sink_type& sink) const
       {
-        if constexpr (SinkT::format == Format::CSV)
+        if constexpr (sink_type::format == Format::CSV)
         {
           VariableMonitorDetail::formatReal(out, *time_);
           for (auto&& entry : entries_)
@@ -252,7 +253,7 @@ namespace GridKit
             VariableMonitorDetail::formatReal(out, entry.value());
           }
         }
-        else if constexpr (SinkT::format == Format::JSON)
+        else if constexpr (sink_type::format == Format::JSON)
         {
           if (sample_ > 0)
           {
@@ -323,10 +324,10 @@ namespace GridKit
       /**
        * @brief Append one record of the long layout
        */
-      template <typename SinkT>
-      void appendRecord(std::string& out, const SinkT& sink, const std::string& sample, const std::string& t, const Entry& entry) const
+      template <typename sink_type>
+      void appendRecord(std::string& out, const sink_type& sink, const std::string& sample, const std::string& t, const Entry& entry) const
       {
-        if constexpr (SinkT::format == Format::CSV)
+        if constexpr (sink_type::format == Format::CSV)
         {
           out += sample;
           out += sink.delim;
@@ -341,7 +342,7 @@ namespace GridKit
           VariableMonitorDetail::formatReal(out, entry.value());
           out += '\n';
         }
-        else if constexpr (SinkT::format == Format::JSON)
+        else if constexpr (sink_type::format == Format::JSON)
         {
           // Comma before every record but the first
           if (sample_ > 0 || &entry != &entries_.front())
@@ -383,10 +384,10 @@ namespace GridKit
       /**
        * @brief Append the closing bracket (JSON)
        */
-      template <typename SinkT>
-      void appendFooter(std::string& out, const SinkT&) const
+      template <typename sink_type>
+      void appendFooter(std::string& out, const sink_type&) const
       {
-        if constexpr (SinkT::format == Format::JSON)
+        if constexpr (sink_type::format == Format::JSON)
         {
           out += "\n]\n";
         }
@@ -484,10 +485,10 @@ namespace GridKit
       template <std::size_t index = 0, typename T>
       static SinkVariant make_sink(const SinkSpec& spec, T&& arg)
       {
-        using SinkT = std::variant_alternative_t<index, SinkVariant>;
-        if (spec.format == SinkT::format && spec.layout == SinkT::layout)
+        using sink_type = std::variant_alternative_t<index, SinkVariant>;
+        if (spec.format == sink_type::format && spec.layout == sink_type::layout)
         {
-          return SinkT(std::forward<T>(arg), spec.delim);
+          return sink_type(std::forward<T>(arg), spec.delim);
         }
         if constexpr (index + 1 < std::variant_size_v<SinkVariant>)
         {

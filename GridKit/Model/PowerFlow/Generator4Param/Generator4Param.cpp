@@ -20,8 +20,8 @@ namespace GridKit
    * - Number of quadratures = 1
    * - Number of optimization parameters = 1
    */
-  template <class ScalarT, typename IdxT>
-  Generator4Param<ScalarT, IdxT>::Generator4Param(bus_type* bus, ScalarT P0, ScalarT Q0)
+  template <typename scalar_type, typename index_type>
+  Generator4Param<scalar_type, index_type>::Generator4Param(BusT* bus, ScalarT P0, ScalarT Q0)
     : ModelEvaluatorImpl<ScalarT, IdxT>(6, 1, 1),
       H_(5.0),
       D_(0.04),
@@ -42,8 +42,8 @@ namespace GridKit
   {
   }
 
-  template <class ScalarT, typename IdxT>
-  Generator4Param<ScalarT, IdxT>::~Generator4Param()
+  template <typename scalar_type, typename index_type>
+  Generator4Param<scalar_type, index_type>::~Generator4Param()
   {
   }
 
@@ -51,8 +51,8 @@ namespace GridKit
    * @brief This function will be used to allocate sparse Jacobian matrices.
    *
    */
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::allocate()
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::allocate()
   {
     tag_.resize(static_cast<size_t>(size_));
     return 0;
@@ -80,8 +80,8 @@ namespace GridKit
    * \f}
    *
    */
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::initialize()
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::initialize()
   {
     // Compute initial guess for the generator voltage phase
     const ScalarT delta = atan((Xq_ * P0_ - Rs_ * Q0_) / (V() * V() + Rs_ * P0_ + Xq_ * Q0_)) + theta();
@@ -136,8 +136,8 @@ namespace GridKit
   /**
    * \brief Identify differential variables.
    */
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::tagDifferentiable()
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::tagDifferentiable()
   {
     tag_[0] = true;
     tag_[1] = true;
@@ -152,8 +152,8 @@ namespace GridKit
     return 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::setAbsoluteTolerance(RealT rel_tol)
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
   {
     abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
     return 0;
@@ -187,8 +187,8 @@ namespace GridKit
    * \f$ y_4 = I_d \f$, \f$ y_5 = I_q \f$.
    *
    */
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::evaluateResidual()
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::evaluateResidual()
   {
     auto* f = f_.getData();
 
@@ -213,15 +213,15 @@ namespace GridKit
     return 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::evaluateJacobian()
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::evaluateJacobian()
   {
     ::GridKit::Utilities::Logger::warning() << "Generator4Param: Jacobian evaluation not implemented!\n";
     return 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::evaluateIntegrand()
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::evaluateIntegrand()
   {
     auto* g = g_.getData();
 
@@ -230,8 +230,8 @@ namespace GridKit
     return 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::initializeAdjoint()
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::initializeAdjoint()
   {
     auto* yB  = yB_.getData();
     auto* ypB = ypB_.getData();
@@ -264,8 +264,8 @@ namespace GridKit
    * \f}
    *
    */
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::evaluateAdjointResidual()
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::evaluateAdjointResidual()
   {
     ScalarT sinPhi = std::sin(delta() - theta());
     ScalarT cosPhi = std::cos(delta() - theta());
@@ -287,8 +287,8 @@ namespace GridKit
     return 0;
   }
 
-  template <class ScalarT, typename IdxT>
-  int Generator4Param<ScalarT, IdxT>::evaluateAdjointIntegrand()
+  template <typename scalar_type, typename index_type>
+  int Generator4Param<scalar_type, index_type>::evaluateAdjointIntegrand()
   {
     const auto* yB = yB_.getData();
     auto*       gB = gB_.getData();
@@ -310,8 +310,8 @@ namespace GridKit
    * \f[ P_g = E_q' I_q + E_d' I_d + (X_q' - X_d') I_q I_d - R_a (I_d^2 + I_q^2) \f]
    *
    */
-  template <class ScalarT, typename IdxT>
-  ScalarT Generator4Param<ScalarT, IdxT>::Pg()
+  template <typename scalar_type, typename index_type>
+  scalar_type Generator4Param<scalar_type, index_type>::Pg()
   {
     const auto* y = y_.getData();
     return y[5] * V() * std::cos(theta() - y[0]) + y[4] * V() * std::sin(theta() - y[0]);
@@ -322,8 +322,8 @@ namespace GridKit
    *
    * \f[ Q_g = E_q' I_d - E_d' I_q - X_d' I_d^2 - X_q' I_q^2 \f]
    */
-  template <class ScalarT, typename IdxT>
-  ScalarT Generator4Param<ScalarT, IdxT>::Qg()
+  template <typename scalar_type, typename index_type>
+  scalar_type Generator4Param<scalar_type, index_type>::Qg()
   {
     const auto* y = y_.getData();
     return y[5] * V() * std::sin(theta() - y[0]) - y[4] * V() * std::cos(theta() - y[0]);
@@ -334,8 +334,8 @@ namespace GridKit
    *
    * @todo Look-up table should probably live outside the generator model.
    */
-  template <class ScalarT, typename IdxT>
-  ScalarT Generator4Param<ScalarT, IdxT>::trajectoryPenalty(ScalarT t) const
+  template <typename scalar_type, typename index_type>
+  scalar_type Generator4Param<scalar_type, index_type>::trajectoryPenalty(ScalarT t) const
   {
     size_t N  = table_.size();
     double ti = table_[0][0];
@@ -372,8 +372,8 @@ namespace GridKit
     return (d * d + q * q);
   }
 
-  template <class ScalarT, typename IdxT>
-  ScalarT Generator4Param<ScalarT, IdxT>::trajectoryPenaltyDerEdp(ScalarT t) const
+  template <typename scalar_type, typename index_type>
+  scalar_type Generator4Param<scalar_type, index_type>::trajectoryPenaltyDerEdp(ScalarT t) const
   {
     size_t N       = table_.size();
     double ti      = table_[0][0];
@@ -403,8 +403,8 @@ namespace GridKit
     return 2.0 * d;
   }
 
-  template <class ScalarT, typename IdxT>
-  ScalarT Generator4Param<ScalarT, IdxT>::trajectoryPenaltyDerEqp(ScalarT t) const
+  template <typename scalar_type, typename index_type>
+  scalar_type Generator4Param<scalar_type, index_type>::trajectoryPenaltyDerEqp(ScalarT t) const
   {
     size_t N       = table_.size();
     double ti      = table_[0][0];

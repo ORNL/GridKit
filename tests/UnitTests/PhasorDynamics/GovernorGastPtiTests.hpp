@@ -12,10 +12,12 @@
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Definitions.hpp>
+#include <GridKit/LinearAlgebra/Vector/Vector.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPti.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPtiData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
+#include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -33,7 +35,7 @@ namespace GridKit
     public:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
-      using RealT   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
       GovernorGastPtiTests()  = default;
       ~GovernorGastPtiTests() = default;
@@ -64,11 +66,11 @@ namespace GridKit
 
         // Framework binding precedes model allocation; verification must not
         // inspect index maps until allocate() has sized them.
-        typename GastPtiT::VectorT bound_y;
-        typename GastPtiT::VectorT bound_yp;
-        typename GastPtiT::VectorT bound_f;
-        typename GastPtiT::VectorT bound_abs_tol;
-        const auto                 bound_size = static_cast<IdxT>(Utilities::enum_size<Internal>());
+        GridKit::LinearAlgebra::Vector<ScalarT, IdxT> bound_y;
+        GridKit::LinearAlgebra::Vector<ScalarT, IdxT> bound_yp;
+        GridKit::LinearAlgebra::Vector<ScalarT, IdxT> bound_f;
+        GridKit::LinearAlgebra::Vector<ScalarT, IdxT> bound_abs_tol;
+        const auto                                    bound_size = static_cast<IdxT>(Utilities::enum_size<Internal>());
         bound_y.resize(bound_size);
         bound_yp.resize(bound_size);
         bound_f.resize(bound_size);

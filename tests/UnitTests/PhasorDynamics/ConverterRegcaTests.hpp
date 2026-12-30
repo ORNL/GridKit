@@ -15,6 +15,7 @@
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/Regca.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
@@ -31,7 +32,7 @@ namespace GridKit
     public:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
-      using RealT   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
       ConverterRegcaTests()  = default;
       ~ConverterRegcaTests() = default;

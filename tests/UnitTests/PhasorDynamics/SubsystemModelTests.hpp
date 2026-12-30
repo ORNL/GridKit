@@ -23,6 +23,7 @@
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -40,7 +41,7 @@ namespace GridKit
     {
     private:
       using ComponentT = PhasorDynamics::Component<ScalarT, IdxT>;
-      using RealT      = typename ComponentT::RealT;
+      using RealT      = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using DataT      = PhasorDynamics::SystemModelData<RealT, IdxT>;
       using SystemT    = PhasorDynamics::SystemModel<ScalarT, IdxT>;
       using BusT       = PhasorDynamics::BusBase<ScalarT, IdxT>;
