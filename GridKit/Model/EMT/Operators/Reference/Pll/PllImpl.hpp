@@ -25,7 +25,6 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Pll<scalar_type, index_type>::Pll(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
 
@@ -35,7 +34,11 @@ namespace GridKit
       this->outputs_[PllSignalOutputs::theta] = {THETA, 1};
       this->outputs_[PllSignalOutputs::omega] = {OMEGA, 1};
 
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

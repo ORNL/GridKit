@@ -62,7 +62,8 @@ namespace GridKit
       fs::path                                       reference_file; ///< Empty for no comparison
       double                                         error_tol;      ///< Bound on the total relative error against the reference
       ::GridKit::Model::VariableMonitorLayout        output_layout;
-      SystemModelData<>                              model_data;
+      MonitorSelection                               monitors;
+      std::map<std::string, std::string>             event_labels;
     };
 
     inline constexpr double DEFAULT_SOLVER_REL_TOL   = 1.0e-2;
@@ -117,16 +118,11 @@ namespace GridKit
     }
 
     /// Resolve case IDs once and group simultaneous events in file order.
-    inline std::vector<Event> parseEvents(const json& events, const SolverData& data)
+    inline std::vector<Event> parseEvents(const json& events, SolverData& data)
     {
       if (!events.is_array())
       {
         throw std::invalid_argument("Expected an array of events");
-      }
-      std::map<std::string, std::string> labels;
-      for (const auto& device : data.model_data.device)
-      {
-        labels.emplace(device.disambiguation_string, device.label());
       }
       std::vector<Event> result;
       for (const auto& event : events)
@@ -147,14 +143,14 @@ namespace GridKit
         }
         for (const auto& [id, inputs] : devices.items())
         {
-          const auto label = labels.find(id);
-          if (label == labels.end() || !inputs.is_object())
+          data.event_labels.try_emplace(id);
+          if (!inputs.is_object())
           {
             throw std::invalid_argument(std::format("Invalid event for device '{}'", id));
           }
           for (const auto& [input, values] : inputs.items())
           {
-            result.back().changes.push_back({label->second, input, values.get<std::vector<double>>()});
+            result.back().changes.push_back({id, input, values.get<std::vector<double>>()});
           }
         }
       }
@@ -177,24 +173,18 @@ namespace GridKit
       {
         data.system_model_file = loc / data.system_model_file;
       }
-      data.model_data = parseSystemModelData(data.system_model_file);
 
       if (!data.state_file.is_absolute())
       {
         data.state_file = loc / data.state_file;
       }
-      applyState(data.state_file, data.model_data);
 
       if (!data.reference_file.empty() && !data.reference_file.is_absolute())
       {
         data.reference_file = loc / data.reference_file;
       }
 
-      const bool selected = applyMonitors(solver.value("monitors", MonitorSelection{}), data.model_data);
-      if (!data.output_file.empty() && !selected)
-      {
-        throw std::invalid_argument("An output file requires at least one selected monitor");
-      }
+      data.monitors = solver.value("monitors", MonitorSelection{});
       if (solver.contains("events"))
       {
         data.events = parseEvents(solver.at("events"), data);

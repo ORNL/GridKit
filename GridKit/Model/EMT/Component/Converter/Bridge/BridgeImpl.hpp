@@ -30,8 +30,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Bridge<scalar_type, index_type>::Bridge(const ModelDataT& data)
-      : pwm_(Model::ParameterReader(data, "Bridge")),
-        monitor_(std::make_unique<MonitorT>(data))
+      : pwm_(Model::ParameterReader(data, "Bridge"))
     {
       this->size_   = Utilities::enum_size<InternalVariablesT>();
       this->w_size_ = Utilities::enum_size<ExternalVariablesT>();
@@ -47,7 +46,11 @@ namespace GridKit
       this->outputs_[BridgeSignalOutputs::vodq] = {VOD, 2};
 
       initializeParameters(data);
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

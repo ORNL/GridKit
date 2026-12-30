@@ -34,8 +34,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Mmc<scalar_type, index_type>::Mmc(const ModelDataT& data)
-      : pwm_(Model::ParameterReader(data, "Mmc")),
-        monitor_(std::make_unique<MonitorT>(data))
+      : pwm_(Model::ParameterReader(data, "Mmc"))
     {
       initializeParameters(data);
       setDerivedParameters();
@@ -59,7 +58,11 @@ namespace GridKit
       this->outputs_[MmcSignalOutputs::idq] = {ID, 2};
       this->outputs_[MmcSignalOutputs::vdq] = {VD, 2};
 
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

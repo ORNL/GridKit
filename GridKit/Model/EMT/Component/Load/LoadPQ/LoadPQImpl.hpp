@@ -28,7 +28,6 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     LoadPQ<scalar_type, index_type>::LoadPQ(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
     {
       this->size_   = Utilities::enum_size<InternalVariablesT>();
       this->w_size_ = Utilities::enum_size<ExternalVariablesT>();
@@ -37,7 +36,11 @@ namespace GridKit
       this->buses_[LoadPQBuses::bus] = {.voltage = VA, .current = H_IA};
 
       initializeParameters(data);
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

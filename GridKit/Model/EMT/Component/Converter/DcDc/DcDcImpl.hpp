@@ -26,8 +26,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     DcDc<scalar_type, index_type>::DcDc(const ModelDataT& data)
-      : pwm_(Model::ParameterReader(data, "DcDc")),
-        monitor_(std::make_unique<MonitorT>(data))
+      : pwm_(Model::ParameterReader(data, "DcDc"))
     {
       this->size_   = Utilities::enum_size<InternalVariablesT>();
       this->w_size_ = Utilities::enum_size<ExternalVariablesT>();
@@ -40,7 +39,11 @@ namespace GridKit
       this->outputs_[DcDcSignalOutputs::i]  = {I, 1};
 
       initializeParameters(data);
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

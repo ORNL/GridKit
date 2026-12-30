@@ -23,12 +23,15 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::Bus(const ModelDataT& data)
-      : bus_id_(data.bus_id),
-        monitor_(std::make_unique<MonitorT>(data))
+      : bus_id_(data.bus_id)
     {
       initializeParameters(data);
       size_ = num_phases_;
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

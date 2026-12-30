@@ -7,6 +7,7 @@
 #include <ctime>
 #include <exception>
 
+#include <GridKit/Model/EMT/CaseReader.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 
@@ -29,7 +30,39 @@ int runApplication(int argc, const char* argv[])
   checkCommandLine(argc, "TransientSimulation");
   auto solver_data = parseSolverData(argv[1]);
 
-  SystemModel<scalar_type, index_type> sys(solver_data.model_data);
+  using System = SystemModel<scalar_type, index_type>;
+  CaseReader reader(solver_data.system_model_file, solver_data.state_file);
+  System     sys(reader.header(), System::Network::compact);
+  bool       selected = false;
+  const auto append   = [&](SystemModelData<>& group)
+  {
+    for (const auto& device : group.device)
+    {
+      auto label = solver_data.event_labels.find(device.disambiguation_string);
+      if (label != solver_data.event_labels.end())
+      {
+        if (!label->second.empty())
+          throw std::invalid_argument("Repeated event device " + label->first);
+        label->second = device.label();
+      }
+    }
+    selected |= applyMonitors(solver_data.monitors, group);
+    sys.append(group);
+  };
+  SystemModelData<> group;
+  while (reader.read(group))
+    append(group);
+  sys.releaseBuses();
+  for (auto& event : solver_data.events)
+    for (auto& change : event.changes)
+    {
+      const auto& label = solver_data.event_labels.at(change.label);
+      if (label.empty())
+        throw std::invalid_argument("Unknown event device " + change.label);
+      change.label = label;
+    }
+  if (!solver_data.output_file.empty() && !selected)
+    throw std::invalid_argument("An output file requires at least one selected monitor");
   if (!solver_data.output_file.empty()
       && sys.addMonitorSink({GridKit::Model::VariableMonitorFormat::CSV,
                              solver_data.output_file.string(),

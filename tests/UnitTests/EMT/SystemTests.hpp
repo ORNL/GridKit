@@ -7,6 +7,8 @@
 #pragma once
 #include <array>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
@@ -18,6 +20,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Model/EMT/CaseReader.hpp>
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSourceData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelDataJSONParser.hpp>
@@ -164,7 +167,28 @@ namespace GridKit
         const auto         inductor  = makeLoadData("LD1", INDUCTANCE, {.omega = 4.0, .values = {{1.0, 0.5}}});
         const auto         resistor  = makeLoadData("LD2", makeImpedance(1.0), {.omega = 4.0, .values = {{-1.0, 2.0}}});
         success                     *= initializes(makeSystemData(voltage, {inductor, resistor}));
-        success                     *= !initializes(makeSystemData(constant({1.0}), {inductor, resistor}));
+
+        // The same network, assembled a device at a time with no retained bus.
+        auto group   = makeSystemData(voltage, {inductor, resistor});
+        auto devices = std::move(group.device);
+        group.device.clear();
+        SystemDataT header;
+        header.freq_base = group.freq_base;
+        header.va_base   = group.va_base;
+        SystemT compact(header, SystemT::Network::compact);
+        compact.append(group);
+        group.bus.clear();
+        for (auto& device : devices)
+        {
+          group.device.clear();
+          group.device.push_back(std::move(device));
+          compact.append(group);
+        }
+        compact.releaseBuses();
+        success *= compact.allocate() == 0 && compact.initialize() == 0;
+        success *= jacobianMatchesResidual(compact);
+
+        success *= !initializes(makeSystemData(constant({1.0}), {inductor, resistor}));
 
         SystemT charging(withCapacitors(makeSystemData(v, {falling}), {makeCapacitorData("C1", constant({1.0}), constant({1.0}))}));
         success *= charging.allocate() == 0;
@@ -741,6 +765,26 @@ namespace GridKit
         };
         success *= applied();
 
+        // Streaming and in-memory readers enforce the same per-record state schema.
+        const auto read_groups = [](const json& state)
+        {
+          std::ofstream("reader.state.json") << state;
+          EMT::CaseReader reader("reader.case.json", "reader.state.json");
+          SystemDataT     group;
+          if (!reader.readBuses(group) || group.bus.size() != 1 || !group.bus.front().initial_values.at(EMT::BusInitialValues::v).matches(constant({1., 2.})))
+            return false;
+          if (!reader.read(group) || group.device.size() != 1 || !group.device.front().initial_values.at("i").matches({.omega = std::numbers::pi, .values = {{3., 4.}}}))
+            return false;
+          return !reader.read(group);
+        };
+        std::ofstream("reader.case.json") << CASE;
+        success *= read_groups(json::parse(STATE));
+
+        // Cross a refill in a quoted value, then seek back to the bus state.
+        auto padded            = json::parse(STATE);
+        padded["description"]  = std::string(70000, '"');
+        success               *= read_groups(padded);
+
         const std::vector<std::pair<const char*, json>> invalid_entries{
             {"/frequency", 0.0},
             {"/buses/1", json::object()},
@@ -755,11 +799,17 @@ namespace GridKit
         for (const auto& [entry, value] : invalid_entries)
         {
           auto invalid                        = json::parse(STATE);
+          invalid[json::json_pointer(entry)]  = value;
+          success                            *= throws([&]
+                            { read_groups(invalid); });
+          invalid                             = json::parse(STATE);
           invalid["buses"]["1"]["v"]          = {5.0, 6.0};
           invalid[json::json_pointer(entry)]  = value;
           success                            *= throws([&]
                             { EMT::applyState(invalid, data); });
         }
+        std::filesystem::remove("reader.case.json");
+        std::filesystem::remove("reader.state.json");
         auto no_frequency = json::parse(STATE);
         no_frequency.erase("frequency");
         success *= throws([&]

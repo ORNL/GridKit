@@ -27,7 +27,6 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     LoadRLC<scalar_type, index_type>::LoadRLC(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
 
@@ -43,7 +42,11 @@ namespace GridKit
       {
         bus.derivative = dv_offset_;
       }
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

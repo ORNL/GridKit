@@ -25,7 +25,6 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Mppt<scalar_type, index_type>::Mppt(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
     {
       this->size_   = Utilities::enum_size<InternalVariablesT>();
       this->w_size_ = Utilities::enum_size<ExternalVariablesT>();
@@ -36,7 +35,11 @@ namespace GridKit
       this->outputs_[MpptSignalOutputs::pref] = {PREF, 1};
 
       initializeParameters(data);
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

@@ -15,8 +15,7 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     Ieeeg1<scalar_type, index_type>::Ieeeg1(const ModelDataT& data)
-      : equations_(data),
-        monitor_(std::make_unique<MonitorT>(data))
+      : equations_(data)
     {
       this->size_   = Utilities::enum_size<InternalVariablesT>();
       this->w_size_ = Utilities::enum_size<ExternalVariablesT>();
@@ -36,7 +35,11 @@ namespace GridKit
         pmech_hp_                          = requireInitialReal(data, InitialValueT::pmech_hp);
         pmech_lp_                          = requireInitialReal(data, InitialValueT::pmech_lp);
       }
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

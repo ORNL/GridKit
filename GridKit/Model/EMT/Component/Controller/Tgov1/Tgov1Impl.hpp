@@ -15,8 +15,7 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     Tgov1<scalar_type, index_type>::Tgov1(const ModelDataT& data)
-      : equations_(data),
-        monitor_(std::make_unique<MonitorT>(data))
+      : equations_(data)
     {
       this->size_   = Utilities::enum_size<InternalVariablesT>();
       this->w_size_ = Utilities::enum_size<ExternalVariablesT>();
@@ -32,7 +31,11 @@ namespace GridKit
         initial_inputs_[EquationsT::PREF]       = requireInitialReal(data, InitialValueT::pref);
         pmech_                                  = requireInitialReal(data, InitialValueT::pmech);
       }
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

@@ -15,8 +15,7 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     Repca<scalar_type, index_type>::Repca(const ModelDataT& data)
-      : equations_(data),
-        monitor_(std::make_unique<MonitorT>(data))
+      : equations_(data)
     {
       this->size_   = Utilities::enum_size<InternalVariablesT>();
       this->w_size_ = Utilities::enum_size<ExternalVariablesT>();
@@ -46,7 +45,11 @@ namespace GridKit
         qext_                                = requireInitialReal(data, InitialValueT::qext);
         pext_                                = requireInitialReal(data, InitialValueT::pext);
       }
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

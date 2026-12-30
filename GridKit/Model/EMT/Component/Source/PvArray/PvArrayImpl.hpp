@@ -29,7 +29,6 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     PvArray<scalar_type, index_type>::PvArray(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
     {
       this->size_   = Utilities::enum_size<InternalVariablesT>();
       this->w_size_ = Utilities::enum_size<ExternalVariablesT>();
@@ -42,7 +41,11 @@ namespace GridKit
 
       initializeParameters(data);
       setDerivedParameters();
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

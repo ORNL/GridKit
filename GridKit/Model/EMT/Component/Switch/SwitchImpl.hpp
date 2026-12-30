@@ -19,7 +19,6 @@ namespace GridKit
     /// Each phase has one current, two terminal voltages and an opening command.
     template <typename scalar_type, typename index_type>
     Switch<scalar_type, index_type>::Switch(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
 
@@ -34,7 +33,11 @@ namespace GridKit
       this->buses_[SwitchBuses::bus2]         = {.voltage = v2_offset_, .current = i2_offset_};
       this->inputs_[SwitchSignalInputs::open] = {open_offset_, num_phases_, i12_offset_};
 
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

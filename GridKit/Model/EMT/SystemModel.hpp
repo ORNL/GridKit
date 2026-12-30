@@ -10,6 +10,7 @@
 #include <deque>
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -78,6 +79,10 @@ namespace GridKit
       explicit SystemModel(const ModelDataT& data, Network network = Network::explicit_devices);
       ~SystemModel() override;
 
+      /// Append a reader group, then release private buses after the last group in a partition.
+      void append(const ModelDataT& group);
+      void releaseBuses();
+
       int allocate() override;
       int initialize() override;
 
@@ -138,9 +143,12 @@ namespace GridKit
       ComponentT* getComponent(const std::string& label) const;
 
     private:
-      void computeSize();
-      void stamp(ComponentT& device, const std::string& label);
-      void linearResidual(const ScalarT* y, const ScalarT* yp, ScalarT* f) const;
+      void           addGroup(const ModelDataT& data);
+      void           computeSize();
+      size_t         partition_begin_{};
+      std::set<IdxT> retained_buses_;
+      void           stamp(ComponentT& device, const std::string& label);
+      void           linearResidual(const ScalarT* y, const ScalarT* yp, ScalarT* f) const;
 
       struct Stamp
       {

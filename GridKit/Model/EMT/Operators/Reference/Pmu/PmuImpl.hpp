@@ -27,7 +27,6 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Pmu<scalar_type, index_type>::Pmu(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
 
@@ -42,7 +41,11 @@ namespace GridKit
       this->outputs_[PmuSignalOutputs::p]     = {P, 1};
       this->outputs_[PmuSignalOutputs::q]     = {Q, 1};
 
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

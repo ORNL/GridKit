@@ -36,6 +36,54 @@ namespace GridKit
       data.checkConnections();
       ComponentT::setSystemBase(data.freq_base, data.va_base);
       size_ = 0;
+      addGroup(data);
+      partition_begin_ = buses_.size();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::append(const ModelDataT& group)
+    {
+      if (this->allocated_ || network_ != Network::compact)
+        throw std::logic_error("Append requires an unallocated compact system");
+      if (group.freq_base != this->freq_system_base_ || group.va_base != this->va_system_base_)
+        throw std::invalid_argument("Different system bases in reader group");
+      addGroup(group);
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::releaseBuses()
+    {
+      if (this->allocated_ || network_ != Network::compact)
+        throw std::logic_error("Cannot release buses of this system");
+      size_t keep = partition_begin_;
+      for (size_t i = keep; i < buses_.size(); ++i)
+      {
+        auto& bus = *buses_[i];
+        if (retained_buses_.contains(bus.busID()) || (bus.getMonitor() && !bus.getMonitor()->empty()))
+        {
+          if (keep != i)
+          {
+            buses_[keep]       = std::move(buses_[i]);
+            bus_offsets_[keep] = bus_offsets_[i];
+          }
+          ++keep;
+          continue;
+        }
+        if (bus.allocate() != 0 || bus.initialize() != 0 || bus.setAbsoluteTolerance(ONE<RealT>) != 0)
+          throw std::invalid_argument(std::format("Invalid initial voltage at bus {}", bus.busID()));
+        for (IdxT j = 0; j < bus.size(); ++j)
+          initial_.push_back({bus_offsets_[i] + j, bus.y().getData()[j], bus.yp().getData()[j], bus.absoluteTolerance().getData()[j]});
+        buses_by_id_.erase(bus.busID());
+      }
+      buses_.resize(keep);
+      bus_offsets_.resize(keep);
+      partition_begin_ = keep;
+      retained_buses_.clear();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::addGroup(const ModelDataT& data)
+    {
 
       for (const auto& busdata : data.bus)
       {
@@ -64,13 +112,19 @@ namespace GridKit
       }
       for (const auto& device : data.device)
       {
-        for (const auto& [port, id] : device.signal_outputs)
+        // A source may be in a later group. CaseReader checks the completed connections.
+        const auto connect = [this](const auto& ports)
         {
-          if (!signals_.find(id))
+          for (const auto& [name, id] : ports)
           {
-            signals_.add({std::to_string(id), id});
+            if (!signals_.find(id))
+            {
+              signals_.add({std::to_string(id), id});
+            }
           }
-        }
+        };
+        connect(device.signal_inputs);
+        connect(device.signal_outputs);
       }
 
       const auto& registry = ComponentRegistry<ScalarT, IdxT>::instance();
@@ -89,6 +143,9 @@ namespace GridKit
           size_ += component->size();
           continue;
         }
+        if (network_ == Network::compact)
+          for (const auto& [name, port] : device.buses)
+            retained_buses_.insert(port.number);
         offsets_.push_back(size_);
         size_ += component->size();
         if (!devices_.emplace(label, component.get()).second)
@@ -424,9 +481,27 @@ namespace GridKit
           {
             ++component;
           }
-          const bool live = component < components_.size() && offsets_[component] <= row;
-          Log::error() << (live ? component_labels_[component] : "Network") << ": inconsistent initial " << (state ? "derivatives" : "state") << " in equation "
-                       << (row + 1 - (live ? offsets_[component] : 0)) << ", residual " << (state ? rate[row] : f[row]) << '\n';
+          std::string label  = "Network";
+          IdxT        offset = 0;
+          if (component < components_.size() && offsets_[component] <= row)
+          {
+            label  = component_labels_[component];
+            offset = offsets_[component];
+          }
+          else
+          {
+            for (size_t i = 0; i < buses_.size(); ++i)
+            {
+              if (row >= bus_offsets_[i] && row - bus_offsets_[i] < buses_[i]->size())
+              {
+                label  = std::format("Bus_{}", buses_[i]->busID());
+                offset = bus_offsets_[i];
+                break;
+              }
+            }
+          }
+          Log::error() << label << ": inconsistent initial " << (state ? "derivatives" : "state")
+                       << " in equation " << row + 1 - offset << ", residual " << (state ? rate[row] : f[row]) << '\n';
           return -1;
         }
       }

@@ -31,8 +31,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     LineDistributed<scalar_type, index_type>::LineDistributed(const ModelDataT& data)
-      : yc_(Model::ParameterReader(data, "LineDistributed").template read<VectorFitData<RealT, IdxT>>(ModelDataT::Parameters::Yc).value_or(VectorFitData<RealT, IdxT>{})),
-        monitor_(std::make_unique<MonitorT>(data))
+      : yc_(Model::ParameterReader(data, "LineDistributed").template read<VectorFitData<RealT, IdxT>>(ModelDataT::Parameters::Yc).value_or(VectorFitData<RealT, IdxT>{}))
     {
       initializeParameters(data);
 
@@ -55,7 +54,11 @@ namespace GridKit
       this->buses_[LineDistributedBuses::bus1] = {.voltage = 0, .current = 0, .phases = conductors_};
       this->buses_[LineDistributedBuses::bus2] = {.voltage = num_conductors_, .current = num_conductors_, .phases = conductors_};
 
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

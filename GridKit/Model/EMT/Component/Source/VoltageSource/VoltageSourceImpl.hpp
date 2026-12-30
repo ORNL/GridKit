@@ -30,8 +30,7 @@ namespace GridKit
     VoltageSource<scalar_type, index_type>::VoltageSource(const ModelDataT& data)
       : admittance_(Model::ParameterReader(data, "VoltageSource")
                         .template read<VectorFitData<RealT, IdxT>>(ModelDataT::Parameters::Y)
-                        .value_or(VectorFitData<RealT, IdxT>{})),
-        monitor_(std::make_unique<MonitorT>(data))
+                        .value_or(VectorFitData<RealT, IdxT>{}))
     {
       initializeParameters(data);
 
@@ -43,7 +42,11 @@ namespace GridKit
       this->buses_[VoltageSourceBuses::bus]         = {.voltage = 0, .current = 0};
       this->outputs_[VoltageSourceSignalOutputs::i] = {i_offset_, num_phases_};
 
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

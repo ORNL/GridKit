@@ -28,8 +28,7 @@ namespace GridKit
     LoadZ<scalar_type, index_type>::LoadZ(const ModelDataT& data)
       : z_(Model::ParameterReader(data, "LoadZ")
                .template read<VectorFitData<RealT, IdxT>>(ModelDataT::Parameters::Z)
-               .value_or(VectorFitData<RealT, IdxT>{})),
-        monitor_(std::make_unique<MonitorT>(data))
+               .value_or(VectorFitData<RealT, IdxT>{}))
     {
       initializeParameters(data);
 
@@ -40,7 +39,11 @@ namespace GridKit
       this->buses_[LoadZBuses::bus]         = {.voltage = 0, .current = 0};
       this->outputs_[LoadZSignalOutputs::i] = {0, num_phases_};
 
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>

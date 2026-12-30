@@ -40,8 +40,9 @@ add_library(GridKit::emt_components ALIAS emt_components)
 
 gridkit_add_library(
   emt_systemmodel
-  SOURCES SystemModel.cpp SystemModelData.cpp
+  SOURCES SystemModel.cpp SystemModelData.cpp CaseReader.cpp
   HEADERS SystemModel.hpp
+          CaseReader.hpp
           SystemModelData.hpp
           ComponentRegistry.hpp
           DeviceData.hpp

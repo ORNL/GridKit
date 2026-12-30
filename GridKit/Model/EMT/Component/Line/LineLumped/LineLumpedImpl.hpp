@@ -34,8 +34,7 @@ namespace GridKit
         z_(Model::ParameterReader(data, "LineLumped")
                .template read<VectorFitData<RealT, IdxT>>(ModelDataT::Parameters::Zp)
                .value_or(VectorFitData<RealT, IdxT>{}),
-           -dx_),
-        monitor_(std::make_unique<MonitorT>(data))
+           -dx_)
     {
       initializeParameters(data);
 
@@ -61,7 +60,11 @@ namespace GridKit
       }
       this->outputs_[LineLumpedSignalOutputs::i12] = {0, k};
 
-      initializeMonitor();
+      if (!data.monitored_variables.empty())
+      {
+        monitor_ = std::make_unique<MonitorT>(data);
+        initializeMonitor();
+      }
     }
 
     template <typename scalar_type, typename index_type>
