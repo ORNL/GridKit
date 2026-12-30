@@ -81,7 +81,7 @@ namespace GridKit
 
         PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
 
-        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus;
+        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
         system->addBus(&bus);
 
         const auto previous_verbosity = Log::verbosity();
@@ -246,7 +246,7 @@ namespace GridKit
 
         PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
 
-        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus;
+        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
         system->addBus(&bus);
 
         PhasorDynamics::LoadZ<ScalarT, IdxT> load(PhasorDynamics::LoadZData<RealT, IdxT>{});
@@ -417,6 +417,15 @@ namespace GridKit
         data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = static_cast<RealT>(0.0);
 
         Data reecb_data;
+        using IV                  = typename decltype(reecb_data)::InitialValues;
+        reecb_data.initial_values = {
+            {IV::iqcmd, 0.1},
+            {IV::ipcmd, 0.4},
+            {IV::pe, 0.4},
+            {IV::qgen, 0.1},
+            {IV::qext, 0.1},
+            {IV::pref, 0.4},
+        };
         reecb_data.buses[Buses::bus]        = bus_id;
         reecb_data.parameters[Params::mva]  = static_cast<RealT>(100.0);
         reecb_data.parameters[Params::Tp]   = static_cast<RealT>(0.02);
@@ -441,7 +450,7 @@ namespace GridKit
 
         PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
 
-        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus;
+        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
         system->addBus(&bus);
 
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(PhasorDynamics::GenrouData<RealT, IdxT>{});
@@ -466,7 +475,7 @@ namespace GridKit
 
         PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
 
-        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus;
+        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
         system->addBus(&bus);
 
         PhasorDynamics::GenClassicalData<RealT, IdxT> data;
@@ -531,9 +540,12 @@ namespace GridKit
         data.signal[0].name      = "Mechanical Power";
 
         Data hygov_data;
+        using IV                                  = typename Data::InitialValues;
+        hygov_data.initial_values                 = {{IV::pref, 0.01}, {IV::gate, 0.25}};
         hygov_data.device_class                   = "Hygov";
         hygov_data.disambiguation_string          = "hygov_system";
         hygov_data.parameters[Params::Trate]      = static_cast<RealT>(100.0);
+        hygov_data.parameters[Params::Qnl]        = static_cast<RealT>(0.25);
         hygov_data.parameters[Params::Tnp]        = static_cast<RealT>(1.0);
         hygov_data.signal_outputs[Outputs::pmech] = pmech_id;
         data.hygov.push_back(hygov_data);
@@ -591,6 +603,9 @@ namespace GridKit
         data.parameters[Params::Vhvmax] = static_cast<RealT>(1.2);
 
         data.initial_values[InitialValue::ir] = static_cast<RealT>(1.0);
+
+        data.initial_values[InitialValue::ipcmd]   = 1.0;
+        data.initial_values[InitialValue::pbranch] = 1.0;
         return data;
       }
     };

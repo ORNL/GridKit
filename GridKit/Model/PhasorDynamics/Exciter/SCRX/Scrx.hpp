@@ -126,8 +126,6 @@ namespace GridKit
         void initializeMonitor();
         void readInputs();
 
-        RealT iclamp(RealT output) const;
-
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
         RealT Ta_{0};
@@ -145,7 +143,13 @@ namespace GridKit
         RealT uel_on_{0};
         RealT oel_on_{0};
 
-        ScalarT vref_{0};
+        RealT efd_{};
+        RealT ec_{1.0};
+        RealT et_{1.0};
+        RealT vref_{1.0};
+        RealT vuel_{};
+        RealT vs_{};
+        RealT voel_{};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

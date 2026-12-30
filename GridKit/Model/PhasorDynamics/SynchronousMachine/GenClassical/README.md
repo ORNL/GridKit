@@ -126,8 +126,8 @@ Symbol          | Units     | JSON         | Description                        
 $I_\mathrm{r}$  | [p.u.]    | `ir`         | Real current into the bus             | 0.0
 $I_\mathrm{i}$  | [p.u.]    | `ii`         | Imaginary current into the bus        | 0.0
 —               | [boolean] | `in_service` | Service status                        | `true`
-$P_\mathrm{m}$  | [p.u.]    | `pmech`      | Mechanical power                      |
-$E_\mathrm{fd}$ | [p.u.]    | `efd`        | Internal transient EMF (machine base) |
+$P_\mathrm{m}$  | [p.u.]    | `pmech`      | Mechanical power                      | 0.0
+$E_\mathrm{fd}$ | [p.u.]    | `efd`        | Internal transient EMF (machine base) | 1.0
 $\omega$        | [p.u.]    | `speed`      | Machine speed deviation               | 0.0
 
 ### Input Initialization
@@ -154,20 +154,20 @@ All internal derivatives are initialized to zero:
   \delta
     &\leftarrow \text{arg}[V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})] \\
   \omega
-    &\leftarrow 0 \\
+    &= 0 \\
   T_\mathrm{e}
     &\leftarrow V_\mathrm{r}I_\mathrm{r}+V_\mathrm{i}I_\mathrm{i}+R_\mathrm{a}(I_\mathrm{r}^2+I_\mathrm{i}^2)
 \end{aligned}
 ```
 
-### Output Initialization
+### Initialization Validation
 
 ```math
 \begin{aligned}
   P_\mathrm{m}
-    &\leftarrow \dfrac{T_\mathrm{e}}{k_\mathrm{base}} \\
+    &= \dfrac{T_\mathrm{e}}{k_\mathrm{base}} \\
   E_\mathrm{fd}
-    &\leftarrow |V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})|
+    &= |V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})|
 \end{aligned}
 ```
 

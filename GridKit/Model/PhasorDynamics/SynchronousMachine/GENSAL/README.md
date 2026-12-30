@@ -170,8 +170,8 @@ Symbol            | Units     | JSON         | Description                    | 
 $I_r$             | [p.u.]    | `ir`         | Real current into the bus      | 0.0
 $I_i$             | [p.u.]    | `ii`         | Imaginary current into the bus | 0.0
 —                 | [boolean] | `in_service` | Service status                 | `true`
-$P_\mathrm{m}$    | [p.u.]    | `pmech`      | Mechanical power               |
-$E_{\mathrm{fd}}$ | [p.u.]    | `efd`        | Field voltage (machine base)   |
+$P_\mathrm{m}$    | [p.u.]    | `pmech`      | Mechanical power               | 0.0
+$E_{\mathrm{fd}}$ | [p.u.]    | `efd`        | Field voltage (machine base)   | 1.0
 $\omega$          | [p.u.]    | `speed`      | Machine speed deviation        | 0.0
 
 ### Input Initialization
@@ -183,7 +183,7 @@ base to machine base for $I_r$ and $I_i$.
 
 ```math
 \begin{aligned}
-  \omega &\leftarrow 0 \\
+  \omega &= 0 \\
   \delta &\leftarrow \text{arg}\left[V_r+jV_i+(R_\mathrm{a}+jX_q)(I_r+jI_i)\right]\\
   I_d &\leftarrow I_r\sin(\delta)-I_i\cos(\delta)\\
   I_q &\leftarrow I_r\cos(\delta)+I_i\sin(\delta)\\
@@ -195,8 +195,8 @@ base to machine base for $I_r$ and $I_i$.
   E'_q &\leftarrow \psi'_d+X_{d2}I_d\\
   k_{\mathrm{sat}} &\leftarrow S_B q(E'_q-S_A)\\
   T_\mathrm{e} &\leftarrow (\psi''_d-I_dX''_d)I_q-(\psi''_q-I_qX''_d)I_d\\
-  P_\mathrm{m} &\leftarrow \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} T_\mathrm{e}\\
-  E_{\mathrm{fd}} &\leftarrow E'_q+X_{d1}(I_d+X_{d3}(E'_q-\psi'_d-X_{d2}I_d))+E'_q k_{\mathrm{sat}}
+  P_\mathrm{m} &= \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} T_\mathrm{e}\\
+  E_{\mathrm{fd}} &= E'_q+X_{d1}(I_d+X_{d3}(E'_q-\psi'_d-X_{d2}I_d))+E'_q k_{\mathrm{sat}}
 \end{aligned}
 ```
 

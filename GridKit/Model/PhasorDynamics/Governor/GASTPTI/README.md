@@ -162,81 +162,27 @@ None.
 
 Symbol           | Units  | JSON    | Description             | Default
 -----------------|--------|---------|-------------------------|--------
-$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        | 0.0
 $\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
-$P^\mathrm{ref}$ | [p.u.] | `pref`  | Load reference          |
-
-### Input Initialization
-
-```math
-\begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{m} &\leftarrow \text{machine mechanical power}
-\end{aligned}
-```
+$P^\mathrm{ref}$ | [p.u.] | `pref`  | Load reference          | 0.0
 
 ### Internal Initialization
 
+Read the mechanical power, speed deviation and load reference from the
+operating point. Set $s^\mathrm{valve}$ to one for $V^{\min}<V^{\max}$ and
+zero for equal limits.
+
 ```math
 \begin{aligned}
-  x_F
-    &\leftarrow k_{\mathrm{base}}P_\mathrm{m}
-       +D^\mathrm{turb}\omega \\
-  x_V,x_T
-    &\leftarrow x_F \\
-  V_T
-    &\leftarrow A_T+K_T(A_T-x_F) \\
-  m_T
-    &\leftarrow V_T-x_F
+  x_F &\leftarrow k_\mathrm{base}P_\mathrm{m}+D^\mathrm{turb}\omega \\
+  x_V,x_T &\leftarrow x_F \\
+  V_D &\leftarrow k_\mathrm{base}P^\mathrm{ref}-\omega/R \\
+  V_T &\leftarrow A_T+K_T(A_T-x_T) \\
+  V &\leftarrow \text{min}(V_D,V_T)
 \end{aligned}
 ```
 
-```math
-s^{\mathrm{valve}}
-  \leftarrow
-  \begin{cases}
-    1 & V^{\min}\lt V^{\max} \\
-    0 & V^{\min}=V^{\max}
-  \end{cases}
-```
-
-```math
-(V_{D},V)
-  \leftarrow
-  \begin{cases}
-    (
-      V_T-\text{iramp}\!(m_T),
-      x_F
-    )
-      & s^{\mathrm{valve}}=1 \\
-    (
-      x_F,
-      \text{min}\!(x_F,V_T)
-    )
-      & s^{\mathrm{valve}}=0
-  \end{cases}
-```
-
-### Output Initialization
-
-```math
-P^\mathrm{ref}
-  \leftarrow
-  \dfrac{1}{k_{\mathrm{base}}}
-  \left(V_D+\dfrac{\omega}{R}\right)
-```
-
-GASTPTI preserves $P_\mathrm{m}$ and writes the reference to `pref` when
-connected. Otherwise, it holds the reference constant.
-
-### Initialization Validation
-
-When $s^{\mathrm{valve}}=1$, initialization requires a finite positive
-$m_T$ so `iramp` is defined. GASTPTI validates the operating
-point before changing any state, derivative, or signal.
-
-A fuel flow outside $[V^{\min},V^{\max}]$ is rejected. The limits are not
-changed. PowerWorld's default `Modify Limits and Run` would widen them instead.
+The flow must lie within $[V^{\min},V^{\max}]$ and the valve rate must vanish.
 
 ## Monitors
 
@@ -248,15 +194,3 @@ Monitor  | Units  | Description                        | Note
 `xtemp`  | [p.u.] | Exhaust-temperature feedback state | $x_T$; component base
 `vload`  | [p.u.] | Speed/load fuel demand             | $V_D$; component base
 `vtemp`  | [p.u.] | Temperature-limit fuel demand      | $V_T$; component base
-
-## Appendix A: `iramp`
-
-For a positive smooth-ramp output $v>0$ and CommonMath smoothing parameter
-$\mu$,
-
-```math
-\text{iramp}(v) = v+\dfrac{1}{\mu}\log(1-\exp(-\mu v))
-```
-
-This is the positive-range inverse of GridKit's smooth
-[`ramp`](../../../../CommonMath.md#ramp).

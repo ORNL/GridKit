@@ -1,3 +1,4 @@
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -55,9 +56,11 @@ namespace GridKit
         data.parameters[Parameter::S10]   = RealT{0.0};
         data.parameters[Parameter::S12]   = RealT{0.0};
 
-        // Terminal current of 1 + j0.05013 p.u. at a 1 + j0 bus
+        // At unity power factor, tan(delta) = 0.5 and Efd = (2 + Xd) / sqrt(5).
         data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{-0.05013};
+
+        data.initial_values[InitialValue::pmech] = 1.0;
+        data.initial_values[InitialValue::efd]   = 4.1 / std::sqrt(5.0);
 
         return data;
       }
@@ -108,7 +111,7 @@ namespace GridKit
         bus.evaluateResidual();
 
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         // Require results to be within machine precision
@@ -137,6 +140,8 @@ namespace GridKit
 
         auto data                       = makeGenrouData();
         data.parameters[Parameter::mva] = RealT{50.0};
+
+        data.initial_values[PhasorDynamics::GenrouInitialValues::efd] = 5.2 / std::sqrt(2.0);
         data.monitored_variables.insert(Variable::ir);
         data.monitored_variables.insert(Variable::p);
 
@@ -150,7 +155,7 @@ namespace GridKit
 
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         RealT                                     time = 0.0;
@@ -205,22 +210,23 @@ namespace GridKit
         using Parameter = typename GenrouDataT::Parameters;
 
         GenrouDataT data;
-        data.parameters[Parameter::H]     = H;
-        data.parameters[Parameter::D]     = D;
-        data.parameters[Parameter::Ra]    = Ra;
-        data.parameters[Parameter::Tdop]  = Tdop;
-        data.parameters[Parameter::Tdopp] = Tdopp;
-        data.parameters[Parameter::Tqopp] = Tqopp;
-        data.parameters[Parameter::Tqop]  = Tqop;
-        data.parameters[Parameter::Xd]    = Xd;
-        data.parameters[Parameter::Xdp]   = Xdp;
-        data.parameters[Parameter::Xdpp]  = Xdpp;
-        data.parameters[Parameter::Xq]    = Xq;
-        data.parameters[Parameter::Xqp]   = Xqp;
-        data.parameters[Parameter::Xqpp]  = Xqpp;
-        data.parameters[Parameter::Xl]    = Xl;
-        data.parameters[Parameter::S10]   = S10;
-        data.parameters[Parameter::S12]   = S12;
+        data.initial_values[GenrouDataT::InitialValues::efd] = 0.0;
+        data.parameters[Parameter::H]                        = H;
+        data.parameters[Parameter::D]                        = D;
+        data.parameters[Parameter::Ra]                       = Ra;
+        data.parameters[Parameter::Tdop]                     = Tdop;
+        data.parameters[Parameter::Tdopp]                    = Tdopp;
+        data.parameters[Parameter::Tqopp]                    = Tqopp;
+        data.parameters[Parameter::Tqop]                     = Tqop;
+        data.parameters[Parameter::Xd]                       = Xd;
+        data.parameters[Parameter::Xdp]                      = Xdp;
+        data.parameters[Parameter::Xdpp]                     = Xdpp;
+        data.parameters[Parameter::Xq]                       = Xq;
+        data.parameters[Parameter::Xqp]                      = Xqp;
+        data.parameters[Parameter::Xqpp]                     = Xqpp;
+        data.parameters[Parameter::Xl]                       = Xl;
+        data.parameters[Parameter::S10]                      = S10;
+        data.parameters[Parameter::S12]                      = S12;
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(data);
@@ -252,9 +258,6 @@ namespace GridKit
 
         // Allocate but not initialize generator model
         gen.allocate();
-        // TODO: Set pmech and efd. They are currently not set in this test, as we are not
-        // calling gen.initialize(). The private members are initialized to 0 as a workaround,
-        // but this needs to be better handled in the model implementation.
 
         // Set variable values matching the answer key
         auto* y  = gen.y().getData();

@@ -128,27 +128,23 @@ None.
 
 Symbol           | Units  | JSON    | Description             | Default
 -----------------|--------|---------|-------------------------|--------
-$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        | 0.0
 $\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
-$P_\mathrm{ref}$ | [p.u.] | `pref`  | Governor reference      |
+$P_\mathrm{ref}$ | [p.u.] | `pref`  | Governor reference      | 0.0
 
 ### Internal Initialization
 
-The machine supplies $P_\mathrm{m}$. TGOV1 computes the valve position
-and reference at steady state.
+Use the supplied reference and speed deviation to initialize the valve and
+turbine. The valve must lie within its configured limits and reproduce the
+supplied mechanical power at zero derivatives.
 
 ```math
 \begin{aligned}
-P_\mathrm{v} &\leftarrow \dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m}+D_\mathrm{t}\omega \\
-x_\mathrm{turb} &\leftarrow P_\mathrm{v} \\
-P_\mathrm{ref} &\leftarrow \dfrac{T_\mathrm{rate}}{S_\mathrm{sys}}(\omega+RP_\mathrm{v}) \\
-\dot P_\mathrm{v},\dot x_\mathrm{turb} &\leftarrow 0
+  P_\mathrm{v} &\leftarrow \dfrac{(S_\mathrm{sys}/T_\mathrm{rate})P_\mathrm{ref}-\omega}{R} \\
+  x_\mathrm{turb} &\leftarrow P_\mathrm{v} \\
+  \dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m} &= P_\mathrm{v}-D_\mathrm{t}\omega
 \end{aligned}
 ```
-
-### Initialization Validation
-
-Initialization rejects $P_\mathrm{v}$ outside the configured valve limits.
 
 ## Monitors
 

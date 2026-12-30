@@ -146,47 +146,33 @@ None.
 
 Symbol             | Units  | JSON   | Description                             | Default
 -------------------|--------|--------|-----------------------------------------|--------
-$E_{\mathrm{fd}}$  | [p.u.] | `efd`  | Field voltage (machine base)            |
-$E_C$              | [p.u.] | `ec`   | Compensated terminal voltage magnitude  |
-$E_T$              | [p.u.] | `et`   | Terminal voltage for the bus-fed source |
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`  | Field voltage (machine base)            | 0.0
+$E_C$              | [p.u.] | `ec`   | Compensated terminal voltage magnitude  | 1.0
+$E_T$              | [p.u.] | `et`   | Terminal voltage for the bus-fed source | 1.0
 $V_S$              | [p.u.] | `vs`   | Stabilizer voltage                      | 0.0
 $V_{\mathrm{uel}}$ | [p.u.] | `vuel` | Under-excitation limiter voltage        | 0.0
 $V_{\mathrm{oel}}$ | [p.u.] | `voel` | Over-excitation limiter voltage         | 0.0
-$V_{\mathrm{ref}}$ | [p.u.] | `vref` | Voltage reference                       |
+$V_{\mathrm{ref}}$ | [p.u.] | `vref` | Voltage reference                       | 1.0
 
 ### Internal Initialization
 
-SCRX computes the reference from the machine field voltage $E_{\mathrm{fd}}$
-and sets all internal derivatives to zero.
+Use `ec` and `et` for connected voltage inputs and the terminal bus
+magnitude for unconnected ones. All derivatives start at zero.
 
 ```math
 \begin{aligned}
-  M_{\mathrm{src}} &\leftarrow (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}} \\
+  M_{\mathrm{src}} &\leftarrow (1-C_{\mathrm{sw}})E_T+C_{\mathrm{sw}} \\
   E_{\mathrm{fd}}' &\leftarrow \dfrac{E_{\mathrm{fd}}}{M_{\mathrm{src}}} \\
-  V_{\mathrm{LL}} &\leftarrow \dfrac{1}{K}
-    \begin{cases}
-      E_{\mathrm{fd}}'
-        & T_E > 0 \\
-      \text{iclamp}\!(
-        E_{\mathrm{fd}}'; E_{\mathrm{fd}}^{\min}, E_{\mathrm{fd}}^{\max}
-      )
-        & T_E = 0
-    \end{cases} \\
-  e_V &\leftarrow V_{\mathrm{LL}} \\
-  x_{\mathrm{LL}} &\leftarrow e_V \\
-  V_{\mathrm{ref}}
-    &\leftarrow e_V + E_C
-       - V_{\mathrm{uel}} - V_S - V_{\mathrm{oel}}
+  e_V &\leftarrow V_{\mathrm{ref}}+V_{\mathrm{uel}}+V_S+V_{\mathrm{oel}}-E_C \\
+  x_{\mathrm{LL}},V_{\mathrm{LL}} &\leftarrow e_V
 \end{aligned}
 ```
-
-`iclamp` inverts the smooth clamp. At either limit it returns a finite
-input that reproduces $E_{\mathrm{fd}}'$ to roundoff.
 
 ### Initialization Validation
 
 Initialization requires $M_{\mathrm{src}}\ne 0$ and
 $E_{\mathrm{fd}}^{\min}\le E_{\mathrm{fd}}'\le E_{\mathrm{fd}}^{\max}$.
+With $T_E=0$, the limited regulator drive must equal $E_{\mathrm{fd}}'$.
 
 ## Monitors
 

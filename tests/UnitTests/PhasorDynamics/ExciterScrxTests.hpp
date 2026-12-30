@@ -52,7 +52,7 @@ namespace GridKit
         Log::setVerbosity(Log::Verbosity::NONE);
 
         Fixture<ScalarT> valid(makeData());
-        success *= (valid.initialize(2.5) == 0);
+        success *= (valid.initialize() == 0);
         success *= valid.scrx.verify().passed();
 
         const std::array<std::pair<Params, RealT>, 4> invalid_values{{
@@ -66,7 +66,7 @@ namespace GridKit
           auto data                  = makeData();
           data.parameters[parameter] = value;
           Fixture<ScalarT> invalid(data);
-          success *= (invalid.initialize(2.5) != 0);
+          success *= (invalid.initialize() != 0);
         }
 
         for (const auto parameter : {Params::Ta, Params::Tb, Params::Te})
@@ -94,7 +94,7 @@ namespace GridKit
           Signals::SignalConnector<ScalarT, IdxT> unlinked_node;
           Fixture<ScalarT>                        unlinked(makeData());
           unlinked.scrx.getPorts().in[input].connect(&unlinked_node);
-          success *= (unlinked.initialize(2.5) != 0);
+          success *= (unlinked.initialize() != 0);
         }
 
         Log::setVerbosity(previous_verbosity);
@@ -107,7 +107,7 @@ namespace GridKit
         TestStatus success = true;
 
         Fixture<ScalarT> bus_fed(makeData());
-        success *= (bus_fed.initialize(2.5) == 0);
+        success *= (bus_fed.initialize() == 0);
         success *= (bus_fed.scrx.tagDifferentiable() == 0);
         success *= (bus_fed.scrx.evaluateResidual() == 0);
         success *= rowsMatch(bus_fed.scrx.y(),
@@ -128,18 +128,21 @@ namespace GridKit
           success *= (bus_fed.scrx.tag()[static_cast<size_t>(variable)] == differential);
         }
 
-        // Connected inputs replace the bus voltage and vref absorbs the rest.
+        // Connected inputs and the supplied reference define the same operating point.
         auto data                        = makeData();
         data.parameters[Params::Cswitch] = 1.0;
+        using IV                         = typename Data::InitialValues;
+        data.initial_values              = {{IV::efd, 2.0}, {IV::ec, 1.5}, {IV::et, 0.5}, {IV::vref, 1.875}, {IV::vuel, 0.25}, {IV::vs, 0.125}, {IV::voel, -0.5}};
         Fixture<ScalarT> solid_fed(data);
         solid_fed.connectInputs();
+        solid_fed.input(External::vref) = 1.875;
         solid_fed.input(External::ec)   = 1.5;
         solid_fed.input(External::et)   = 0.5;
         solid_fed.input(External::vuel) = 0.25;
         solid_fed.input(External::vs)   = 0.125;
         solid_fed.input(External::voel) = -0.5;
 
-        success *= (solid_fed.initialize(2.0) == 0);
+        success *= (solid_fed.initialize() == 0);
         success *= (solid_fed.scrx.evaluateResidual() == 0);
         success *= rowsMatch(solid_fed.scrx.y(),
                              {{Internal::EFDP, 2.0}, {Internal::MSRC, 1.0}},
@@ -162,13 +165,15 @@ namespace GridKit
 
         for (const RealT efd : {-6.0, 6.0})
         {
-          Fixture<ScalarT> outside(makeData());
-          success *= (outside.initialize(efd) != 0);
+          Fixture<ScalarT> outside(makeData(efd));
+          success *= (outside.initialize() != 0);
         }
 
-        Fixture<ScalarT> no_source(makeData());
+        auto data                                    = makeData();
+        data.initial_values[Data::InitialValues::et] = 0.0;
+        Fixture<ScalarT> no_source(data);
         no_source.connectInputs();
-        success *= (no_source.initialize(2.5) != 0);
+        success *= (no_source.initialize() != 0);
 
         Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
@@ -183,7 +188,7 @@ namespace GridKit
         fixture.connectInputs();
         fixture.input(External::et) = 1.0;
 
-        success *= (fixture.initialize(2.0) == 0);
+        success *= (fixture.initialize() == 0);
         setOffEquilibrium(fixture);
         success *= (fixture.scrx.evaluateResidual() == 0);
         success *= rowsMatch(fixture.scrx.getResidual(),
@@ -204,7 +209,7 @@ namespace GridKit
         TestStatus success = true;
 
         Fixture<ScalarT> fixture(makeData());
-        success *= (fixture.initialize(2.5) == 0);
+        success *= (fixture.initialize() == 0);
 
         struct LimitCase
         {
@@ -240,11 +245,13 @@ namespace GridKit
         data.parameters[Params::Tb] = 0.0;
         data.parameters[Params::Te] = 0.0;
 
-        // Rest at, and between, the limits of 4 times the bus voltage.
-        for (const RealT efd : {-5.0, 2.5, 5.0})
+        // Drive the algebraic limiter past each bound and through its interior.
+        for (const auto& [efd, vref] : {std::pair{-5.0, 0.5}, std::pair{2.5, 1.5}, std::pair{5.0, 2.0}})
         {
+          data.initial_values[Data::InitialValues::efd]  = efd;
+          data.initial_values[Data::InitialValues::vref] = vref;
           Fixture<ScalarT> fixture(data);
-          success *= (fixture.initialize(efd) == 0);
+          success *= (fixture.initialize() == 0);
           success *= (fixture.scrx.tagDifferentiable() == 0);
           success *= (fixture.scrx.evaluateResidual() == 0);
           success *= atRest(fixture.scrx, "zero time constants");
@@ -254,8 +261,9 @@ namespace GridKit
           }
         }
 
+        data.initial_values = makeData().initial_values;
         Fixture<ScalarT> fixture(data);
-        success *= (fixture.initialize(2.5) == 0);
+        success *= (fixture.initialize() == 0);
         for (const auto& [vll, output] : {std::pair{-1.0, -4.0}, std::pair{0.25, 2.0}, std::pair{1.0, 4.0}})
         {
           setRows(fixture.scrx.y(), {{Internal::EFDP, 0.0}, {Internal::VLL, vll}});
@@ -282,6 +290,10 @@ namespace GridKit
               auto data                        = makeData();
               data.parameters[Params::Cswitch] = source;
               data.parameters[Params::Te]      = lag;
+              if (source == 1.0)
+              {
+                data.initial_values[Data::InitialValues::efd] = 2.0;
+              }
 
               const auto expected = dependencyTrackingJacobian(data, connected, success);
               const auto actual   = enzymeJacobian(data, connected, success);
@@ -346,13 +358,12 @@ namespace GridKit
           }
         }
 
-        /// Initialize the exciter at a field voltage set by the machine.
-        int initialize(RealT efd)
+        /// Initialize the exciter from its own data.
+        int initialize()
         {
           bus.allocate();
           bus.initialize();
           scrx.allocate();
-          efd_node_.init(static_cast<T>(efd));
           return scrx.initialize();
         }
 
@@ -367,9 +378,11 @@ namespace GridKit
         }
       };
 
-      static Data makeData()
+      static Data makeData(RealT efd = 2.5, RealT vref = 1.5)
       {
         Data data;
+        using IV                   = typename Data::InitialValues;
+        data.initial_values        = {{IV::efd, efd}, {IV::ec, 1.25}, {IV::et, 1.25}, {IV::vref, vref}};
         data.device_class          = "Scrx";
         data.disambiguation_string = "scrx_test";
         for (auto variable : Utilities::enum_values<typename Data::MonitorableVariables>())
@@ -481,7 +494,7 @@ namespace GridKit
           fixture.connectInputs();
           fixture.input(External::et) = 1.0;
         }
-        success *= (fixture.initialize(2.0) == 0);
+        success *= (fixture.initialize() == 0);
         setOffEquilibrium(fixture);
         fixture.scrx.updateTime(0.0, 1.0);
       }

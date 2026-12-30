@@ -160,8 +160,7 @@ namespace GridKit
         gen->getPorts().connect(gendata, signal_connectors_);
       }
 
-      // Add REECB after its current-command and feedback producers because
-      // components initialize in insertion order.
+      // Add REECB controllers
       for (const auto& reecbdata : data.reecb)
       {
         auto* reecb = new Reecb<ScalarT, IdxT>(reecbdata);
@@ -198,8 +197,7 @@ namespace GridKit
         hygov->getPorts().connect(hygovdata, signal_connectors_);
       }
 
-      // Add IEEEST stabilizers before exciters that consume their output during
-      // initialization.
+      // Add IEEEST stabilizers
       for (const auto& stabdata : data.stabilizer)
       {
         auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
@@ -243,8 +241,7 @@ namespace GridKit
         exciter->getPorts().connect(excitedata, signal_connectors_);
       }
 
-      // Add REPCA plant controllers after the signal producers they read at
-      // initialization
+      // Add REPCA plant controllers
       for (const auto& repcadata : data.repca)
       {
         auto* repca = new Repca<ScalarT, IdxT>(repcadata);
@@ -619,19 +616,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize buses first, then all the other components.
+     * @brief Initialize bus voltages, then initialize the devices in any order.
      *
-     * @pre All buses and components must be allocated at this point.
-     * @pre Bus variables are written before component variables in the
-     * system variable vector.
-     *
-     * Buses must be initialized before other components, because other
-     * components may write to buses during the initialization.
-     *
-     * Also, generators may write to control devices (e.g. governors,
-     * exciters, etc.) during the initialization.
-     *
-     * @todo Implement writing to system vectors in a thread-safe way.
+     * @pre All buses and components have been allocated.
      *
      * @note Currently assuming each component stores variables contiguously in memory and
      * that these are simply concatenated in the global system.
@@ -646,12 +633,15 @@ namespace GridKit
         status += bus->initialize();
       }
 
-      for (const auto& component : components_)
+      for (size_t i = 0; i < components_.size(); ++i)
       {
-        status += component->initialize();
+        if (components_[i]->initialize() != 0)
+        {
+          Log::error() << "Failed to initialize " << getComponentLabel(i) << '\n';
+          ++status;
+        }
       }
 
-      // Subsystem devices need the external buses initialized above.
       for (const auto& subsystem : subsystems_)
       {
         status += subsystem->initialize();

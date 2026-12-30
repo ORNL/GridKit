@@ -214,7 +214,11 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::getDefaultInitialCondition()
     {
-      model_->initialize();
+      if (model_->initialize() != 0)
+      {
+        GridKit::Utilities::Logger::error() << "Model initialization failed.\n";
+        throw SundialsException();
+      }
 
       copyVec(model_->y(), yy_);
       copyVec(model_->yp(), yp_);

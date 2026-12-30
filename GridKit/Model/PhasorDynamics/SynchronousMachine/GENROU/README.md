@@ -185,8 +185,8 @@ Symbol            | Units     | JSON         | Description                    | 
 $I_r$             | [p.u.]    | `ir`         | Real current into the bus      | 0.0
 $I_i$             | [p.u.]    | `ii`         | Imaginary current into the bus | 0.0
 —                 | [boolean] | `in_service` | Service status                 | `true`
-$P_\mathrm{m}$    | [p.u.]    | `pmech`      | Mechanical power               |
-$E_{\mathrm{fd}}$ | [p.u.]    | `efd`        | Field voltage (machine base)   |
+$P_\mathrm{m}$    | [p.u.]    | `pmech`      | Mechanical power               | 0.0
+$E_{\mathrm{fd}}$ | [p.u.]    | `efd`        | Field voltage (machine base)   | 1.0
 $\omega$          | [p.u.]    | `speed`      | Machine speed deviation        | 0.0
 
 ### Input Initialization
@@ -220,9 +220,8 @@ frame is independent of rotor angle.
 \end{aligned}
 ```
 
-With $\delta$ known, the rotor-frame currents, voltages, flux states, field
-voltage, and mechanical power follow directly from the steady-state model
-equations above.
+Use $\delta$ to compute the rotor-frame currents, voltages and flux states.
+Check the steady-state equations with the supplied `speed`, `efd` and `pmech`.
 
 ## Monitors
 

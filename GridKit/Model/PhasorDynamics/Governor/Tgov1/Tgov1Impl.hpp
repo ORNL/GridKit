@@ -62,6 +62,13 @@ namespace GridKit
         T2_    = reader.readReal(Parameter::T2).value_or(T2_);
         T3_    = reader.readNonNegative(Parameter::T3).value_or(T3_);
         Dt_    = reader.readReal(Parameter::Dt).value_or(Dt_);
+
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "Tgov1");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
       }
 
       /**
@@ -179,63 +186,40 @@ namespace GridKit
         return checks;
       }
 
-      /**
-       * @brief Initialization of the Governor
-       *
-       */
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::initialize()
       {
-        if (!this->verifyAndLog())
+        if (!this->allocated_ || !this->verifyAndLog())
         {
-          Log::error() << "Tgov1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        const auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
-        const auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);
-        const auto PM    = static_cast<size_t>(Tgov1InternalVariables::PM);
-
-        auto* y = y_.getData();
-
-        ScalarT omega0{ZERO<RealT>};
-        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
+        const RealT pv        = (this->toComponentBase(pref_) - speed_) / R_;
+        const RealT tolerance = RealT{4} * std::numeric_limits<RealT>::epsilon();
+        if (pv < Pvmin_ - tolerance || pv > Pvmax_ + tolerance)
         {
-          omega0 = speed_port.readSignal();
-        }
-
-        const ScalarT pmech0 = y[PM];
-        const ScalarT pm0    = this->toComponentBase(pmech0);
-        const ScalarT pv0    = pm0 + Dt_ * omega0;
-        const ScalarT pref   = this->toSystemBase(omega0 + R_ * pv0);
-
-        const RealT pv0_value       = static_cast<RealT>(pv0);
-        const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
-        if (pv0_value < Pvmin_ - limit_tolerance || pv0_value > Pvmax_ + limit_tolerance)
-        {
-          Log::error() << "Tgov1: initial valve position is outside [Pvmin, Pvmax]. "
-                          "Check initial dispatch and valve limits\n";
+          Log::error() << "Tgov1: valve position outside [Pvmin, Pvmax]\n";
           return 1;
         }
 
-        y[XTURB] = pv0;
-        y[PV]    = pv0;
+        const ScalarT ws[] = {ScalarT{speed_}, ScalarT{pref_}};
+        const ScalarT y[]  = {ScalarT{pv}, ScalarT{pv}, ScalarT{pmech_}};
 
-        pref_set_ = static_cast<RealT>(pref);
-        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
+        ScalarT yp[std::size(y)]{};
+        ScalarT f[std::size(y)]{};
+        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        if (!this->verifyInitialResidual(f))
         {
-          pref_port.writeValue(pref_set_);
+          return 1;
         }
 
+        std::copy_n(y, std::size(y), y_.getData());
         y_.setDataUpdated();
-        yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
-
-        // For DependencyTracking::Variable, set variable numbers
-        if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
+        yp_.setToZero();
+        if constexpr (std::is_same_v<ScalarT, DependencyTracking::Variable>)
         {
           this->initializeDependencyTrackingVariableNumbers();
         }
-
         return 0;
       }
 
@@ -345,8 +329,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[DELTAOMEGA] = ScalarT{ZERO<RealT>};
-        ws[PREF]       = pref_set_;
+        ws[DELTAOMEGA] = speed_;
+        ws[PREF]       = pref_;
 
         if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
         {

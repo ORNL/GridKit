@@ -168,8 +168,8 @@ None.
 
 Symbol            | Units  | JSON     | Description               | Default
 ------------------|--------|----------|---------------------------|--------
-$u$               | [p.u.] | `input`  | Stabilizer input          |
-$V_{\mathrm{ss}}$ | [p.u.] | `output` | Limited stabilizer output |
+$u$               | [p.u.] | `input`  | Stabilizer input          | 0.0
+$V_{\mathrm{ss}}$ | [p.u.] | `output` | Limited stabilizer output | 0.0
 
 ### Internal Initialization
 
@@ -181,7 +181,7 @@ x_1 &\leftarrow \begin{cases}u & n>0 \\ 0 & n=0\end{cases} \\
 x_2,x_3,x_4 &\leftarrow 0 \\
 x_5,x_6,x_7,v_4,v_5,v_6 &\leftarrow u \\
 v_7 &\leftarrow \begin{cases}0 & T_6\ne0 \\ K_\mathrm{s}u & T_6=0\end{cases} \\
-V_{\mathrm{ss}} &\leftarrow \text{clamp}(v_7;L_\mathrm{s}^{\min},L_\mathrm{s}^{\max})
+V_{\mathrm{ss}} &= \text{clamp}(v_7;L_\mathrm{s}^{\min},L_\mathrm{s}^{\max})
 \end{aligned}
 ```
 

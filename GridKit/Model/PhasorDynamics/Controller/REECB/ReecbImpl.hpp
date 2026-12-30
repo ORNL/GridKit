@@ -28,18 +28,6 @@ namespace GridKit
       /// Logger used for REECB diagnostics.
       using Log = ::GridKit::Utilities::Logger;
 
-      template <typename scalar_type, typename index_type>
-      struct Reecb<scalar_type, index_type>::InitialPoint
-      {
-        // TODO: this should be fixed. sizing this array based on ordering of
-        //       variables seems fragile
-        std::array<RealT, static_cast<size_t>(ReecbInternalVariables::IQCMD)>
-            variables{};
-        std::array<RealT, Utilities::enum_size<ReecbExternalVariables>()>
-              signals{};
-        RealT vref{};
-      };
-
       /**
        * @brief Construct REECB from model data
        *
@@ -244,403 +232,108 @@ namespace GridKit
         return checks;
       }
 
-      /**
-       * @brief Initialize REECB from the initial current commands and feedback
-       *
-       * Preserves the system-base command states, consumes attached initialized
-       * power feedback or reconstructs unattached feedback, and constructs the
-       * remaining states and reference setpoints at a steady operating point.
-       *
-       * @pre allocate() has completed.
-       * @pre verify() reports a valid parameter and port configuration.
-       * @pre The terminal bus and current-command states are initialized.
-       *
-       * @post On failure no state, derivative, parameter, or signal storage is
-       *       modified.
-       *
-       * @return 0 on success; nonzero when allocation, configuration,
-       *         initial-value, limiter inversion, or steady-state checks fail.
-       */
       template <typename scalar_type, typename index_type>
       int Reecb<scalar_type, index_type>::initialize()
       {
-        if (!allocated_)
-        {
-          Log::error() << "Reecb: allocate must complete before initialize\n";
-          return 1;
-        }
-
-        if (!this->verifyAndLog())
-        {
-          Log::error() << "Reecb: cannot initialize with invalid configuration\n";
-          return 1;
-        }
-
-        InitialPoint point;
-        if (!buildInitialPoint(point))
+        if (!this->allocated_ || !this->verifyAndLog())
         {
           return 1;
         }
 
-        commitInitialPoint(point);
+        const ScalarT vr   = Vr();
+        const ScalarT vi   = Vi();
+        const ScalarT wb[] = {vr, vi};
+        using External     = ReecbExternalVariables;
+        ScalarT ws[Utilities::enum_size<External>()]{};
+        ws[static_cast<size_t>(External::PE)]     = pe_;
+        ws[static_cast<size_t>(External::QGEN)]   = qgen_;
+        ws[static_cast<size_t>(External::QEXT)]   = qext_;
+        ws[static_cast<size_t>(External::PFAREF)] = pfaref_;
+        ws[static_cast<size_t>(External::PREF)]   = pref_;
 
-        // For DependencyTracking::Variable, set variable numbers
-        if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
+        const RealT vt = static_cast<RealT>(std::sqrt(vr * vr + vi * vi));
+        if (!(vt > ZERO<RealT>) || !std::isfinite(vt))
+        {
+          Log::error() << "Reecb: terminal voltage must be finite and positive\n";
+          return 1;
+        }
+        const RealT vsafe = Math::max(vt, VMEAS_MINIMUM);
+        const RealT sdip  = Math::inside(vt, Vdip_, Vup_);
+        if (!Vref0_given_)
+        {
+          Vref0_ = vt;
+        }
+        const RealT verr = Math::deadband2(Vref0_ - vt, dbd1_, dbd2_);
+        const RealT iqv  = Math::clamp(kqv_ * verr, Iql1_, Iqh1_);
+
+        const RealT ipcmd = this->toComponentBase(ipcmd_);
+        const RealT iqcmd = this->toComponentBase(iqcmd_);
+        const RealT high  = pq_on_ * ipcmd + pq_off_ * iqcmd;
+        const RealT ilcap = sqrtramp(circleSquare(Imax_, high));
+        const RealT iqmax = pq_on_ * ilcap + pq_off_ * Imax_;
+        const RealT ipmax = pq_on_ * Imax_ + pq_off_ * ilcap;
+        if (ipcmd < ZERO<RealT> || ipcmd > ipmax + INITIALIZATION_TOLERANCE
+            || std::abs(iqcmd) > iqmax + INITIALIZATION_TOLERANCE)
+        {
+          Log::error() << "Reecb: commands exceed configured current capability\n";
+          return 1;
+        }
+
+        const RealT   pmeas = this->toComponentBase(pe_);
+        const RealT   qgen  = this->toComponentBase(qgen_);
+        const RealT   pref  = this->toComponentBase(pref_);
+        const RealT   pord  = std::clamp(pref, Pmin_, Pmax_);
+        const ScalarT rpord = aslew(ScalarT{(pref - pord) / Tpord_}, dPmin_, dPmax_);
+        const RealT   qref  = q_ref_on_ * (pf_on_ * pmeas * std::tan(pfaref_) + pf_off_ * this->toComponentBase(qext_));
+        const RealT   eq    = Math::clamp(qref, Qmin_, Qmax_) - qgen;
+
+        const RealT vpiq   = Math::clamp(Kqp_ * eq + xpiq_, Vmin_, Vmax_);
+        const RealT epiv   = q_pi_on_ * vpiq + v_ref_on_ * Math::clamp(qext_, Vmin_, Vmax_) - q_on_ * vt;
+        const RealT qv     = q_off_ * qref / vsafe;
+        const RealT iqbase = Math::clamp(Kvp_ * epiv + xpiv_, -iqmax, iqmax);
+        const RealT iqraw  = q_on_ * iqbase + q_off_ * qv + iqv;
+
+        using Internal = ReecbInternalVariables;
+        ScalarT y[Utilities::enum_size<Internal>()]{};
+        y[static_cast<size_t>(Internal::VMEAS)]  = vt;
+        y[static_cast<size_t>(Internal::PMEAS)]  = pmeas;
+        y[static_cast<size_t>(Internal::XPIQ)]   = xpiq_;
+        y[static_cast<size_t>(Internal::XPIV)]   = xpiv_;
+        y[static_cast<size_t>(Internal::QV)]     = qv;
+        y[static_cast<size_t>(Internal::PORD)]   = pord;
+        y[static_cast<size_t>(Internal::VT)]     = vt;
+        y[static_cast<size_t>(Internal::VSAFE)]  = vsafe;
+        y[static_cast<size_t>(Internal::SDIP)]   = sdip;
+        y[static_cast<size_t>(Internal::IQV)]    = iqv;
+        y[static_cast<size_t>(Internal::QREF)]   = qref;
+        y[static_cast<size_t>(Internal::EQ)]     = eq;
+        y[static_cast<size_t>(Internal::VPIQ)]   = vpiq;
+        y[static_cast<size_t>(Internal::EPIV)]   = epiv;
+        y[static_cast<size_t>(Internal::RPORD)]  = rpord;
+        y[static_cast<size_t>(Internal::ILCAP)]  = ilcap;
+        y[static_cast<size_t>(Internal::IQMAX)]  = iqmax;
+        y[static_cast<size_t>(Internal::IPMAX)]  = ipmax;
+        y[static_cast<size_t>(Internal::IQBASE)] = iqbase;
+        y[static_cast<size_t>(Internal::IQRAW)]  = iqraw;
+        y[static_cast<size_t>(Internal::IQCMD)]  = iqcmd_;
+        y[static_cast<size_t>(Internal::IPCMD)]  = ipcmd_;
+
+        ScalarT yp[std::size(y)]{};
+        ScalarT f[std::size(y)]{};
+        evaluateInternalResidual(y, yp, wb, ws, f);
+        if (!this->verifyInitialResidual(f))
+        {
+          return 1;
+        }
+
+        std::copy_n(y, std::size(y), y_.getData());
+        y_.setDataUpdated();
+        yp_.setToZero();
+        if constexpr (std::is_same_v<ScalarT, DependencyTracking::Variable>)
         {
           this->initializeDependencyTrackingVariableNumbers();
         }
-
         return 0;
-      }
-
-      /**
-       * @brief Construct and validate a steady initial point
-       *
-       * @param[out] point Initial point.
-       * @return true on success.
-       */
-      template <typename scalar_type, typename index_type>
-      bool Reecb<scalar_type, index_type>::buildInitialPoint(InitialPoint& point)
-      {
-        const auto VMEAS  = static_cast<size_t>(ReecbInternalVariables::VMEAS);
-        const auto PMEAS  = static_cast<size_t>(ReecbInternalVariables::PMEAS);
-        const auto XPIQ   = static_cast<size_t>(ReecbInternalVariables::XPIQ);
-        const auto XPIV   = static_cast<size_t>(ReecbInternalVariables::XPIV);
-        const auto QV     = static_cast<size_t>(ReecbInternalVariables::QV);
-        const auto PORD   = static_cast<size_t>(ReecbInternalVariables::PORD);
-        const auto VT     = static_cast<size_t>(ReecbInternalVariables::VT);
-        const auto VSAFE  = static_cast<size_t>(ReecbInternalVariables::VSAFE);
-        const auto SDIP   = static_cast<size_t>(ReecbInternalVariables::SDIP);
-        const auto IQV    = static_cast<size_t>(ReecbInternalVariables::IQV);
-        const auto QREF   = static_cast<size_t>(ReecbInternalVariables::QREF);
-        const auto EQ     = static_cast<size_t>(ReecbInternalVariables::EQ);
-        const auto VPIQ   = static_cast<size_t>(ReecbInternalVariables::VPIQ);
-        const auto EPIV   = static_cast<size_t>(ReecbInternalVariables::EPIV);
-        const auto RPORD  = static_cast<size_t>(ReecbInternalVariables::RPORD);
-        const auto ILCAP  = static_cast<size_t>(ReecbInternalVariables::ILCAP);
-        const auto IQMAX  = static_cast<size_t>(ReecbInternalVariables::IQMAX);
-        const auto IPMAX  = static_cast<size_t>(ReecbInternalVariables::IPMAX);
-        const auto IQBASE = static_cast<size_t>(ReecbInternalVariables::IQBASE);
-        const auto IQRAW  = static_cast<size_t>(ReecbInternalVariables::IQRAW);
-        const auto IQCMD  = static_cast<size_t>(ReecbInternalVariables::IQCMD);
-        const auto IPCMD  = static_cast<size_t>(ReecbInternalVariables::IPCMD);
-
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
-        const auto* y = y_.getData();
-
-        const RealT ipcmd0_system = static_cast<RealT>(y[IPCMD]);
-        const RealT iqcmd0_system = static_cast<RealT>(y[IQCMD]);
-        const RealT ipcmd0        = this->toComponentBase(ipcmd0_system);
-        const RealT iqcmd0        = this->toComponentBase(iqcmd0_system);
-        const RealT vr0           = static_cast<RealT>(Vr());
-        const RealT vi0           = static_cast<RealT>(Vi());
-        const RealT vt0           = std::sqrt(vr0 * vr0 + vi0 * vi0);
-        const RealT vmeas0        = vt0;
-        const RealT vmeas_safe0   = Math::max(vmeas0, VMEAS_MINIMUM);
-
-        RealT pe0_system   = this->toSystemBase(ipcmd0 * vmeas_safe0);
-        RealT qgen0_system = this->toSystemBase(iqcmd0 * vmeas_safe0);
-
-        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
-        {
-          pe0_system = static_cast<RealT>(pe_port.readSignal());
-        }
-        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
-        {
-          qgen0_system = static_cast<RealT>(qgen_port.readSignal());
-        }
-
-        const RealT pmeas0 = this->toComponentBase(pe0_system);
-        const RealT qgen0  = this->toComponentBase(qgen0_system);
-        RealT       vref0  = vmeas0;
-        if (Vref0_given_)
-        {
-          vref0 = Vref0_;
-        }
-
-        if (!std::isfinite(vr0) || !std::isfinite(vi0) || !std::isfinite(vt0) || !std::isfinite(vmeas_safe0)
-            || !std::isfinite(ipcmd0) || !std::isfinite(iqcmd0) || !std::isfinite(pmeas0)
-            || !std::isfinite(qgen0) || !std::isfinite(vref0))
-        {
-          Log::error() << "Reecb: initial bus, command, and feedback values must be finite\n";
-          return false;
-        }
-        if (vt0 <= ZERO<RealT>)
-        {
-          Log::error() << "Reecb: initial terminal-voltage magnitude must be positive\n";
-          return false;
-        }
-
-        if (ipcmd0 < ZERO<RealT>)
-        {
-          Log::error() << "Reecb: initial active-current command must be non-negative\n";
-          return false;
-        }
-
-        const RealT verr0 = Math::deadband2(vref0 - vmeas0, dbd1_, dbd2_);
-        const RealT iqv0  = Math::clamp(kqv_ * verr0, Iql1_, Iqh1_);
-
-        RealT high0 = std::abs(iqcmd0);
-        if (Pqflag_)
-        {
-          high0 = ipcmd0;
-        }
-        const RealT ilcap0 = sqrtramp(circleSquare(Imax_, high0));
-
-        RealT iqmax0 = Imax_;
-        RealT ipmax0 = ilcap0;
-        if (Pqflag_)
-        {
-          iqmax0 = ilcap0;
-          ipmax0 = Imax_;
-        }
-
-        RealT ipraw0 = ZERO<RealT>;
-        RealT iqraw0 = ZERO<RealT>;
-        if (!iclamp(ipcmd0, ZERO<RealT>, ipmax0, ipraw0)
-            || !iclamp(iqcmd0, -iqmax0, iqmax0, iqraw0))
-        {
-          Log::error() << "Reecb: initial current commands exceed the limits set by Imax\n";
-          return false;
-        }
-
-        const RealT iqctl0 = iqraw0 - iqv0;
-        const RealT pord0  = vmeas_safe0 * ipraw0;
-        if (pord0 < Pmin_ - INITIALIZATION_TOLERANCE || pord0 > Pmax_ + INITIALIZATION_TOLERANCE)
-        {
-          Log::error() << "Reecb: initial active-power order is outside [Pmin, Pmax]\n";
-          return false;
-        }
-        const RealT pref0_system = this->toSystemBase(pord0);
-
-        RealT qtarget0 = ZERO<RealT>;
-        if (!QFlag_)
-        {
-          qtarget0 = iqctl0 * vmeas_safe0;
-        }
-        else if (VFlag_ && !iclamp(qgen0, Qmin_, Qmax_, qtarget0))
-        {
-          Log::error() << "Reecb: initial reactive power cannot be reproduced within [Qmin, Qmax]\n";
-          return false;
-        }
-
-        RealT qref0      = ZERO<RealT>;
-        RealT qext0_port = ZERO<RealT>;
-        RealT pfaref0    = ZERO<RealT>;
-
-        if (QFlag_ && !VFlag_)
-        {
-          if (!iclamp(vmeas0, Vmin_, Vmax_, qext0_port))
-          {
-            Log::error() << "Reecb: initial terminal voltage cannot be reproduced within [Vmin, Vmax]\n";
-            return false;
-          }
-        }
-        else if (PfFlag_)
-        {
-          if (pmeas0 == ZERO<RealT> && qtarget0 != ZERO<RealT>)
-          {
-            Log::error() << "Reecb: power-factor mode cannot reproduce the reactive target at zero active power\n";
-            return false;
-          }
-          if (pmeas0 != ZERO<RealT>)
-          {
-            pfaref0 = std::atan(qtarget0 / pmeas0);
-          }
-          qref0 = pmeas0 * std::tan(pfaref0);
-          if (std::abs(qref0 - qtarget0) > std::abs(qtarget0) * INITIALIZATION_TOLERANCE)
-          {
-            Log::error() << "Reecb: power-factor angle cannot reproduce the reactive target\n";
-            return false;
-          }
-        }
-        else
-        {
-          qext0_port = this->toSystemBase(qtarget0);
-          qref0      = this->toComponentBase(qext0_port);
-        }
-
-        const RealT eq0   = Math::clamp(qref0, Qmin_, Qmax_) - qgen0;
-        RealT       xpiq0 = ZERO<RealT>;
-        if (QFlag_ && VFlag_)
-        {
-          RealT vpiq_input0 = ZERO<RealT>;
-          if (!iclamp(vmeas0, Vmin_, Vmax_, vpiq_input0))
-          {
-            Log::error() << "Reecb: initial terminal voltage cannot be reproduced within [Vmin, Vmax]\n";
-            return false;
-          }
-          xpiq0 = vpiq_input0 - Kqp_ * eq0;
-        }
-
-        const RealT vpiq0 = Math::clamp(Kqp_ * eq0 + xpiq0, Vmin_, Vmax_);
-        RealT       epiv0 = ZERO<RealT>;
-        RealT       qv0   = ZERO<RealT>;
-        RealT       xpiv0 = ZERO<RealT>;
-
-        if (QFlag_)
-        {
-          if (VFlag_)
-          {
-            epiv0 = vpiq0 - vmeas0;
-          }
-          else
-          {
-            epiv0 = Math::clamp(qext0_port, Vmin_, Vmax_) - vmeas0;
-          }
-
-          if (iqmax0 <= INITIALIZATION_TOLERANCE)
-          {
-            xpiv0 = -Kvp_ * epiv0;
-          }
-          else
-          {
-            RealT iqctl_input0 = ZERO<RealT>;
-            if (!iclamp(iqctl0, -iqmax0, iqmax0, iqctl_input0))
-            {
-              Log::error() << "Reecb: voltage-controller current cannot be reproduced by its limiter\n";
-              return false;
-            }
-            xpiv0 = iqctl_input0 - Kvp_ * epiv0;
-          }
-        }
-        else
-        {
-          qv0 = qref0 / vmeas_safe0;
-        }
-
-        const RealT sdip0  = Math::inside(vt0, Vdip_, Vup_);
-        RealT       qrate0 = ZERO<RealT>;
-        if (QFlag_ && VFlag_)
-        {
-          qrate0 = sdip0 * Math::antiwindup(Kqp_ * eq0 + xpiq0, Kqi_ * eq0, Vmin_, Vmax_);
-        }
-
-        const ScalarT vstate0{Kvp_ * epiv0 + xpiv0};
-        const ScalarT vderiv0{Kvi_ * epiv0};
-        RealT         vrate0 = ZERO<RealT>;
-        if (QFlag_)
-        {
-          vrate0 = sdip0 * static_cast<RealT>(awband(vstate0, vderiv0, ScalarT{iqmax0}));
-        }
-
-        const RealT iqbase0     = Math::clamp(Kvp_ * epiv0 + xpiv0, -iqmax0, iqmax0);
-        RealT       iqraw_check = qv0 + iqv0;
-        if (QFlag_)
-        {
-          iqraw_check = iqbase0 + iqv0;
-        }
-
-        const RealT iqcmd_check = Math::clamp(iqraw_check, -iqmax0, iqmax0);
-        const RealT ipcmd_check = Math::clamp(pord0 / vmeas_safe0, ZERO<RealT>, ipmax0);
-
-        if (!std::isfinite(ilcap0)
-            || !std::isfinite(iqmax0) || !std::isfinite(ipmax0)
-            || !std::isfinite(ipraw0) || !std::isfinite(iqraw0) || !std::isfinite(pord0)
-            || !std::isfinite(pref0_system) || !std::isfinite(qtarget0) || !std::isfinite(qref0)
-            || !std::isfinite(qext0_port) || !std::isfinite(pfaref0) || !std::isfinite(eq0)
-            || !std::isfinite(xpiq0) || !std::isfinite(epiv0) || !std::isfinite(xpiv0)
-            || !std::isfinite(qv0) || !std::isfinite(qrate0) || !std::isfinite(vrate0)
-            || !std::isfinite(iqbase0) || !std::isfinite(iqraw_check)
-            || !std::isfinite(iqcmd_check) || !std::isfinite(ipcmd_check))
-        {
-          Log::error() << "Reecb: initialization produced a nonfinite value\n";
-          return false;
-        }
-        if (std::abs(qrate0) > INITIALIZATION_TOLERANCE || std::abs(vrate0) > INITIALIZATION_TOLERANCE)
-        {
-          Log::error() << "Reecb: controller state rate is nonzero at initialization\n";
-          return false;
-        }
-        if (std::abs(iqcmd_check - iqcmd0) > INITIALIZATION_TOLERANCE
-            || std::abs(ipcmd_check - ipcmd0) > INITIALIZATION_TOLERANCE)
-        {
-          Log::error() << "Reecb: current-command limiter reconstruction is inexact\n";
-          return false;
-        }
-
-        point.variables[VMEAS]  = vmeas0;
-        point.variables[PMEAS]  = pmeas0;
-        point.variables[XPIQ]   = xpiq0;
-        point.variables[XPIV]   = xpiv0;
-        point.variables[QV]     = qv0;
-        point.variables[PORD]   = pord0;
-        point.variables[VT]     = vt0;
-        point.variables[VSAFE]  = vmeas_safe0;
-        point.variables[SDIP]   = sdip0;
-        point.variables[IQV]    = iqv0;
-        point.variables[QREF]   = qref0;
-        point.variables[EQ]     = eq0;
-        point.variables[VPIQ]   = vpiq0;
-        point.variables[EPIV]   = epiv0;
-        point.variables[RPORD]  = ZERO<RealT>;
-        point.variables[ILCAP]  = ilcap0;
-        point.variables[IQMAX]  = iqmax0;
-        point.variables[IPMAX]  = ipmax0;
-        point.variables[IQBASE] = iqbase0;
-        point.variables[IQRAW]  = iqraw_check;
-        point.signals[PE]       = pe0_system;
-        point.signals[QGEN]     = qgen0_system;
-        point.signals[QEXT]     = qext0_port;
-        point.signals[PFAREF]   = pfaref0;
-        point.signals[PREF]     = pref0_system;
-
-        point.vref = vref0;
-        return true;
-      }
-
-      /**
-       * @brief Commit a validated initial point
-       *
-       * @param[in] point Initial point.
-       */
-      template <typename scalar_type, typename index_type>
-      void Reecb<scalar_type, index_type>::commitInitialPoint(const InitialPoint& point)
-      {
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
-        auto* y = y_.getData();
-        // Preserve the owned IQCMD and IPCMD inputs.
-        for (size_t entry = 0; entry < point.variables.size(); ++entry)
-        {
-          y[entry] = static_cast<ScalarT>(point.variables[entry]);
-        }
-
-        if (!Vref0_given_)
-        {
-          Vref0_ = point.vref;
-        }
-
-        pe_set_     = static_cast<RealT>(point.signals[PE]);
-        qgen_set_   = static_cast<RealT>(point.signals[QGEN]);
-        qext_set_   = static_cast<RealT>(point.signals[QEXT]);
-        pfaref_set_ = static_cast<RealT>(point.signals[PFAREF]);
-        pref_set_   = static_cast<RealT>(point.signals[PREF]);
-
-        if (ports_.in.template get<ReecbSignalInputs::qext>())
-        {
-          ports_.in.template get<ReecbSignalInputs::qext>().writeValue(qext_set_);
-        }
-        if (ports_.in.template get<ReecbSignalInputs::pfaref>())
-        {
-          ports_.in.template get<ReecbSignalInputs::pfaref>().writeValue(pfaref_set_);
-        }
-        if (ports_.in.template get<ReecbSignalInputs::pref>())
-        {
-          ports_.in.template get<ReecbSignalInputs::pref>().writeValue(pref_set_);
-        }
-
-        y_.setDataUpdated();
-        yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
       }
 
       /**
@@ -722,7 +415,7 @@ namespace GridKit
       /**
        * @brief Evaluate the model residuals
        *
-       * Starts from latched values, refreshes attached signals,
+       * Starts from the supplied values, refreshes attached signals,
        * refreshes terminal-bus voltage, and evaluates the internal residual.
        * REECB contributes no bus residual.
        */
@@ -737,11 +430,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PE]     = pe_set_;
-        ws[QGEN]   = qgen_set_;
-        ws[QEXT]   = qext_set_;
-        ws[PFAREF] = pfaref_set_;
-        ws[PREF]   = pref_set_;
+        ws[PE]     = pe_;
+        ws[QGEN]   = qgen_;
+        ws[QEXT]   = qext_;
+        ws[PFAREF] = pfaref_;
+        ws[PREF]   = pref_;
 
         if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
         {
@@ -1095,6 +788,19 @@ namespace GridKit
         Pmin_  = reader.readReal(Params::Pmin).value_or(Pmin_);
         Imax_  = reader.readReal(Params::Imax).value_or(Imax_);
 
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "Reecb");
+
+        iqcmd_  = initial_values.readReal(InitialValue::iqcmd).value_or(iqcmd_);
+        ipcmd_  = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+        pe_     = initial_values.readReal(InitialValue::pe).value_or(pe_);
+        qgen_   = initial_values.readReal(InitialValue::qgen).value_or(qgen_);
+        qext_   = initial_values.readReal(InitialValue::qext).value_or(qext_);
+        pfaref_ = initial_values.readReal(InitialValue::pfaref).value_or(pfaref_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        xpiq_   = initial_values.readReal(InitialValue::xpiq).value_or(xpiq_);
+        xpiv_   = initial_values.readReal(InitialValue::xpiv).value_or(xpiv_);
+
         setDerivedParameters();
       }
 
@@ -1193,81 +899,6 @@ namespace GridKit
           pq_on_ = ONE<RealT>;
         }
         pq_off_ = ONE<RealT> - pq_on_;
-      }
-
-      /**
-       * @brief Evaluate log(1 - exp(-x)) accurately for positive x
-       *
-       * The small-x hyperbolic form avoids cancellation; the large-x form uses
-       * log1p. The algebraically equivalent branches agree in value and first
-       * derivative at x = log(2).
-       *
-       * @param[in] x Strictly positive argument.
-       * @return Numerically stable value of log(1 - exp(-x)).
-       * @pre `x > 0`.
-       * @warning This function contains conditional branching and as such can
-       * be used in initialization methods but not in residual evaluation.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Reecb<scalar_type, index_type>::RealT
-      Reecb<scalar_type, index_type>::logOneMinusExp(RealT x)
-      {
-        static constexpr auto log_two = std::numbers::ln2_v<RealT>;
-
-        if (x < log_two)
-        {
-          return log_two - HALF<RealT> * x + std::log(std::sinh(HALF<RealT> * x));
-        }
-        return std::log1p(-std::exp(-x));
-      }
-
-      /**
-       * @brief Recover the input that produces a requested smooth-clamp output
-       *
-       * Exact bounds use a finite offset derived from the initialization
-       * tolerance; collapsed bounds are reproduced directly.
-       *
-       * @param[in] output Requested output.
-       * @param[in] lower Lower smooth-clamp limit.
-       * @param[in] upper Upper smooth-clamp limit.
-       * @param[out] input Recovered clamp input on success.
-       * @return true when a finite admissible input was recovered.
-       * @warning This function contains conditional branching and as such can
-       * be used in initialization methods but not in residual evaluation.
-       */
-      template <typename scalar_type, typename index_type>
-      bool Reecb<scalar_type, index_type>::iclamp(RealT output, RealT lower, RealT upper, RealT& input) const
-      {
-        if (!std::isfinite(output) || !std::isfinite(lower) || !std::isfinite(upper) || lower > upper
-            || output < lower - INITIALIZATION_TOLERANCE || output > upper + INITIALIZATION_TOLERANCE)
-        {
-          return false;
-        }
-
-        output = std::clamp(output, lower, upper);
-        if (upper == lower)
-        {
-          input = lower;
-          return true;
-        }
-
-        const RealT mu     = Math::MU<RealT>;
-        const RealT offset = -std::log(std::expm1(mu * HALF<RealT> * INITIALIZATION_TOLERANCE)) / mu;
-        if (output == lower)
-        {
-          input = lower - offset;
-          return true;
-        }
-        if (output == upper)
-        {
-          input = upper + offset;
-          return true;
-        }
-
-        const RealT a = mu * (output - lower);
-        const RealT b = mu * (upper - output);
-        input         = lower + (a + logOneMinusExp(a) - logOneMinusExp(b)) / mu;
-        return std::isfinite(input);
       }
 
       /**

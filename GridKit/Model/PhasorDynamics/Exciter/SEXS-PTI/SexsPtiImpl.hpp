@@ -137,76 +137,54 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::initialize()
       {
-        ScalarT efd0{0.0};
-        auto*   y  = y_.getData();
-        auto*   yp = yp_.getData();
-
-        if (ports_.out.template get<SexsPtiSignalOutputs::efd>())
+        if (!this->allocated_ || !this->verifyAndLog())
         {
-          efd0 = y[1];
+          return 1;
         }
 
-        // Setpoint members provide the defaults for unattached signals.
-        auto read_signal = [&]<SexsPtiSignalInputs input>(const ScalarT& default_value) -> ScalarT
-        {
-          if (auto port = ports_.in.template get<input>())
-          {
-            return port.readSignal();
-          }
-          return default_value;
-        };
+        const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const ScalarT vr   = bus->Vr();
+        const ScalarT vi   = bus->Vi();
+        const ScalarT wb[] = {vr, vi};
+        using External     = SexsPtiExternalVariables;
+        ScalarT ws[Utilities::enum_size<External>()]{};
+        ws[static_cast<size_t>(External::VREF)] = vref_;
+        ws[static_cast<size_t>(External::VS)]   = vs_;
+        ws[static_cast<size_t>(External::VUEL)] = vuel_;
+        ws[static_cast<size_t>(External::VOEL)] = voel_;
 
-        const ScalarT vs   = read_signal.template operator()<SexsPtiSignalInputs::vs>(vs_set_);
-        const ScalarT vuel = read_signal.template operator()<SexsPtiSignalInputs::vuel>(vuel_set_);
-        const ScalarT voel = read_signal.template operator()<SexsPtiSignalInputs::voel>(voel_set_);
+        uel_on_ = static_cast<RealT>(ports_.in.template get<SexsPtiSignalInputs::vuel>().connected() || vuel_ != ZERO<RealT>);
+        oel_on_ = static_cast<RealT>(ports_.in.template get<SexsPtiSignalInputs::voel>().connected() || voel_ != ZERO<RealT>);
 
-        uel_on_ = ZERO<RealT>;
-        if (ports_.in.template get<SexsPtiSignalInputs::vuel>())
+        const ScalarT ec  = std::sqrt(vr * vr + vi * vi);
+        const ScalarT vtr = vref_ + vs_ + vuel_ + voel_ - ec;
+
+        if (efd_ < Efdmin_ || efd_ > Efdmax_)
         {
-          uel_on_ = ONE<RealT>;
+          Log::error() << "SexsPti: field voltage outside [Efdmin, Efdmax]\n";
+          return 1;
+        }
+        using Internal = SexsPtiInternalVariables;
+        ScalarT y[Utilities::enum_size<Internal>()]{};
+        y[static_cast<size_t>(Internal::XLL)] = vtr;
+        y[static_cast<size_t>(Internal::EFD)] = efd_;
+        y[static_cast<size_t>(Internal::VTR)] = vtr;
+
+        ScalarT yp[std::size(y)]{};
+        ScalarT f[std::size(y)]{};
+        evaluateInternalResidual(y, yp, wb, ws, f);
+        if (!this->verifyInitialResidual(f))
+        {
+          return 1;
         }
 
-        oel_on_ = ZERO<RealT>;
-        if (ports_.in.template get<SexsPtiSignalInputs::voel>())
-        {
-          oel_on_ = ONE<RealT>;
-        }
-
-        auto    bus   = bus_ports_.template get<ModelDataT::Buses::bus>();
-        ScalarT vreal = bus->Vr();
-        ScalarT vimag = bus->Vi();
-        ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
-        ScalarT vtr   = efd0 / K_;
-        ScalarT vref  = Ec + vtr - vs - uel_on_ * vuel - oel_on_ * voel;
-
-        y[0] = vtr;
-        y[1] = efd0;
-        y[2] = vtr;
-
-        for (IdxT i = 0; i < size_; ++i)
-        {
-          yp[static_cast<size_t>(i)] = 0.0;
-        }
-
-        vref_set_ = static_cast<RealT>(vref);
-        vs_set_   = static_cast<RealT>(vs);
-        vuel_set_ = static_cast<RealT>(vuel);
-        voel_set_ = static_cast<RealT>(voel);
-
-        if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
-        {
-          vref_port.writeValue(vref_set_);
-        }
-
+        std::copy_n(y, std::size(y), y_.getData());
         y_.setDataUpdated();
-        yp_.setDataUpdated();
-
-        // For DependencyTracking::Variable, set variable numbers
-        if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
+        yp_.setToZero();
+        if constexpr (std::is_same_v<ScalarT, DependencyTracking::Variable>)
         {
           this->initializeDependencyTrackingVariableNumbers();
         }
-
         return 0;
       }
 
@@ -317,11 +295,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        // Attached signals are read live; unattached ones keep the latched value.
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
+        // Connected signals override the supplied values during simulation.
+        ws[VREF] = vref_;
+        ws[VS]   = vs_;
+        ws[VUEL] = vuel_;
+        ws[VOEL] = voel_;
 
         if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
         {
@@ -369,6 +347,15 @@ namespace GridKit
         K_      = reader.readReal(Params::K).value_or(K_);
         Efdmax_ = reader.readReal(Params::Efdmax).value_or(Efdmax_);
         Efdmin_ = reader.readReal(Params::Efdmin).value_or(Efdmin_);
+
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "SexsPti");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
       }
 
       template <typename scalar_type, typename index_type>

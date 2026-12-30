@@ -308,99 +308,38 @@ None.
 
 Symbol             | Units  | JSON    | Description                      | Default
 -------------------|--------|---------|----------------------------------|--------
-$E_{\mathrm{fd}}$  | [p.u.] | `efd`   | Field voltage (machine base)     |
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`   | Field voltage (machine base)     | 0.0
 $\omega$           | [p.u.] | `speed` | Machine speed deviation          | 0.0
 $V_S$              | [p.u.] | `vs`    | Stabilizer voltage               | 0.0
 $V_{\mathrm{uel}}$ | [p.u.] | `vuel`  | Under-excitation limiter voltage | 0.0
-$V_{\mathrm{ref}}$ | [p.u.] | `vref`  | Voltage reference                |
-
-### Input Initialization
-
-```math
-\begin{aligned}
-  V_r, V_i
-    &\leftarrow \text{terminal-bus voltage} \\
-  E_{\mathrm{fd}}
-    &\leftarrow \text{machine field voltage} \\
-  \omega
-    &\leftarrow \text{machine speed deviation or }0 \\
-  V_S
-    &\leftarrow \text{stabilizer signal or }0 \\
-  V_{\mathrm{uel}}
-    &\leftarrow \text{under-excitation limiter input or }0
-\end{aligned}
-```
-
-Initialization never replaces the seeded value held in $E_{\mathrm{fd}}$.
+$V_{\mathrm{ref}}$ | [p.u.] | `vref`  | Voltage reference                | 1.0
 
 ### Internal Initialization
 
-All internal derivatives initialize to zero. The UEL high-value gate uses the
-inverse smooth [ramp](../../../../CommonMath.md#ramp) $\rho^{-1}$:
+Use the supplied field voltage and speed to initialize the exciter feedback.
+The supplied reference, stabilizer and limiter voltages determine the
+lead-lag state. All derivatives start at zero.
 
 ```math
 \begin{aligned}
-  V_C
-    &\leftarrow \sqrt{V_r^2+V_i^2} \\
-  E_{\mathrm{fd}}'
-    &\leftarrow
-      \dfrac{E_{\mathrm{fd}}}{1 + s_{\mathrm{spd}}\omega} \\
-  s_e
-    &\leftarrow S_B \text{qramp}(E_{\mathrm{fd}}' - S_A) \\
-  V_{\mathrm{FE}}
-    &\leftarrow K_E^{\mathrm{eff}} E_{\mathrm{fd}}' + s_e \\
-  V_R
-    &\leftarrow V_{\mathrm{FE}} \\
-  V_{\mathrm{HV}}
-    &\leftarrow \dfrac{V_R}{K_A} \\
-  V_{\mathrm{LL}}
-    &\leftarrow
-      \begin{cases}
-        V_{\mathrm{uel}}
-          + \rho^{-1}
-            (V_{\mathrm{HV}}-V_{\mathrm{uel}})
-          & s_{\mathrm{uel}} = 0 \\
-        V_{\mathrm{HV}}
-          & s_{\mathrm{uel}} = 1
-      \end{cases} \\
-  V_F
-    &\leftarrow 0 \\
-  e_V
-    &\leftarrow V_{\mathrm{LL}} \\
-  x_{\mathrm{LL}}
-    &\leftarrow e_V
+  V_C &\leftarrow \sqrt{V_r^2+V_i^2} \\
+  E_{\mathrm{fd}}' &\leftarrow \dfrac{E_{\mathrm{fd}}}{1+s_{\mathrm{spd}}\omega} \\
+  s_e &\leftarrow S_B\,\text{qramp}(E_{\mathrm{fd}}'-S_A) \\
+  V_{\mathrm{FE}} &\leftarrow K_E^{\mathrm{eff}} E_{\mathrm{fd}}'+s_e \\
+  V_R &\leftarrow V_{\mathrm{FE}} \\
+  V_F &\leftarrow 0 \\
+  e_V &\leftarrow V_{\mathrm{ref}}+V_S+s_{\mathrm{uel}}V_{\mathrm{uel}}-V_C \\
+  x_{\mathrm{LL}},V_{\mathrm{LL}} &\leftarrow e_V \\
+  V_{\mathrm{HV}} &\leftarrow s_{\mathrm{uel}}V_{\mathrm{LL}}+
+    (1-s_{\mathrm{uel}})\text{max}(V_{\mathrm{LL}},V_{\mathrm{uel}})
 \end{aligned}
 ```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_{\mathrm{ref}}
-    &\leftarrow
-      e_V
-      + V_C
-      + V_F
-      - V_S
-      - s_{\mathrm{uel}}V_{\mathrm{uel}}
-\end{aligned}
-```
-
-ESDC1A writes the resolved voltage-control reference to an attached `vref`
-signal input. If no controller is connected, that value is used as a constant
-reference input.
 
 ### Initialization Validation
 
-Initialization rejects a non-finite or zero bus-voltage magnitude, a
-non-finite field-voltage seed, non-finite `speed`, `vs`, or `vuel` inputs, a nonpositive
-speed multiplier $1 + s_{\mathrm{spd}}\omega$, $E_{\mathrm{fd}}'<0$ while
-$s_{\mathrm{lim}}=1$, initial $V_R$ outside $[V_R^{\min},V_R^{\max}]$,
-and high-value-gate active
-starts with $s_{\mathrm{uel}} = 0$ and
-$V_{\mathrm{HV}}\le V_{\mathrm{uel}}$.
-
-A rejected initialization leaves states and signals unchanged.
+The terminal voltage magnitude and speed multiplier must be positive.
+The field voltage and regulator output must respect their configured
+limits. Automatic $K_E$ requires a nonzero $E_{\mathrm{fd}}'$.
 
 ## Monitors
 

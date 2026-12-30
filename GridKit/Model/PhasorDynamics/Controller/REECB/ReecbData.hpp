@@ -60,9 +60,9 @@ namespace GridKit
       {
         pe,     ///< \f$P_e\f$ Optional Known active-power feedback input on system base [p.u.]
         qgen,   ///< \f$Q^\mathrm{gen}\f$ Optional Known reactive-power feedback input on system base [p.u.]
-        qext,   ///< \f$Q^\mathrm{ext}\f$ Optional Unknown Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
-        pfaref, ///< \f$\phi^\mathrm{ref}\f$ Optional Unknown power-factor angle-reference input [rad]
-        pref,   ///< \f$P^\mathrm{ref}\f$ Optional Unknown active-power reference input on system base [p.u.]
+        qext,   ///< \f$Q^\mathrm{ext}\f$ Optional Known Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
+        pfaref, ///< \f$\phi^\mathrm{ref}\f$ Optional Known power-factor angle-reference input [rad]
+        pref,   ///< \f$P^\mathrm{ref}\f$ Optional Known active-power reference input on system base [p.u.]
       };
 
       /// Signal outputs for the REECB electrical-control model.
@@ -91,6 +91,8 @@ namespace GridKit
         qext,
         pfaref,
         pref,
+        xpiq, ///< Reactive-power PI integrator state [p.u.]
+        xpiv, ///< Voltage PI integrator state [p.u.]
       };
 
       /**
@@ -184,6 +186,8 @@ namespace GridKit
               {ReecbInitialValues::qext, "p.u.", "System-base reactive-power reference or terminal-voltage reference in direct-voltage mode"},
               {ReecbInitialValues::pfaref, "rad", "Power-factor angle reference"},
               {ReecbInitialValues::pref, "p.u.", "Active-power reference on system base"},
+              {ReecbInitialValues::xpiq, "p.u.", "Reactive-power PI integrator state"},
+              {ReecbInitialValues::xpiv, "p.u.", "Voltage PI integrator state"},
           }},
       };
 

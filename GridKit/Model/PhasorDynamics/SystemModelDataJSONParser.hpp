@@ -153,6 +153,7 @@ namespace GridKit
 
       for (auto& data : list)
       {
+        data.initial_values.clear();
         if (devices.contains(data.disambiguation_string))
         {
           for (const auto& entry : devices.at(data.disambiguation_string).items())

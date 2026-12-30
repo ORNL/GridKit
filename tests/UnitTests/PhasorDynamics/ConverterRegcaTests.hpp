@@ -119,13 +119,18 @@ namespace GridKit
         TestStatus success = true;
 
         // A 50 MVA converter on the 100 MVA system base at a (0.8, 0.6)
-        // terminal. The command values are sentinels; initialize() must
-        // publish the resolved steady-state commands over them.
+        // terminal. Initialization must leave the command inputs untouched.
         auto data                    = makeData();
         data.parameters[Params::mva] = 50.0;
 
-        data.initial_values[Data::InitialValues::ir] = 0.26;
-        data.initial_values[Data::InitialValues::ii] = 0.32;
+        data.initial_values = {
+            {IV::ir, 0.26},
+            {IV::ii, 0.32},
+            {IV::ipcmd, 0.4},
+            {IV::iqcmd, -0.1},
+            {IV::pbranch, 0.4},
+            {IV::qbranch, -0.1},
+        };
 
         Fixture<ScalarT> fixture(data, 0.8, 0.6);
         fixture.attachIpcmd(-1.0);
@@ -135,8 +140,12 @@ namespace GridKit
         Signals::SignalConnector<ScalarT, IdxT> pbranch_node;
         fixture.regca.getPorts().out.template get<Data::SignalOutputs::pbranch>().connect(&pbranch_node);
 
-        success *= fixture.initialize();
-        success *= (fixture.evaluate() == 0);
+        success       *= fixture.initialize();
+        success       *= (fixture.ipcmd == -1.0);
+        success       *= (fixture.iqcmd == 1.0);
+        fixture.ipcmd  = 0.4;
+        fixture.iqcmd  = -0.1;
+        success       *= (fixture.evaluate() == 0);
 
         // P, Q and branch currents remain on system base; current-command
         // signals convert the 50 MVA component-base states back to system base.
@@ -149,8 +158,8 @@ namespace GridKit
         success       *= scalarMatches(y[index(Vars::PBR)], 0.4, "PBR");
         success       *= scalarMatches(y[index(Vars::QBR)], -0.1, "QBR");
 
-        success *= scalarMatches(fixture.ipcmd, 0.5 * y[index(Vars::IP)], "published ipcmd base conversion");
-        success *= scalarMatches(fixture.iqcmd, 0.5 * y[index(Vars::IQ)], "published iqcmd base conversion");
+        success *= scalarMatches(fixture.ipcmd, 0.5 * y[index(Vars::IP)], "ipcmd base conversion");
+        success *= scalarMatches(fixture.iqcmd, 0.5 * y[index(Vars::IQ)], "iqcmd base conversion");
         success *= scalarMatches(pbranch_node.read(), 0.4, "pbranch signal");
 
         // The accumulated bus injection is the system-base branch current.
@@ -159,12 +168,19 @@ namespace GridKit
 
         success *= allResidualsZero(fixture.regca);
 
-        // Without attached ports the commands latch the initial P and Q.
+        // Unattached commands retain their supplied values.
         // Displace the current states by different amounts; the latched
         // commands pull both back at the interior first-order rates.
         auto latch_data = makeDynamicData();
 
-        latch_data.initial_values[Data::InitialValues::ii] = -0.2;
+        latch_data.initial_values = {
+            {IV::ir, 0.6},
+            {IV::ii, -0.2},
+            {IV::ipcmd, 0.6},
+            {IV::iqcmd, 0.2},
+            {IV::pbranch, 0.6},
+            {IV::qbranch, 0.2},
+        };
 
         Fixture<ScalarT> latched(latch_data);
         success *= latched.initialize();
@@ -231,7 +247,7 @@ namespace GridKit
           data.parameters[Params::IL1] = 0.2;
           data.parameters[Params::VL1] = 1.05;
 
-          data.initial_values[Data::InitialValues::ir] = 0.6;
+          data.initial_values = {{IV::ir, 0.6}, {IV::ipcmd, 0.6}, {IV::pbranch, 0.6}};
 
           Fixture<ScalarT> fixture(data);
           success *= fixture.prepare();
@@ -247,8 +263,16 @@ namespace GridKit
         {
           auto data = makeData();
 
-          data.initial_values[Data::InitialValues::ir] = 0.2 / kVa1;
-          data.initial_values[Data::InitialValues::ii] = -0.1 / kVa1;
+          // At VA1 the upper ramp contributes ln(2)/MU.
+          const RealT gain    = 1.0 - std::numbers::ln2_v<RealT> / (Math::MU<RealT> * (kVa1 - kVa0));
+          data.initial_values = {
+              {IV::ir, 0.25 * gain},
+              {IV::ii, -0.1 / kVa1},
+              {IV::ipcmd, 0.25},
+              {IV::iqcmd, 0.1 / kVa1},
+              {IV::pbranch, 0.2 * gain},
+              {IV::qbranch, 0.1},
+          };
 
           Fixture<ScalarT> fixture(data, kVa1);
           success *= fixture.initialize();
@@ -256,7 +280,7 @@ namespace GridKit
           success *= allResidualsZero(fixture.regca);
 
           const auto* y  = fixture.regca.y().getData();
-          success       *= scalarMatches(y[index(Vars::PBR)], 0.2, "PBR at the LVACM upper breakpoint");
+          success       *= scalarMatches(y[index(Vars::PBR)], 0.2 * gain, "PBR at the LVACM upper breakpoint");
           success       *= scalarMatches(y[index(Vars::QBR)], 0.1, "QBR at the LVACM upper breakpoint");
         }
 
@@ -265,9 +289,10 @@ namespace GridKit
         {
           auto data                    = makeData();
           data.parameters[Params::IL1] = 1.0;
+          data.parameters[Params::VA0] = 0.4;
           data.parameters[Params::VA1] = 0.5;
 
-          data.initial_values[Data::InitialValues::ir] = 0.25 / vm;
+          data.initial_values = {{IV::ir, 0.25 / vm}, {IV::ipcmd, 0.25 / vm}, {IV::pbranch, 0.25}};
 
           Fixture<ScalarT> fixture(data, vm);
           success *= fixture.initialize();
@@ -290,7 +315,7 @@ namespace GridKit
           auto        data             = makeData();
           data.parameters[Params::IL1] = il1;
 
-          data.initial_values[Data::InitialValues::ir] = 1.3;
+          data.initial_values = {{IV::ir, 1.3}, {IV::ipcmd, 1.3}, {IV::pbranch, 1.3}};
 
           Fixture<ScalarT> fixture(data);
           success *= fixture.initialize();
@@ -312,9 +337,10 @@ namespace GridKit
           auto data                    = makeData();
           data.parameters[Params::sL]  = false;
           data.parameters[Params::IL1] = 0.2;
+          data.parameters[Params::VA0] = 0.4;
           data.parameters[Params::VA1] = 0.5;
 
-          data.initial_values[Data::InitialValues::ir] = 0.25 / vm;
+          data.initial_values = {{IV::ir, 0.25 / vm}, {IV::ipcmd, 0.25 / vm}, {IV::pbranch, 0.25}};
 
           Fixture<ScalarT> fixture(data, vm);
           success *= fixture.initialize();
@@ -343,11 +369,6 @@ namespace GridKit
         fixture.attachIpcmd(kStateIp);
         fixture.attachIqcmd(kStateIqcmd);
         success *= fixture.initialize();
-
-        // initialize() published steady-state commands over the attached
-        // values; restore the commands used by the residual state.
-        fixture.ipcmd = kStateIp;
-        fixture.iqcmd = kStateIqcmd;
 
         setResidualState(fixture.regca);
         success *= (fixture.evaluate() == 0);
@@ -462,9 +483,7 @@ namespace GridKit
           fixture.attachIpcmd(test_case.command);
           success *= fixture.initialize();
 
-          // initialize() publishes the steady-state command; restore the
-          // driven value before evaluating the limiter behavior.
-          fixture.ipcmd = test_case.command;
+          success *= (fixture.ipcmd == test_case.command);
 
           auto* y            = fixture.regca.y().getData();
           y[index(Vars::IP)] = 0.6;
@@ -557,7 +576,7 @@ namespace GridKit
           auto data = makeDynamicData();
 
           // The bus is at 1 + j0, where the terminal current is P - jQ.
-          data.initial_values[Data::InitialValues::ii] = -test_case.q;
+          data.initial_values = {{IV::ii, -test_case.q}, {IV::iqcmd, test_case.q}, {IV::qbranch, test_case.q}};
 
           Fixture<ScalarT> fixture(data);
           fixture.attachIqcmd(test_case.q);
@@ -585,7 +604,9 @@ namespace GridKit
 
           auto data = makeData();
 
-          data.initial_values[Data::InitialValues::ii] = -0.1 / terminal_voltage;
+          data.initial_values[IV::qbranch] = 0.1;
+          data.initial_values[IV::ii]      = -0.1 / terminal_voltage;
+          data.initial_values[IV::iqcmd]   = 0.1 / terminal_voltage + hvrcmTransition();
 
           Fixture<ScalarT> fixture(data, terminal_voltage);
           success *= fixture.initialize();
@@ -605,8 +626,9 @@ namespace GridKit
         {
           for (const RealT gain : {-0.5, 0.0, 0.5})
           {
-            auto data                    = makeData();
-            data.parameters[Params::Khv] = gain;
+            auto data                      = makeData();
+            data.parameters[Params::Khv]   = gain;
+            data.initial_values[IV::iqcmd] = hvrcmTransition();
 
             Fixture<ScalarT> fixture(data, kHvrcmVoltageLimit - hvrcmTransition());
             success *= fixture.initialize();
@@ -725,6 +747,7 @@ namespace GridKit
       using Vars   = PhasorDynamics::Converter::RegcaInternalVariables;
       using Data   = PhasorDynamics::Converter::RegcaData<RealT, IdxT>;
       using Ext    = typename Data::SignalInputs;
+      using IV     = typename Data::InitialValues;
 
       /// Owns a terminal bus, the model under test, and its two command
       /// signals. Copying would dangle the bus pointer regca holds, so the
@@ -822,7 +845,8 @@ namespace GridKit
       static constexpr RealT kStateIpcmd = 0.9;
       static constexpr RealT kStateIqcmd = 0.1;
 
-      static constexpr RealT kVa1 = 0.9;
+      static constexpr RealT kVa0 = 0.5;
+      static constexpr RealT kVa1 = 0.8;
 
       /// Vhvmax in makeData() and in makeDynamicData().
       static constexpr RealT kHvrcmVoltageLimit        = 1.2;
@@ -862,7 +886,7 @@ namespace GridKit
         data.parameters[Params::IL1]    = 1.1;
         data.parameters[Params::VL0]    = 0.4;
         data.parameters[Params::VL1]    = 0.9;
-        data.parameters[Params::VA0]    = 0.4;
+        data.parameters[Params::VA0]    = kVa0;
         data.parameters[Params::VA1]    = kVa1;
         data.parameters[Params::Vhvmax] = kHvrcmVoltageLimit;
 
@@ -881,8 +905,6 @@ namespace GridKit
         data.parameters[Params::Rpmax]  = 0.7;
         data.parameters[Params::Vhvmax] = kDynamicHvrcmVoltageLimit;
 
-        data.initial_values[Data::InitialValues::ir] = 0.6;
-        data.initial_values[Data::InitialValues::ii] = 0.2;
         return data;
       }
 
@@ -895,7 +917,6 @@ namespace GridKit
         auto data                    = makeDynamicData();
         data.parameters[Params::mva] = 50.0;
 
-        data.initial_values[Data::InitialValues::ir] = 0.0;
         return data;
       }
 #endif

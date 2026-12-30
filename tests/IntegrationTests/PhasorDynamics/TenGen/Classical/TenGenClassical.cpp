@@ -28,7 +28,7 @@ using real_type   = double;
 using index_type  = size_t;
 
 /// Machine data shared by the example generators
-GridKit::PhasorDynamics::GenClassicalData<real_type, index_type> genData(real_type ir, real_type ii)
+GridKit::PhasorDynamics::GenClassicalData<real_type, index_type> genData(real_type ir, real_type ii, real_type efd)
 {
   using Parameter    = GridKit::PhasorDynamics::GenClassicalParameters;
   using InitialValue = GridKit::PhasorDynamics::GenClassicalInitialValues;
@@ -39,8 +39,10 @@ GridKit::PhasorDynamics::GenClassicalData<real_type, index_type> genData(real_ty
   data.parameters[Parameter::Ra]  = 0.0;
   data.parameters[Parameter::Xdp] = 0.2;
 
-  data.initial_values[InitialValue::ir] = ir;
-  data.initial_values[InitialValue::ii] = ii;
+  data.initial_values[InitialValue::ir]    = ir;
+  data.initial_values[InitialValue::ii]    = ii;
+  data.initial_values[InitialValue::pmech] = 0.5;
+  data.initial_values[InitialValue::efd]   = efd;
 
   return data;
 }
@@ -130,31 +132,31 @@ int main()
   branch910.getBusPorts().template get<BranchBuses::bus2>().connect(&bus10);
 
   // Terminal currents on system base for 0.5 p.u. active power at each machine
-  GenClassical<scalar_type, index_type> gen2(genData(0.49976484171804864, 0.01595770384341209));
+  GenClassical<scalar_type, index_type> gen2(genData(0.4997648417, 0.0159577038, 1.0041077521));
   gen2.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus2);
 
-  GenClassical<scalar_type, index_type> gen3(genData(0.49842809144947964, 0.04690261553435533));
+  GenClassical<scalar_type, index_type> gen3(genData(0.4984280914, 0.0469026155, 0.9999909843));
   gen3.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus3);
 
-  GenClassical<scalar_type, index_type> gen4(genData(0.49637293341526384, 0.07414234980340456));
+  GenClassical<scalar_type, index_type> gen4(genData(0.4963729334, 0.0741423498, 0.9963518932));
   gen4.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus4);
 
-  GenClassical<scalar_type, index_type> gen5(genData(0.48050217973938014, 0.27136614463973363));
+  GenClassical<scalar_type, index_type> gen5(genData(0.4805021797, 0.2713661446, 0.9585307179));
   gen5.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus5);
 
-  GenClassical<scalar_type, index_type> gen6(genData(0.6989409828571332, -0.5001830610407554));
+  GenClassical<scalar_type, index_type> gen6(genData(0.6989409829, -0.500183061, 1.1441926497));
   gen6.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus6);
 
-  GenClassical<scalar_type, index_type> gen7(genData(0.44384521361879553, 0.24478701922449295));
+  GenClassical<scalar_type, index_type> gen7(genData(0.4438452136, 0.2447870192, 0.9884350957));
   gen7.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus7);
 
-  GenClassical<scalar_type, index_type> gen8(genData(0.43918699713024795, 0.25581010462320447));
+  GenClassical<scalar_type, index_type> gen8(genData(0.4391869971, 0.2558101046, 0.986832572));
   gen8.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus8);
 
-  GenClassical<scalar_type, index_type> gen9(genData(0.43599373572516564, 0.2631455781532484));
+  GenClassical<scalar_type, index_type> gen9(genData(0.4359937357, 0.2631455782, 0.9857606187));
   gen9.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus9);
 
-  GenClassical<scalar_type, index_type> gen10(genData(0.43437070180553167, 0.2668091643678834));
+  GenClassical<scalar_type, index_type> gen10(genData(0.4343707018, 0.2668091644, 0.9852235652));
   gen10.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus10);
 
   /* Connect everything together */

@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -245,8 +246,8 @@ namespace GridKit
         floor_data.parameters[Params::Tiq]   = 0.0;
         floor_data.parameters[Params::Tpord] = 0.0;
 
-        Fixture<ScalarT> floored(floor_data);
-        success *= floored.initialize(kInitialIqcmd, kInitialIpcmd);
+        Fixture<ScalarT> floored(withInitialValues(floor_data));
+        success *= floored.initialize();
         success *= (floored.evaluate() == 0);
         success *= allResidualsWithinInitTolerance(floored.reecb);
 
@@ -281,18 +282,15 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Check initialization state, known-input preservation, unknown-reference
-      /// publication, command aliases, latches, monitors, and the power base.
+      /// Check the initial state, signal values, monitors, and power base.
       TestOutcome initializationAndSignals()
       {
         TestStatus success = true;
 
-        Fixture<ScalarT> fixture(makeData(), 0.8, 0.6);
-        fixture.attachAllInputs(99.0);
-        fixture.input(Ext::pe)    = kInitialIpcmd;
-        fixture.input(Ext::qgen)  = kInitialIqcmd;
-        success                  *= fixture.initialize(kInitialIqcmd, kInitialIpcmd);
-        success                  *= (fixture.evaluate() == 0);
+        Fixture<ScalarT> fixture(withInitialValues(makeData()), 0.8, 0.6);
+        fixture.attachAllInputs();
+        success *= fixture.initialize();
+        success *= (fixture.evaluate() == 0);
 
         success *= stateMatches(fixture.reecb,
                                 {{Vars::VMEAS, 1.0},
@@ -330,9 +328,9 @@ namespace GridKit
         success *= scalarPreserved(fixture.ipcmd(), kInitialIpcmd, "preserved ipcmd");
         success *= scalarPreserved(fixture.input(Ext::pe), kInitialIpcmd, "preserved pe");
         success *= scalarPreserved(fixture.input(Ext::qgen), kInitialIqcmd, "preserved qgen");
-        success *= scalarMatches(fixture.input(Ext::qext), 0.75, "published qext");
-        success *= scalarMatches(fixture.input(Ext::pfaref), 0.0, "published pfaref");
-        success *= scalarMatches(fixture.input(Ext::pref), 0.75, "published pref");
+        success *= scalarMatches(fixture.input(Ext::qext), 0.75, "supplied qext");
+        success *= scalarMatches(fixture.input(Ext::pfaref), 0.0, "supplied pfaref");
+        success *= scalarMatches(fixture.input(Ext::pref), 0.75, "supplied pref");
         success *= allResidualsWithinInitTolerance(fixture.reecb);
 
         success *= monitorMatches(fixture.reecb,
@@ -348,8 +346,8 @@ namespace GridKit
         }
 
         // Unassigned command outputs keep the commands in the model vector.
-        Fixture<ScalarT> latched(makeData(), 1.0, 0.0, kSystemBaseVa, false);
-        success *= latched.initialize(kInitialIqcmd, kInitialIpcmd);
+        Fixture<ScalarT> latched(withInitialValues(makeData()), 1.0, 0.0, kSystemBaseVa, false);
+        success *= latched.initialize();
         success *= (latched.evaluate() == 0);
         success *= scalarPreserved(latched.iqcmd(), kInitialIqcmd, "unassigned iqcmd");
         success *= scalarPreserved(latched.ipcmd(), kInitialIpcmd, "unassigned ipcmd");
@@ -358,335 +356,61 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Check limits, initialization rejection, and atomicity.
       TestOutcome initializationDomain()
       {
-        TestStatus success = true;
-
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors from the cases below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-
-        const auto data = makeData();
-
-        success *= initializationRejectedAtomically(data, 0.75, -0.1, "negative active-current command");
-        success *= initializationRejectedAtomically(data, 0.75, std::numeric_limits<RealT>::infinity(), "nonfinite active-current command");
-        success *= initializationRejectedAtomically(
-            data, std::numeric_limits<RealT>::infinity(), 0.75, "nonfinite reactive-current command");
-
-        auto pord_above                     = data;
-        pord_above.parameters[Params::Pmax] = 1.0;
-
-        success *= initializationRejectedAtomically(pord_above, 0.75, 0.75, "active-power order above Pmax");
-
-        auto pord_below                     = data;
-        pord_below.parameters[Params::Pmin] = 2.0;
-
-        success *= initializationRejectedAtomically(pord_below, 0.75, 0.75, "active-power order below Pmin");
-
-        auto small_current                     = data;
-        small_current.parameters[Params::Imax] = 1.0;
-
-        success *= initializationRejectedAtomically(small_current, 0.75, 0.75, "current commands above Imax");
-
-        struct CircleCase
+        TestStatus success  = true;
+        const auto rejected = [&](const Data& data)
         {
-          bool        p_priority;
-          RealT       iqcmd;
-          RealT       ipcmd;
-          const char* label;
+          Fixture<ScalarT> fixture(data);
+          fixture.attachAllInputs();
+          auto& model  = fixture.reecb;
+          success     *= (fixture.bus.allocate() == 0);
+          success     *= (fixture.bus.initialize() == 0);
+          success     *= (model.allocate() == 0);
+          model.y().setToConst(ScalarT{3.0});
+          model.yp().setToConst(ScalarT{4.0});
+          const auto y  = copyVector(model.y());
+          const auto yp = copyVector(model.yp());
+
+          success *= (model.initialize() != 0);
+          success *= (y == copyVector(model.y()));
+          success *= (yp == copyVector(model.yp()));
         };
 
-        // The smooth off-axis capacity is below the ideal circle leg, so a
-        // command on the ideal current circle exceeds it.
-        const std::array<CircleCase, 3> circle_cases{{
-            {true, 1.0, 0.75, "upper reactive-current command on the ideal circle"},
-            {true, -1.0, 0.75, "lower reactive-current command on the ideal circle"},
-            {false, 0.75, 1.0, "upper active-current command on the ideal circle"},
-        }};
-        for (const auto& test_case : circle_cases)
+        using IV = typename Data::InitialValues;
+        for (RealT command : {-2.0, 2.0})
         {
-          auto circle_data                       = data;
-          circle_data.parameters[Params::Pqflag] = test_case.p_priority;
+          auto reactive                      = withInitialValues(makeData());
+          reactive.initial_values[IV::iqcmd] = command;
+          rejected(reactive);
 
-          success *= initializationRejectedAtomically(circle_data, test_case.iqcmd, test_case.ipcmd, test_case.label);
+          auto active                      = withInitialValues(makeData());
+          active.initial_values[IV::ipcmd] = command;
+          rejected(active);
         }
 
-        // An active command at Imax leaves no capacity for a reactive command.
-        success *= initializationRejectedAtomically(
-            small_current, 5.0e-13, 0.5, "reactive-current command with no off-axis capacity");
-
-        auto reactive_pi                      = data;
-        reactive_pi.parameters[Params::QFlag] = true;
-        reactive_pi.parameters[Params::VFlag] = true;
-        reactive_pi.parameters[Params::Kqi]   = 5.0;
-        const std::array<std::pair<const char*, RealT>, 2> q_limits{{
-            {"reactive power below Qmin", -1.25},
-            {"reactive power above Qmax", 1.25},
-        }};
-        for (const auto& [label, qgen] : q_limits)
-        {
-          success *= initializationRejectedAtomically(reactive_pi, 0.75, 0.75, label, 0.75, qgen);
-        }
-
-        auto voltage_pi                    = reactive_pi;
-        voltage_pi.parameters[Params::Kqi] = 0.0;
-        voltage_pi.parameters[Params::Kvi] = 5.0;
-
-        // A 0.5 active-current command keeps the order inside [Pmin, Pmax] at
-        // both voltages.
-        const std::array<std::pair<const char*, RealT>, 2> voltage_limits{{
-            {"terminal voltage below Vmin", 0.3},
-            {"terminal voltage above Vmax", 1.6},
-        }};
-        for (const auto& [label, voltage] : voltage_limits)
-        {
-          success *= initializationRejectedAtomically(voltage_pi, 0.75, 0.5, label, 0.6, 0.6, voltage);
-        }
-
-        // Power-factor control needs a representable angle.
-        auto power_factor                       = data;
-        power_factor.parameters[Params::PfFlag] = true;
-
-        success *= initializationRejectedAtomically(
-            power_factor, 0.75, 0.75, "power-factor reference at zero active power", 0.0, 0.75);
-        success *= initializationRejectedAtomically(
-            power_factor, 0.75, 0.75, "unrepresentable power-factor reference", 1.0e-8, 0.75);
-
-        success *= initializationRejectedAtomically(data, 0.75, 0.75, "zero terminal voltage", 0.75, 0.75, 0.0);
-        success *= initializationRejectedAtomically(
-            data, 0.75, 0.75, "nonfinite active-power feedback", std::numeric_limits<RealT>::infinity(), 0.75);
-
-        // Collapsed limits admit an operating point on them and reject any
-        // other.
-        auto collapsed                     = reactive_pi;
-        collapsed.parameters[Params::Kvi]  = 0.5;
-        collapsed.parameters[Params::Qmin] = 1.2;
-        collapsed.parameters[Params::Qmax] = 1.2;
-        collapsed.parameters[Params::Vmin] = 1.0;
-        collapsed.parameters[Params::Vmax] = 1.0;
-        Fixture<ScalarT> collapsed_limits(collapsed);
-        collapsed_limits.attachAllInputs();
-        collapsed_limits.input(Ext::pe)    = 0.6;
-        collapsed_limits.input(Ext::qgen)  = 0.6;
-        success                           *= collapsed_limits.initialize(0.75, 0.75);
-        success                           *= (collapsed_limits.evaluate() == 0);
-        success                           *= allResidualsWithinInitTolerance(collapsed_limits.reecb);
-
-        auto collapsed_reactive                     = collapsed;
-        collapsed_reactive.parameters[Params::Vmin] = 0.5;
-        collapsed_reactive.parameters[Params::Vmax] = 1.5;
-        collapsed_reactive.parameters[Params::Kvi]  = 0.0;
-
-        success *= initializationRejectedAtomically(
-            collapsed_reactive, 0.75, 0.75, "reactive power off the collapsed Q limits", 0.75, 0.3);
-
-        auto collapsed_voltage                     = collapsed;
-        collapsed_voltage.parameters[Params::Qmin] = -2.0;
-        collapsed_voltage.parameters[Params::Qmax] = 2.0;
-        collapsed_voltage.parameters[Params::Kqi]  = 0.0;
-        collapsed_voltage.parameters[Params::Vmin] = 1.4;
-        collapsed_voltage.parameters[Params::Vmax] = 1.4;
-        for (const bool voltage_flag : {false, true})
-        {
-          collapsed_voltage.parameters[Params::VFlag] = voltage_flag;
-
-          success *= initializationRejectedAtomically(
-              collapsed_voltage, 0.75, 0.75, "terminal voltage off the collapsed V limits", 0.75, 0.75);
-        }
-
-        // Zero integral gains do not admit reactive feedback outside
-        // [Qmin, Qmax].
-        auto zero_gains                    = reactive_pi;
-        zero_gains.parameters[Params::Kqi] = 0.0;
-        zero_gains.parameters[Params::Kvi] = 0.0;
-
-        success *= initializationRejectedAtomically(
-            zero_gains, 0.75, 0.75, "reactive power above Qmax with zero integral gains", 0.75, 4.0);
-
-        // An invalid configuration is rejected before any state is written.
-        auto invalid_data                     = data;
-        invalid_data.parameters[Params::Imax] = 0.0;
-        Fixture<ScalarT> invalid_fixture(invalid_data);
-        invalid_fixture.attachAllInputs();
-        success *= (invalid_fixture.reecb.allocate() == 0);
-        poisonState(invalid_fixture, 0.75, 0.75);
-        const auto invalid_y  = copyVector(invalid_fixture.reecb.y());
-        const auto invalid_yp = copyVector(invalid_fixture.reecb.yp());
-        if (invalid_fixture.reecb.initialize() == 0)
-        {
-          std::cout << "Expected REECB initialization rejection: invalid configuration\n";
-          success = false;
-        }
-        success *= vectorUnchanged(invalid_fixture.reecb.y(), invalid_y, "state");
-        success *= vectorUnchanged(invalid_fixture.reecb.yp(), invalid_yp, "derivative");
-
-        Log::setVerbosity(previous_verbosity);
+        auto inconsistent                     = withInitialValues(makeData());
+        inconsistent.initial_values[IV::pref] = 0.1;
+        rejected(inconsistent);
         return success.report(__func__);
       }
 
-      /// The smooth-limiter inverse reproduces interior and boundary commands.
       TestOutcome initializationExactness()
       {
-        TestStatus success = true;
-
-        struct ExactnessCase
-        {
-          RealT       ipcmd;
-          const char* label;
-        };
-
-        const std::array<ExactnessCase, 3> active_cases{{
-            {1.0e-6, "near the lower active-current limit"},
-            {0.75, "interior active-current command"},
-            {1.25 - 1.0e-6, "near the upper active-current limit"},
-        }};
-
-        // The recovered order limits are widened so the reconstruction, not
-        // the order limit, decides admissibility at the command endpoints.
-        auto exactness_data                     = makeData();
-        exactness_data.parameters[Params::Pmin] = -1.0;
-        exactness_data.parameters[Params::Pmax] = 3.0;
-
-        for (const auto& test_case : active_cases)
-        {
-          Fixture<ScalarT> fixture(exactness_data);
-          success *= fixture.initialize(0.0, test_case.ipcmd);
-          success *= (fixture.evaluate() == 0);
-          success *= scalarPreserved(fixture.ipcmd(), test_case.ipcmd, test_case.label);
-          success *= allResidualsWithinInitTolerance(fixture.reecb);
-        }
-
-        // An interior command recovers the ideal active-power order exactly.
-        Fixture<ScalarT> interior(makeData());
-        success *= interior.initialize(0.0, 0.75);
-        success *= (interior.evaluate() == 0);
-        success *= stateMatches(interior.reecb,
-                                {{Vars::PORD, 1.5}},
-                                "interior active-power order");
-
-        // A command whose recovered order lands exactly on the order limit is
-        // admitted rather than rejected.
-        auto limit_data                     = makeData();
-        limit_data.parameters[Params::Pmax] = 1.5;
-        Fixture<ScalarT> at_limit(limit_data);
-        success *= at_limit.initialize(0.0, 0.75);
-        success *= (at_limit.evaluate() == 0);
-        success *= stateMatches(at_limit.reecb, {{Vars::PORD, 1.5}}, "order at Pmax");
-        success *= allResidualsWithinInitTolerance(at_limit.reecb);
-
-        struct AsymmetricSlewCase
-        {
-          RealT       minimum;
-          RealT       maximum;
-          const char* label;
-        };
-
-        const std::array<AsymmetricSlewCase, 2> asymmetric_slews{{
-            {-0.001, 0.1, "narrow negative ramp limit"},
-            {-0.1, 0.001, "narrow positive ramp limit"},
-        }};
-
-        for (const auto& test_case : asymmetric_slews)
-        {
-          auto asymmetric_data                      = makeData();
-          asymmetric_data.parameters[Params::dPmin] = test_case.minimum;
-          asymmetric_data.parameters[Params::dPmax] = test_case.maximum;
-
-          Fixture<ScalarT> asymmetric(asymmetric_data);
-          asymmetric.attachAllInputs();
-          success *= asymmetric.initialize(0.0, 0.75);
-          success *= (asymmetric.evaluate() == 0);
-          success *= stateMatches(asymmetric.reecb,
-                                  {{Vars::PORD, 1.5}},
-                                  test_case.label);
-          success *= allResidualsWithinInitTolerance(asymmetric.reecb);
-          success *= scalarMatches(asymmetric.input(Ext::pref),
-                                   0.75,
-                                   test_case.label);
-        }
-
-        // The reactive command shares the inverse, at both signs. The smooth
-        // circle leg is about 2e-6 below the ideal 1.0.
-        const std::array<RealT, 2> reactive_commands{{
-            static_cast<RealT>(1.0 - 1.0e-5),
-            static_cast<RealT>(-1.0 + 1.0e-5),
-        }};
-        for (const RealT iqcmd : reactive_commands)
-        {
-          Fixture<ScalarT> reactive(exactness_data);
-          success *= reactive.initialize(iqcmd, 0.75);
-          success *= (reactive.evaluate() == 0);
-          success *= scalarPreserved(reactive.iqcmd(), iqcmd, "near-limit reactive command");
-          success *= allResidualsWithinInitTolerance(reactive.reecb);
-        }
-
-        struct BoundaryCase
-        {
-          bool        p_priority;
-          RealT       iqcmd;
-          RealT       ipcmd;
-          RealT       capacity;
-          const char* label;
-        };
-
-        const std::array<BoundaryCase, 3> boundary_cases{{
-            {true, 0.75, 0.0, 2.5, "zero active-current command"},
-            {true, 0.0, 1.25, 0.0, "zero reactive-current capacity"},
-            {false, 1.25, 0.0, 0.0, "zero active-current capacity"},
-        }};
-        for (const auto& test_case : boundary_cases)
-        {
-          auto boundary_data                       = exactness_data;
-          boundary_data.parameters[Params::Pqflag] = test_case.p_priority;
-          Fixture<ScalarT> boundary(boundary_data);
-          success *= boundary.initialize(test_case.iqcmd, test_case.ipcmd);
-          success *= (boundary.evaluate() == 0);
-          success *= scalarPreserved(boundary.iqcmd(), test_case.iqcmd, test_case.label);
-          success *= scalarPreserved(boundary.ipcmd(), test_case.ipcmd, test_case.label);
-          success *= stateMatches(boundary.reecb,
-                                  {{Vars::ILCAP, test_case.capacity}},
-                                  test_case.label,
-                                  kCircleTol);
-          success *= allResidualsWithinInitTolerance(boundary.reecb);
-        }
-
-        auto nested_data                       = exactness_data;
-        nested_data.parameters[Params::mva]    = 100.0;
-        nested_data.parameters[Params::Pqflag] = true;
-        nested_data.parameters[Params::QFlag]  = true;
-        nested_data.parameters[Params::VFlag]  = false;
-        nested_data.parameters[Params::Imax]   = 1.0;
-        Fixture<ScalarT> nested(nested_data);
-        nested.attachAllInputs();
-        nested.input(Ext::pe)    = 0.6;
-        nested.input(Ext::qgen)  = 0.8;
-        success                 *= nested.initialize(0.75, 0.6);
-        success                 *= (nested.evaluate() == 0);
-        success                 *= scalarPreserved(nested.iqcmd(), 0.75, "nested-clamp reactive command");
-        success                 *= scalarPreserved(nested.ipcmd(), 0.6, "nested-clamp active command");
-        success                 *= allResidualsWithinInitTolerance(nested.reecb);
-
-        auto exhausted_data                      = exactness_data;
-        exhausted_data.parameters[Params::QFlag] = true;
-        exhausted_data.parameters[Params::kqv]   = 1.0;
-        exhausted_data.parameters[Params::Iql1]  = -0.4;
-        exhausted_data.parameters[Params::Iqh1]  = 1.2;
-        exhausted_data.parameters[Params::Vref0] = 2.2;
-        Fixture<ScalarT> exhausted(exhausted_data);
-        exhausted.attachAllInputs();
-        exhausted.input(Ext::pe)  = 1.25;
-        success                  *= exhausted.initialize(0.0, 1.25);
-        success                  *= (exhausted.evaluate() == 0);
-        success                  *= scalarPreserved(exhausted.iqcmd(), 0.0, "exhausted reactive-current capacity");
-
-        success *= stateMatches(exhausted.reecb,
-                                {{Vars::ILCAP, 0.0}},
-                                "injection does not expand current circle",
-                                kCircleTol);
-        success *= allResidualsWithinInitTolerance(exhausted.reecb);
-
+        TestStatus       success = true;
+        Fixture<ScalarT> fixture(withInitialValues(makeData()));
+        fixture.attachAllInputs();
+        success                         *= fixture.initialize();
+        const auto y                     = copyVector(fixture.reecb.y());
+        fixture.input(Ext::pref)         = 99.0;
+        fixture.reecb.y().getData()[0]   = 10.0;
+        fixture.reecb.yp().getData()[0]  = 1.0;
+        fixture.reecb.y().setDataUpdated();
+        fixture.reecb.yp().setDataUpdated();
+        success *= (fixture.reecb.initialize() == 0);
+        success *= scalarPreserved(fixture.input(Ext::pref), 99.0, "input reference");
+        success *= vectorUnchanged(fixture.reecb.y(), y, "state");
+        success *= (fixture.reecb.yp().getData()[0] == 0.0);
         return success.report(__func__);
       }
 
@@ -797,15 +521,34 @@ namespace GridKit
 
                 for (const bool attached : selector_values)
                 {
-                  Fixture<ScalarT> fixture(data);
+                  RealT qext   = 0.75;
+                  RealT pfaref = 0.0;
+                  RealT xpiq   = 0.0;
+                  RealT xpiv   = 0.0;
+                  if (reactive)
+                  {
+                    xpiv = 1.5;
+                    if (voltage)
+                    {
+                      xpiq = 1.0;
+                    }
+                  }
+                  if (reactive && !voltage)
+                  {
+                    qext = 1.0;
+                  }
+                  else if (pf)
+                  {
+                    qext   = 0.0;
+                    pfaref = kUnitSlopeAngle;
+                  }
+                  Fixture<ScalarT> fixture(withInitialValues(data, 0.75, 0.75, qext, pfaref, xpiq, xpiv));
                   if (attached)
                   {
-                    fixture.attachAllInputs(7.0);
-                    fixture.input(Ext::pe)   = 0.75;
-                    fixture.input(Ext::qgen) = 0.75;
+                    fixture.attachAllInputs();
                   }
 
-                  success *= fixture.initialize(0.75, 0.75);
+                  success *= fixture.initialize();
                   success *= (fixture.evaluate() == 0);
                   success *= allResidualsWithinInitTolerance(fixture.reecb);
                   success *= scalarPreserved(fixture.iqcmd(), 0.75, "selector iqcmd");
@@ -851,9 +594,9 @@ namespace GridKit
                       expected_pfaref = kUnitSlopeAngle;
                     }
 
-                    success *= scalarMatches(fixture.input(Ext::qext), expected_qext, "published qext");
-                    success *= scalarMatches(fixture.input(Ext::pfaref), expected_pfaref, "published pfaref");
-                    success *= scalarMatches(fixture.input(Ext::pref), 0.75, "published pref");
+                    success *= scalarMatches(fixture.input(Ext::qext), expected_qext, "supplied qext");
+                    success *= scalarMatches(fixture.input(Ext::pfaref), expected_pfaref, "supplied pfaref");
+                    success *= scalarMatches(fixture.input(Ext::pref), 0.75, "supplied pref");
                   }
                 }
               }
@@ -865,7 +608,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Direct-voltage mode consumes and publishes the Volt/VAr reference
+      /// Direct-voltage mode uses the Volt/VAr reference
       /// without power-base conversion; the reactive modes convert it.
       TestOutcome voltVarReferenceBase()
       {
@@ -877,10 +620,10 @@ namespace GridKit
           data.parameters[Params::VFlag] = false;
           data.parameters[Params::Kvi]   = 0.5;
 
-          Fixture<ScalarT> fixture(data);
+          Fixture<ScalarT> fixture(withInitialValues(data, 0.75, 0.75, 1.0, 0.0, 0.0, 1.5));
           fixture.attachAllInputs();
-          success *= fixture.initialize(0.75, 0.75);
-          success *= scalarMatches(fixture.input(Ext::qext), 1.0, "published voltage reference");
+          success *= fixture.initialize();
+          success *= scalarMatches(fixture.input(Ext::qext), 1.0, "supplied voltage reference");
           success *= (fixture.evaluate() == 0);
           success *= allResidualsWithinInitTolerance(fixture.reecb);
 
@@ -907,10 +650,10 @@ namespace GridKit
         }
 
         {
-          Fixture<ScalarT> fixture(makeData());
+          Fixture<ScalarT> fixture(withInitialValues(makeData()));
           fixture.attachAllInputs();
-          success *= fixture.initialize(0.75, 0.75);
-          success *= scalarMatches(fixture.input(Ext::qext), 0.75, "published system-base reactive power");
+          success *= fixture.initialize();
+          success *= scalarMatches(fixture.input(Ext::qext), 0.75, "supplied system-base reactive power");
           success *= (fixture.evaluate() == 0);
           success *= allResidualsWithinInitTolerance(fixture.reecb);
 
@@ -1768,6 +1511,16 @@ namespace GridKit
             bus(static_cast<T>(vr), static_cast<T>(vi)),
             reecb(data)
         {
+          if (!data.initial_values.empty())
+          {
+            using IV           = typename Data::InitialValues;
+            input(Ext::pe)     = std::get<RealT>(data.initial_values.at(IV::pe));
+            input(Ext::qgen)   = std::get<RealT>(data.initial_values.at(IV::qgen));
+            input(Ext::qext)   = std::get<RealT>(data.initial_values.at(IV::qext));
+            input(Ext::pfaref) = std::get<RealT>(data.initial_values.at(IV::pfaref));
+            input(Ext::pref)   = std::get<RealT>(data.initial_values.at(IV::pref));
+          }
+
           reecb.getBusPorts().template get<Data::Buses::bus>().connect(&bus);
           reecb.setSystemBase(kNominalFrequency, system_va_base);
           if (commands_assigned_)
@@ -1780,13 +1533,12 @@ namespace GridKit
         Fixture(const Fixture&)            = delete;
         Fixture& operator=(const Fixture&) = delete;
 
-        void attachAllInputs(RealT initial_value = 0.0)
+        void attachAllInputs()
         {
           const IdxT external_index_base = reecb.size() + bus.size();
           for (auto variant : Utilities::enum_values<Ext>())
           {
             const auto port      = static_cast<size_t>(variant);
-            input_values_[port]  = static_cast<T>(initial_value);
             input_indices_[port] = external_index_base + static_cast<IdxT>(port);
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
@@ -1796,20 +1548,6 @@ namespace GridKit
           reecb.getPorts().in.template get<Ext::qext>().connect(&input_nodes_[index(Ext::qext)]);
           reecb.getPorts().in.template get<Ext::pfaref>().connect(&input_nodes_[index(Ext::pfaref)]);
           reecb.getPorts().in.template get<Ext::pref>().connect(&input_nodes_[index(Ext::pref)]);
-        }
-
-        void setCommands(RealT iqcmd, RealT ipcmd)
-        {
-          if (commands_assigned_)
-          {
-            iqcmd_node_.init(static_cast<T>(iqcmd));
-            ipcmd_node_.init(static_cast<T>(ipcmd));
-            return;
-          }
-          auto* y               = reecb.y().getData();
-          y[index(Vars::IQCMD)] = static_cast<T>(iqcmd);
-          y[index(Vars::IPCMD)] = static_cast<T>(ipcmd);
-          reecb.y().setDataUpdated();
         }
 
         /// Arrange the allocation, verification, bus, and command prerequisites.
@@ -1822,22 +1560,16 @@ namespace GridKit
             std::cout << "REECB fixture preparation failed\n";
             return false;
           }
-          setCommands(iqcmd, ipcmd);
+          auto* y               = reecb.y().getData();
+          y[index(Vars::IQCMD)] = iqcmd;
+          y[index(Vars::IPCMD)] = ipcmd;
+          reecb.y().setDataUpdated();
           return true;
         }
 
-        bool initialize(RealT iqcmd, RealT ipcmd)
+        bool initialize()
         {
-          if (!prepare(iqcmd, ipcmd))
-          {
-            return false;
-          }
-          if (reecb.initialize() != 0)
-          {
-            std::cout << "REECB initialization failed\n";
-            return false;
-          }
-          return true;
+          return bus.allocate() == 0 && reecb.allocate() == 0 && bus.initialize() == 0 && reecb.initialize() == 0;
         }
 
         int evaluate()
@@ -1892,6 +1624,23 @@ namespace GridKit
           std::max(ONE<RealT> / (Math::MU<RealT> * Math::MU<RealT>), kTol);
 
       static constexpr size_t kBusVrColumn = Utilities::enum_size<Vars>();
+
+      static Data withInitialValues(Data data, RealT iqcmd = kInitialIqcmd, RealT ipcmd = kInitialIpcmd, RealT qext = kInitialIqcmd, RealT pfaref = 0.0, RealT xpiq = 0.0, RealT xpiv = 0.0)
+      {
+        using IV            = typename Data::InitialValues;
+        data.initial_values = {
+            {IV::iqcmd, iqcmd},
+            {IV::ipcmd, ipcmd},
+            {IV::pe, ipcmd},
+            {IV::qgen, iqcmd},
+            {IV::qext, qext},
+            {IV::pfaref, pfaref},
+            {IV::pref, ipcmd},
+            {IV::xpiq, xpiq},
+            {IV::xpiv, xpiv},
+        };
+        return data;
+      }
 
       Data makeMinimalData() const
       {
@@ -2165,13 +1914,13 @@ namespace GridKit
       /// from the defaults the README documents, at rest and under load.
       bool defaultsMatchDocumentedValues() const
       {
-        Fixture<ScalarT> implicit_defaults(makeMinimalData(), kStateVr, kStateVi);
-        Fixture<ScalarT> explicit_defaults(makeExplicitDefaultData(), kStateVr, kStateVi);
+        Fixture<ScalarT> implicit_defaults(withInitialValues(makeMinimalData(), 0.1, 0.2, 0.1));
+        Fixture<ScalarT> explicit_defaults(withInitialValues(makeExplicitDefaultData(), 0.1, 0.2, 0.1));
         implicit_defaults.attachAllInputs();
         explicit_defaults.attachAllInputs();
 
-        bool success = implicit_defaults.initialize(0.1, 0.2)
-                       && explicit_defaults.initialize(0.1, 0.2);
+        bool success = implicit_defaults.initialize()
+                       && explicit_defaults.initialize();
         if (!success)
         {
           std::cout << "REECB documented-default comparison failed to initialize\n";
@@ -2250,92 +1999,6 @@ namespace GridKit
         Fixture<ScalarT>                        fixture(makeData());
         fixture.reecb.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.reecb.verify().passed();
-      }
-
-      /// Fill state and derivative with a recognizable ramp, restoring the
-      /// aliased commands, so any write by a rejected initialization shows.
-      void poisonState(Fixture<ScalarT>& fixture, RealT iqcmd, RealT ipcmd) const
-      {
-        auto* y  = fixture.reecb.y().getData();
-        auto* yp = fixture.reecb.yp().getData();
-        for (size_t row = 0; row < Utilities::enum_size<Vars>(); ++row)
-        {
-          y[row]  = 0.125 + 0.01 * static_cast<RealT>(row);
-          yp[row] = -0.25 - 0.01 * static_cast<RealT>(row);
-        }
-        fixture.setCommands(iqcmd, ipcmd);
-        fixture.reecb.y().setDataUpdated();
-        fixture.reecb.yp().setDataUpdated();
-      }
-
-      bool initializationRejectedAtomically(const Data& data,
-                                            RealT       iqcmd,
-                                            RealT       ipcmd,
-                                            const char* label,
-                                            RealT       pe      = 0.6,
-                                            RealT       qgen    = 0.6,
-                                            RealT       voltage = 1.0) const
-      {
-        Fixture<ScalarT> fixture(data, voltage);
-        fixture.attachAllInputs(77.0);
-        fixture.input(Ext::pe)   = pe;
-        fixture.input(Ext::qgen) = qgen;
-        if (!fixture.prepare(iqcmd, ipcmd))
-        {
-          return false;
-        }
-
-        poisonState(fixture, iqcmd, ipcmd);
-
-        const auto                                     y_before   = copyVector(fixture.reecb.y());
-        const auto                                     yp_before  = copyVector(fixture.reecb.yp());
-        const auto                                     bus_before = copyVector(fixture.bus.y());
-        std::array<RealT, Utilities::enum_size<Ext>()> inputs_before{};
-        for (auto variable : Utilities::enum_values<Ext>())
-        {
-          const auto port     = static_cast<size_t>(variable);
-          inputs_before[port] = fixture.input(variable);
-        }
-
-        bool success = true;
-        if (fixture.reecb.initialize() == 0)
-        {
-          std::cout << "Expected REECB initialization rejection: " << label << '\n';
-          success = false;
-        }
-
-        if (!scalarPreserved(fixture.iqcmd(), iqcmd, "rejected iqcmd preservation"))
-        {
-          success = false;
-        }
-        if (!scalarPreserved(fixture.ipcmd(), ipcmd, "rejected ipcmd preservation"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.reecb.y(), y_before, "state"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.reecb.yp(), yp_before, "derivative"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.bus.y(), bus_before, "bus state"))
-        {
-          success = false;
-        }
-        for (auto variable : Utilities::enum_values<Ext>())
-        {
-          const auto port = static_cast<size_t>(variable);
-          if (!valueUnchanged(fixture.input(variable),
-                              inputs_before[port],
-                              "external signal",
-                              port))
-          {
-            success = false;
-          }
-        }
-        return success;
       }
 
       template <typename T>

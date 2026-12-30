@@ -125,26 +125,24 @@ None.
 
 Symbol             | Units  | JSON   | Description                      | Default
 -------------------|--------|--------|----------------------------------|--------
-$E_{\mathrm{fd}}$  | [p.u.] | `efd`  | Field voltage (machine base)     |
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`  | Field voltage (machine base)     | 0.0
 $V_S$              | [p.u.] | `vs`   | Stabilizer voltage               | 0.0
 $V_{\mathrm{uel}}$ | [p.u.] | `vuel` | Under-excitation limiter voltage | 0.0
 $V_{\mathrm{oel}}$ | [p.u.] | `voel` | Over-excitation limiter voltage  | 0.0
-$V_{\mathrm{ref}}$ | [p.u.] | `vref` | Voltage reference                |
+$V_{\mathrm{ref}}$ | [p.u.] | `vref` | Voltage reference                | 1.0
 
 ### Internal Initialization
 
-Use the machine field voltage $E_{\mathrm{fd}}$ and the stabilizer and
-limiter inputs to compute the steady-state reference.
+Use the supplied reference, stabilizer and limiter voltages and the
+terminal bus magnitude. The supplied field voltage must respect the
+configured limits and satisfy the regulator equation at zero derivatives.
 
 ```math
 \begin{aligned}
-V_{\mathrm{tr}} &\leftarrow \dfrac{E_{\mathrm{fd}}}{K} \\
-x_{\mathrm{LL}} &\leftarrow V_{\mathrm{tr}} \\
-V_{\mathrm{ref}} &\leftarrow E_C + V_{\mathrm{tr}} - V_S - V_{\mathrm{oel}} - V_{\mathrm{uel}}
+V_{\mathrm{tr}} &\leftarrow V_{\mathrm{ref}}+V_S+V_{\mathrm{oel}}+V_{\mathrm{uel}}-E_C \\
+x_{\mathrm{LL}} &\leftarrow V_{\mathrm{tr}}
 \end{aligned}
 ```
-
-All derivatives initialize to zero.
 
 ## Monitors
 

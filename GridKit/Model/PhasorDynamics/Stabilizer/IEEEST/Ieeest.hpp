@@ -151,6 +151,10 @@ namespace GridKit
 
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
+
+        // Initial values
+        RealT input_{};
+        RealT output_{};
       };
 
     } // namespace Stabilizer
