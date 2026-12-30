@@ -60,8 +60,11 @@ int main(int argc, char** argv)
   {
   }
   // A pinned, border-only part occupies its rank without charging a fictitious solve.
-  ok                   &= balance({{0, 0, 0, 0}, {2, 3, 4}}, 2) == std::vector<int>{0, 1};
-  ok                   &= balance({{0, 0, 0, 0}, {0, 0, 0, 1}}, 2) == std::vector<int>{0, 1};
+  ok &= balance({{0, 0, 0, 0}, {2, 3, 4}}, 2) == std::vector<int>{0, 1};
+  ok &= balance({{0, 0, 0, 0}, {0, 0, 0, 1}}, 2) == std::vector<int>{0, 1};
+  const std::vector<Cost> networks{{100, 100, 100, 0}, {2, 2, 2}, {4, 4, 4}};
+  ok                   &= balance(networks, 2) == std::vector<int>{0, 1, 1};
+  ok                   &= balance(networks, 3) == std::vector<int>{0, 2, 1};
   const auto ranks      = balance({{10, 8, 12, 1}, {5, 4, 6}, {5, 4, 6}}, 2);
   ok                   &= ranks == std::vector<int>{1, 0, 0};
   const auto placement  = balance({{2, 80, 2}, {2, 70, 2}, {2, 1, 50}, {2, 1, 51}}, 2);

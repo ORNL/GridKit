@@ -57,9 +57,10 @@ the same initial voltages and list them in each part's `interface_buses`.
 The first part listing a bus owns its voltage and output. Output and
 reference names include the rank, e.g. `mon.rank0.csv`.
 
-Pin a part with `rank` (from zero), or supply its measured `fill`, `bytes`
-and `solve_seconds` under `cost` for automatic assignment. Each rank reads
-only its assigned cases.
+Rank zero assigns whole parts at launch. Pin a part with `rank` (from zero).
+For automatic placement, supply `buses` and `devices` counts. An optional
+profile supplies `fill`, `bytes` and `solve_seconds` under `cost` for every
+part. Each rank reads only its assigned cases.
 
 With KLU, each rank eliminates its local parts. For large interfaces,
 ranks on the same node form a group when possible. Group leaders eliminate
@@ -118,3 +119,29 @@ No step passes the test with an algebraic variable that jumps, such as the
 voltage behind a switch that opens in front of an inductance without a
 capacitance. IDA reports the failed test. A case with delays then leaves the
 algebraic variables out of that step, any other simulation stops.
+
+## TexasTD
+
+Split the original one-record-per-line exports once in a shared run directory.
+
+```sh
+PartitionTexasTD /path/to/TexasTD.case.json /path/to/TexasTD.state.json texas
+PartitionTexasTD --verify texas/parts.json
+```
+
+The export has 5,642 distribution networks connected at 4,448 transmission
+buses. The splitter keeps each network and its transformer together. Rank
+zero owns transmission and the shared voltages. Each feeder keeps its buses,
+devices and states. Set `partition_file` to `texas/parts.json` and choose
+2 to 5,643 MPI ranks at launch.
+
+For measured placement, set `partition_costs` to `cost.json` for one run.
+Use all rank files from that run and keep the profile beside the inputs.
+
+```sh
+PartitionTexasTD --profile texas/parts.json cost.rank*.json > texas/measured.json
+PartitionTexasTD --verify texas/measured.json
+```
+
+Set `partition_file` to `texas/measured.json` and remove `partition_costs`.
+Both manifests work across rank counts.

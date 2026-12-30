@@ -24,3 +24,11 @@ if(GRIDKIT_ENABLE_MPI AND TARGET TransientSimulation)
                TIMEOUT
                30)
 endif()
+
+if(TARGET PartitionTexasTD)
+  add_test(
+    NAME EMTPartitionTest
+    COMMAND
+      ${CMAKE_COMMAND} -Dprogram=$<TARGET_FILE:PartitionTexasTD> -P
+      ${CMAKE_CURRENT_SOURCE_DIR}/PartitionTexasTD.cmake)
+endif()

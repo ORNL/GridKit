@@ -1,6 +1,6 @@
 /**
  * @file Balance.hpp
- * @brief Assign physical parts by measured KLU work and storage.
+ * @brief Assign physical parts by estimated or measured work and storage.
  */
 #pragma once
 #include <algorithm>
@@ -17,6 +17,16 @@ namespace GridKit::Parallel
   {
     double fill, bytes, solve_seconds;
     int    rank{-1};
+
+    void validate() const
+    {
+      // A pinned part entirely in the Schur border has no local KLU block.
+      if (rank >= 0 && fill == 0 && bytes == 0 && solve_seconds == 0)
+        return;
+      for (double value : {fill, bytes, solve_seconds})
+        if (!std::isfinite(value) || value <= 0)
+          throw std::invalid_argument("Partition costs must be positive and finite");
+    }
   };
 
   /// Place large parts first. Minimize the largest normalized load of a rank.
@@ -46,17 +56,10 @@ namespace GridKit::Parallel
       }
       result.push_back(part.rank);
       work.push_back({part.fill, part.bytes, part.solve_seconds});
-      // A pinned part entirely in the Schur border owns variables but no local KLU block.
-      if (part.rank >= 0 && work.back() == Load{})
-        continue;
+      part.validate();
       for (size_t j = 0; j < 3; ++j)
       {
-        auto value = work.back()[j];
-        if (!std::isfinite(value) || value <= 0)
-        {
-          throw std::invalid_argument("Partition costs must be positive and finite");
-        }
-        total[j] += value;
+        total[j] += work.back()[j];
         if (!std::isfinite(total[j]))
         {
           throw std::overflow_error("Partition cost total exceeds double range");
@@ -94,15 +97,16 @@ namespace GridKit::Parallel
     }
     std::ranges::stable_sort(order, std::greater{}, [&](size_t i)
                              { return std::ranges::max(work[i]); });
+    auto empty = loads.begin();
     for (size_t i : order)
     {
-      auto selected = std::ranges::min_element(loads,
-                                               std::less{},
-                                               [&](const Rank& rank)
-                                               {
-                                                 const auto placed = add(rank.load, work[i]);
-                                                 return std::tuple{rank.occupied, std::ranges::max(placed), std::accumulate(placed.begin(), placed.end(), 0.)};
-                                               });
+      empty                 = std::ranges::find_if_not(empty, loads.end(), &Rank::occupied);
+      const auto placedLoad = [&](const Rank& rank)
+      {
+        const auto placed = add(rank.load, work[i]);
+        return std::tuple{std::ranges::max(placed), std::accumulate(placed.begin(), placed.end(), 0.)};
+      };
+      auto selected = empty != loads.end() ? empty : std::ranges::min_element(loads, std::less{}, placedLoad);
       result[i]     = static_cast<int>(selected - loads.begin());
       *selected     = {add(selected->load, work[i]), true};
     }

@@ -9,10 +9,10 @@
 #include <set>
 #include <vector>
 
-#include <GridKit/Parallel/Balance.hpp>
 #include <GridKit/Parallel/Exchange.hpp>
 
 #include "AnalysisUtilities.hpp"
+#include "PartitionCosts.hpp"
 
 namespace GridKit::EMT
 {
@@ -59,18 +59,9 @@ namespace GridKit::EMT
     std::vector<Parallel::Cost> costs;
     for (const auto& part : parts)
     {
-      const auto pinned = part.value("rank", -1);
-      if (part.contains("cost"))
-      {
-        const auto& cost = part.at("cost");
-        costs.push_back({cost.at("fill").get<double>(), cost.at("bytes").get<double>(), cost.at("solve_seconds").get<double>(), pinned});
-      }
-      else
-      {
-        if (pinned < 0)
-          throw std::invalid_argument("An unassigned part needs measured KLU costs");
-        costs.push_back({1., 1., 1., pinned});
-      }
+      if (part.contains("cost") != parts.front().contains("cost"))
+        throw std::invalid_argument("Incomplete partition cost profile");
+      costs.push_back(partitionCost(part));
     }
     const auto                      assigned = Parallel::balance(costs, size);
     std::map<int, json>             packets;
