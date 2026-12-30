@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <limits>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -62,7 +63,8 @@ namespace GridKit::Parallel
     /// Only local entries may be used between these calls. Finish before reusing the buffers.
     void beginGather(const double* y, const double* yp);
     void finishGather();
-    void sum(double* owned);
+    /// Sum shared rows. If supplied, reduce the residual status concurrently.
+    int  sum(double* owned, std::optional<int> status = std::nullopt);
     void update(double* y, double* yp);
     void initial(const double* y, const double* yp, double* f, double* scale, double* rate, std::vector<bool>& constrained);
     void tags(std::vector<bool>& differential);

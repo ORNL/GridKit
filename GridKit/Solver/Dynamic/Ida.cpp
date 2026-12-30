@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <format>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -154,6 +155,9 @@ namespace AnalysisManager
     int Ida<ScalarT, IdxT>::configureSimulation()
     {
       int retval = 0;
+#if defined(GRIDKIT_ENABLE_MPI) && defined(GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+      jacobian_seconds_ = 0;
+#endif
 
       // Allocate solution vectors
       if (!std::in_range<sunindextype>(model_->size()) || model_->size() <= 0)
@@ -263,11 +267,20 @@ namespace AnalysisManager
 #ifdef GRIDKIT_ENABLE_MPI
       if (exchange_)
       {
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+        block_klu_ = true;
+        for (auto [local, global] : exchange_->interface())
+        {
+          interface_.push_back(GridKit::Parallel::checkedIndex<sunindextype>(local));
+        }
+        return configureLinearSolverSparse();
+#else
         linearSolver_ = SUNLinSol_SPGMR(yy_, SUN_PREC_NONE, 0, context_);
         checkAllocation(linearSolver_, "SUNLinSol_SPGMR");
         checkOutput(IDASetLinearSolver(solver_, linearSolver_, nullptr), "IDASetLinearSolver");
         checkOutput(IDASetJacTimes(solver_, distributedJacobian, distributedProduct), "IDASetJacTimes");
         return 0;
+#endif
       }
 #endif
 
@@ -328,6 +341,12 @@ namespace AnalysisManager
         checkAllocation(JacobianMat_, "BlockKlu::createMatrix");
         linearSolver_ = BlockKlu::create({rows, rows + n + 1}, {columns, columns + nnz}, matrix->getValues(), context_, {}, interface_);
         checkAllocation(linearSolver_, "BlockKlu::create");
+#ifdef GRIDKIT_ENABLE_MPI
+        if (exchange_)
+        {
+          BlockKlu::setExchange(linearSolver_, *exchange_);
+        }
+#endif
         if (measure_parts_)
         {
           BlockKlu::measure(linearSolver_);
@@ -358,7 +377,15 @@ namespace AnalysisManager
       retval = IDASetLinearSolver(solver_, linearSolver_, JacobianMat_);
       checkOutput(retval, "IDASetLinearSolver");
 
-      retval = IDASetJacFn(solver_, this->Jac);
+      auto jacobian = this->Jac;
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+      {
+        jacobian = [](RealT t, RealT cj, N_Vector y, N_Vector yp, N_Vector f, SUNMatrix, void* data, N_Vector, N_Vector, N_Vector)
+        { return distributedJacobian(t, y, yp, f, cj, data); };
+      }
+#endif
+      retval = IDASetJacFn(solver_, jacobian);
       checkOutput(retval, "IDASetJacFn");
 
       return retval;
@@ -484,6 +511,8 @@ namespace AnalysisManager
       copyVec(model_->y(), yy_);
       copyVec(model_->yp(), yp_);
       previous_stats_ = getStats();
+      if (trace_steps_)
+        GridKit::Utilities::Logger::summary() << std::format("IDA restart t={:.17g} steps={} jump={}\n", time_, previous_stats_.num_steps_, jump);
 
       RealT step = 0;
       if (!jump)
@@ -708,21 +737,34 @@ namespace AnalysisManager
       IdxT steps  = 0; // Since the last output
       while (output <= nsteps && std::abs(tf - time_) > timeTolerance(time_))
       {
-        const bool jump = history && applyArrivals();
-        if (root_ || jump)
+        const auto nextArrival = [&]()
+        {
+          auto arrival = model_->nextArrival();
+#ifdef GRIDKIT_ENABLE_MPI
+          if (exchange_)
+          {
+            arrival = exchange_->minimum(arrival);
+          }
+#endif
+          return arrival;
+        };
+        RealT      arrival = history ? nextArrival() : tf;
+        const bool due     = history && arrival <= time_ + timeTolerance(time_);
+        const bool jump    = due && applyArrivals();
+        const bool restart = root_ || jump;
+        if (restart)
         {
           resume(jump);
+        }
+        if (history && (due || restart))
+        {
+          arrival = nextArrival();
         }
 
         // IDA takes its first step from the distance to `target`, so an arrival is only a stop time
         const RealT target = history ? tf : getMonitorTime(tf, dt_monitor, output, nsteps);
         if (history)
         {
-          RealT arrival = model_->nextArrival();
-#ifdef GRIDKIT_ENABLE_MPI
-          if (exchange_)
-            arrival = exchange_->minimum(arrival);
-#endif
           setStopTime(historyStop(arrival, tf));
           if (steps++ == max_steps)
           {
@@ -740,6 +782,8 @@ namespace AnalysisManager
           checkOutput(IDASetSuppressAlg(solver_, suppress_alg_), "IDASetSuppressAlg");
         }
         checkOutput(status, "IDASolve");
+        if (trace_steps_)
+          traceStep(status, history ? arrival : std::numeric_limits<RealT>::infinity());
 
         bool interpolated = false;
         bool at_step      = false;
@@ -1233,11 +1277,9 @@ namespace AnalysisManager
       exchange.beginGather(y, rate);
       solver.model_->updateTime(t, 0.);
       const auto count  = exchange.ghosts();
-      const int  status = exchange.status(solver.view_->evaluateResidualAt({y, exchange.y_ghost.data(), count}, {rate, exchange.yp_ghost.data(), count}, {f, exchange.f_ghost.data(), count}, [&exchange]
-                                                                          { exchange.finishGather(); }));
-      if (!status)
-        exchange.sum(f);
-      return status;
+      const int  status = solver.view_->evaluateResidualAt({y, exchange.y_ghost.data(), count}, {rate, exchange.yp_ghost.data(), count}, {f, exchange.f_ghost.data(), count}, [&exchange]
+                                                          { exchange.finishGather(); });
+      return exchange.sum(f, status);
     }
 
     template <class ScalarT, typename IdxT>
@@ -1251,7 +1293,14 @@ namespace AnalysisManager
       solver.model_->updateTime(t, cj);
       const auto count  = exchange.ghosts();
       auto*      values = solver.model_->getCsrJacobian()->getValues();
-      return exchange.status(solver.view_->evaluateJacobianAt({y, exchange.y_ghost.data(), count}, {rate, exchange.yp_ghost.data(), count}, values));
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+      const double start = MPI_Wtime();
+#endif
+      const int status = solver.view_->evaluateJacobianAt({y, exchange.y_ghost.data(), count}, {rate, exchange.yp_ghost.data(), count}, values);
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+      solver.jacobian_seconds_ += MPI_Wtime() - start;
+#endif
+      return exchange.status(status);
     }
 
     template <class ScalarT, typename IdxT>
@@ -1601,6 +1650,31 @@ namespace AnalysisManager
         std::cout << ", " << yval[i];
       }
       std::cout << "},\n";
+    }
+
+    /// Local queries only. The application enables these on rank zero.
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::traceStep(int status, RealT arrival) const
+    {
+      RealT last, next;
+      int   order;
+      checkOutput(IDAGetLastStep(solver_, &last), "IDAGetLastStep");
+      checkOutput(IDAGetCurrentStep(solver_, &next), "IDAGetCurrentStep");
+      checkOutput(IDAGetLastOrder(solver_, &order), "IDAGetLastOrder");
+      const auto stats  = getStats();
+      const auto reason = status == IDA_ROOT_RETURN ? "root" : status == IDA_TSTOP_RETURN ? "stop"
+                                                                                          : "success";
+      GridKit::Utilities::Logger::summary()
+          << std::format("IDA t={:.17g} steps={} h={:.17g} next_h={:.17g} order={} arrival={:.17g} stop={:.17g} result={} errors={}\n",
+                         time_,
+                         stats.num_steps_,
+                         last,
+                         next,
+                         order,
+                         arrival,
+                         newton_solver_.stop_time,
+                         reason,
+                         stats.num_error_test_fails_);
     }
 
     /**

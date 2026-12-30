@@ -9,6 +9,15 @@
 #include <cstddef>
 #include <vector>
 
+#ifdef GRIDKIT_ENABLE_MPI
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+
+#include <GridKit/Parallel/Gather.hpp>
+#endif
+
 #include <sundials/sundials_context.h>
 #include <sundials/sundials_linearsolver.h>
 #include <sundials/sundials_matrix.h>
@@ -35,7 +44,7 @@ namespace AnalysisManager
 
       sunindextype size() const
       {
-        return static_cast<sunindextype>(rows_.size()) - 1;
+        return static_cast<sunindextype>(rows_.size() - 1);
       }
 
       std::vector<sunrealtype>& values()
@@ -116,8 +125,8 @@ namespace AnalysisManager
 
       struct Stats
       {
-        std::size_t factors{}, reused{};
-        double      elimination{};
+        std::size_t factors{}, reused{}, group_reuses{};
+        double      elimination{}, local_solve{}, assembly{}, factor{}, solve{}, communication{};
       };
 
       static Stats stats(SUNLinearSolver solver);
@@ -128,6 +137,10 @@ namespace AnalysisManager
         std::size_t  fill, bytes;
         double       solve_seconds;
       };
+
+#ifdef GRIDKIT_ENABLE_MPI
+      static void setExchange(SUNLinearSolver solver, GridKit::Parallel::Exchange& exchange);
+#endif
 
       static void              measure(SUNLinearSolver solver);
       static std::vector<Cost> costs(SUNLinearSolver solver);
@@ -181,7 +194,7 @@ namespace AnalysisManager
       std::vector<sunindextype> cols_;
       const sunrealtype*        values_;
       PartLimits                limits_;
-      bool                      measure_{false};
+      bool                      measure_{false}, measure_parts_{false};
       Stats                     stats_;
 
       std::vector<sunindextype> part_;  ///< Part of each unknown, or NONE in the border
@@ -189,6 +202,46 @@ namespace AnalysisManager
       std::vector<Part>         parts_;
       std::vector<std::size_t>  part_order_; ///< Parts by size, the largest first
 
+      std::vector<std::size_t> batches_;
+      sunindextype             ghosts_{};
+#ifdef GRIDKIT_ENABLE_MPI
+      void distribute(MPI_Comm comm, std::map<size_t, size_t> shared, size_t size);
+
+      class DistributedSchur
+      {
+      public:
+        DistributedSchur(MPI_Comm comm, std::map<size_t, size_t> shared, size_t size);
+        ~DistributedSchur();
+        bool factor(const std::vector<sunindextype>& unknowns, KluMatrix& local, Stats* stats);
+        bool solve(std::vector<sunrealtype>& local, bool failed, Stats* stats);
+        bool dirty{true};
+
+      private:
+        void build(const std::vector<sunindextype>& unknowns, const KluMatrix& local);
+
+        MPI_Comm group() const
+        {
+          return group_ == MPI_COMM_NULL ? comm_ : group_;
+        }
+
+        MPI_Comm                  comm_, group_{MPI_COMM_NULL}, leaders_{MPI_COMM_NULL};
+        std::map<size_t, size_t>  shared_;
+        size_t                    size_;
+        bool                      valid_{false};
+        std::vector<sunrealtype>  previous_;
+        std::unique_ptr<BlockKlu> reduced_;
+        GridKit::Parallel::Gather variables_, entries_;
+        int                       rank_{};
+
+        // Only group leaders store the reduced matrix and its maps.
+        KluMatrix                matrix_;
+        std::vector<uint64_t>    variable_;
+        std::vector<size_t>      destination_;
+        std::vector<sunrealtype> values_, rhs_, solution_;
+      };
+
+      std::optional<DistributedSchur> distributed_;
+#endif
       KluMatrix                 border_;
       std::vector<sunindextype> border_unknowns_;
       std::vector<sunindextype> border_source_; ///< Matrix entry of each border value, or NONE

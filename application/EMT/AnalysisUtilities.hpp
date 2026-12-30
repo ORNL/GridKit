@@ -57,6 +57,7 @@ namespace GridKit
     {
       fs::path                                       partition_file;
       bool                                           block_klu{false};
+      bool                                           trace_steps{false};
       fs::path                                       partition_costs;
       std::vector<size_t>                            interface_buses;
       fs::path                                       system_model_file;
@@ -116,6 +117,7 @@ namespace GridKit
       c.rel_tol            = j.value("rel_tol", DEFAULT_SOLVER_REL_TOL);
       c.abs_tol            = j.value("abs_tol", 0.0);
       c.dt_fixed           = j.value("dt_fixed", 0.0);
+      c.trace_steps        = j.value("trace_steps", false);
       c.max_steps          = j.value("max_steps", UNLIMITED_STEPS);
       c.max_order          = j.value("max_order", DEFAULT_SOLVER_MAX_ORDER);
       c.consistent_ic_type = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;

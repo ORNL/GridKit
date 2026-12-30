@@ -127,6 +127,9 @@ int runApplication(int argc, const char* argv[])
   {
     return 1;
   }
+#ifdef GRIDKIT_ENABLE_MPI
+  const auto loaded = Clock::now();
+#endif
   if (sys.allocate() != 0)
   {
     return 1;
@@ -134,6 +137,7 @@ int runApplication(int argc, const char* argv[])
 
   bool history = sys.hasHistory();
 #ifdef GRIDKIT_ENABLE_MPI
+  const auto assembled = Clock::now();
   if (parts)
   {
     exchange = parts->connect(sys, solver_data);
@@ -191,6 +195,7 @@ int runApplication(int argc, const char* argv[])
     throw std::runtime_error("Block KLU requires sparse SUNDIALS support");
 #endif
   }
+  ida.setStepTrace(rank == 0 && solver_data.trace_steps);
   ida.setTolerance(solver_data.rel_tol, solver_data.abs_tol);
   ida.setFixedStep(solver_data.dt_fixed);
   ida.setMaxSteps(solver_data.max_steps);
@@ -268,11 +273,16 @@ int runApplication(int argc, const char* argv[])
 #ifdef GRIDKIT_ENABLE_MPI
   if (exchange)
   {
-    SimulationSummary summary{pending, std::chrono::duration<double>(start - begin).count(), elapsed};
+    using Seconds = std::chrono::duration<double>;
+    SimulationSummary summary{pending, Seconds(start - begin).count(), elapsed, Seconds(loaded - begin).count(), Seconds(assembled - loaded).count(), Seconds(start - assembled).count(), ida.icSeconds()};
     summary.reduce(exchange->comm(), rank);
     pending = summary.pending;
     elapsed = summary.integration;
-    failed  = exchange->any(failed);
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+    if (solver_data.block_klu)
+      reportKlu(exchange->comm(), rank, ida);
+#endif
+    failed = exchange->any(failed);
   }
 #endif
   if (rank == 0)

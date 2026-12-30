@@ -4,7 +4,8 @@
 int main(int argc, char** argv)
 {
   using namespace GridKit::Parallel;
-  MPI_Init(&argc, &argv);
+  int provided = 0;
+  MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
   int rank = 0;
   MPI_Comm_rank(MPI_COMM_WORLD, &rank);
 
@@ -18,12 +19,17 @@ int main(int argc, char** argv)
   exchange.f_ghost[0]  = 10 + rank;
   double residual      = 1 + rank;
   exchange.sum(&residual);
-  ok          &= residual == 12;
-  ok          &= exchange.minimum(3 - rank) == 2;
-  ok          &= exchange.status(rank) == 1;
-  ok          &= exchange.status(rank ? -1 : 1) == -1;
-  ok          &= exchange.setRoots(static_cast<size_t>(rank)) == 1;
-  double root  = rank;
+  ok                  &= provided >= MPI_THREAD_FUNNELED;
+  ok                  &= residual == 12;
+  ok                  &= exchange.sum(&residual, rank ? -2 : 1) == -2 && residual == 12;
+  ok                  &= exchange.sum(&residual, rank) == 1 && residual == 12;
+  exchange.f_ghost[0]  = 20 + rank;
+  ok                  &= exchange.sum(&residual, 0) == 0 && residual == 33 - rank;
+  ok                  &= exchange.minimum(3 - rank) == 2;
+  ok                  &= exchange.status(rank) == 1;
+  ok                  &= exchange.status(rank ? -1 : 1) == -1;
+  ok                  &= exchange.setRoots(static_cast<size_t>(rank)) == 1;
+  double root          = rank;
   exchange.collectRoots(&root);
   ok &= root == 1 && exchange.rootsNeedGhosts();
   // Rebuild the root layout after a restart, including multiple owners.
@@ -54,10 +60,12 @@ int main(int argc, char** argv)
   {
   }
   // A pinned, border-only part occupies its rank without charging a fictitious solve.
-  ok               &= balance({{0, 0, 0, 0}, {2, 3, 4}}, 2) == std::vector<int>{0, 1};
-  ok               &= balance({{0, 0, 0, 0}, {0, 0, 0, 1}}, 2) == std::vector<int>{0, 1};
-  const auto ranks  = balance({{10, 8, 12, 1}, {5, 4, 6}, {5, 4, 6}}, 2);
-  ok               &= ranks == std::vector<int>{1, 0, 0};
+  ok                   &= balance({{0, 0, 0, 0}, {2, 3, 4}}, 2) == std::vector<int>{0, 1};
+  ok                   &= balance({{0, 0, 0, 0}, {0, 0, 0, 1}}, 2) == std::vector<int>{0, 1};
+  const auto ranks      = balance({{10, 8, 12, 1}, {5, 4, 6}, {5, 4, 6}}, 2);
+  ok                   &= ranks == std::vector<int>{1, 0, 0};
+  const auto placement  = balance({{2, 80, 2}, {2, 70, 2}, {2, 1, 50}, {2, 1, 51}}, 2);
+  ok                   &= placement[0] != placement[1] && placement[2] != placement[3];
   try
   {
     checkedIndex<int>(std::numeric_limits<size_t>::max());

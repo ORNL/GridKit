@@ -54,3 +54,30 @@ if(GRIDKIT_ENABLE_MPI)
                TIMEOUT
                30)
 endif()
+
+if(GRIDKIT_ENABLE_MPI AND GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+  add_executable(test_distributed_klu runDistributedKluTests.cpp)
+  target_link_libraries(test_distributed_klu PRIVATE GridKit::solvers_dyn)
+  add_test(
+    NAME DistributedKluTest
+    COMMAND
+      ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
+      $<TARGET_FILE:test_distributed_klu> ${MPIEXEC_POSTFLAGS})
+  set_tests_properties(
+    DistributedKluTest
+    PROPERTIES PROCESSORS
+               2
+               TIMEOUT
+               30)
+  add_test(
+    NAME DistributedKluHierarchyTest
+    COMMAND
+      ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 4 ${MPIEXEC_PREFLAGS}
+      $<TARGET_FILE:test_distributed_klu> ${MPIEXEC_POSTFLAGS})
+  set_tests_properties(
+    DistributedKluHierarchyTest
+    PROPERTIES PROCESSORS
+               4
+               TIMEOUT
+               30)
+endif()

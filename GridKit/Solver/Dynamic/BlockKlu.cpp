@@ -142,6 +142,10 @@ namespace AnalysisManager
     SUNLinearSolver BlockKlu::create(
         std::vector<sunindextype> rows, std::vector<sunindextype> cols, const sunrealtype* values, SUNContext context, PartLimits limits, std::vector<sunindextype> interface)
     {
+      if (rows.size() < 2)
+      {
+        throw std::invalid_argument("Empty BlockKlu matrix");
+      }
       std::unique_ptr<BlockKlu> block(new BlockKlu(std::move(rows), std::move(cols), values, limits, interface));
       SUNLinearSolver           solver = SUNLinSolNewEmpty(context);
       if (solver == nullptr)
@@ -181,7 +185,9 @@ namespace AnalysisManager
 
     void BlockKlu::measure(SUNLinearSolver solver)
     {
-      static_cast<BlockKlu*>(solver->content)->measure_ = true;
+      auto& block          = *static_cast<BlockKlu*>(solver->content);
+      block.measure_       = true;
+      block.measure_parts_ = true;
     }
 
     std::vector<BlockKlu::Cost> BlockKlu::costs(SUNLinearSolver solver)
@@ -207,7 +213,7 @@ namespace AnalysisManager
     BlockKlu::BlockKlu(std::vector<sunindextype> rows, std::vector<sunindextype> cols, const sunrealtype* values, PartLimits limits, const std::vector<sunindextype>& interface)
       : rows_(std::move(rows)), cols_(std::move(cols)), values_(values), limits_(limits)
     {
-      if (rows_.size() < 2 || rows_.front() != 0 || !std::ranges::is_sorted(rows_) || !std::in_range<sunindextype>(rows_.size() - 1) || !std::in_range<sunindextype>(cols_.size())
+      if (rows_.empty() || rows_.front() != 0 || !std::ranges::is_sorted(rows_) || !std::in_range<sunindextype>(rows_.size() - 1) || !std::in_range<sunindextype>(cols_.size())
           || rows_.back() != static_cast<sunindextype>(cols_.size()) || std::ranges::any_of(cols_, [&](auto col)
                                                                                             { return col < 0 || static_cast<Size>(col) >= rows_.size() - 1; }))
       {
@@ -280,7 +286,7 @@ namespace AnalysisManager
      */
     std::vector<sunindextype> BlockKlu::partition() const
     {
-      const auto                size = static_cast<sunindextype>(rows_.size()) - 1;
+      const auto                size = static_cast<sunindextype>(rows_.size() - 1);
       std::vector<sunindextype> part(static_cast<Size>(size), NONE);
       if (size < limits_.size)
       {
@@ -394,7 +400,7 @@ namespace AnalysisManager
     /// Set the matrices of the parts and of the border from the part of each unknown
     void BlockKlu::build()
     {
-      const auto count = static_cast<Size>(*std::ranges::max_element(part_) + 1);
+      const auto count = part_.empty() ? 0 : static_cast<Size>(*std::ranges::max_element(part_) + 1);
 
       local_.assign(part_.size(), 0);
       border_unknowns_.clear();
@@ -486,6 +492,7 @@ namespace AnalysisManager
       buildBorder();
 
       // No thread should end with a large part
+      batches_.clear();
       part_order_.resize(count);
       std::iota(part_order_.begin(), part_order_.end(), Size{0});
       std::ranges::stable_sort(part_order_, std::ranges::greater{}, [this](Size k)
@@ -533,6 +540,10 @@ namespace AnalysisManager
       const auto repeated = std::ranges::unique(entries, {}, place);
       entries.erase(repeated.begin(), repeated.end());
 
+      if (!std::in_range<sunindextype>(entries.size()))
+      {
+        throw std::overflow_error("Schur nonzero count exceeds KLU index range");
+      }
       std::vector<sunindextype> rows(border_unknowns_.size() + 1, 0);
       std::vector<sunindextype> cols;
       border_source_.clear();
@@ -560,6 +571,12 @@ namespace AnalysisManager
       }
       border_.setPattern(std::move(rows), std::move(cols));
       border_solution_.resize(border_unknowns_.size());
+#ifdef GRIDKIT_ENABLE_MPI
+      if (distributed_)
+      {
+        distributed_->dirty = true;
+      }
+#endif
     }
 
     /// Reuse D, its influence D^-1 E and the Schur contribution F D^-1 E
@@ -699,40 +716,70 @@ namespace AnalysisManager
           values[static_cast<Size>(part.schur_entry[entry])] -= part.schur[entry];
         }
       }
+#ifdef GRIDKIT_ENABLE_MPI
+      if (distributed_)
+      {
+        return distributed_->factor(border_unknowns_, border_, measure_ ? &stats_ : nullptr);
+      }
+#endif
       return border_unknowns_.empty() || border_.factor();
     }
 
     /// Consume the entire RHS before writing x, which may alias it.
     bool BlockKlu::solve(const sunrealtype* rhs, sunrealtype* x)
     {
-      // Batch small solves to amortize the cost of scheduling each feeder.
-      const auto grain = std::clamp<Size>(parts_.size() / 64, 1, 16);
-      parallelFor(part_order_.size(),
-                  grain,
-                  [&](Size k)
-                  {
-                    Part& part = parts_[part_order_[k]];
-                    for (Size row = 0; row < part.unknowns.size(); ++row)
-                    {
-                      part.solution[row] = rhs[part.unknowns[row]];
-                    }
-                    using Clock      = std::chrono::steady_clock;
-                    const auto start = measure_ ? Clock::now() : Clock::time_point{};
-                    part.solved      = part.matrix.solve(part.solution.data(), 1);
-                    if (measure_)
-                    {
-                      part.solve_seconds += std::chrono::duration<double>(Clock::now() - start).count();
-                    }
-                  });
-      if (std::ranges::any_of(parts_, [](const Part& part)
-                              { return !part.solved; }))
+      using Clock         = std::chrono::steady_clock;
+      const auto start    = measure_ ? Clock::now() : Clock::time_point{};
+      const bool sample   = batches_.empty() && GridKit::Utilities::useThreads() && parts_.size() > 1;
+      const auto forParts = [&](const auto& visit)
       {
-        return false;
+        if (batches_.empty())
+        {
+          parallelFor(part_order_.size(), 1, visit);
+          return;
+        }
+        parallelFor(batches_.size() - 1,
+                    1,
+                    [&](Size batch)
+                    {
+                      for (Size k = batches_[batch]; k < batches_[batch + 1]; ++k)
+                      {
+                        visit(k);
+                      }
+                    });
+      };
+      forParts(
+          [&](Size k)
+          {
+            Part& part = parts_[part_order_[k]];
+            for (Size row = 0; row < part.unknowns.size(); ++row)
+            {
+              part.solution[row] = rhs[part.unknowns[row] - ghosts_];
+            }
+            const auto part_start = measure_parts_ || sample ? Clock::now() : Clock::time_point{};
+            part.solved           = part.matrix.solve(part.solution.data(), 1);
+            if (measure_parts_ || sample)
+            {
+              part.solve_seconds += std::chrono::duration<double>(Clock::now() - part_start).count();
+            }
+          });
+      if (measure_)
+        stats_.local_solve += std::chrono::duration<double>(Clock::now() - start).count();
+      if (sample)
+      {
+        std::ranges::stable_sort(part_order_, std::greater{}, [&](Size k)
+                                 { return parts_[k].solve_seconds; });
+        batches_ = GridKit::Utilities::batches(part_order_.size(), [&](Size k)
+                                               { return parts_[part_order_[k]].solve_seconds; });
       }
+      const bool failed = std::ranges::any_of(parts_, [](const Part& part)
+                                              { return !part.solved; });
 
       for (Size row = 0; row < border_unknowns_.size(); ++row)
       {
-        border_solution_[row] = rhs[border_unknowns_[row]];
+        // The shared residual has already been summed at its owner.
+        const auto index      = border_unknowns_[row] - ghosts_;
+        border_solution_[row] = index < 0 ? 0 : rhs[index];
       }
       for (const Part& part : parts_)
       {
@@ -741,32 +788,45 @@ namespace AnalysisManager
           border_solution_[static_cast<Size>(part.border_rows[static_cast<Size>(entry.row)])] -= entry.value * part.solution[static_cast<Size>(entry.col)];
         }
       }
-      if (!border_unknowns_.empty() && !border_.solve(border_solution_.data(), 1))
+#ifdef GRIDKIT_ENABLE_MPI
+      if (distributed_)
+      {
+        if (!distributed_->solve(border_solution_, failed, measure_ ? &stats_ : nullptr))
+        {
+          return false;
+        }
+      }
+      else
+#endif
+          if (failed || (!border_unknowns_.empty() && !border_.solve(border_solution_.data(), 1)))
       {
         return false;
       }
       for (Size row = 0; row < border_unknowns_.size(); ++row)
       {
-        x[border_unknowns_[row]] = border_solution_[row];
+        const auto index = border_unknowns_[row] - ghosts_;
+        if (index >= 0)
+        {
+          x[index] = border_solution_[row];
+        }
       }
 
-      parallelFor(part_order_.size(),
-                  grain,
-                  [&](Size k)
-                  {
-                    Part&      part = parts_[part_order_[k]];
-                    const Size size = part.unknowns.size();
-                    for (Size row = 0; row < size; ++row)
-                    {
-                      auto value = part.solution[row];
-                      for (Size col = 0; col < part.border_cols.size(); ++col)
-                      {
-                        const auto border  = static_cast<Size>(part.border_cols[col]);
-                        value             -= part.influence[col * size + row] * border_solution_[border];
-                      }
-                      x[part.unknowns[row]] = value;
-                    }
-                  });
+      forParts(
+          [&](Size k)
+          {
+            Part&      part = parts_[part_order_[k]];
+            const Size size = part.unknowns.size();
+            for (Size row = 0; row < size; ++row)
+            {
+              auto value = part.solution[row];
+              for (Size col = 0; col < part.border_cols.size(); ++col)
+              {
+                const auto border  = static_cast<Size>(part.border_cols[col]);
+                value             -= part.influence[col * size + row] * border_solution_[border];
+              }
+              x[part.unknowns[row] - ghosts_] = value;
+            }
+          });
       return true;
     }
   } // namespace Sundials

@@ -193,17 +193,32 @@ namespace GridKit::Parallel
     }
   }
 
-  void Exchange::sum(double* owned)
+  int Exchange::sum(double* owned, std::optional<int> status)
   {
+    int         local = status.value_or(0);
+    int         result[2]{std::min(0, local), -std::max(0, local)};
+    MPI_Request request = MPI_REQUEST_NULL;
+    if (status)
+    {
+      MPI_Iallreduce(MPI_IN_PLACE, result, 2, MPI_INT, MPI_MIN, comm_, &request);
+    }
     for (auto& [rank, p] : peers_)
     {
       for (size_t k = 0; k < p.receive.size(); ++k)
       {
-        p.incoming[k] = f_ghost[p.receive[k]];
+        p.incoming[k] = local ? 0 : f_ghost[p.receive[k]];
       }
     }
     post(true, 1);
     wait();
+    if (status)
+    {
+      MPI_Wait(&request, MPI_STATUS_IGNORE);
+      if (result[0] || result[1])
+      {
+        return result[0] ? result[0] : -result[1];
+      }
+    }
     for (auto& [rank, p] : peers_)
     {
       for (size_t k = 0; k < p.send.size(); ++k)
@@ -211,6 +226,7 @@ namespace GridKit::Parallel
         owned[p.send[k]] += p.outgoing[k];
       }
     }
+    return 0;
   }
 
   void Exchange::update(double* y, double* yp)

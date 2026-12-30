@@ -37,6 +37,9 @@ gridkit_add_library(
   LINK_LIBRARIES ${_dynamic_solver_libraries})
 
 if(GRIDKIT_ENABLE_MPI)
+  if(GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+    target_sources(solvers_dyn PRIVATE DistributedSchur.cpp)
+  endif()
   target_link_libraries(solvers_dyn PUBLIC GridKit::parallel SUNDIALS::nvecmpiplusx
                                            SUNDIALS::sunlinsolspgmr)
 endif()

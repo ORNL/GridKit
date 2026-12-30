@@ -8,6 +8,7 @@
   `state_file`                  | Path to the state file[^1]
   `partition_file`             | For MPI, a list of parts in place of the system model and state files
   `dt_monitor`                  | Monitor output time interval (default: 0)
+  `trace_steps`                 | Log IDA returns and restarts on rank zero (default: false)
   `tmax`                        | Final time
   `rel_tol`                     | Relative solver tolerance (default: 1.0e-2)
   `expected_openings`           | Optional list of required switch openings and their time windows
@@ -38,7 +39,10 @@ voltages. A singular part joins the interface.
 
 `partition_costs` also selects block KLU. For each independent part it records
 its first variable index, nonzeros in L and U, peak KLU bytes and cumulative
-local solve time in seconds. Indices start at zero.
+local solve time in seconds. Indices start at zero. MPI runs report independent
+rank maxima for initialization and integration. Event consistency solves
+(`IDACalcIC`) are included in integration. Block KLU also reports stage
+times and exact reuse counts without writing per-part costs.
 
 ## Distributed cases
 
@@ -56,6 +60,19 @@ reference names include the rank, e.g. `mon.rank0.csv`.
 Pin a part with `rank` (from zero), or supply its measured `fill`, `bytes`
 and `solve_seconds` under `cost` for automatic assignment. Each rank reads
 only its assigned cases.
+
+With KLU, each rank eliminates its local parts. For large interfaces,
+ranks on the same node form a group when possible. Group leaders eliminate
+variables confined to their group. Rank zero factors
+the remaining sparse Schur complement. The solution returns through the
+same groups for local back-substitution. Without KLU the distributed solver uses unpreconditioned
+SPGMR, which can fail to converge on switched networks.
+
+Use `trace_steps` to compare adaptive steps. Each IDA return reports the
+cumulative step count, last and proposed step sizes in seconds, order, next
+arrival, active stop, return reason and cumulative error test failures.
+With line history IDA returns after each step. Otherwise one return can
+cover several steps. Tracing leaves the monitor times unchanged.
 
 ## Events
 

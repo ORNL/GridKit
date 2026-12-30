@@ -78,6 +78,11 @@ namespace AnalysisManager
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
       int configureLinearSolverSparse();
 
+      BlockKlu::Stats blockStats() const
+      {
+        return block_klu_ && linearSolver_ ? BlockKlu::stats(linearSolver_) : BlockKlu::Stats{};
+      }
+
       /// Measured factor storage and solve time per independent part.
       std::vector<BlockKlu::Cost> blockCosts() const
       {
@@ -172,6 +177,12 @@ namespace AnalysisManager
       void printSpecial(RealT t, N_Vector x) const;
       void printFinalStats() const;
 
+      /// Report IDA returns without changing the integration or monitor cadence.
+      void setStepTrace(bool enabled)
+      {
+        trace_steps_ = enabled;
+      }
+
       void setFixedStep(ScalarT time_step);
       void setBackwardFixedStep(ScalarT time_step);
       using DynamicSolver<ScalarT, IdxT>::setTolerance;
@@ -198,6 +209,14 @@ namespace AnalysisManager
         return ic_seconds_;
       }
 
+#if defined(GRIDKIT_ENABLE_MPI) && defined(GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+      /// Local distributed Jacobian assembly, excluding halo exchange and status reduction.
+      double jacobianSeconds() const
+      {
+        return jacobian_seconds_;
+      }
+#endif
+
     private:
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
       bool                      block_klu_{false};
@@ -205,6 +224,9 @@ namespace AnalysisManager
       std::vector<sunindextype> interface_;
 #endif
 #ifdef GRIDKIT_ENABLE_MPI
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+      double jacobian_seconds_{};
+#endif
       GridKit::Parallel::Exchange*             exchange_{};
       GridKit::Model::EvaluationView<ScalarT>* view_{};
       N_Vector                                 local_y_{}, local_yp_{};
@@ -319,6 +341,8 @@ namespace AnalysisManager
 
       double   ic_seconds_{};
       IdaStats previous_stats_; ///< Statistics before the last restart
+      bool     trace_steps_{false};
+      void     traceStep(int status, RealT arrival) const;
 
       int backwardID_{};
 
