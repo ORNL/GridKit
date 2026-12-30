@@ -21,6 +21,8 @@ set(_dynamic_solver_libraries
     GridKit::dense_vector)
 
 if(GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+  list(APPEND _dynamic_solver_sources BlockKlu.cpp)
+  list(APPEND _dynamic_solver_headers BlockKlu.hpp)
   list(
     APPEND
     _dynamic_solver_libraries

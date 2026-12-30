@@ -83,7 +83,7 @@ namespace GridKit
 
       /// Append a reader group, then release private buses after the last group in a partition.
       void append(const ModelDataT& group);
-      void releaseBuses();
+      void releaseBuses(std::span<const IdxT> interface_buses = {});
 
       int allocate() override;
       int initialize() override;

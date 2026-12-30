@@ -16,6 +16,9 @@
   `max_steps`                   | Maximum solver steps per output interval (default: unlimited)
   `max_order`                   | Maximum IDA integration method order (default: 2)
   `suppress_algebraic_errors`   | Leave the algebraic variables out of the [error test](#error-test) (default: false for a case with delays, true otherwise)
+  `block_klu`                   | Use block KLU with parts from the elimination tree (default `false`)
+  `interface_buses`             | Bus numbers whose voltages separate the parts of block KLU
+  `partition_costs`             | Optional JSON output of measured block KLU costs
   `events`                      | Array of [events](#events)
   `monitors`                    | [Monitor selections](../../GridKit/Model/EMT/INPUT_FORMAT.md#monitoring) by class and ID
   `output_file`                 | CSV path relative to the working directory, requires selected monitors
@@ -24,6 +27,17 @@
   `error_tolerance`             | Highest allowable total relative error against `reference_file` (default: 1.0e-4)
 
 [^1]: From the solver file, see [EMT input format](../../GridKit/Model/EMT/INPUT_FORMAT.md)
+
+## Block KLU
+
+With sparse SUNDIALS, setting `interface_buses` selects block KLU. For radial
+feeders, list the transmission buses at their transformers. The solver factors
+each connected part separately and solves the Schur complement for the interface
+voltages. A singular part joins the interface.
+
+`partition_costs` also selects block KLU. For each independent part it records
+its first variable index, nonzeros in L and U, peak KLU bytes and cumulative
+local solve time in seconds. Indices start at zero.
 
 ## Events
 

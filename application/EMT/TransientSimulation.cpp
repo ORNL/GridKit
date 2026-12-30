@@ -52,7 +52,8 @@ int runApplication(int argc, const char* argv[])
   SystemModelData<> group;
   while (reader.read(group))
     append(group);
-  sys.releaseBuses();
+  // Keep the requested separator buses addressable for block KLU.
+  sys.releaseBuses(solver_data.interface_buses);
   for (auto& event : solver_data.events)
     for (auto& change : event.changes)
     {
@@ -78,6 +79,28 @@ int runApplication(int argc, const char* argv[])
   }
 
   Ida<scalar_type, index_type> ida(&sys);
+  if (solver_data.block_klu)
+  {
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+    std::vector<sunindextype> variables;
+    for (const auto id : solver_data.interface_buses)
+    {
+      const auto& indices = sys.getBus(id)->getVariableIndices();
+      for (index_type k = 0; k < indices.getSize(); ++k)
+      {
+        const auto index = indices.getData()[k];
+        if (!std::in_range<sunindextype>(index))
+        {
+          throw std::overflow_error("Bus index exceeds SUNDIALS range");
+        }
+        variables.push_back(static_cast<sunindextype>(index));
+      }
+    }
+    ida.setBlockKlu(std::move(variables), !solver_data.partition_costs.empty());
+#else
+    throw std::runtime_error("Block KLU requires sparse SUNDIALS support");
+#endif
+  }
   ida.setTolerance(solver_data.rel_tol, solver_data.abs_tol);
   ida.setFixedStep(solver_data.dt_fixed);
   ida.setMaxSteps(solver_data.max_steps);
@@ -111,6 +134,21 @@ int runApplication(int argc, const char* argv[])
   const auto stop = std::chrono::steady_clock::now();
 
   sys.stopMonitor();
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+  if (!solver_data.partition_costs.empty())
+  {
+    auto costs = nlohmann::json::array();
+    for (const auto& part : ida.blockCosts())
+    {
+      costs.push_back({{"first", part.first}, {"fill", part.fill}, {"bytes", part.bytes}, {"solve_seconds", part.solve_seconds}});
+    }
+    std::ofstream out(solver_data.partition_costs);
+    if (!(out << costs << '\n'))
+    {
+      throw std::runtime_error("Cannot write partition costs");
+    }
+  }
+#endif
 
   GridKit::Testing::TestStatus status = checkErrors(solver_data);
 

@@ -51,8 +51,9 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::releaseBuses()
+    void SystemModel<scalar_type, index_type>::releaseBuses(std::span<const IdxT> interface_buses)
     {
+      retained_buses_.insert(interface_buses.begin(), interface_buses.end());
       if (this->allocated_ || network_ != Network::compact)
         throw std::logic_error("Cannot release buses of this system");
       size_t keep = partition_begin_;

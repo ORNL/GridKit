@@ -1,5 +1,8 @@
 
 #include "Ida.hpp"
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+#include "BlockKlu.hpp"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -253,26 +256,46 @@ namespace AnalysisManager
       sunindextype n   = static_cast<sunindextype>(model_->size());
       sunindextype nnz = static_cast<sunindextype>(model_->getCsrJacobian()->getNnz());
 
-      JacobianMat_ = SUNSparseMatrix(n, n, nnz, CSR_MAT, context_);
-      checkAllocation((void*) JacobianMat_, "SUNSparseMatrix");
-
-      if (dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model_))
+      if (block_klu_)
       {
-        auto* csr = model_->getCsrJacobian();
-        std::copy_n(csr->getRowData(), n + 1, SUNSparseMatrix_IndexPointers(JacobianMat_));
-        std::copy_n(csr->getColData(), nnz, SUNSparseMatrix_IndexValues(JacobianMat_));
-        // IDA calls SUNMatZero before Jac. Every slot is overwritten, and the pattern is fixed.
-        JacobianMat_->ops->zero = [](SUNMatrix) -> SUNErrCode
-        { return SUN_SUCCESS; };
+        if (!dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model_))
+        {
+          throw std::invalid_argument("Block KLU requires a fixed CSR pattern");
+        }
+        auto* matrix  = model_->getCsrJacobian();
+        auto* rows    = matrix->getRowData();
+        auto* columns = matrix->getColData();
+        JacobianMat_  = BlockKlu::createMatrix(context_);
+        checkAllocation(JacobianMat_, "BlockKlu::createMatrix");
+        linearSolver_ = BlockKlu::create({rows, rows + n + 1}, {columns, columns + nnz}, matrix->getValues(), context_, {}, interface_);
+        checkAllocation(linearSolver_, "BlockKlu::create");
+        if (measure_parts_)
+        {
+          BlockKlu::measure(linearSolver_);
+        }
       }
+      else
+      {
+        JacobianMat_ = SUNSparseMatrix(n, n, nnz, CSR_MAT, context_);
+        checkAllocation((void*) JacobianMat_, "SUNSparseMatrix");
 
-      linearSolver_ = SUNLinSol_KLU(yy_, JacobianMat_, context_);
-      checkAllocation((void*) linearSolver_, "SUNLinSol_KLU");
+        if (dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model_))
+        {
+          auto* csr = model_->getCsrJacobian();
+          std::copy_n(csr->getRowData(), n + 1, SUNSparseMatrix_IndexPointers(JacobianMat_));
+          std::copy_n(csr->getColData(), nnz, SUNSparseMatrix_IndexValues(JacobianMat_));
+          // IDA calls SUNMatZero before Jac. Every slot is overwritten, and the pattern is fixed.
+          JacobianMat_->ops->zero = [](SUNMatrix) -> SUNErrCode
+          { return SUN_SUCCESS; };
+        }
 
-      // Set the ordering in KLU to approximate minimum degree (AMD) approach.
-      retval = SUNLinSol_KLUSetOrdering(linearSolver_, 0);
-      checkOutput(retval, "SUNLinSol_KLUSetOrdering");
+        linearSolver_ = SUNLinSol_KLU(yy_, JacobianMat_, context_);
+        checkAllocation((void*) linearSolver_, "SUNLinSol_KLU");
 
+        // Set the ordering in KLU to approximate minimum degree (AMD) approach.
+        retval = SUNLinSol_KLUSetOrdering(linearSolver_, 0);
+        checkOutput(retval, "SUNLinSol_KLUSetOrdering");
+      }
       retval = IDASetLinearSolver(solver_, linearSolver_, JacobianMat_);
       checkOutput(retval, "IDASetLinearSolver");
 
@@ -1176,7 +1199,7 @@ namespace AnalysisManager
       if (auto* view = dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model))
       {
         model->updateTime(t, cj);
-        return view->evaluateJacobianAt(N_VGetArrayPointer(yy), N_VGetArrayPointer(yp), SUNSparseMatrix_Data(J));
+        return view->evaluateJacobianAt(N_VGetArrayPointer(yy), N_VGetArrayPointer(yp), SUNMatGetID(J) == SUNMATRIX_CUSTOM ? model->getCsrJacobian()->getValues() : SUNSparseMatrix_Data(J));
       }
 
       copyVec(yy, model->y());

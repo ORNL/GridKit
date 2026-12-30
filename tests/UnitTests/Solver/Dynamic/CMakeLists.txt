@@ -9,6 +9,12 @@ if(TARGET SUNDIALS::idas)
   install(TARGETS test_ida RUNTIME DESTINATION bin)
 endif()
 
+if(GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+  add_executable(test_block_klu runBlockKluTests.cpp)
+  target_link_libraries(test_block_klu GridKit::solvers_dyn GridKit::testing)
+  add_test(NAME BlockKluTest COMMAND $<TARGET_FILE:test_block_klu>)
+endif()
+
 if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
   add_executable(test_partitioned runPartitionedTests.cpp)
   target_link_libraries(test_partitioned GridKit::solvers_partitioned GridKit::testing)

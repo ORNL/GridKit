@@ -55,6 +55,9 @@ namespace GridKit
 
     struct SolverData
     {
+      bool                                           block_klu{false};
+      fs::path                                       partition_costs;
+      std::vector<size_t>                            interface_buses;
       fs::path                                       system_model_file;
       fs::path                                       state_file;
       double                                         dt_monitor; ///< Zero for no intermediate output
@@ -93,7 +96,10 @@ namespace GridKit
 
       j.at("system_model_file").get_to(c.system_model_file);
       j.at("state_file").get_to(c.state_file);
-      c.dt_monitor = j.value("dt_monitor", 0.0);
+      c.interface_buses = j.value("interface_buses", std::vector<size_t>{});
+      c.partition_costs = j.value("partition_costs", fs::path{});
+      c.block_klu       = j.value("block_klu", false) || !c.interface_buses.empty() || !c.partition_costs.empty();
+      c.dt_monitor      = j.value("dt_monitor", 0.0);
       j.at("tmax").get_to(c.tmax);
       c.rel_tol            = j.value("rel_tol", DEFAULT_SOLVER_REL_TOL);
       c.abs_tol            = j.value("abs_tol", 0.0);

@@ -6,6 +6,8 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <stdexcept>
+#include <utility>
 
 #include <nvector/nvector_serial.h>
 #include <sundials/sundials_context.h>
@@ -17,6 +19,8 @@
 
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
 #include <sunlinsol/sunlinsol_klu.h> /* access to KLU linear solver          */
+
+#include <GridKit/Solver/Dynamic/BlockKlu.hpp>
 #endif
 
 #include <GridKit/Model/Evaluator.hpp>
@@ -66,6 +70,24 @@ namespace AnalysisManager
       int configureLinearSolver();
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
       int configureLinearSolverSparse();
+
+      /// Measured factor storage and solve time per independent part.
+      std::vector<BlockKlu::Cost> blockCosts() const
+      {
+        if (!block_klu_ || !linearSolver_)
+        {
+          throw std::logic_error("Block KLU is not configured");
+        }
+        return BlockKlu::costs(linearSolver_);
+      }
+
+      /// Select block KLU. Without a physical interface the elimination tree determines the parts.
+      void setBlockKlu(std::vector<sunindextype> interface = {}, bool measure = false)
+      {
+        block_klu_     = true;
+        measure_parts_ = measure;
+        interface_     = std::move(interface);
+      }
 #endif
       int  configureLinearSolverDense();
       int  getDefaultInitialCondition();
@@ -170,6 +192,11 @@ namespace AnalysisManager
       }
 
     private:
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+      bool                      block_klu_{false};
+      bool                      measure_parts_{false};
+      std::vector<sunindextype> interface_;
+#endif
       static int Roots(RealT t, N_Vector yy, N_Vector yp, RealT* roots, void* user_data);
 
       static int Residual(RealT    t,
