@@ -33,6 +33,8 @@ namespace GridKit
     /// Signal inputs supported for a branch
     enum class BranchSignalInputs : size_t
     {
+      trip1, ///< Active-high trip command at bus 1
+      trip2, ///< Active-high trip command at bus 2
     };
 
     /// Current signals in BranchCouplingTerms order.
@@ -62,6 +64,8 @@ namespace GridKit
     /// Initial values supported for a branch
     enum class BranchInitialValues : size_t
     {
+      trip1,      ///< Initial trip command at bus 1, defaults to zero
+      trip2,      ///< Initial trip command at bus 2, defaults to zero
       ir1,        ///< \f$I_{r1}\f$ Initial real current into bus 1 on system base
       ii1,        ///< \f$I_{i1}\f$ Initial imaginary current into bus 1 on system base
       ir2,        ///< \f$I_{r2}\f$ Initial real current into bus 2 on system base
@@ -114,7 +118,10 @@ namespace GridKit
             {BranchBuses::bus1, "Required bus-1 terminal, the tapped side"},
             {BranchBuses::bus2, "Required bus-2 terminal"},
         }},
-        .inputs         = {},
+        .inputs         = {{
+            {BranchSignalInputs::trip1, "Optional trip command at bus 1"},
+            {BranchSignalInputs::trip2, "Optional trip command at bus 2"},
+        }},
         .outputs        = {{
             {BranchSignalOutputs::ir1, "Real current into bus 1"},
             {BranchSignalOutputs::ii1, "Imaginary current into bus 1"},
@@ -134,6 +141,8 @@ namespace GridKit
             {BranchMonitorableVariables::q2, "p.u.", "Reactive power entering bus 2"},
         }},
         .initial_values = {{
+            {BranchInitialValues::trip1, "-", "Initial trip command at bus 1, defaults to zero"},
+            {BranchInitialValues::trip2, "-", "Initial trip command at bus 2, defaults to zero"},
             {BranchInitialValues::ir1, "p.u.", "Initial real current into bus 1 on system base"},
             {BranchInitialValues::ii1, "p.u.", "Initial imaginary current into bus 1 on system base"},
             {BranchInitialValues::ir2, "p.u.", "Initial real current into bus 2 on system base"},

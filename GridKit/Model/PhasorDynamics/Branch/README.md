@@ -13,6 +13,8 @@ contributions are oriented entering the adjacent buses.
   bus 1; both shunts are added outside the $\mathbf{M}$ transformation.
 - The branch contributes two terminal currents to the bus balances. Each
   component of these currents can also be published as a signal.
+- A trip opens one terminal. The other terminal can still supply the branch
+  shunts. Setting `in_service` to `false` disconnects both terminals.
 - Taking a branch out of service can make the system Jacobian singular, which
   the model does not detect. See
   [Appendix A](#appendix-a-out-of-service-branches) and
@@ -47,6 +49,9 @@ A valid Branch parameter set must satisfy the following conditions:
   &\tau > 0
 \end{aligned}
 ```
+
+For an in-service branch, $Y_{kk} \ne 0$ is required if terminal $k$ has
+a connected trip input or a nonzero initial trip command.
 
 ### Model Derived Parameters
 
@@ -122,18 +127,31 @@ service status $u$ scales the whole branch:
 \end{aligned}
 ```
 
-Write each entry as $Y_{mn} = G_{mn} + jB_{mn}$.
+For $k \ne \ell$ in $\{1,2\}$, opening terminal $\ell$ imposes $I_\ell = 0$.
+Eliminating its voltage gives the admittance seen at terminal $k$.
+
+```math
+\begin{aligned}
+  Y_k^\mathrm{o} &= Y_{kk} - \dfrac{Y_{k\ell}Y_{\ell k}}{Y_{\ell\ell}}
+\end{aligned}
+```
+
+Use $Y_k^\mathrm{o}=0$ when the branch is out of service.
 
 ## Model Ports
 
-Name   | Port   | Description
--------|--------|-----------------------------------------
-`bus1` | Bus    | Required bus-1 terminal (tapped side)
-`bus2` | Bus    | Required bus-2 terminal
-`ir1`  | Output | Optional real current into bus 1
-`ii1`  | Output | Optional imaginary current into bus 1
-`ir2`  | Output | Optional real current into bus 2
-`ii2`  | Output | Optional imaginary current into bus 2
+Name    | Port   | Init  | Description
+--------|--------|-------|-----------------------------------------
+`bus1`  | Bus    | Known | Required bus-1 terminal (tapped side)
+`bus2`  | Bus    | Known | Required bus-2 terminal
+`trip1` | Input  | Known | Optional trip command at bus 1
+`trip2` | Input  | Known | Optional trip command at bus 2
+`ir1`   | Output | Known | Optional real current into bus 1
+`ii1`   | Output | Known | Optional imaginary current into bus 1
+`ir2`   | Output | Known | Optional real current into bus 2
+`ii2`   | Output | Known | Optional imaginary current into bus 2
+
+Each trip command ranges from 0 (closed) to 1 (open).
 
 ## Model Variables
 
@@ -157,6 +175,8 @@ None.
 
 Symbol   | Units  | Description                                  | Note
 ---------|--------|----------------------------------------------|--------------------
+$s_1$    | [-]    | Trip command at bus 1                        | Signal port `trip1`
+$s_2$    | [-]    | Trip command at bus 2                        | Signal port `trip2`
 $V_{r1}$ | [p.u.] | Terminal voltage, real component, bus 1      | Owned by bus object
 $V_{i1}$ | [p.u.] | Terminal voltage, imaginary component, bus 1 | Owned by bus object
 $V_{r2}$ | [p.u.] | Terminal voltage, real component, bus 2      | Owned by bus object
@@ -176,13 +196,18 @@ None.
 
 ### External Equations
 
-For $k \in \{1,2\}$, the branch contributes its system-base terminal current
-to the balance at bus $k$ and publishes the same values on connected outlets.
+For $k \ne \ell$ in $\{1,2\}$, [`below`](../../../CommonMath.md#below)
+gives the closed fraction $u_k$. The branch publishes the same system-base
+currents it contributes to the bus balances.
 
 ```math
 \begin{aligned}
-  I_{rk} &= \sum_{j=1}^2 (G_{kj}V_{rj} - B_{kj}V_{ij}) \\
-  I_{ik} &= \sum_{j=1}^2 (B_{kj}V_{rj} + G_{kj}V_{ij}) \\
+  V_k &= V_{rk} + j V_{ik} \\
+  u_k &= \text{below}(s_k; 1/2) \\
+  I_k &= u_1 u_2 (Y_{k1} V_1 + Y_{k2} V_2)
+       + u_k (1-u_\ell) Y_k^\mathrm{o} V_k \\
+  I_{rk} &= \Re(I_k) \\
+  I_{ik} &= \Im(I_k) \\
   \Delta I_{rk}^\mathrm{bus} &+= I_{rk} \\
   \Delta I_{ik}^\mathrm{bus} &+= I_{ik}
 \end{aligned}
@@ -194,6 +219,8 @@ to the balance at bus $k$ and publishes the same values on connected outlets.
 
 Symbol   | Units     | JSON         | Description                        | Default
 ---------|-----------|--------------|------------------------------------|--------
+$s_1$    | [-]       | `trip1`      | Trip command at bus 1              | 0.0
+$s_2$    | [-]       | `trip2`      | Trip command at bus 2              | 0.0
 $I_{r1}$ | [p.u.]    | `ir1`        | Real current into bus 1            |
 $I_{i1}$ | [p.u.]    | `ii1`        | Imaginary current into bus 1       |
 $I_{r2}$ | [p.u.]    | `ir2`        | Real current into bus 2            |
@@ -204,13 +231,14 @@ $\theta$ | [rad]     | `phase`      | Phase shift                        | 0.0
 
 ### Input Initialization
 
-The branch uses `tap` and `phase` to compute $\mathbf{Y}$. See
-[Parameter Validation](#parameter-validation).
+The branch reads `tap`, `phase`, `in_service`, `trip1` and `trip2` from its
+own state. Connected trip inputs follow their sources during `gather()`.
+Unconnected inputs keep their initial values.
 
 ### Output Initialization
 
-The branch computes the initial currents from $\mathbf{Y}$ and the bus
-voltages before connected devices read them.
+The branch computes its initial currents from the bus voltages and initial
+trip commands using the [external equations](#external-equations).
 
 ## Monitors
 

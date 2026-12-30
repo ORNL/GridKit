@@ -545,12 +545,16 @@ namespace GridKit
         }
 #endif
         // A terminal current can feed an outlet and a bus balance simultaneously.
-        Signals::SignalConnector<ScalarT, IdxT> ir1;
-        BusInfinite<ScalarT, IdxT>              slack(1.5, 0.0);
-        Branch<ScalarT, IdxT>                   branch(branchData(1.0, 0.0, 0.0, 0.0));
+        ScalarT                                 s2    = 0.0;
+        IdxT                                    fixed = INVALID_INDEX<IdxT>;
+        Signals::SignalConnector<ScalarT, IdxT> ir1, trip2;
+        trip2.link(&s2, &fixed);
+        BusInfinite<ScalarT, IdxT> slack(1.5, 0.0);
+        Branch<ScalarT, IdxT>      branch(branchData(1.0, 0.0, 0.0, 0.0));
         branch.getBusPorts().template get<BranchBuses::bus1>().connect(&in);
         branch.getBusPorts().template get<BranchBuses::bus2>().connect(&slack);
-        branch.getPorts().out.template get<BranchSignalOutputs::ir1>().connect(&ir1);
+        branch.getPorts().in[BranchSignalInputs::trip2].connect(&trip2);
+        branch.getPorts().out[BranchSignalOutputs::ir1].connect(&ir1);
         system.addBus(&slack);
         system.addComponent(&branch);
         success                 *= system.allocate() == 0;
@@ -567,6 +571,15 @@ namespace GridKit
         const auto combined  = MapFromCsr(system.getCsrJacobian());
         success             *= isEqual(combined.at(out.getResidualIndex(0)).at(out.getVariableIndex(0)), RealT{-1});
 #endif
+        // Tripping the far end removes just this branch from the current sum.
+        s2       = 1.0;
+        success *= system.evaluateResidual() == 0;
+        success *= isEqual(ir1.read(), RealT{0});
+        success *= isEqual(extra.w_.getData()[0], RealT{2});
+        s2       = 0.0;
+        success *= system.evaluateResidual() == 0;
+        success *= isEqual(extra.w_.getData()[0], RealT{2.5});
+
         success *= branch.setInService(false) == 0;
 #ifdef GRIDKIT_ENABLE_ENZYME
         // A direct Jacobian evaluation must refresh the current read by extra.
@@ -859,7 +872,7 @@ namespace GridKit
         // Bind the currents in reverse device order, independently of the state offsets.
         typename ComponentT::VectorT empty, w, h;
         success *= infinite_bus.bind(empty, empty, empty, empty, 0) == 0;
-        success *= system.inputSize() == 6;
+        success *= system.inputSize() == 8;
         success *= w.resize(system.inputSize()) == 0;
         success *= h.resize(system.couplingSize()) == 0;
         success *= bus2.bind(system.y(),
@@ -876,9 +889,12 @@ namespace GridKit
         // Reject invalid slices and stale input data before changing any views.
         const auto previous_verbosity = Log::verbosity();
         Log::setVerbosity(Log::Verbosity::NONE);
-        for (const IdxT offset : {IdxT{5}, std::numeric_limits<IdxT>::max()})
+        for (const IdxT offset : {w.getSize() - 1, std::numeric_limits<IdxT>::max()})
         {
           success *= load.bind(system.y(), system.yp(), w, system.getResidual(), h, system.absoluteTolerance(), 0, offset, 0) != 0;
+        }
+        for (const IdxT offset : {h.getSize() - 1, std::numeric_limits<IdxT>::max()})
+        {
           success *= load.bind(system.y(), system.yp(), w, system.getResidual(), h, system.absoluteTolerance(), 0, 0, offset) != 0;
         }
         typename ComponentT::VectorT stale(load.inputSize());
@@ -896,12 +912,14 @@ namespace GridKit
         success            *= branch.evaluateResidual() == 0;
         success            *= load.evaluateResidual() == 0;
         const auto* inputs  = w.getData();
-        success            *= isEqual(inputs[0], ScalarT{1.0});
-        success            *= isEqual(inputs[1], ScalarT{2.0});
-        success            *= isEqual(inputs[2], ScalarT{3.0});
-        success            *= isEqual(inputs[3], ScalarT{4.0});
+        success            *= isEqual(inputs[0], ScalarT{0.0});
+        success            *= isEqual(inputs[1], ScalarT{0.0});
+        success            *= isEqual(inputs[2], ScalarT{1.0});
+        success            *= isEqual(inputs[3], ScalarT{2.0});
         success            *= isEqual(inputs[4], ScalarT{3.0});
         success            *= isEqual(inputs[5], ScalarT{4.0});
+        success            *= isEqual(inputs[6], ScalarT{3.0});
+        success            *= isEqual(inputs[7], ScalarT{4.0});
 
         bus2.getResidual().setToConst(1.0);
         load.scatter();

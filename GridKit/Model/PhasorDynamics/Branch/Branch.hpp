@@ -25,6 +25,8 @@ namespace GridKit
 
     enum class BranchExternalVariables : size_t
     {
+      TRIP1,
+      TRIP2,
       VR1,
       VI1,
       VR2,
@@ -75,10 +77,12 @@ namespace GridKit
       using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
       using MonitorT     = Model::VariableMonitor<Branch, BranchData>;
 
-      static constexpr auto VR1 = static_cast<size_t>(BranchExternalVariables::VR1);
-      static constexpr auto VI1 = static_cast<size_t>(BranchExternalVariables::VI1);
-      static constexpr auto VR2 = static_cast<size_t>(BranchExternalVariables::VR2);
-      static constexpr auto VI2 = static_cast<size_t>(BranchExternalVariables::VI2);
+      static constexpr auto TRIP1 = static_cast<size_t>(BranchExternalVariables::TRIP1);
+      static constexpr auto TRIP2 = static_cast<size_t>(BranchExternalVariables::TRIP2);
+      static constexpr auto VR1   = static_cast<size_t>(BranchExternalVariables::VR1);
+      static constexpr auto VI1   = static_cast<size_t>(BranchExternalVariables::VI1);
+      static constexpr auto VR2   = static_cast<size_t>(BranchExternalVariables::VR2);
+      static constexpr auto VI2   = static_cast<size_t>(BranchExternalVariables::VI2);
 
       static constexpr auto IR1 = static_cast<size_t>(BranchCouplingTerms::IR1);
       static constexpr auto II1 = static_cast<size_t>(BranchCouplingTerms::II1);
@@ -125,37 +129,37 @@ namespace GridKit
       void setR(RealT R)
       {
         R_ = R;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setX(RealT X)
       {
         X_ = X;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setG(RealT G)
       {
         G_ = G;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setB(RealT B)
       {
         B_ = B;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setTap(RealT tap)
       {
         tap_ = tap;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       void setPhase(RealT phase)
       {
         phase_ = phase;
-        setDerivedParams();
+        setDerivedParameters();
       }
 
       const Model::VariableMonitorBase* getMonitor() const override;
@@ -165,7 +169,8 @@ namespace GridKit
 
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
-      void setDerivedParams();
+      void setDerivedParameters();
+      void readTerminalInputs(ScalarT* w) const;
 
     public:
       __attribute__((always_inline)) inline int evaluateCouplingResidual(
@@ -182,7 +187,9 @@ namespace GridKit
       RealT                               Bmag_{0.0};
       RealT                               tap_{1.0};
       RealT                               phase_{0.0};
-      RealT                               in_service_{1.0}; ///< 1 in service, 0 out of service
+      RealT                               trip1_{0.0};
+      RealT                               trip2_{0.0};
+      bool                                in_service_{true};
       IdxT                                bus1_id_{0};
       IdxT                                bus2_id_{0};
 
@@ -194,6 +201,12 @@ namespace GridKit
       RealT b21_{0.0};
       RealT g22_{0.0};
       RealT b22_{0.0};
+
+      // Admittance seen from the connected end with the other end open.
+      RealT g1o_{0.0};
+      RealT b1o_{0.0};
+      RealT g2o_{0.0};
+      RealT b2o_{0.0};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

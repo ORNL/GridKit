@@ -8,6 +8,8 @@
  */
 
 #include <array>
+#include <cmath>
+#include <complex>
 
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
@@ -37,7 +39,7 @@ namespace GridKit
       h_size_ = static_cast<IdxT>(Utilities::enum_size<BranchCouplingTerms>());
 
       initializeParameters(data);
-      setDerivedParams();
+      setDerivedParameters();
       initializeMonitor();
     }
 
@@ -84,16 +86,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::initialize()
     {
-      for (auto output : Utilities::enum_values<BranchSignalOutputs>())
+      if (!this->verifyAndLog())
       {
-        if (ports_.out[output])
-        {
-          gather();
-          return evaluateResidual();
-        }
+        return 1;
       }
 
-      return 0;
+      // Use the branch's own operating point before the signal sources initialize.
+      readTerminalInputs(w_.getData());
+      w_.setDataUpdated();
+      return evaluateResidual();
     }
 
     /**
@@ -111,6 +112,7 @@ namespace GridKit
       Model::ConfigurationChecks checks("Branch");
 
       bus_ports_.verify(checks, this->parent_);
+      this->verifySignalInputs(ports_, checks);
 
       checks.check(std::isfinite(R_), "R must be finite");
       checks.check(std::isfinite(X_), "X must be finite");
@@ -123,19 +125,24 @@ namespace GridKit
       checks.check(R_ * R_ + X_ * X_ > RealT{0.0}, "R and X cannot both be zero");
       checks.check(tap_ > RealT{0.0}, "tap must be positive");
 
+      if (ports_.in[BranchSignalInputs::trip1] || trip1_ != ZERO<RealT>)
+      {
+        checks.check(!in_service_ || g11_ != ZERO<RealT> || b11_ != ZERO<RealT>, "trip1 requires nonzero Y11");
+      }
+      if (ports_.in[BranchSignalInputs::trip2] || trip2_ != ZERO<RealT>)
+      {
+        checks.check(!in_service_ || g22_ != ZERO<RealT> || b22_ != ZERO<RealT>, "trip2 requires nonzero Y22");
+      }
+
       return checks;
     }
 
-    /// Put the branch in or out of service; out of service, it injects no current.
+    /// Taking the branch out of service disconnects both terminals.
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::setInService(bool in_service)
     {
-      in_service_ = ZERO<RealT>;
-      if (in_service)
-      {
-        in_service_ = ONE<RealT>;
-      }
-      setDerivedParams();
+      in_service_ = in_service;
+      setDerivedParameters();
       return 0;
     }
 
@@ -170,10 +177,21 @@ namespace GridKit
       const ScalarT Vr2 = w[VR2];
       const ScalarT Vi2 = w[VI2];
 
-      h[IR1] = (g11_ * Vr1 - b11_ * Vi1) + (g12_ * Vr2 - b12_ * Vi2);
-      h[II1] = (b11_ * Vr1 + g11_ * Vi1) + (b12_ * Vr2 + g12_ * Vi2);
-      h[IR2] = (g21_ * Vr1 - b21_ * Vi1) + (g22_ * Vr2 - b22_ * Vi2);
-      h[II2] = (b21_ * Vr1 + g21_ * Vi1) + (b22_ * Vr2 + g22_ * Vi2);
+      const ScalarT ir1 = (g11_ * Vr1 - b11_ * Vi1) + (g12_ * Vr2 - b12_ * Vi2);
+      const ScalarT ii1 = (b11_ * Vr1 + g11_ * Vi1) + (b12_ * Vr2 + g12_ * Vi2);
+      const ScalarT ir2 = (g21_ * Vr1 - b21_ * Vi1) + (g22_ * Vr2 - b22_ * Vi2);
+      const ScalarT ii2 = (b21_ * Vr1 + g21_ * Vi1) + (b22_ * Vr2 + g22_ * Vi2);
+
+      const ScalarT u1  = Math::below(w[TRIP1], HALF<RealT>);
+      const ScalarT u2  = Math::below(w[TRIP2], HALF<RealT>);
+      const ScalarT u12 = u1 * u2;
+      const ScalarT u1o = u1 * (ONE<RealT> - u2);
+      const ScalarT u2o = u2 * (ONE<RealT> - u1);
+
+      h[IR1] = u12 * ir1 + u1o * (g1o_ * Vr1 - b1o_ * Vi1);
+      h[II1] = u12 * ii1 + u1o * (b1o_ * Vr1 + g1o_ * Vi1);
+      h[IR2] = u12 * ir2 + u2o * (g2o_ * Vr2 - b2o_ * Vi2);
+      h[II2] = u12 * ii2 + u2o * (b2o_ * Vr2 + g2o_ * Vi2);
 
       return 0;
     }
@@ -181,6 +199,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::setIndices()
     {
+      this->setInputIndices(ports_);
+
       auto* w_indices = w_indices_.getData();
       auto* h_indices = h_indices_.getData();
 
@@ -202,18 +222,24 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::gather()
+    void Branch<scalar_type, index_type>::readTerminalInputs(ScalarT* w) const
     {
-      auto* w = w_.getData();
-
       const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
       const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
 
-      w[VR1] = bus1->Vr();
-      w[VI1] = bus1->Vi();
-      w[VR2] = bus2->Vr();
-      w[VI2] = bus2->Vi();
+      w[TRIP1] = trip1_;
+      w[TRIP2] = trip2_;
+      w[VR1]   = bus1->Vr();
+      w[VI1]   = bus1->Vi();
+      w[VR2]   = bus2->Vr();
+      w[VI2]   = bus2->Vi();
+    }
 
+    template <typename scalar_type, typename index_type>
+    void Branch<scalar_type, index_type>::gather()
+    {
+      readTerminalInputs(w_.getData());
+      this->gatherInputs(ports_);
       w_.setDataUpdated();
     }
 
@@ -273,14 +299,17 @@ namespace GridKit
       const Model::ParameterReader    parameters(data, "Branch");
       const Model::InitialValueReader initial_values(data, "Branch");
 
-      R_     = parameters.readReal(Parameter::R).value_or(R_);
-      X_     = parameters.readReal(Parameter::X).value_or(X_);
-      G_     = parameters.readReal(Parameter::G).value_or(G_);
-      B_     = parameters.readReal(Parameter::B).value_or(B_);
-      Gmag_  = parameters.readReal(Parameter::Gmag).value_or(Gmag_);
-      Bmag_  = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
-      tap_   = initial_values.readReal(InitialValue::tap).value_or(tap_);
-      phase_ = initial_values.readReal(InitialValue::phase).value_or(phase_);
+      R_          = parameters.readReal(Parameter::R).value_or(R_);
+      X_          = parameters.readReal(Parameter::X).value_or(X_);
+      G_          = parameters.readReal(Parameter::G).value_or(G_);
+      B_          = parameters.readReal(Parameter::B).value_or(B_);
+      Gmag_       = parameters.readReal(Parameter::Gmag).value_or(Gmag_);
+      Bmag_       = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
+      tap_        = initial_values.readReal(InitialValue::tap).value_or(tap_);
+      phase_      = initial_values.readReal(InitialValue::phase).value_or(phase_);
+      trip1_      = initial_values.readReal(InitialValue::trip1).value_or(trip1_);
+      trip2_      = initial_values.readReal(InitialValue::trip2).value_or(trip2_);
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
 
       if (data.buses.contains(Buses::bus1))
       {
@@ -304,23 +333,14 @@ namespace GridKit
     {
       using Variable = typename ModelDataT::MonitorableVariables;
 
-      // Monitors can sample a new voltage before the next residual evaluation.
+      // Sample live voltages and trips without modifying the gathered inputs or outlets.
       auto currents = [this]()
       {
-        const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
-        const auto& vr1  = bus1->Vr();
-        const auto& vi1  = bus1->Vi();
-        const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
-        const auto& vr2  = bus2->Vr();
-        const auto& vi2  = bus2->Vi();
-
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-
-        const std::array<ScalarT, Utilities::enum_size<BranchExternalVariables>()> w = {vr1, vi1, vr2, vi2};
-        std::array<ScalarT, Utilities::enum_size<BranchCouplingTerms>()>           h;
-
-        evaluateCouplingResidual(y, yp, w.data(), h.data());
+        std::array<ScalarT, Utilities::enum_size<BranchExternalVariables>()> w;
+        std::array<ScalarT, Utilities::enum_size<BranchCouplingTerms>()>     h;
+        readTerminalInputs(w.data());
+        this->gatherInputs(ports_, w.data());
+        evaluateCouplingResidual(y_.getData(), yp_.getData(), w.data(), h.data());
         return h;
       };
 
@@ -404,58 +424,53 @@ namespace GridKit
           });
     }
 
-    /**
-     * @brief Derived parameters
-     *
-     */
+    /// Cache the two-terminal and open-circuit admittances for the current tap and service status.
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::setDerivedParams()
+    void Branch<scalar_type, index_type>::setDerivedParameters()
     {
-      g11_ = RealT{0.0};
-      b11_ = RealT{0.0};
-      g12_ = RealT{0.0};
-      b12_ = RealT{0.0};
-      g21_ = RealT{0.0};
-      b21_ = RealT{0.0};
-      g22_ = RealT{0.0};
-      b22_ = RealT{0.0};
-
       const RealT denom = R_ * R_ + X_ * X_;
-      if (denom == RealT{0.0} || tap_ == RealT{0.0})
+      if (!in_service_ || denom == ZERO<RealT> || tap_ <= ZERO<RealT>)
       {
+        g11_ = b11_ = ZERO<RealT>;
+        g12_ = b12_ = ZERO<RealT>;
+        g21_ = b21_ = ZERO<RealT>;
+        g22_ = b22_ = ZERO<RealT>;
+        g1o_ = b1o_ = ZERO<RealT>;
+        g2o_ = b2o_ = ZERO<RealT>;
         return;
       }
 
-      const RealT g_br    = R_ / denom;
-      const RealT b_br    = -X_ / denom;
-      const RealT inv_tap = RealT{1.0} / tap_;
-      const RealT cos_ph  = std::cos(phase_);
-      const RealT sin_ph  = std::sin(phase_);
+      using ComplexT = std::complex<RealT>;
 
-      const RealT g_diag = -g_br;
-      const RealT b_diag = -b_br;
+      const RealT    inv_tap = ONE<RealT> / tap_;
+      const ComplexT Ybr{R_ / denom, -X_ / denom};
+      const ComplexT Ysh2{HALF<RealT> * G_, HALF<RealT> * B_};
+      const ComplexT Ysh1 = Ysh2 + ComplexT{Gmag_, Bmag_};
+      const ComplexT shift{std::cos(phase_), std::sin(phase_)};
 
-      g11_ = g_diag * inv_tap * inv_tap - RealT{0.5} * G_ - Gmag_;
-      b11_ = b_diag * inv_tap * inv_tap - RealT{0.5} * B_ - Bmag_;
+      const auto Y11 = -Ybr * inv_tap * inv_tap - Ysh1;
+      const auto Y12 = Ybr * shift * inv_tap;
+      const auto Y21 = Ybr * std::conj(shift) * inv_tap;
+      const auto Y22 = -Ybr - Ysh2;
 
-      g12_ = (g_br * cos_ph - b_br * sin_ph) * inv_tap;
-      b12_ = (b_br * cos_ph + g_br * sin_ph) * inv_tap;
+      // Eliminate the open terminal at zero current. Expand det(Y) so the
+      // series terms cancel exactly, even for a line with very small shunts.
+      const auto det = Ybr * (Ysh1 + Ysh2 * inv_tap * inv_tap) + Ysh1 * Ysh2;
+      const auto Y1o = Y22 == ZERO<RealT> ? ComplexT{} : det / Y22;
+      const auto Y2o = Y11 == ZERO<RealT> ? ComplexT{} : det / Y11;
 
-      g21_ = (g_br * cos_ph + b_br * sin_ph) * inv_tap;
-      b21_ = (b_br * cos_ph - g_br * sin_ph) * inv_tap;
-
-      g22_ = g_diag - RealT{0.5} * G_;
-      b22_ = b_diag - RealT{0.5} * B_;
-
-      // An out-of-service branch has zero admittance
-      g11_ *= in_service_;
-      b11_ *= in_service_;
-      g12_ *= in_service_;
-      b12_ *= in_service_;
-      g21_ *= in_service_;
-      b21_ *= in_service_;
-      g22_ *= in_service_;
-      b22_ *= in_service_;
+      g11_ = Y11.real();
+      b11_ = Y11.imag();
+      g12_ = Y12.real();
+      b12_ = Y12.imag();
+      g21_ = Y21.real();
+      b21_ = Y21.imag();
+      g22_ = Y22.real();
+      b22_ = Y22.imag();
+      g1o_ = Y1o.real();
+      b1o_ = Y1o.imag();
+      g2o_ = Y2o.real();
+      b2o_ = Y2o.imag();
     }
 
   } // namespace PhasorDynamics

@@ -7,7 +7,8 @@
 - Separated PhasorDynamics coupling terms from internal residuals. Direct device
   evaluations call `gather()` before `evaluateResidual()` and `scatter()` to add
   terminal currents to buses. System models perform these steps automatically.
-- Added optional branch current signals `ir1`, `ii1`, `ir2` and `ii2`.
+- Branch supports optional trip inputs (`trip1`, `trip2`) and terminal current
+  outputs (`ir1`, `ii1`, `ir2`, `ii2`).
 
 - Added `output_format` and `output_delim` solver options for the monitor output.
 - Added `output_layout` solver option for long monitor output and a PostgreSQL example.

@@ -408,7 +408,13 @@ namespace GridKit
       template <typename Ports>
       void gatherInputs(const Ports& ports)
       {
-        auto* w = w_.getData();
+        gatherInputs(ports, w_.getData());
+      }
+
+      /// A monitor can sample live signals without overwriting the gathered inputs.
+      template <typename Ports>
+      static void gatherInputs(const Ports& ports, ScalarT* w)
+      {
         for (auto input : Utilities::enum_values<typename Ports::SignalInletEnumT>())
         {
           if (const auto& port = ports.in[input]; port.connected())

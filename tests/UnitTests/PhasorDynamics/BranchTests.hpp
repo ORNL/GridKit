@@ -1,16 +1,22 @@
+#include <array>
 #include <complex>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
+#include <GridKit/CommonMath.hpp>
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
+#include <GridKit/Testing/Tokenizer.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
@@ -112,6 +118,138 @@ namespace GridKit
         success *= isEqual(h[1], ScalarT{0.0});
         success *= isEqual(h[2], ScalarT{0.0});
         success *= isEqual(h[3], ScalarT{0.0});
+
+        return success.report(__func__);
+      }
+
+      TestOutcome terminalTrips()
+      {
+        using namespace PhasorDynamics;
+        using Signal       = Signals::SignalConnector<ScalarT, IdxT>;
+        TestStatus success = true;
+
+        Bus<ScalarT, IdxT> bus1(1.0, 0.0);
+        Bus<ScalarT, IdxT> bus2(0.6, 0.0);
+        bus1.allocate();
+        bus2.allocate();
+        bus1.initialize();
+        bus2.initialize();
+
+        auto data                                       = branchData(2.0, 4.0, 0.2, 0.2);
+        data.initial_values[BranchInitialValues::trip2] = 1.0;
+        data.monitored_variables.insert(BranchMonitorableVariables::ir1);
+        Branch<ScalarT, IdxT> branch(data);
+        branch.getBusPorts()[BranchBuses::bus1].connect(&bus1);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus2);
+
+        Signal trip1, trip2;
+        branch.getPorts().in[BranchSignalInputs::trip1].connect(&trip1);
+        branch.getPorts().in[BranchSignalInputs::trip2].connect(&trip2);
+        std::array<Signal, 4> currents;
+        for (auto output : Utilities::enum_values<BranchSignalOutputs>())
+        {
+          branch.getPorts().out[output].connect(&currents[static_cast<size_t>(output)]);
+        }
+        branch.allocate();
+        success *= !branch.verify().passed();
+
+        ScalarT s1 = 0.0, s2 = 0.0;
+        IdxT    index = INVALID_INDEX<IdxT>;
+        trip1.link(&s1, &index);
+        trip2.link(&s2, &index);
+        branch.setIndices();
+
+        // Initialization uses the branch operating point, independent of source order.
+        success *= branch.initialize() == 0;
+        success *= isEqual(currents[0].read(), -0.24, 1e-12);
+        success *= isEqual(currents[2].read(), 0.0, 1e-12);
+
+        const auto check = [&](RealT ir1, RealT ii1, RealT ir2, RealT ii2)
+        {
+          bus1.evaluateResidual();
+          bus2.evaluateResidual();
+          branch.gather();
+          success *= branch.evaluateResidual() == 0;
+          branch.scatter();
+          success *= isEqual(bus1.Ir(), ir1, 1e-12);
+          success *= isEqual(bus1.Ii(), ii1, 1e-12);
+          success *= isEqual(bus2.Ir(), ir2, 1e-12);
+          success *= isEqual(bus2.Ii(), ii2, 1e-12);
+          success *= isEqual(currents[0].read(), bus1.Ir());
+          success *= isEqual(currents[1].read(), bus1.Ii());
+          success *= isEqual(currents[2].read(), bus2.Ir());
+          success *= isEqual(currents[3].read(), bus2.Ii());
+        };
+
+        // Either open end leaves an admittance of -0.24 - j0.12 at the connected end.
+        check(-0.14, -0.02, -0.02, -0.14);
+        s2 = 1.0;
+
+        // A monitor reads live trips without changing the last gathered residual.
+        RealT                                     time = 0.0;
+        Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addMonitor(branch.getMonitor());
+        std::stringstream os;
+        monitor.addSink({Model::VariableMonitorFormat::CSV}, os);
+        monitor.print();
+        const auto values  = Tokenizer<RealT>(os.str(), ',')();
+        success           *= values.size() == 2 && isEqual(values[1], -0.24, 1e-12);
+        success           *= branch.evaluateResidual() == 0;
+        success           *= isEqual(currents[0].read(), -0.14, 1e-12);
+
+        check(-0.24, -0.12, 0.0, 0.0);
+        branch.setInService(false);
+        check(0.0, 0.0, 0.0, 0.0);
+        branch.setInService(true);
+        check(-0.24, -0.12, 0.0, 0.0);
+        s1 = 1.0;
+        check(0.0, 0.0, 0.0, 0.0);
+        s2 = 0.0;
+        check(0.0, 0.0, -0.144, -0.072);
+
+        // A series-only transformer draws no current with either end open.
+        branch.setG(0.0);
+        branch.setB(0.0);
+        branch.setTap(1.25);
+        branch.setPhase(0.3);
+        check(0.0, 0.0, 0.0, 0.0);
+
+        return success.report(__func__);
+      }
+
+      TestOutcome fixedTrip()
+      {
+        using namespace PhasorDynamics;
+        TestStatus success = true;
+
+        BusInfinite<ScalarT, IdxT> bus1(1.0, 0.0);
+        BusInfinite<ScalarT, IdxT> bus2(0.6, 0.0);
+        auto                       data                      = branchData(1.0, 0.0, 0.0, 0.0, 2.0, 0.3);
+        data.parameters[BranchParameters::Gmag]              = 0.25;
+        data.initial_values[BranchInitialValues::in_service] = false;
+        data.initial_values[BranchInitialValues::trip1]      = 1.0;
+        Branch<ScalarT, IdxT> branch(data);
+        branch.getBusPorts()[BranchBuses::bus1].connect(&bus1);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus2);
+        branch.allocate();
+        success       *= branch.initialize() == 0;
+        const auto* h  = branch.getCouplingResidual().getData();
+        success       *= isEqual(h[2], 0.0);
+
+        // Opening the tapped end retains the magnetizing path seen from bus 2.
+        branch.setInService(true);
+        branch.gather();
+        branch.evaluateResidual();
+        success *= isEqual(h[0], 0.0);
+        success *= isEqual(h[2], -0.3, 1e-12);
+        branch.setTap(1.0);
+        branch.evaluateResidual();
+        success *= isEqual(h[2], -0.12, 1e-12);
+
+        // The remaining path is the series resistance plus 1/Gmag.
+        branch.setR(1e-6);
+        branch.evaluateResidual();
+        success *= isEqual(h[2], -0.6 / (1e-6 + 4.0), 1e-12);
 
         return success.report(__func__);
       }
@@ -223,6 +361,19 @@ namespace GridKit
           success                                                         *= (GridKit::Testing::isEqual(dependencies, ref[i]));
         }
 
+        // A trip at terminal 1 scales its own closed current by below(s1, 0.5).
+        DependencyTracking::Variable                                 s1{0.5, 4};
+        IdxT                                                         index = 4;
+        Signals::SignalConnector<DependencyTracking::Variable, IdxT> trip1;
+        trip1.link(&s1, &index);
+        branch.getPorts().in[PhasorDynamics::BranchSignalInputs::trip1].connect(&trip1);
+        branch.allocate();
+        branch.gather();
+        branch.evaluateResidual();
+        const auto* h  = branch.getCouplingResidual().getData();
+        success       *= isEqual(h[0].der(index), -17.0 * Math::MU<RealT> / 4.0, 1e-12);
+        success       *= isEqual(h[1].der(index), 10.0 * Math::MU<RealT> / 4.0, 1e-12);
+
         return success.report(__func__);
       }
 
@@ -271,6 +422,52 @@ namespace GridKit
       }
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+      TestOutcome tripJacobian()
+      {
+        using namespace PhasorDynamics;
+        TestStatus success = true;
+
+        BusInfinite<ScalarT, IdxT> bus1(1.0, 0.0);
+        Bus<ScalarT, IdxT>         bus2(0.6, 0.0);
+        bus2.allocate();
+        bus2.initialize();
+        for (IdxT i = 0; i < 2; ++i)
+        {
+          bus2.setVariableIndex(i, i);
+          bus2.setResidualIndex(i, i);
+        }
+
+        ScalarT                                 s2    = 0.0;
+        IdxT                                    index = 2;
+        Signals::SignalConnector<ScalarT, IdxT> trip;
+        trip.link(&s2, &index);
+        Branch<ScalarT, IdxT> branch(branchData(0.0, 0.1, 0.0, 0.0));
+        branch.getBusPorts()[BranchBuses::bus1].connect(&bus1);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus2);
+        branch.getPorts().in[BranchSignalInputs::trip2].connect(&trip);
+        branch.allocate();
+        branch.setIndices();
+        success        *= branch.evaluateJacobian() == 0;
+        const auto nnz  = branch.nnz();
+
+        // At half trip, dIi2/ds2 = (-4)(-mu/4).
+        s2                                                    = 0.5;
+        success                                              *= branch.evaluateJacobian() == 0;
+        success                                              *= branch.nnz() == nnz;
+        auto*                                       jacobian  = branch.getCooJacobian();
+        DependencyTracking::Variable::DependencyMap row;
+        for (IdxT k = 0; k < jacobian->getNnz(); ++k)
+        {
+          if (jacobian->getRowData()[k] == bus2.getResidualIndex(1))
+          {
+            row[jacobian->getColData()[k]] += jacobian->getValues()[k];
+          }
+        }
+        success *= isEqual(row[bus2.getVariableIndex(0)], 5.0, 1e-12);
+        success *= isEqual(row[index], Math::MU<RealT>, 1e-12);
+        return success.report(__func__);
+      }
+
       TestOutcome outOfServiceJacobian()
       {
         // Verify zero currents, fixed sparsity, and restoration after switching.
@@ -421,6 +618,14 @@ namespace GridKit
                    && missing_terminal.errors().front().find("bus2") != std::string::npos;
         valid_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         success *= (valid_branch.verify().passed());
+
+        // A zero diagonal is singular only when that terminal can open.
+        auto data                                                       = branchData(1.0, 0.0, -2.0, 0.0, 2.0);
+        data.initial_values[PhasorDynamics::BranchInitialValues::trip2] = 1.0;
+        PhasorDynamics::Branch<ScalarT, IdxT> singular(data);
+        singular.getBusPorts()[PhasorDynamics::BranchBuses::bus1].connect(&bus1);
+        singular.getBusPorts()[PhasorDynamics::BranchBuses::bus2].connect(&bus2);
+        success *= !singular.verify().passed();
 
         const auto previous_verbosity = Log::verbosity();
         // Suppress expected errors from the invalid branch configurations below.

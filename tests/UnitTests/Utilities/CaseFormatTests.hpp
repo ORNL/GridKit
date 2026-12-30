@@ -249,11 +249,13 @@ namespace GridKit
             "2": {"Vr": 0.625, "Vi": -0.375},
             "3": {"Vr": 0.75, "Vi": -0.125}
           },
-          "devices": {"line": {"tap": 1, "phase": 0.25, "in_service": false}}
+          "devices": {"line": {"tap": 1, "phase": 0.25, "trip1": 0, "trip2": 1, "in_service": false}}
         })");
 
         const BranchValues line{{BranchInitialValues::tap, RealT{1.0}},
                                 {BranchInitialValues::phase, RealT{0.25}},
+                                {BranchInitialValues::trip1, RealT{0.0}},
+                                {BranchInitialValues::trip2, RealT{1.0}},
                                 {BranchInitialValues::in_service, false}};
 
         TestStatus success = true;
@@ -393,10 +395,12 @@ namespace GridKit
                    { "signal_id": 25, "name": "Power Factor Reference"},
                    { "signal_id": 26, "name": "Active Power Reference"},
                    { "signal_id": 27, "name": "Reactive Current Command"},
-                   { "signal_id": 28, "name": "Active Current Command"}
+                   { "signal_id": 28, "name": "Active Current Command"},
+                   { "signal_id": 29, "name": "Branch Trip 1"},
+                   { "signal_id": 30, "name": "Branch Trip 2"}
                ],
                "devices": [
-                   { "class": "Branch", "ports": {"bus1":1, "bus2":2}, "id": "BR1", "params": {"R":0.0, "X":0.1, "G":0.0, "B":0.0} },
+                   { "class": "Branch", "ports": {"bus1":1, "bus2":2, "trip1":29, "trip2":30, "ir1":11, "ii1":12}, "id": "BR1", "params": {"R":0.0, "X":0.1, "G":0.0, "B":0.0} },
                    { "class": "Genrou", "ports": {"bus":1, "speed": 1, "pmech":2, "efd":3}, "id": "DV1", "params": {"H":3.0, "D":0.0, "Ra":0.0, "Tdop":7.0, "Tdopp":0.04, "Tqopp":0.05, "Tqop":0.75, "Xd":2.1, "Xdp":0.2, "Xdpp":0.18, "Xq":0.5, "Xqp": 0.0, "Xqpp":0.18, "Xl":0.15, "S10":0.0, "S12":0.0} },
                    { "class": "Tgov1", "ports": {"speed": 1, "pref":10, "pmech":2}, "id": "DV2", "params": {"R":0.05, "T1":0.5,"T2":2.5, "T3":7.5, "Pvmax":1.0, "Pvmin":0.0, "Dt":0.0}},
                    { "class": "Esdc1a", "ports": {"bus":1, "speed":1, "vref":4, "vs":5, "vuel":6, "efd":3}, "id": "DV5", "params": {"Tr":0.0, "Ka":40.0, "Ta":0.1, "Tb":0.0, "Tc":0.0, "Vrmax":1.0, "Vrmin":-1.0, "Ke":0.1, "Te":0.5, "Kf":0.05, "Tf1":0.7, "Spdmlt":false, "E1":2.8, "Se1":0.08, "E2":3.7, "Se2":0.33, "UEL":0, "exclim":true} },
@@ -438,7 +442,7 @@ namespace GridKit
         const auto sexspti  = Exciter::SEXSPTI_MANIFEST.view(result.devices.at(8));
         const auto gastpti  = Governor::GASTPTI_MANIFEST.view(result.devices.at(9));
         const auto reecb    = Controller::REECB_MANIFEST.view(result.devices.at(10));
-        success            *= result.signal.size() == 28;
+        success            *= result.signal.size() == 30;
 
         success *= result.bus[0].bus_id == 1;
         success *= result.bus[0].bus_type == BusType::DEFAULT;
@@ -478,6 +482,10 @@ namespace GridKit
         success *= std::get<RealT>(branch.parameters.at(BranchParameters::B)) == 0.0;
         success *= branch.buses.at(BranchBuses::bus1) == 1;
         success *= branch.buses.at(BranchBuses::bus2) == 2;
+        success *= branch.signal_inputs.at(BranchSignalInputs::trip1) == 29;
+        success *= branch.signal_inputs.at(BranchSignalInputs::trip2) == 30;
+        success *= branch.signal_outputs.at(BranchSignalOutputs::ir1) == 11;
+        success *= branch.signal_outputs.at(BranchSignalOutputs::ii1) == 12;
         success *= branch.disambiguation_string == "BR1";
 
         success *= std::get<RealT>(genrou.parameters.at(GenrouParameters::H)) == 3.0;
