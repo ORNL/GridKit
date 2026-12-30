@@ -23,12 +23,24 @@
   `partition_costs`             | Optional JSON output of measured block KLU costs
   `events`                      | Array of [events](#events)
   `monitors`                    | [Monitor selections](../../GridKit/Model/EMT/INPUT_FORMAT.md#monitoring) by class and ID
-  `output_file`                 | CSV path relative to the working directory, requires selected monitors
+  `output_file`                 | Path to output file, from the working directory (optional)
+  `output_format`               | `csv` (default) or `binary` for wide output without a reference file
   `output_layout`               | One of { "wide", "long" } (default: "wide")
   `reference_file`              | Optional CSV of monitored columns at monitor times. Requires `output_file` with the default `"wide"` layout
   `error_tolerance`             | Highest allowable total relative error against `reference_file` (default: 1.0e-4)
 
 [^1]: From the solver file, see [EMT input format](../../GridKit/Model/EMT/INPUT_FORMAT.md)
+
+## Binary monitors
+
+Set `"output_format": "binary"` to store only the channels selected by
+`monitors` in the solver file. Each file starts with `GKMON1` and the wide CSV header. Each sample
+stores the byte count and low bytes of the bitwise XOR of each double with
+its previous value, initially zero. Time is the first column. Repeated
+times and values are preserved exactly.
+
+Use `ExtractMonitor samples.rank0.bin 'Bus_1_v[1]' > phase.csv` to extract
+time and one channel. Omit the column names for all channels in that file.
 
 ## Block KLU
 
@@ -121,6 +133,8 @@ capacitance. IDA reports the failed test. A case with delays then leaves the
 algebraic variables out of that step, any other simulation stops.
 
 ## TexasTD
+
+[Run the 10 ms phase A fault with MPI](../../examples/EMT/TexasTD/README.md).
 
 Split the original one-record-per-line exports once in a shared run directory.
 

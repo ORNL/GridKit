@@ -25,3 +25,6 @@ if(GRIDKIT_ENABLE_OPENMP)
   target_link_libraries(PartitionTexasTD PRIVATE OpenMP::OpenMP_CXX)
 endif()
 install(TARGETS PartitionTexasTD RUNTIME)
+
+add_executable(ExtractMonitor ExtractMonitor.cpp)
+install(TARGETS ExtractMonitor RUNTIME)

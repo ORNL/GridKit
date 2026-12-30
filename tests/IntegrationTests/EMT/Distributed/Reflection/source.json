@@ -1,0 +1,12 @@
+{
+  "params": {"freq_base": 60.0, "va_base": 1.0},
+  "buses": [
+    {"class": "Bus", "number": 1, "params": {"num_phases": 1, "base_voltage_kv": 0.001}},
+    {"class": "Bus", "number": 2, "params": {"num_phases": 1, "base_voltage_kv": 0.001}}
+  ],
+  "devices": [
+    {"class": "VoltageSource", "id": "VS", "ports": {"bus": 1},
+     "params": {"num_phases": 1, "E": [1.4142135623730951], "phi": [0.0], "omega": 0.0, "Y": {"D": [[1.0]]}}},
+    {"class": "Switch", "id": "SW", "ports": {"bus1": 1, "bus2": 2}, "params": {"num_phases": 1}}
+  ]
+}

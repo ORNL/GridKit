@@ -1,0 +1,11 @@
+{
+  "partition_file": "parts.json",
+  "tmax": 1.4,
+  "dt_monitor": 0.007,
+  "rel_tol": 1e-7,
+  "events": [{"time": 1.0, "devices": {"SW": {"open": [0.0]}}}],
+  "monitors": {"Bus": {"3": ["v"], "2": ["v"]}, "Switch": {"SW": ["i12"]}},
+  "output_file": "reflection.csv",
+  "reference_file": "exact.csv",
+  "error_tolerance": 1e-7
+}

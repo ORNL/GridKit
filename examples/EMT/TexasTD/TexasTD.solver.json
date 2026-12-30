@@ -1,0 +1,15 @@
+{
+  "partition_file": "texas/parts.json",
+  "tmax": 0.01,
+  "rel_tol": 0.01,
+  "event_ic_tol": 1e-7,
+  "block_klu": true,
+  "suppress_algebraic_errors": true,
+  "expected_openings": [
+    {"device": "fault_switch", "phase": 1, "earliest": 0.001, "latest": 0.009}
+  ],
+  "events": [
+    {"time": 0.00025, "devices": {"fault_switch": {"open": [0, 1, 1]}}},
+    {"time": 0.001, "devices": {"fault_switch": {"open": [1, 1, 1]}}}
+  ]
+}

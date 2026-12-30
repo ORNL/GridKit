@@ -1,0 +1,6 @@
+{
+  "partitions": [
+    {"rank": 0, "system_model_file": "source.json", "state_file": "source.state.json", "interface_buses": [2]},
+    {"rank": 1, "system_model_file": "line.json", "state_file": "line.state.json", "interface_buses": [2]}
+  ]
+}

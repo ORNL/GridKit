@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <format>
 #include <utility>
 
@@ -98,6 +99,10 @@ namespace GridKit
         using RetT = std::remove_cvref_t<std::invoke_result_t<function_type>>;
         static_assert(std::is_floating_point_v<RetT> || std::is_same_v<RetT, ScalarT>,
                       "Monitored variables must be real valued");
+        if (std::ranges::find(variables_, v) == variables_.end())
+        {
+          return;
+        }
         f_[static_cast<size_t>(enum_integer(v))] = {{std::string(enum_name(v)), [f]
                                                      { return static_cast<RealT>(f()); }}};
       }
@@ -118,6 +123,10 @@ namespace GridKit
         using RetT = std::remove_cvref_t<std::invoke_result_t<function_type, IdxT>>;
         static_assert(std::is_floating_point_v<RetT> || std::is_same_v<RetT, ScalarT>,
                       "Monitored variables must be real valued");
+        if (std::ranges::find(variables_, v) == variables_.end())
+        {
+          return;
+        }
         auto& entries = f_[static_cast<size_t>(enum_integer(v))];
         entries.clear();
         for (IdxT k = 0; k < size; ++k)

@@ -55,6 +55,7 @@ namespace GridKit
 
     struct SolverData
     {
+      ::GridKit::Model::VariableMonitorFormat        output_format;
       fs::path                                       partition_file;
       bool                                           block_klu{false};
       bool                                           trace_steps{false};
@@ -151,7 +152,14 @@ namespace GridKit
         }
         c.output_layout = layout_wrap.value();
       }
-      if (!c.reference_file.empty() && (c.output_file.empty() || c.output_layout != OutputLayout::WIDE))
+      using Format      = ::GridKit::Model::VariableMonitorFormat;
+      const auto format = j.value("output_format", std::string{"csv"});
+      if (format != "csv" && format != "binary")
+        throw std::invalid_argument("EMT output_format must be csv or binary");
+      c.output_format = format == "binary" ? Format::BINARY : Format::CSV;
+      if (c.output_format == Format::BINARY && c.output_layout != OutputLayout::WIDE)
+        throw std::invalid_argument("Binary monitors require wide output");
+      if (!c.reference_file.empty() && (c.output_file.empty() || c.output_layout != OutputLayout::WIDE || c.output_format != Format::CSV))
       {
         throw std::invalid_argument("Reference comparison requires a wide CSV output file");
       }

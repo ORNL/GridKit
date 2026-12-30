@@ -1,0 +1,13 @@
+{
+  "params": {"freq_base": 60.0, "va_base": 1.0},
+  "buses": [
+    {"class": "Bus", "number": 2, "params": {"num_phases": 1, "base_voltage_kv": 0.001}},
+    {"class": "Bus", "number": 3, "params": {"num_phases": 1, "base_voltage_kv": 0.001}}
+  ],
+  "devices": [
+    {"class": "LineDistributed", "id": "L", "ports": {"bus1": 2, "bus2": 3},
+     "params": {"num_phases": 1, "num_conductors": 1, "conductors": [1], "Yc": {"D": [[1.0]]},
+                "tau": [0.05, 0.1], "H": [{"D": [[0.25]]}, {"D": [[0.75]]}]}},
+    {"class": "LoadZ", "id": "R", "ports": {"bus": 3}, "params": {"num_phases": 1, "Z": {"D": [[3.0]]}}}
+  ]
+}

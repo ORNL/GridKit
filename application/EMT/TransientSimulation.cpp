@@ -119,7 +119,7 @@ int runApplication(int argc, const char* argv[])
   if (!solver_data.output_file.empty() && !selected)
     throw std::invalid_argument("An output file requires at least one selected monitor");
   if (!solver_data.output_file.empty()
-      && sys.addMonitorSink({GridKit::Model::VariableMonitorFormat::CSV,
+      && sys.addMonitorSink({solver_data.output_format,
                              solver_data.output_file.string(),
                              ",",
                              solver_data.output_layout})

@@ -4,6 +4,8 @@
  * @file
  */
 
+#include <bit>
+#include <cstdint>
 #include <ostream>
 #include <string>
 
@@ -121,6 +123,11 @@ namespace GridKit
       void printFullHeader(const SinkT& sink) const
       {
         buffer_.clear();
+        if constexpr (SinkT::format == Format::BINARY)
+        {
+          buffer_ = "GKMON1\n";
+          sink.previous.assign(entries_.size() + 1, 0);
+        }
         appendHeader(buffer_, sink);
         buffer_ += '\n';
         sink.os->write(buffer_.data(), static_cast<std::streamsize>(buffer_.size()));
@@ -146,7 +153,29 @@ namespace GridKit
       void printFull(const SinkT& sink) const
       {
         buffer_.clear();
-        if constexpr (SinkT::layout == Layout::LONG)
+        if constexpr (SinkT::format == Format::BINARY)
+        {
+          // XOR with the previous sample of this channel. Write only the
+          // significant low bytes, least significant first. Zero repeats it.
+          if (sink.previous.size() != entries_.size() + 1)
+            throw std::logic_error("Binary monitor columns changed after the header");
+          size_t     index  = 0;
+          const auto encode = [&](double value)
+          {
+            auto&      previous  = sink.previous[index++];
+            const auto bits      = std::bit_cast<uint64_t>(value);
+            const auto change    = bits ^ previous;
+            previous             = bits;
+            const size_t bytes   = static_cast<size_t>((std::bit_width(change) + 7) / 8);
+            buffer_             += static_cast<char>(bytes);
+            for (size_t i = 0; i < bytes; ++i)
+              buffer_ += static_cast<char>((change >> (8 * i)) & 255);
+          };
+          encode(*time_);
+          for (const auto& entry : entries_)
+            encode(entry.value());
+        }
+        else if constexpr (SinkT::layout == Layout::LONG)
         {
           const auto  sample = std::to_string(sample_);
           std::string t;
@@ -209,12 +238,19 @@ namespace GridKit
       template <typename SinkT>
       void appendHeader(std::string& out, const SinkT& sink) const
       {
-        if constexpr (SinkT::format == Format::CSV && SinkT::layout == Layout::WIDE)
+        if constexpr (SinkT::format == Format::BINARY || (SinkT::format == Format::CSV && SinkT::layout == Layout::WIDE))
         {
           out += "t";
           for (auto&& entry : entries_)
           {
-            out += sink.delim;
+            if constexpr (SinkT::format == Format::BINARY)
+            {
+              if (entry.device_class.find_first_of(",\r\n") != std::string_view::npos || entry.id.find_first_of(",\r\n") != std::string_view::npos || entry.variable.find_first_of(",\r\n") != std::string_view::npos)
+                throw std::invalid_argument("Invalid binary monitor column name");
+              out += ',';
+            }
+            else
+              out += sink.delim;
             out += entry.device_class;
             out += '_';
             out += entry.id;
@@ -446,8 +482,14 @@ namespace GridKit
           {
             return;
           }
-          file_stream = std::make_unique<std::ofstream>(file_name);
-          os          = file_stream.get();
+          if constexpr (format == Format::BINARY)
+          {
+            file_stream = std::make_unique<std::ofstream>(file_name, std::ios::binary);
+            file_stream->exceptions(std::ios::failbit | std::ios::badbit);
+          }
+          else
+            file_stream = std::make_unique<std::ofstream>(file_name);
+          os = file_stream.get();
         }
 
         void stop()
@@ -456,10 +498,16 @@ namespace GridKit
           {
             return;
           }
+          if constexpr (format == Format::BINARY)
+          {
+            if (file_stream)
+              file_stream->close();
+          }
           file_stream.reset();
           os = nullptr;
         }
 
+        mutable std::vector<uint64_t>  previous;
         /// Output file name
         std::string                    file_name;
         /// Output file stream (if we opened one)
@@ -476,7 +524,8 @@ namespace GridKit
                                        Sink<Format::YAML, Layout::WIDE>,
                                        Sink<Format::CSV, Layout::LONG>,
                                        Sink<Format::JSON, Layout::LONG>,
-                                       Sink<Format::YAML, Layout::LONG>>;
+                                       Sink<Format::YAML, Layout::LONG>,
+                                       Sink<Format::BINARY, Layout::WIDE>>;
 
       /**
        * @brief Construct the sink type whose format and layout match the spec

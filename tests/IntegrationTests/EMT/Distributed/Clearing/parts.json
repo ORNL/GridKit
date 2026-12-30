@@ -1,0 +1,16 @@
+{
+  "partitions": [
+    {
+      "system_model_file": "network.case.json",
+      "state_file": "network.state.json",
+      "interface_buses": [111216],
+      "rank": 0
+    },
+    {
+      "system_model_file": "lines.case.json",
+      "state_file": "lines.state.json",
+      "interface_buses": [111216],
+      "rank": 1
+    }
+  ]
+}

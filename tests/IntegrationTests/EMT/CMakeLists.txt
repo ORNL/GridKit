@@ -23,6 +23,78 @@ if(GRIDKIT_ENABLE_MPI AND TARGET TransientSimulation)
                2
                TIMEOUT
                30)
+  # The load reflects half of each incident wave. The two modes carry a quarter
+  # and three quarters of the step and return to the source at three times.
+  set(reflection "${CMAKE_CURRENT_SOURCE_DIR}/Distributed/Reflection")
+  add_test(
+    NAME EMTDistributedReflectionTest
+    COMMAND
+      ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
+      $<TARGET_FILE:TransientSimulation> ${MPIEXEC_POSTFLAGS} "${reflection}/solver.json")
+  set_tests_properties(
+    EMTDistributedReflectionTest
+    PROPERTIES PROCESSORS
+               2
+               TIMEOUT
+               30
+               FIXTURES_SETUP
+               reflection_csv)
+
+  if(GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+    include(Clearing.cmake)
+  endif()
+
+  if(TARGET ExtractMonitor)
+    file(READ "${reflection}/solver.json" config)
+    string(
+      JSON
+      config
+      REMOVE
+      "${config}"
+      reference_file)
+    string(
+      JSON
+      config
+      SET
+      "${config}"
+      partition_file
+      "\"${reflection}/parts.json\"")
+    string(
+      JSON
+      config
+      SET
+      "${config}"
+      output_format
+      "\"binary\"")
+    string(
+      JSON
+      config
+      SET
+      "${config}"
+      output_file
+      "\"reflection.bin\"")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/binary.json" "${config}")
+    add_test(
+      NAME EMTDistributedMonitorTest
+      COMMAND
+        ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
+        $<TARGET_FILE:TransientSimulation> ${MPIEXEC_POSTFLAGS} binary.json)
+    set_tests_properties(
+      EMTDistributedMonitorTest
+      PROPERTIES PROCESSORS
+                 2
+                 TIMEOUT
+                 30
+                 FIXTURES_SETUP
+                 reflection_bin)
+    add_test(
+      NAME EMTExtractMonitorTest
+      COMMAND
+        ${CMAKE_COMMAND} -Dprogram=$<TARGET_FILE:ExtractMonitor> -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/ExtractMonitor.cmake)
+    set_tests_properties(EMTExtractMonitorTest PROPERTIES FIXTURES_REQUIRED
+                                                          "reflection_csv;reflection_bin")
+  endif()
 endif()
 
 if(TARGET PartitionTexasTD)
