@@ -12,8 +12,9 @@ governor with temporary droop, the pump gate follows its power order.
 - The specification gives a `velm` of 0.04 p.u./s from generating to pumping,
   0.0333 p.u./s from pumping to hydraulic short circuit, and 0.0167 p.u./s from
   hydraulic short circuit to generating.
-- `pref` is the power order of the whole unit. Only its magnitude counts, `kd`
-  sets the direction.
+- `pref` is the power order of the whole unit, positive when generating and
+  negative when pumping. The specification takes magnitudes, which agree with
+  these signs in every mode.
 - The pump flow is negative when pumping, so `Tw22` is negative. The parameter
   table of the specification exchanges the descriptions of `Tw11` and `Tw22`.
   The signs here follow its equations.
@@ -109,10 +110,7 @@ $q_\mathrm{p}$ | [p.u.] | Pump flow                     | Negative when pumping;
 
 #### Algebraic
 
-Symbol         | Units  | Description  | Note
----------------|--------|--------------|-----
-$H_\mathrm{t}$ | [p.u.] | Turbine head |
-$H_\mathrm{p}$ | [p.u.] | Pump head    |
+None.
 
 ### External Variables
 
@@ -131,15 +129,17 @@ $V_\mathrm{elm}$ | [p.u./s] | Maximum gate velocity    | Signal port `velm`
 
 ## Model Equations
 
-Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband1`](../../../../CommonMath.md#type-i-deadband).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband1`](../../../../CommonMath.md#type-i-deadband), [`ramp`](../../../../CommonMath.md#ramp).
 
 ```math
 \begin{aligned}
   \omega_\mathrm{db} &= \dfrac{1}{f^\mathrm{sys}}\text{deadband1}(f^\mathrm{sys}\omega;\, -f^\mathrm{sys}D_\omega, f^\mathrm{sys}D_\omega) \\
-  G_\mathrm{t}^\mathrm{ref} &= \dfrac{1}{\sqrt{H_\mathrm{dam}}}\left(\dfrac{k_\mathrm{base}}{A_\mathrm{t}H_\mathrm{dam}}|1 - K_d|\,|P^\mathrm{ref}| + q_\mathrm{NL}\right) \\
-  G_\mathrm{p}^\mathrm{ref} &= \dfrac{1}{\sqrt{H_\mathrm{dam}}}\left(\dfrac{k_\mathrm{base}}{A_\mathrm{t}H_\mathrm{dam}}K_d|P^\mathrm{ref}| + q_\mathrm{NL}\right) \\
+  G_\mathrm{t}^\mathrm{ref} &= \dfrac{1}{\sqrt{H_\mathrm{dam}}}\left(\dfrac{k_\mathrm{base}}{A_\mathrm{t}H_\mathrm{dam}}(1 - K_d)P^\mathrm{ref} + q_\mathrm{NL}\right) \\
+  G_\mathrm{p}^\mathrm{ref} &= -\dfrac{1}{\sqrt{H_\mathrm{dam}}}\left(\dfrac{k_\mathrm{base}}{A_\mathrm{t}H_\mathrm{dam}}K_dP^\mathrm{ref} - q_\mathrm{NL}\right) \\
   e_f &= R_\mathrm{perm}(G_\mathrm{t}^\mathrm{ref} - c) - \omega_\mathrm{db} \\
   f_c &= \dfrac{1}{R_\mathrm{temp}}\left[\dfrac{1}{T_\mathrm{r}}x_\mathrm{f} + \dfrac{1}{T_\mathrm{f}}(e_f - x_\mathrm{f})\right] \\
+  H_\mathrm{t} &= \left(\dfrac{q_\mathrm{t}}{\text{ramp}(g_\mathrm{t})}\right)^2 \\
+  H_\mathrm{p} &= \left(\dfrac{q_\mathrm{p}}{\text{ramp}(g_\mathrm{p})}\right)^2 \\
   P_\mathrm{mt} &= A_\mathrm{t}H_\mathrm{t}(q_\mathrm{t} - q_\mathrm{NL}) - D_\mathrm{turb}\omega g_\mathrm{t} \\
   P_\mathrm{mp} &= A_\mathrm{t}H_\mathrm{p}(q_\mathrm{p} + q_\mathrm{NL}) - D_\mathrm{turb}\omega g_\mathrm{p}
 \end{aligned}
@@ -162,12 +162,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -q_\mathrm{t}^2 + H_\mathrm{t} g_\mathrm{t}^2 \\
-  0 &= -q_\mathrm{p}^2 + H_\mathrm{p} g_\mathrm{p}^2
-\end{aligned}
-```
+None.
 
 ### External Equations
 
@@ -197,9 +192,8 @@ All internal derivatives initialize to zero.
   x_\mathrm{f} &\leftarrow R_\mathrm{perm}(G_\mathrm{t}^\mathrm{ref} - c) - \omega_\mathrm{db} \\
   g_\mathrm{t} &\leftarrow c \\
   g_\mathrm{p} &\leftarrow \min\left(\max\left(G_\mathrm{p}^\mathrm{ref}, G^{\min}\right), G^{\max}\right) \\
-  H_\mathrm{t}, H_\mathrm{p} &\leftarrow H_\mathrm{dam} \\
-  q_\mathrm{t} &\leftarrow \sqrt{H_\mathrm{dam}}\,g_\mathrm{t} \\
-  q_\mathrm{p} &\leftarrow -\sqrt{H_\mathrm{dam}}\,g_\mathrm{p}
+  q_\mathrm{t} &\leftarrow \sqrt{H_\mathrm{dam}}\,\text{ramp}(g_\mathrm{t}) \\
+  q_\mathrm{p} &\leftarrow -\sqrt{H_\mathrm{dam}}\,\text{ramp}(g_\mathrm{p})
 \end{aligned}
 ```
 

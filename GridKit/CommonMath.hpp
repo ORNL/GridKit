@@ -339,7 +339,8 @@ namespace GridKit
      * @brief Smooth anti-windup indicator for a limited state variable
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LowerT - Lower limit type
+     * @tparam UpperT - Upper limit type
      *
      * @param[in] x - State variable
      * @param[in] f - Pre-limit derivative of the state variable
@@ -348,13 +349,14 @@ namespace GridKit
      * @return Scalar value in [0, 1]: 1 when dynamics should pass through,
      *         0 when integration should be blocked.
      */
-    template <class ScalarT, typename RealT>
+    template <class ScalarT, typename LowerT, typename UpperT>
     __attribute__((always_inline)) inline ScalarT indicator(
         const ScalarT x,
         const ScalarT f,
-        const RealT   limit_min,
-        const RealT   limit_max)
+        const LowerT  limit_min,
+        const UpperT  limit_max)
     {
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
       assert(limit_min <= limit_max);
 
       ScalarT above_min = above(x, limit_min);
@@ -374,7 +376,8 @@ namespace GridKit
      * and blocks motion that would push further into saturation.
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LowerT - Lower limit type
+     * @tparam UpperT - Upper limit type
      *
      * @param[in] x - Limited state or limited output signal
      * @param[in] f - Pre-limit derivative
@@ -382,14 +385,35 @@ namespace GridKit
      * @param[in] limit_max - Maximum limit
      * @return Smooth anti-windup limited derivative
      */
-    template <class ScalarT, typename RealT>
+    template <class ScalarT, typename LowerT, typename UpperT>
     __attribute__((always_inline)) inline ScalarT antiwindup(
         const ScalarT x,
         const ScalarT f,
-        const RealT   limit_min,
-        const RealT   limit_max)
+        const LowerT  limit_min,
+        const UpperT  limit_max)
     {
       return indicator(x, f, limit_min, limit_max) * f;
+    }
+
+    /**
+     * @brief Smooth set/reset latch with reset priority
+     *
+     * @tparam ScalarT - Scalar data type
+     *
+     * @param[in] x - Latch state
+     * @param[in] a - Set signal in [0, 1]
+     * @param[in] b - Reset signal in [0, 1]
+     * @return Difference between the latch target and the state
+     */
+    template <class ScalarT>
+    __attribute__((always_inline)) inline ScalarT latch(
+        const ScalarT x,
+        const ScalarT a,
+        const ScalarT b)
+    {
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+
+      return (ONE<RealT> - b) * (a + (ONE<RealT> - a) * sigmoid(x - HALF<RealT>)) - x;
     }
 
     /**

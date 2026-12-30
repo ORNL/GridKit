@@ -25,9 +25,10 @@ B &= -\dfrac{X}{R^2 + X^2}
 
 ## Model Ports
 
-Name  | Port | Description
-------|------|------------
-`bus` | Bus  | Connected bus that owns terminal voltage variables and current-balance residuals
+Name   | Port  | Description
+-------|-------|---------------------------------------------------------------------------------
+`bus`  | Bus   | Connected bus that owns terminal voltage variables and current-balance residuals
+`shed` | Input | Optional fraction of the load disconnected
 
 ## Model Variables
 
@@ -40,7 +41,7 @@ None.
 #### Algebraic
 
 Symbol | Units  | Description                           | Note
--------|--------|---------------------------------------|------
+-------|--------|---------------------------------------|--------------------------------
 $I_r$  | [p.u.] | Terminal current, real component      | Added to connected bus residual
 $I_i$  | [p.u.] | Terminal current, imaginary component | Added to connected bus residual
 
@@ -52,10 +53,11 @@ None.
 
 #### Algebraic
 
-Symbol | Units  | Description                           | Note
--------|--------|---------------------------------------|------
-$V_r$  | [p.u.] | Terminal voltage, real component      | Owned by connected bus
-$V_i$  | [p.u.] | Terminal voltage, imaginary component | Owned by connected bus
+Symbol               | Units  | Description                           | Note
+---------------------|--------|---------------------------------------|----------------------------
+$V_r$                | [p.u.] | Terminal voltage, real component      | Owned by connected bus
+$V_i$                | [p.u.] | Terminal voltage, imaginary component | Owned by connected bus
+$\phi_\mathrm{shed}$ | [-]    | Fraction of the load disconnected     | Optional signal port `shed`
 
 ## Model Equations
 
@@ -78,8 +80,8 @@ None.
 
 ```math
 \begin{aligned}
-I_r^{\mathrm{bus}} &\leftarrow I_r^{\mathrm{bus}} + I_r \\
-I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
+I_r^{\mathrm{bus}} &\leftarrow I_r^{\mathrm{bus}} + (1 - \phi_\mathrm{shed}) I_r \\
+I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + (1 - \phi_\mathrm{shed}) I_i
 \end{aligned}
 ```
 
@@ -87,11 +89,12 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 
 ### Initial Values
 
-Symbol | Units     | JSON         | Description                    | Default
--------|-----------|--------------|--------------------------------|--------
-$I_r$  | [p.u.]    | `ir`         | Real current into the bus      |
-$I_i$  | [p.u.]    | `ii`         | Imaginary current into the bus |
-—      | [boolean] | `in_service` | Service status                 | `true`
+Symbol               | Units     | JSON         | Description                       | Default
+---------------------|-----------|--------------|-----------------------------------|--------
+$I_r$                | [p.u.]    | `ir`         | Real current into the bus         |
+$I_i$                | [p.u.]    | `ii`         | Imaginary current into the bus    |
+—                    | [boolean] | `in_service` | Service status                    | `true`
+$\phi_\mathrm{shed}$ | [-]       | `shed`       | Fraction of the load disconnected | 0.0
 
 ### Internal Initialization
 
@@ -109,6 +112,6 @@ The derivative vector entries initialize to zero.
 ## Monitors
 
 Monitor | Units  | Description                                  | Note
---------|--------|----------------------------------------------|------
-`p`  | [p.u.] | Active power at the connected bus terminal   | Positive for injection into the connected bus
-`q`  | [p.u.] | Reactive power at the connected bus terminal | Positive for injection into the connected bus
+--------|--------|----------------------------------------------|----------------------------------------------
+`p`     | [p.u.] | Active power at the connected bus terminal   | Positive for injection into the connected bus
+`q`     | [p.u.] | Reactive power at the connected bus terminal | Positive for injection into the connected bus

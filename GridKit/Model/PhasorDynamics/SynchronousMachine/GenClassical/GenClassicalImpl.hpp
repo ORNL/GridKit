@@ -161,6 +161,22 @@ namespace GridKit
         port.link(&y[OMEGA], &y_indices[OMEGA]);
       }
 
+      auto* h         = h_.getData();
+      auto* h_indices = h_indices_.getData();
+
+      if (auto port = ports_.out.template get<GenClassicalSignalOutputs::pelec>())
+      {
+        port.link(&h[PE], &h_indices[PE]);
+      }
+      if (auto port = ports_.out.template get<GenClassicalSignalOutputs::ir>())
+      {
+        port.link(&h[IR], &h_indices[IR]);
+      }
+      if (auto port = ports_.out.template get<GenClassicalSignalOutputs::ii>())
+      {
+        port.link(&h[II], &h_indices[II]);
+      }
+
       return 0;
     }
 
@@ -223,6 +239,7 @@ namespace GridKit
       y[TE]    = Te;
       h[IR]    = ir_;
       h[II]    = ii_;
+      h[PE]    = vr * ir_ + vi * ii_;
 
       for (IdxT i = 0; i < size_; ++i)
       {
@@ -289,11 +306,6 @@ namespace GridKit
         const ScalarT* w,
         ScalarT*       f)
     {
-      if (!in_service_)
-      {
-        return this->evaluateOutOfService(y, f);
-      }
-
       // Set variable aliases for better readability.
       const ScalarT delta = y[DELTA];
       const ScalarT omega = y[OMEGA];
@@ -332,20 +344,17 @@ namespace GridKit
         const ScalarT*                  w,
         ScalarT*                        h)
     {
-      if (!in_service_)
-      {
-        h[IR] = ScalarT{0};
-        h[II] = ScalarT{0};
-        return 0;
-      }
-
       const ScalarT delta = y[DELTA];
       const ScalarT vr    = w[VR];
       const ScalarT vi    = w[VI];
       const ScalarT efd   = w[EFD];
 
-      h[IR] = this->toSystemBase(efd * (G_ * std::cos(delta) - B_ * std::sin(delta)) - G_ * vr + B_ * vi);
-      h[II] = this->toSystemBase(efd * (B_ * std::cos(delta) + G_ * std::sin(delta)) - B_ * vr - G_ * vi);
+      const ScalarT ir = this->toSystemBase(efd * (G_ * std::cos(delta) - B_ * std::sin(delta)) - G_ * vr + B_ * vi);
+      const ScalarT ii = this->toSystemBase(efd * (B_ * std::cos(delta) + G_ * std::sin(delta)) - B_ * vr - G_ * vi);
+
+      h[IR] = ir;
+      h[II] = ii;
+      h[PE] = vr * ir + vi * ii;
 
       return 0;
     }
@@ -358,14 +367,12 @@ namespace GridKit
     int GenClassical<scalar_type, index_type>::setIndices()
     {
       w_indices_.setToConst(INVALID_INDEX<IdxT>);
-      h_indices_.setToConst(INVALID_INDEX<IdxT>);
 
       auto* w_indices = w_indices_.getData();
-      auto* h_indices = h_indices_.getData();
 
       const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
       bus.setVoltageIndices(&w_indices[VR]);
-      bus.setCurrentIndices(&h_indices[IR], &h_.getData()[IR]);
+      this->setPublishedCurrentIndices(bus, IR, ports_.out[GenClassicalSignalOutputs::ir], ports_.out[GenClassicalSignalOutputs::ii]);
 
       if (auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>())
       {
@@ -413,26 +420,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int GenClassical<scalar_type, index_type>::evaluateResidual()
     {
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      const auto* w  = w_.getData();
-      auto*       f  = f_.getData();
-      auto*       h  = h_.getData();
-
-      if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
-      {
-        return status;
-      }
-
-      if (const int status = evaluateCouplingResidual(y, yp, w, h); status != 0)
-      {
-        return status;
-      }
-
-      f_.setDataUpdated();
-      h_.setDataUpdated();
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>

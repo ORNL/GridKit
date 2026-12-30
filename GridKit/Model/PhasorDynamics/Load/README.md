@@ -14,6 +14,7 @@ Loads represent power consumed by devices connected to the network.
 - [CIMW](CIMW/README.md): Induction motor load
 - [CMLD](CMLD/README.md): Composite load
 - [CMPLDW](CMPLDW/README.md): Composite load
+- [CMPLDWG](CMPLDWG/README.md): Composite load with distributed generation
 - [CMPLDWNF](CMPLDWNF/README.md): Composite load
 - [DLIGHT](DLIGHT/README.md): Discharge lighting load
 - [EXTL](EXTL/README.md): Load restoration

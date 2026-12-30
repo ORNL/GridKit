@@ -40,16 +40,19 @@ Governors regulate machine mechanical power.
 - [IEEEG1PID](IEEEG1PID/README.md): Steam turbine-governor
 - [IEEEG2](IEEEG2/README.md): Hydro turbine-governor
 - [IEEEG3](IEEEG3/README.md): Hydro turbine-governor
+- [IEEEG3D](IEEEG3D/README.md): Hydro turbine-governor with a speed deadband
 - [IEEEG3GE](IEEEG3GE/README.md): Hydro turbine-governor
 - [IEESGO](IEESGO/README.md): Steam turbine-governor
 - [IEESGOD](IEESGOD/README.md): Steam turbine-governor
 - [ISOGOV1](ISOGOV1/README.md): Isochronous steam turbine-governor
 - [PIDGOV](PIDGOV/README.md): Hydro turbine-governor
+- [PIDGOVD](PIDGOVD/README.md): PID hydro turbine-governor with a speed deadband
 - [TGOV1](Tgov1/README.md): Steam turbine-governor
 - [TGOV1D](TGOV1D/README.md): Steam turbine-governor
 - [TGOV2](TGOV2/README.md): Steam turbine-governor with fast valving
 - [TGOV3](TGOV3/README.md): Steam turbine-governor with fast valving
 - [TGOV5](TGOV5/README.md): Steam turbine-governor with boiler controls
+- [TPSH](TPSH/README.md): Ternary pumped storage hydro turbine-governor
 - [TURCZT](TURCZT/README.md): Czech steam and hydro turbine-governor
 - [UCBGT](UCBGT/README.md): CIGRE 238 gas turbine-governor
 - [UCCPSS](UCCPSS/README.md): CIGRE 238 combined-cycle turbine-governor
@@ -61,6 +64,7 @@ Governors regulate machine mechanical power.
 - [WNDTGE](WNDTGE/README.md): Wind turbine and turbine control
 - [WNDTRB](WNDTRB/README.md): Wind-turbine pitch governor
 - [WPIDHY](WPIDHY/README.md): Woodward PID hydro governor
+- [WPIDHYD](WPIDHYD/README.md): Woodward PID hydro governor with a speed deadband
 - [WSHYDD](WSHYDD/README.md): Double-derivative hydro governor
 - [WSHYGP](WSHYGP/README.md): PID hydro governor
 - [WSIEG1](WSIEG1/README.md): Steam turbine-governor

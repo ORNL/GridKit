@@ -278,13 +278,13 @@ namespace GridKit
     /// Derivative of quadrant-based arc tangent with respect to first argument
     inline double atan2_derivative1(double y, double x)
     {
-      return atan_derivative(y / x) / x;
+      return x / (x * x + y * y);
     }
 
     /// Derivative of quadrant-based arc tangent with respect to second argument
     inline double atan2_derivative2(double y, double x)
     {
-      return -atan_derivative(y / x) * y * y / x;
+      return -y / (x * x + y * y);
     }
 
     /// Derivative of hyperbolic sine
@@ -388,11 +388,11 @@ namespace std
     GridKit::DependencyTracking::Variable res1(x);              /* copy derivatives of x*/                             \
     GridKit::DependencyTracking::Variable res2(y);              /* copy derivatives of y*/                             \
     res1.setValue(val);                                         /* set function value f(x, y) */                       \
-    res2.setValue(val);                                         /* set function value f(x, y) */                       \
+    res2.setValue(0.0);                                         /* add only the derivative contribution */             \
     res1.scaleDependencies(der1);                               /* compute derivatives of f(x, y) with respect to x */ \
     res2.scaleDependencies(der2);                               /* compute derivatives of f(x, y) with respect to y */ \
     GridKit::DependencyTracking::Variable res(std::move(res1)); /* relocate derivatives w.r.t. x into return */        \
-    res.addDependencies(res2);                                  /* add derivatives with respect to y to return */      \
+    res += res2;                                                /* sum partials for shared dependencies */             \
     return res;                                                                                                        \
   }
 

@@ -41,7 +41,7 @@ $F_\mathrm{b}$                       | [-]       | `Fb`            | Fraction of
 $X_\mathrm{xf}$                      | [p.u.]    | `Xxf`           | Transformer reactance                                                           | 0.08          |
 $T_\mathrm{fixhs}$                   | [p.u.]    | `Tfixhs`        | Transformer high-side fixed tap                                                 | 1.0           |
 $T_\mathrm{fixls}$                   | [p.u.]    | `Tfixls`        | Transformer low-side fixed tap                                                  | 1.0           |
-$M_\mathrm{LTC}$                     | [-]       | `LTC`           | Automatic tap adjustment                                                        | 0             | Must be 0, the tap set at initialization
+$M_\mathrm{LTC}$                     | [integer] | `LTC`           | Automatic tap adjustment                                                        | 0             | Must be 0, the tap set at initialization
 $T^{\min}$                           | [p.u.]    | `Tmin`          | Minimum variable tap                                                            | 0.9           |
 $T^{\max}$                           | [p.u.]    | `Tmax`          | Maximum variable tap                                                            | 1.1           |
 $T^\mathrm{step}$                    | [p.u.]    | `step`          | Variable tap step                                                               | 0.00625       |
@@ -67,10 +67,10 @@ $Q_\mathrm{1c}$                      | [-]       | `Q1c`           | Static load
 $Q_\mathrm{2e}$                      | [-]       | `Q2e`           | Static load exponent of reactive-power term 2                                   | 1.0           |
 $Q_\mathrm{2c}$                      | [-]       | `Q2c`           | Static load coefficient of reactive-power term 2                                | 1.5           |
 $Q_\mathrm{frq}$                     | [p.u.]    | `Qfrq`          | Static load frequency sensitivity of reactive power                             | -1.0          |
-$M_\mathrm{typA}$                    | [-]       | `Mtypa`         | Motor A type                                                                    | 3             | 3 three-phase, 1 single-phase
-$M_\mathrm{typB}$                    | [-]       | `Mtypb`         | Motor B type                                                                    | 3             | 3 three-phase, 1 single-phase
-$M_\mathrm{typC}$                    | [-]       | `Mtypc`         | Motor C type                                                                    | 3             | 3 three-phase, 1 single-phase
-$M_\mathrm{typD}$                    | [-]       | `Mtypd`         | Motor D type                                                                    | 1             | 3 three-phase, 1 single-phase
+$M_\mathrm{typA}$                    | [integer] | `Mtypa`         | Motor A type                                                                    | 3             | 3 three-phase, 1 single-phase
+$M_\mathrm{typB}$                    | [integer] | `Mtypb`         | Motor B type                                                                    | 3             | 3 three-phase, 1 single-phase
+$M_\mathrm{typC}$                    | [integer] | `Mtypc`         | Motor C type                                                                    | 3             | 3 three-phase, 1 single-phase
+$M_\mathrm{typD}$                    | [integer] | `Mtypd`         | Motor D type                                                                    | 1             | 3 three-phase, 1 single-phase
 $L_\mathrm{FA}$                      | [-]       | `LFma`          | Motor A loading factor                                                          | 0.75          | Initial power over rating
 $R_\mathrm{aA}, p_\mathrm{fA}$       | [p.u., -] | `Rsa_CompPFa`   | Motor A stator resistance; power factor                                         | 0.04          |
 $L_\mathrm{sA}, V_\mathrm{stallA}$   | [p.u.]    | `Lsa_Vstalla`   | Motor A synchronous reactance; stall voltage                                    | 1.8           | Unused for type 1
@@ -159,8 +159,8 @@ $T_\mathrm{rc2D}, T_\mathrm{thD}$    | [s]       | `Trc2d_Tthd`    | Motor D sec
 $\theta_{1,\mathrm{D}}$              | [p.u.]    | `Th1td`         | Motor D temperature at which relays start to trip                               | 0.7           | Type 1
 $\theta_{2,\mathrm{D}}$              | [p.u.]    | `Th2td`         | Motor D temperature at which all relays have tripped                            | 1.9           | Type 1
 $T_\mathrm{vD}$                      | [s]       | `Tvd`           | Motor D voltage measurement time constant                                       | 0.025         | Type 1
-$M_\mathrm{dg}$                      | [-]       | `DGtype`        | Generation type                                                                 | 1             | 0 none; 1 inverter-based
-$M_P$                                | [-]       | `pflgdg`        | Input method of the generation power                                            | 0             | 0 fraction of the gross load; 1 MW; 2 initial values `pdg` and `qdg`
+$M_\mathrm{dg}$                      | [integer] | `DGtype`        | Generation type                                                                 | 1             | 0 none; 1 inverter-based
+$M_P$                                | [integer] | `pflgdg`        | Input method of the generation power                                            | 0             | 0 fraction of the gross load; 1 MW; 2 initial values `pdg` and `qdg`
 $P_\mathrm{gdg}$                     | [-, MW]   | `Pgdg`          | Active power of the generation                                                  | 0.0           | Fraction or MW by `pflgdg`; unused for `pflgdg` = 2
 $p_\mathrm{fdg}$                     | [-]       | `Pfdg`          | Power factor of the generation                                                  | 1.0           | Negative when reactive power is absorbed; unused for `pflgdg` = 2
 $I^{\max}$                           | [p.u.]    | `Imax`          | Apparent current limit                                                          | 1.2           | Per unit of the initial active power of the generation
@@ -320,32 +320,10 @@ $F_\mathrm{dg}$      | [-]    | Connected fraction of the generation            
 
 #### Algebraic
 
-Symbol             | Units  | Description                                      | Note
--------------------|--------|--------------------------------------------------|------------
-$V_{\mathrm{s},r}$ | [p.u.] | Low-side bus voltage, real component             |
-$V_{\mathrm{s},i}$ | [p.u.] | Low-side bus voltage, imaginary component        |
-$V_{\mathrm{L},r}$ | [p.u.] | Load bus voltage, real component                 |
-$V_{\mathrm{L},i}$ | [p.u.] | Load bus voltage, imaginary component            |
-$I_{\mathrm{f},r}$ | [p.u.] | Feeder current, real component                   |
-$I_{\mathrm{f},i}$ | [p.u.] | Feeder current, imaginary component              |
-$G_\mathrm{mA}$    | [p.u.] | Motor A conductance before contactors and relays |
-$B_\mathrm{mA}$    | [p.u.] | Motor A susceptance before contactors and relays |
-$I_{r,\mathrm{A}}$ | [p.u.] | Motor A current, real component                  | Motor base
-$I_{i,\mathrm{A}}$ | [p.u.] | Motor A current, imaginary component             | Motor base
-$G_\mathrm{mB}$    | [p.u.] | Motor B conductance before contactors and relays |
-$B_\mathrm{mB}$    | [p.u.] | Motor B susceptance before contactors and relays |
-$I_{r,\mathrm{B}}$ | [p.u.] | Motor B current, real component                  | Motor base
-$I_{i,\mathrm{B}}$ | [p.u.] | Motor B current, imaginary component             | Motor base
-$G_\mathrm{mC}$    | [p.u.] | Motor C conductance before contactors and relays |
-$B_\mathrm{mC}$    | [p.u.] | Motor C susceptance before contactors and relays |
-$I_{r,\mathrm{C}}$ | [p.u.] | Motor C current, real component                  | Motor base
-$I_{i,\mathrm{C}}$ | [p.u.] | Motor C current, imaginary component             | Motor base
-$G_\mathrm{mD}$    | [p.u.] | Motor D conductance before contactors and relays |
-$B_\mathrm{mD}$    | [p.u.] | Motor D susceptance before contactors and relays |
-$I_{r,\mathrm{D}}$ | [p.u.] | Motor D current, real component                  | Motor base
-$I_{i,\mathrm{D}}$ | [p.u.] | Motor D current, imaginary component             | Motor base
-$I_r$              | [p.u.] | Terminal current, real component                 | System base
-$I_i$              | [p.u.] | Terminal current, imaginary component            | System base
+Symbol             | Units  | Description                           | Note
+-------------------|--------|---------------------------------------|-----
+$V_{\mathrm{L},r}$ | [p.u.] | Load bus voltage, real component      |
+$V_{\mathrm{L},i}$ | [p.u.] | Load bus voltage, imaginary component |
 
 ### External Variables
 
@@ -369,10 +347,6 @@ Functions: [`above`](../../../../CommonMath.md#above), [`linseg`](../../../../Co
 \begin{aligned}
   V_\mathrm{L} &= \sqrt{V_{\mathrm{L},r}^2 + V_{\mathrm{L},i}^2} \\
   \omega_0 &= 2\pi f_\mathrm{base} \\
-  F_{r,k} &= -\dfrac{1}{T'_{\mathrm{po}k}}(E'_{r,k} + \Delta X_k I_{i,k}) \\
-  F_{i,k} &= -\dfrac{1}{T'_{\mathrm{po}k}}(E'_{i,k} - \Delta X_k I_{r,k}) \\
-  T_{\mathrm{e}k} &= E''_{r,k} I_{r,k} + E''_{i,k} I_{i,k} \\
-  T_{\mathrm{m}k} &= T_{\mathrm{load}k}|1 + \omega_k|^{e_{\mathrm{trq}k}} \\
   V_{\mathrm{up}k} &= \text{ramp}(V_{\mathrm{f}k} - V_\mathrm{brk}^\ast) \\
   V_{\mathrm{dn}k} &= \text{ramp}(V_\mathrm{brk}^\ast - V_{\mathrm{f}k}) \\
   P_{\mathrm{run}k} &= (P_{0,k} + K_{P2} V_{\mathrm{dn}k}^{N_{P2}})(1 + K_\mathrm{pf}f_\Delta) \\
@@ -380,6 +354,14 @@ Functions: [`above`](../../../../CommonMath.md#above), [`linseg`](../../../../Co
   s_{\mathrm{st}k} &= \text{above}(P_{\mathrm{run}k};\, G_{\mathrm{stall}k} V_{\mathrm{f}k}^2) \\
   K_{\mathrm{con}k} &= \text{linseg}(V_{\mathrm{f}k};\, V_{\mathrm{c2off}k}, V_{\mathrm{c1off}k}, 1) \\
   K_{\mathrm{on}k} &= K_{\mathrm{con}k}\left[1 - \text{linseg}(\theta_k;\, \theta_{1,k}, \theta_{2,k}, 1)\right] \\
+  G_{\mathrm{m}k} &= m_{1,k}\left[(1 - s_{\mathrm{st}k})\dfrac{P_{\mathrm{run}k}}{V_{\mathrm{f}k}^2} + s_{\mathrm{st}k} G_{\mathrm{stall}k}\right] \\
+  B_{\mathrm{m}k} &= m_{1,k}\left[(1 - s_{\mathrm{st}k})\dfrac{Q_{\mathrm{run}k}}{V_{\mathrm{f}k}^2} + s_{\mathrm{st}k} B_{\mathrm{stall}k}\right] \\
+  I_{r,k} &= G_{\mathrm{z}k}(V_{\mathrm{L},r} - E''_{r,k}) + B_{\mathrm{z}k}(V_{\mathrm{L},i} - E''_{i,k}) + K_{\mathrm{on}k}(G_{\mathrm{m}k} V_{\mathrm{L},r} + B_{\mathrm{m}k} V_{\mathrm{L},i}) \\
+  I_{i,k} &= G_{\mathrm{z}k}(V_{\mathrm{L},i} - E''_{i,k}) - B_{\mathrm{z}k}(V_{\mathrm{L},r} - E''_{r,k}) + K_{\mathrm{on}k}(G_{\mathrm{m}k} V_{\mathrm{L},i} - B_{\mathrm{m}k} V_{\mathrm{L},r}) \\
+  F_{r,k} &= -\dfrac{1}{T'_{\mathrm{po}k}}(E'_{r,k} + \Delta X_k I_{i,k}) \\
+  F_{i,k} &= -\dfrac{1}{T'_{\mathrm{po}k}}(E'_{i,k} - \Delta X_k I_{r,k}) \\
+  T_{\mathrm{e}k} &= E''_{r,k} I_{r,k} + E''_{i,k} I_{i,k} \\
+  T_{\mathrm{m}k} &= T_{\mathrm{load}k}\left[(1 + \omega_k)^2\right]^{e_{\mathrm{trq}k}/2} \\
   F_\mathrm{vl} &= \text{linseg}(V_\mathrm{L};\, V_{d2}, V_{d1}, 1) \\
   V_\mathrm{x} &= \text{max}(V_\mathrm{L},\, V_\mathrm{lo}) \\
   G_\mathrm{L} &= G_\mathrm{el} + G_\mathrm{s} \\
@@ -390,7 +372,11 @@ Functions: [`above`](../../../../CommonMath.md#above), [`linseg`](../../../../Co
   k_I &= \dfrac{I^{\max}}{\sqrt{(I^{\max})^2 + \text{ramp}\left(\dfrac{1 + k_\mathrm{dg}^2}{V_D^2} - (I^{\max})^2\right)}} \\
   G_\mathrm{dg} &= \dfrac{1}{V_D^2}F_\mathrm{dg} k_I P_\mathrm{dg} \\
   I_{\mathrm{L},r} &= \sum_k W_k I_{r,k} + G_\mathrm{L} V_{\mathrm{L},r} + B_\mathrm{L} V_{\mathrm{L},i} - G_\mathrm{dg}(V_{\mathrm{L},r} + k_\mathrm{dg} V_{\mathrm{L},i}) \\
-  I_{\mathrm{L},i} &= \sum_k W_k I_{i,k} + G_\mathrm{L} V_{\mathrm{L},i} - B_\mathrm{L} V_{\mathrm{L},r} - G_\mathrm{dg}(V_{\mathrm{L},i} - k_\mathrm{dg} V_{\mathrm{L},r})
+  I_{\mathrm{L},i} &= \sum_k W_k I_{i,k} + G_\mathrm{L} V_{\mathrm{L},i} - B_\mathrm{L} V_{\mathrm{L},r} - G_\mathrm{dg}(V_{\mathrm{L},i} - k_\mathrm{dg} V_{\mathrm{L},r}) \\
+  I_{\mathrm{f},r} &= I_{\mathrm{L},r} - B_\mathrm{f2} V_{\mathrm{L},i} \\
+  I_{\mathrm{f},i} &= I_{\mathrm{L},i} + B_\mathrm{f2} V_{\mathrm{L},r} \\
+  V_{\mathrm{s},r} &= \dfrac{k_\mathrm{t}}{k_\mathrm{s}}(V_r + k_\mathrm{t} X_\mathrm{t} I_{\mathrm{f},i}) \\
+  V_{\mathrm{s},i} &= \dfrac{k_\mathrm{t}}{k_\mathrm{s}}(V_i - k_\mathrm{t} X_\mathrm{t} I_{\mathrm{f},r})
 \end{aligned}
 ```
 
@@ -440,30 +426,8 @@ Functions: [`above`](../../../../CommonMath.md#above), [`linseg`](../../../../Co
 
 ```math
 \begin{aligned}
-  0 &= -V_{\mathrm{s},r} + k_\mathrm{t}(V_r - k_\mathrm{base} X_\mathrm{t} I_i) \\
-  0 &= -V_{\mathrm{s},i} + k_\mathrm{t}(V_i + k_\mathrm{base} X_\mathrm{t} I_r) \\
   0 &= -V_{\mathrm{L},r} + V_{\mathrm{s},r} - R_\mathrm{f} I_{\mathrm{f},r} + X_\mathrm{f} I_{\mathrm{f},i} \\
-  0 &= -V_{\mathrm{L},i} + V_{\mathrm{s},i} - R_\mathrm{f} I_{\mathrm{f},i} - X_\mathrm{f} I_{\mathrm{f},r} \\
-  0 &= -I_{\mathrm{f},r} + I_{\mathrm{L},r} - B_\mathrm{f2} V_{\mathrm{L},i} \\
-  0 &= -I_{\mathrm{f},i} + I_{\mathrm{L},i} + B_\mathrm{f2} V_{\mathrm{L},r} \\
-  0 &= -G_\mathrm{mA} + m_{1,\mathrm{A}}\left[(1 - s_\mathrm{stA})\dfrac{P_\mathrm{runA}}{V_\mathrm{fA}^2} + s_\mathrm{stA} G_\mathrm{stallA}\right] \\
-  0 &= -B_\mathrm{mA} + m_{1,\mathrm{A}}\left[(1 - s_\mathrm{stA})\dfrac{Q_\mathrm{runA}}{V_\mathrm{fA}^2} + s_\mathrm{stA} B_\mathrm{stallA}\right] \\
-  0 &= -I_{r,\mathrm{A}} + G_\mathrm{zA}(V_{\mathrm{L},r} - E''_{r,\mathrm{A}}) + B_\mathrm{zA}(V_{\mathrm{L},i} - E''_{i,\mathrm{A}}) + K_\mathrm{onA}(G_\mathrm{mA} V_{\mathrm{L},r} + B_\mathrm{mA} V_{\mathrm{L},i}) \\
-  0 &= -I_{i,\mathrm{A}} + G_\mathrm{zA}(V_{\mathrm{L},i} - E''_{i,\mathrm{A}}) - B_\mathrm{zA}(V_{\mathrm{L},r} - E''_{r,\mathrm{A}}) + K_\mathrm{onA}(G_\mathrm{mA} V_{\mathrm{L},i} - B_\mathrm{mA} V_{\mathrm{L},r}) \\
-  0 &= -G_\mathrm{mB} + m_{1,\mathrm{B}}\left[(1 - s_\mathrm{stB})\dfrac{P_\mathrm{runB}}{V_\mathrm{fB}^2} + s_\mathrm{stB} G_\mathrm{stallB}\right] \\
-  0 &= -B_\mathrm{mB} + m_{1,\mathrm{B}}\left[(1 - s_\mathrm{stB})\dfrac{Q_\mathrm{runB}}{V_\mathrm{fB}^2} + s_\mathrm{stB} B_\mathrm{stallB}\right] \\
-  0 &= -I_{r,\mathrm{B}} + G_\mathrm{zB}(V_{\mathrm{L},r} - E''_{r,\mathrm{B}}) + B_\mathrm{zB}(V_{\mathrm{L},i} - E''_{i,\mathrm{B}}) + K_\mathrm{onB}(G_\mathrm{mB} V_{\mathrm{L},r} + B_\mathrm{mB} V_{\mathrm{L},i}) \\
-  0 &= -I_{i,\mathrm{B}} + G_\mathrm{zB}(V_{\mathrm{L},i} - E''_{i,\mathrm{B}}) - B_\mathrm{zB}(V_{\mathrm{L},r} - E''_{r,\mathrm{B}}) + K_\mathrm{onB}(G_\mathrm{mB} V_{\mathrm{L},i} - B_\mathrm{mB} V_{\mathrm{L},r}) \\
-  0 &= -G_\mathrm{mC} + m_{1,\mathrm{C}}\left[(1 - s_\mathrm{stC})\dfrac{P_\mathrm{runC}}{V_\mathrm{fC}^2} + s_\mathrm{stC} G_\mathrm{stallC}\right] \\
-  0 &= -B_\mathrm{mC} + m_{1,\mathrm{C}}\left[(1 - s_\mathrm{stC})\dfrac{Q_\mathrm{runC}}{V_\mathrm{fC}^2} + s_\mathrm{stC} B_\mathrm{stallC}\right] \\
-  0 &= -I_{r,\mathrm{C}} + G_\mathrm{zC}(V_{\mathrm{L},r} - E''_{r,\mathrm{C}}) + B_\mathrm{zC}(V_{\mathrm{L},i} - E''_{i,\mathrm{C}}) + K_\mathrm{onC}(G_\mathrm{mC} V_{\mathrm{L},r} + B_\mathrm{mC} V_{\mathrm{L},i}) \\
-  0 &= -I_{i,\mathrm{C}} + G_\mathrm{zC}(V_{\mathrm{L},i} - E''_{i,\mathrm{C}}) - B_\mathrm{zC}(V_{\mathrm{L},r} - E''_{r,\mathrm{C}}) + K_\mathrm{onC}(G_\mathrm{mC} V_{\mathrm{L},i} - B_\mathrm{mC} V_{\mathrm{L},r}) \\
-  0 &= -G_\mathrm{mD} + m_{1,\mathrm{D}}\left[(1 - s_\mathrm{stD})\dfrac{P_\mathrm{runD}}{V_\mathrm{fD}^2} + s_\mathrm{stD} G_\mathrm{stallD}\right] \\
-  0 &= -B_\mathrm{mD} + m_{1,\mathrm{D}}\left[(1 - s_\mathrm{stD})\dfrac{Q_\mathrm{runD}}{V_\mathrm{fD}^2} + s_\mathrm{stD} B_\mathrm{stallD}\right] \\
-  0 &= -I_{r,\mathrm{D}} + G_\mathrm{zD}(V_{\mathrm{L},r} - E''_{r,\mathrm{D}}) + B_\mathrm{zD}(V_{\mathrm{L},i} - E''_{i,\mathrm{D}}) + K_\mathrm{onD}(G_\mathrm{mD} V_{\mathrm{L},r} + B_\mathrm{mD} V_{\mathrm{L},i}) \\
-  0 &= -I_{i,\mathrm{D}} + G_\mathrm{zD}(V_{\mathrm{L},i} - E''_{i,\mathrm{D}}) - B_\mathrm{zD}(V_{\mathrm{L},r} - E''_{r,\mathrm{D}}) + K_\mathrm{onD}(G_\mathrm{mD} V_{\mathrm{L},i} - B_\mathrm{mD} V_{\mathrm{L},r}) \\
-  0 &= -k_\mathrm{base} I_r - k_\mathrm{t}\left[I_{\mathrm{f},r} - (B_\mathrm{ss} + B_\mathrm{f1})V_{\mathrm{s},i}\right] \\
-  0 &= -k_\mathrm{base} I_i - k_\mathrm{t}\left[I_{\mathrm{f},i} + (B_\mathrm{ss} + B_\mathrm{f1})V_{\mathrm{s},r}\right]
+  0 &= -V_{\mathrm{L},i} + V_{\mathrm{s},i} - R_\mathrm{f} I_{\mathrm{f},i} - X_\mathrm{f} I_{\mathrm{f},r}
 \end{aligned}
 ```
 
@@ -471,6 +435,8 @@ Functions: [`above`](../../../../CommonMath.md#above), [`linseg`](../../../../Co
 
 ```math
 \begin{aligned}
+  I_r &= -\dfrac{k_\mathrm{t}}{k_\mathrm{base}}\left[I_{\mathrm{f},r} - (B_\mathrm{ss} + B_\mathrm{f1})V_{\mathrm{s},i}\right] \\
+  I_i &= -\dfrac{k_\mathrm{t}}{k_\mathrm{base}}\left[I_{\mathrm{f},i} + (B_\mathrm{ss} + B_\mathrm{f1})V_{\mathrm{s},r}\right] \\
   \Delta I_r^\mathrm{bus} &+= I_r \\
   \Delta I_i^\mathrm{bus} &+= I_i
 \end{aligned}
@@ -516,6 +482,7 @@ All internal derivatives initialize to zero.
   T^\ast &\leftarrow \dfrac{V^{\min} + V^{\max}}{2V_\mathrm{h}}T_\mathrm{fixhs} + 1 - T_\mathrm{fixls} \\
   T &\leftarrow \text{clamp}\left(T^{\min} + T^\mathrm{step}\,\text{round}\left(\dfrac{T^\ast - T^{\min}}{T^\mathrm{step}}\right);\, T^{\min}, T^{\max}\right) \\
   k_\mathrm{t} &\leftarrow \begin{cases} (T + T_\mathrm{fixls} - 1) / T_\mathrm{fixhs} & X_\mathrm{xf} > 0 \\ 1 & X_\mathrm{xf} = 0 \end{cases} \\
+  k_\mathrm{s} &\leftarrow 1 - k_\mathrm{t}^2 X_\mathrm{t}(B_\mathrm{ss} + B_\mathrm{f1}) \\
   V_{\mathrm{s},r} &\leftarrow k_\mathrm{t}(V_r - k_\mathrm{base} X_\mathrm{t} I_i) \\
   I_{\mathrm{f},i} &\leftarrow -\dfrac{k_\mathrm{base}}{k_\mathrm{t}}I_i - (B_\mathrm{ss} + B_\mathrm{f1})V_{\mathrm{s},r} \\
   V_{\mathrm{s},i} &\leftarrow k_\mathrm{t}(V_i + k_\mathrm{base} X_\mathrm{t} I_r) \\
@@ -583,6 +550,15 @@ All internal derivatives initialize to zero.
   T_{\mathrm{e}k} &\leftarrow E''_{r,k} I_{r,k} + E''_{i,k} I_{i,k} \\
   T_{\mathrm{load}k} &\leftarrow \dfrac{T_{\mathrm{e}k}}{(1 + \omega_k)^{e_{\mathrm{trq}k}}} \quad m_{3,k} = 1 \\
   W_k &\leftarrow \dfrac{1}{L_{\mathrm{F}k}} F_{\mathrm{m}k} P_\mathrm{L}
+\end{aligned}
+```
+
+### Initialization Validation
+
+```math
+\begin{aligned}
+  k_\mathrm{base} &> 0 \\
+  k_\mathrm{s} &> 0
 \end{aligned}
 ```
 

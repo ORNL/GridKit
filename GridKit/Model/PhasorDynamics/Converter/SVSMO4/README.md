@@ -115,6 +115,10 @@ warning. Every other condition is a configuration error.
   1 & \text{otherwise} \end{cases} \\
   B_C &= \dfrac{k_\mathrm{base}}{S^\mathrm{sys}}Q_\mathrm{tsc} \\
   B_L &= \dfrac{k_\mathrm{base}}{S^\mathrm{sys}}Q_\mathrm{tsr} \\
+  \bar{I}_\mathrm{c} &= \dfrac{1}{2}(I_\mathrm{cin} + I_\mathrm{cout}) \\
+  \bar{I}_\mathrm{l} &= \dfrac{1}{2}(I_\mathrm{lin} + I_\mathrm{lout}) \\
+  R_\mathrm{c} &= \dfrac{1}{2}(I_\mathrm{cin} - I_\mathrm{cout}) \\
+  R_\mathrm{l} &= \dfrac{1}{2}(I_\mathrm{lout} - I_\mathrm{lin}) \\
   s_X &= \begin{cases} 1 & M_X = 1 \\
   0 & \text{otherwise} \end{cases} \\
   s_\mathrm{NL} &= \begin{cases} 1 & M_X = 2 \\
@@ -170,16 +174,9 @@ $s$                | [-]    | Trip command                             |
 
 #### Algebraic
 
-Symbol                      | Units  | Description                           | Note
-----------------------------|--------|---------------------------------------|-----------------------------------------
-$V_M$                       | [p.u.] | Sensed voltage                        | $V_r$ in Fig. 1
-$V_\mathrm{comp}$           | [p.u.] | Sensed voltage with slope             |
-$V_\mathrm{ref}^\mathrm{c}$ | [p.u.] | Reference with slow reset             |
-$I_t$                       | [p.u.] | Total reactive current demand         | Component base
-$I_Q$                       | [p.u.] | Reactive current of the device        | Component base
-$I_r$                       | [p.u.] | Terminal current, real component      | System base; published through `ir`
-$I_i$                       | [p.u.] | Terminal current, imaginary component | System base; published through `ii`
-$Q^\mathrm{br}$             | [p.u.] | Reactive power into the bus           | System base; published through `qbranch`
+Symbol | Units  | Description                   | Note
+-------|--------|-------------------------------|---------------
+$I_t$  | [p.u.] | Total reactive current demand | Component base
 
 ### External Variables
 
@@ -199,11 +196,12 @@ $I_\mathrm{aux}$ | [p.u.] | Reactive current of the controlled plant | Signal po
 
 ## Model Equations
 
-Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../../../../CommonMath.md#below), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`latch`](../../../../CommonMath.md#latch), [`leadlag`](../../../../CommonMath.md#lead-lag), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [`sigmoid`](../../../../CommonMath.md#logistic-function).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../../../../CommonMath.md#below), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`latch`](../../../../CommonMath.md#latch), [`sigmoid`](../../../../CommonMath.md#logistic-function).
 
 ```math
 \begin{aligned}
   E_C &= \sqrt{V_r^2 + V_i^2} \\
+  V_M &= x_1 + T_\mathrm{C1}\dot{x}_1 \\
   d_k &= \dfrac{1}{V_k^2 - 1}(V_F^2 - V_k^2) \quad k \in \{\mathrm{UV}, \mathrm{OV}\} \\
   p_k &= m_k\,\sigma(d_k) \quad k \in \{\mathrm{UV}, \mathrm{OV}\} \\
   f_\mathrm{OV} &= \dfrac{p_\mathrm{OV}}{T_\mathrm{trip}} - \dfrac{1}{T_r}(1 - p_\mathrm{OV})x_\mathrm{OV} \\
@@ -211,15 +209,21 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../..
   p_P &= p_N\,\sigma\left(s_P - \tfrac{1}{4}\right) \\
   f_P &= \dfrac{p_P}{T_\mathrm{PLL}} - \dfrac{1}{T_r}(1 - p_P)x_P \\
   u_c &= p_N\left[1 - \sigma\left(s_P - \tfrac{1}{2}\right)\right] \\
-  e_D &= V_\mathrm{ref}^\mathrm{c} - V_M \\
+  e_D &= V_\mathrm{ref} - V_M \\
   a_D &= \sigma(h_1 e_D^2 - 1) \\
   p_D &= \sigma(1 - h_2 e_D^2)\,\sigma\left(s_D - \tfrac{1}{4}\right) \\
   f_D &= \dfrac{p_D}{T_D} - \dfrac{1}{T_r}(1 - p_D)x_D \\
   e_I &= -\text{deadband2}(I_t;\, -I_\mathrm{dbd}, I_\mathrm{dbd}) \\
+  V_\mathrm{ref}^\mathrm{c} &= V_\mathrm{ref} + s_R\left[\text{clamp}\left(V_\mathrm{ref} + \text{clamp}(K_\mathrm{PR} e_I + x_4;\, V_R^{\min}, V_R^{\max});\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}\right) - V_\mathrm{ref}\right] \\
+  V_\mathrm{comp} &= V_M + I_t\left\{X_\mathrm{C1} + s_X(X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(I_t;\, 0) + s_\mathrm{NL}\left[(X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(V_M;\, V_1) + (X_\mathrm{C3} - X_\mathrm{C2})\,\text{below}(V_M;\, V_2)\right]\right\} \\
   e_V &= \left[1 - m_D + m_D\,\sigma\left(s_D - \tfrac{1}{2}\right)\right]\text{clamp}(V_\mathrm{ref}^\mathrm{c} + V_S - V_\mathrm{comp};\, V_e^{\min}, V_e^{\max}) \\
-  y_5 &= \text{leadlag}(e_V, x_5; T_\mathrm{C2}, T_\mathrm{B2}) \\
-  I_\mathrm{cap} &= (1 - p_\mathrm{UV})B_C E_C\,\sigma\left(s_C - \tfrac{1}{2}\right) \\
-  I_\mathrm{ind} &= B_L E_C\,\sigma\left(s_L - \tfrac{1}{2}\right) \\
+  y_5 &= x_5 + T_\mathrm{C2}\dot{x}_5 \\
+  q_k &= \sigma\left(s_k - \tfrac{1}{2}\right) \quad k \in \{C, L\} \\
+  a_C &= \sigma\left(\dfrac{1}{R_\mathrm{c}}(x_3 - \bar{I}_\mathrm{c}) + 2q_C - 1\right) \\
+  a_L &= 1 - (1 - p_\mathrm{OV})\left[1 - \sigma\left(\dfrac{1}{R_\mathrm{l}}(\bar{I}_\mathrm{l} - x_3) + 2q_L - 1\right)\right] \\
+  I_\mathrm{cap} &= (1 - p_\mathrm{UV})B_C E_C q_C \\
+  I_\mathrm{ind} &= B_L E_C q_L \\
+  I_Q &= \left[1 - \sigma\left(s - \tfrac{1}{2}\right)\right]\left[u_c\,\text{clamp}(x_3;\, -I_c^{\max}, I_c^{\max}) + I_\mathrm{cap} + I_\mathrm{ind}\right] \\
   I_t^{\max} &= k_\mathrm{base} I_\mathrm{aux} + u_c I_c^{\max} + (1 - p_\mathrm{UV})B_C E_C \\
   I_t^{\min} &= k_\mathrm{base} I_\mathrm{aux} - u_c I_c^{\max} + B_L E_C \\
   r^{\max} &= \dfrac{1}{\epsilon_T}(I_t^{\max} - x_2) \\
@@ -234,14 +238,14 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../..
 ```math
 \begin{aligned}
   0 &= -\dot{x}_1 + \dfrac{1}{T_\mathrm{B1}}(E_C - x_1) \\
-  0 &= -\dot{x}_2 + \text{min}(\text{max}(K_I y_5, r^{\min}), r^{\max}) \\
+  0 &= -\dot{x}_2 + \text{clamp}(K_I y_5;\, r^{\min}, r^{\max}) \\
   0 &= -\dot{x}_3 + \dfrac{1}{T_o}(I_t - k_\mathrm{base} I_\mathrm{aux} - I_\mathrm{cap} - I_\mathrm{ind} - x_3) \\
   0 &= -\dot{x}_4 + s_R\,\text{antiwindup}(x_4, K_\mathrm{IR} e_I;\, V_R^{\min}, V_R^{\max}) \\
   0 &= -\dot{x}_5 + \dfrac{1}{T_\mathrm{B2}}(e_V - x_5) \\
   0 &= -\dot{V}_F + \dfrac{1}{T_\mathrm{fltr}}(E_C - V_F) \\
   0 &= -\dot{I}_Q^\mathrm{cmd} + \dfrac{1}{T_\mathrm{com}}\left(\dfrac{1}{k_\mathrm{base}}I_t - I_Q^\mathrm{cmd}\right) \\
-  0 &= -\dot{s}_C + \dfrac{1}{T_s}\text{latch}\left(s_C, \sigma\left(\dfrac{x_3}{I_\mathrm{cin}} - 1\right), \sigma\left(\dfrac{x_3}{I_\mathrm{cout}} - 1\right)\right) \\
-  0 &= -\dot{s}_L + \dfrac{1}{T_s}\text{latch}\left(s_L, 1 - (1 - p_\mathrm{OV})\left[1 - \sigma\left(\dfrac{x_3}{I_\mathrm{lin}} - 1\right)\right], (1 - p_\mathrm{OV})\,\sigma\left(\dfrac{x_3}{I_\mathrm{lout}} - 1\right)\right) \\
+  0 &= -\dot{s}_C + \dfrac{1}{T_s}(a_C - s_C) \\
+  0 &= -\dot{s}_L + \dfrac{1}{T_s}(a_L - s_L) \\
   0 &= -\dot{s}_P + \dfrac{1}{T_s}\text{latch}(s_P, 1 - p_N, \sigma(x_P - 1)) \\
   0 &= -\dot{x}_P + \text{antiwindup}(x_P, f_P;\, 0, 1) \\
   0 &= -\dot{s}_D + \dfrac{1}{T_s}\text{latch}(s_D, a_D, \sigma(x_D - 1)) \\
@@ -255,14 +259,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../..
 
 ```math
 \begin{aligned}
-  0 &= -V_M + \text{leadlag}(E_C, x_1; T_\mathrm{C1}, T_\mathrm{B1}) \\
-  0 &= -V_\mathrm{comp} + V_M + I_t\left\{X_\mathrm{C1} + s_X(X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(I_t;\, 0) + s_\mathrm{NL}\left[(X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(V_M;\, V_1) + (X_\mathrm{C3} - X_\mathrm{C2})\,\text{below}(V_M;\, V_2)\right]\right\} \\
-  0 &= -V_\mathrm{ref}^\mathrm{c} + V_\mathrm{ref} + s_R\left[\text{clamp}\left(V_\mathrm{ref} + \text{clamp}(K_\mathrm{PR} e_I + x_4;\, V_R^{\min}, V_R^{\max});\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}\right) - V_\mathrm{ref}\right] \\
-  0 &= -I_t + \text{clamp}(K_P y_5 + x_2;\, I_t^{\min}, I_t^{\max}) \\
-  0 &= -I_Q + \left[1 - \sigma\left(s - \tfrac{1}{2}\right)\right]\left[u_c\,\text{clamp}(x_3;\, -I_c^{\max}, I_c^{\max}) + I_\mathrm{cap} + I_\mathrm{ind}\right] \\
-  0 &= -k_\mathrm{base} E_C I_r + V_i I_Q \\
-  0 &= -k_\mathrm{base} E_C I_i - V_r I_Q \\
-  0 &= -Q^\mathrm{br} + V_i I_r - V_r I_i
+  0 &= -I_t + \text{clamp}(K_P y_5 + x_2;\, I_t^{\min}, I_t^{\max})
 \end{aligned}
 ```
 
@@ -270,6 +267,9 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../..
 
 ```math
 \begin{aligned}
+  I_r &= \dfrac{1}{k_\mathrm{base}E_C}V_i I_Q \\
+  I_i &= -\dfrac{1}{k_\mathrm{base}E_C}V_r I_Q \\
+  Q^\mathrm{br} &= \dfrac{1}{k_\mathrm{base}}E_C I_Q \\
   \Delta I_r^\mathrm{bus} &+= I_r \\
   \Delta I_i^\mathrm{bus} &+= I_i
 \end{aligned}
@@ -307,23 +307,13 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   x_1 &\leftarrow E_C \\
-  V_M &\leftarrow x_1 \\
   V_F &\leftarrow E_C \\
-  s_P &\leftarrow 0 \\
-  x_P &\leftarrow 0 \\
-  s_D &\leftarrow 0 \\
-  x_D &\leftarrow 0 \\
-  x_\mathrm{OV} &\leftarrow 0 \\
-  s &\leftarrow 0 \\
   I_Q &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} \\
   I_t &\leftarrow I_Q + k_\mathrm{base} I_\mathrm{aux} \\
-  x_3 &\leftarrow I_Q - (B_C s_C + B_L s_L)E_C \\
-  V_\mathrm{comp} &\leftarrow V_M + I_t\left\{X_\mathrm{C1} + s_X(X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(I_t;\, 0) + s_\mathrm{NL}\left[(X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(V_M;\, V_1) + (X_\mathrm{C3} - X_\mathrm{C2})\,\text{below}(V_M;\, V_2)\right]\right\} \\
   x_2 &\leftarrow I_t \\
-  e_I &\leftarrow -\text{deadband2}(I_t;\, -I_\mathrm{dbd}, I_\mathrm{dbd}) \\
+  x_3 &\leftarrow I_Q - (B_C s_C + B_L s_L)E_C \\
   x_4 &\leftarrow 0 \\
-  V_\mathrm{ref}^\mathrm{c} &\leftarrow V_\mathrm{ref} + s_R\left[\text{clamp}\left(V_\mathrm{ref} + \text{clamp}(K_\mathrm{PR} e_I + x_4;\, V_R^{\min}, V_R^{\max});\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}\right) - V_\mathrm{ref}\right] \\
-  e_V &\leftarrow \left[1 - m_D + m_D\,\sigma\left(s_D - \tfrac{1}{2}\right)\right]\text{clamp}(V_\mathrm{ref}^\mathrm{c} + V_S - V_\mathrm{comp};\, V_e^{\min}, V_e^{\max}) \\
+  s_P, x_P, s_D, x_D, x_\mathrm{OV}, s &\leftarrow 0 \\
   x_5 &\leftarrow e_V
 \end{aligned}
 ```

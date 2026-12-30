@@ -399,11 +399,6 @@ namespace GridKit
           const ScalarT* w,
           ScalarT*       f)
       {
-        if (!in_service_)
-        {
-          return this->evaluateOutOfService(y, f);
-        }
-
         const ScalarT vm      = y[VM];
         const ScalarT iq      = y[IQ];
         const ScalarT ip      = y[IP];
@@ -472,14 +467,10 @@ namespace GridKit
        * @param[out] h Current injected into the terminal bus.
        */
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Regca<scalar_type, index_type>::evaluateCouplingResidual(
-          const ScalarT*                  y,
-          [[maybe_unused]] const ScalarT* yp,
-          [[maybe_unused]] const ScalarT* w,
-          ScalarT*                        h)
+      __attribute__((always_inline)) inline int Regca<scalar_type, index_type>::evaluateCouplingResidual(const ScalarT* y, ScalarT* h)
       {
-        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
-        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
         return 0;
       }
 
@@ -546,26 +537,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::evaluateResidual()
       {
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        const auto* w  = w_.getData();
-        auto*       f  = f_.getData();
-        auto*       h  = h_.getData();
-
-        if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
-        {
-          return status;
-        }
-
-        if (const int status = evaluateCouplingResidual(y, yp, w, h); status != 0)
-        {
-          return status;
-        }
-
-        f_.setDataUpdated();
-        h_.setDataUpdated();
-
-        return 0;
+        return this->evaluateResiduals(*this);
       }
 
       template <typename scalar_type, typename index_type>

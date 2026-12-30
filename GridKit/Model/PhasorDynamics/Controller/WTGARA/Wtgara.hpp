@@ -95,7 +95,6 @@ namespace GridKit
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
-            const ScalarT* yp,
             const ScalarT* w,
             ScalarT*       f);
 

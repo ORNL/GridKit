@@ -98,14 +98,14 @@ Name   | Port   | Init  | Description
 
 #### Differential
 
-Symbol         | Units | Description                         | Note
----------------|-------|-------------------------------------|----------------------------------------
-$x_k$          | [-]   | Normalized timer k                  | k = 1, 2, 3
-$y_1$          | [-]   | First step of the sequence          | Zone 1 with $s_O = 1$, otherwise zone 3
-$y_2$          | [-]   | Second step of the sequence         | Zone 2
-$s$            | [-]   | Trip command                        | Before the breaker time
-$x_\mathrm{B}$ | [-]   | Normalized breaker timer            |
-$s_\mathrm{B}$ | [-]   | Trip command after the breaker time | Before the no-trip flag
+Symbol         | Units | Description                          | Note
+---------------|-------|--------------------------------------|----------------------------------------
+$x_k$          | [-]   | Normalized timer k                   | k = 1, 2, 3
+$y_1$          | [-]   | First step of the sequence           | Zone 1 with $s_O = 1$, otherwise zone 3
+$y_2$          | [-]   | Second step of the sequence          | Zone 2
+$s_\mathrm{B}$ | [-]   | Trip command before the breaker time |
+$x_\mathrm{B}$ | [-]   | Normalized breaker timer             |
+$s$            | [-]   | Trip command                         | Published through `trip`
 
 #### Algebraic
 
@@ -143,7 +143,7 @@ multiplied by the squared current.
   A_k &= P\cos\phi_k + Q\sin\phi_k \\
   N_k &= Q\cos\phi_k - P\sin\phi_k \\
   D_k &= E_C^2 + c_k^2 I_m^2 - 2c_k A_k \\
-  d_k &= \dfrac{1}{D_k + r_k^2 I_m^2 + \epsilon_S}\left(r_k^2 I_m^2 - D_k + \kappa_k\sqrt{N_k^2 + \epsilon_S^2} - \epsilon_S\right) \\
+  d_k &= \dfrac{1}{D_k + r_k^2 I_m^2 + \epsilon_S}\left[r_k^2 I_m^2 - D_k + \kappa_k\left(\sqrt{N_k^2 + \epsilon_S^2} - \epsilon_S\right) - \epsilon_S\right] \\
   p_k &= \sigma(d_k) \\
   q_1 &= p_1 \\
   q_2 &= p_2\left[1 - (1 - s_W)p_1\right] \\
@@ -153,7 +153,8 @@ multiplied by the squared current.
   a_1 &= s_O z_1 + (1 - s_O)z_3 \\
   a_2 &= y_1 z_2(1 - s_O p_1) \\
   a &= y_2\left[s_O z_3(1 - p_2) + (1 - s_O)z_1\right] \\
-  f_\mathrm{B} &= \dfrac{s}{T_\mathrm{B}} - \dfrac{1}{T_r}(1 - s)x_\mathrm{B}
+  f_\mathrm{B} &= \dfrac{s_\mathrm{B}}{T_\mathrm{B}} - \dfrac{1}{T_r}(1 - s_\mathrm{B})x_\mathrm{B} \\
+  z_\mathrm{B} &= \sigma(x_\mathrm{B} - 1)
 \end{aligned}
 ```
 
@@ -166,9 +167,9 @@ multiplied by the squared current.
   0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 1) \quad k = 1, 2, 3 \\
   0 &= -\dot{y}_1 + \dfrac{1}{T_s}\text{latch}(y_1, a_1, 1 - p_3) \\
   0 &= -\dot{y}_2 + \dfrac{1}{T_s}\text{latch}(y_2, a_2, 1 - p_3) \\
-  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, a, 0) \\
+  0 &= -\dot{s}_\mathrm{B} + \dfrac{1}{T_s}\text{latch}(s_\mathrm{B}, a, 0) \\
   0 &= -\dot{x}_\mathrm{B} + \text{antiwindup}(x_\mathrm{B}, f_\mathrm{B};\, 0, 1) \\
-  0 &= -\dot{s}_\mathrm{B} + \dfrac{1}{T_s}\text{latch}(s_\mathrm{B}, \sigma(x_\mathrm{B} - 1), 0)
+  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, s_A z_\mathrm{B}, 0)
 \end{aligned}
 ```
 
@@ -178,19 +179,17 @@ None.
 
 ### External Equations
 
-```math
-s_\mathrm{trip} = s_A s_\mathrm{B}
-```
+None.
 
 ## Initialization
 
 ### Initial Values
 
-Symbol            | Units  | JSON   | Description                           | Default
-------------------|--------|--------|---------------------------------------|--------
-$s_\mathrm{trip}$ | [-]    | `trip` | Trip command                          |
-$I_r$             | [p.u.] | `ir`   | Measured current, real component      | 0.0
-$I_i$             | [p.u.] | `ii`   | Measured current, imaginary component | 0.0
+Symbol | Units  | JSON   | Description                           | Default
+-------|--------|--------|---------------------------------------|--------
+$s$    | [-]    | `trip` | Trip command                          | 0.0
+$I_r$  | [p.u.] | `ir`   | Measured current, real component      | 0.0
+$I_i$  | [p.u.] | `ii`   | Measured current, imaginary component | 0.0
 
 ### Input Initialization
 
@@ -208,16 +207,15 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   x_k &\leftarrow 0 \\
   y_1, y_2 &\leftarrow 0 \\
-  s &\leftarrow 0 \\
-  x_\mathrm{B} &\leftarrow 0 \\
-  s_\mathrm{B} &\leftarrow s_\mathrm{trip}
+  s_\mathrm{B} &\leftarrow 0 \\
+  x_\mathrm{B} &\leftarrow 0
 \end{aligned}
 ```
 
 ## Monitors
 
 Monitor      | Units | Description                          | Note
--------------|-------|--------------------------------------|------------------
-`trip`       | [-]   | Trip command                         | $s_\mathrm{trip}$
-`alarm`      | [-]   | Trip command before the no-trip flag | $s_\mathrm{B}$
+-------------|-------|--------------------------------------|---------------
+`trip`       | [-]   | Trip command                         | $s$
+`alarm`      | [-]   | Trip command before the no-trip flag | $z_\mathrm{B}$
 `x1` to `x3` | [-]   | Normalized timer k                   | $x_k$

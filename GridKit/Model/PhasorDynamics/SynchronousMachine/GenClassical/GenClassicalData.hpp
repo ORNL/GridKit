@@ -39,6 +39,9 @@ namespace GridKit
     enum class GenClassicalSignalOutputs : size_t
     {
       speed, ///< \f$\omega\f$ Unique ID of the signal receiving speed deviation
+      pelec, ///< Unique ID of the signal receiving electrical power
+      ir,    ///< Unique ID of the signal receiving the real terminal current
+      ii,    ///< Unique ID of the signal receiving the imaginary terminal current
     };
 
     /// Variables able to be monitored for a classical generator model
@@ -62,6 +65,7 @@ namespace GridKit
       pmech,      ///< \f$P_m\f$ Mechanical power on system base
       efd,        ///< \f$E_{fd}\f$ Internal transient EMF
       speed,      ///< \f$\omega\f$ Machine speed deviation
+      pelec,      ///< Electrical power output
     };
 
     /**
@@ -111,6 +115,9 @@ namespace GridKit
         }},
         .outputs        = {{
             {GenClassicalSignalOutputs::speed, "Speed-deviation output"},
+            {GenClassicalSignalOutputs::pelec, "Electrical power output, system base"},
+            {GenClassicalSignalOutputs::ir, "Terminal-current real component, system base"},
+            {GenClassicalSignalOutputs::ii, "Terminal-current imaginary component, system base"},
         }},
         .monitors       = {{
             {GenClassicalMonitorableVariables::ir, "p.u.", "Terminal current, real component, system base"},
@@ -128,6 +135,7 @@ namespace GridKit
             {GenClassicalInitialValues::pmech, "p.u.", "Mechanical power on system base"},
             {GenClassicalInitialValues::efd, "p.u.", "Internal transient EMF"},
             {GenClassicalInitialValues::speed, "p.u.", "Machine speed deviation"},
+            {GenClassicalInitialValues::pelec, "p.u.", "Electrical power output, system base"},
         }},
     };
 

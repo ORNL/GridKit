@@ -10,6 +10,8 @@ firing angle, both inside voltage-dependent current limits.
   not reverse.
 - DC voltages are in per unit of `Vrate` and DC currents in per unit of
   `Irate`. The monitors give kV and kA.
+- The firing angles are in radians. The parameters in degrees are converted, the
+  monitors give degrees.
 - The parameters `Nrect` to `Rdc` come from the power flow. The transformer
   taps are constant.
 - The state file must obey the bridge equations: the terminal currents follow
@@ -18,6 +20,7 @@ firing angle, both inside voltage-dependent current limits.
 - A commutation failure shorts the inverter: its DC voltage and its AC current
   are zero. The next one requires that the extinction angle first exceeds
   `gamma_cf` again.
+- The AC currents go to zero with the AC voltage below $V^{\min}$.
 - PowerWorld ignores the capacitance if the DC circuit is too fast for its time
   step. Here `C` = 0 does this.
 
@@ -114,7 +117,7 @@ Omitted parameters default to the typical value.
   0 &\le \delta_R < \delta_I \\
   x_E^{\min} &< 0 < x_E^{\max} \\
   r^{\min} &< 0 < r^{\max} \\
-  0 &< c_\beta^{\max} < 1 \\
+  \max\left(0, -\cos\dfrac{\pi\alpha_I^{\min}}{180}\right) &< c_\beta^{\max} < 1 \\
   0 &\le I_1 \le I_2 \\
   0 &\le U_1 < U_2 \\
   0 &\le I^{\min} < I^{\max} \\
@@ -130,6 +133,7 @@ warning. Every other condition is a configuration error.
 
 ```math
 \begin{aligned}
+  \theta &\leftarrow \dfrac{\pi}{180}\theta \quad \theta \in \{K_{iR}, K_{pR}, \alpha_R^{\max}, \alpha_R^{\min}, r^{\max}, r^{\min}, K_{iI}, K_{pI}, \alpha_I^{\min}, \alpha_\mathrm{ram}, \gamma_B\} \\
   I_\mathrm{base}^\mathrm{dc} &= 10^{-3}I^\mathrm{rate} \\
   S^\mathrm{base} &= V^\mathrm{rate}I_\mathrm{base}^\mathrm{dc} \\
   k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
@@ -144,9 +148,10 @@ warning. Every other condition is a configuration error.
   0, 0 & \text{otherwise} \end{cases} \\
   m_B &= \begin{cases} 1 & \gamma_B > 0 \\
   0 & \text{otherwise} \end{cases} \\
-  h_B &= \max\left(1 - \cos\dfrac{\pi\gamma_B}{180}, 10^{-3}\right) \\
+  h_B &= \max(1 - \cos\gamma_B, 10^{-3}) \\
   V^\mathrm{ref} &= \min(V_\mathrm{ac}^\mathrm{ref}, E_{C1}, E_{C2}) \quad \text{initially} \\
-  i^{\max} &= 10 \\
+  c_\beta^{\min} &= \max(0, -\cos\alpha_I^{\min}) \\
+  V^{\min} &= 0.05 \\
   c^{\max} &= 0.999 \\
   T_r &= 5 \times 10^{-3} \\
   T_s &= 5 \times 10^{-3}
@@ -177,12 +182,12 @@ $V_{M1}$   | [p.u.] | Filtered voltage of bus 1                     | State 3 in
 $i_{MI}$   | [p.u.] | Measured current, inverter                    | State 4 in Fig. 1
 $u_{MI}$   | [p.u.] | Measured DC voltage, inverter                 | State 5 in Fig. 1
 $V_{M2}$   | [p.u.] | Filtered voltage of bus 2                     | State 6 in Fig. 1
-$x_R$      | [deg]  | Current control integrator, rectifier         | State 7 in Fig. 1
-$\alpha_R$ | [deg]  | Firing angle of the rectifier                 | State 8 in Fig. 1
-$x_W$      | [deg]  | Washout state of the minimum angle limiter    | State 9 in Fig. 1
+$x_R$      | [rad]  | Current control integrator, rectifier         | State 7 in Fig. 1
+$\alpha_R$ | [rad]  | Firing angle of the rectifier                 | State 8 in Fig. 1
+$x_W$      | [rad]  | Washout state of the minimum angle limiter    | State 9 in Fig. 1
 $i_{AR}$   | [p.u.] | AC voltage-dependent limit, rectifier         | State 10 in Fig. 1
-$x_I$      | [deg]  | Current control integrator, inverter          | State 11 in Fig. 1
-$\alpha_I$ | [deg]  | Firing angle of the inverter                  | State 12 in Fig. 1
+$x_I$      | [rad]  | Current control integrator, inverter          | State 11 in Fig. 1
+$\alpha_I$ | [rad]  | Firing angle of the inverter                  | State 12 in Fig. 1
 $x_F$      | [p.u.] | Current order signal of the maximum angle     | State 13 in Fig. 1
 $x_E$      | [p.u.] | Current error signal of the maximum angle     | State 14 in Fig. 1
 $i_{AI}$   | [p.u.] | AC voltage-dependent limit, inverter          | State 15 in Fig. 1
@@ -197,17 +202,7 @@ $s_F$      | [-]    | Extinction angle not yet recovered            |
 
 #### Algebraic
 
-Symbol              | Units  | Description                          | Note
---------------------|--------|--------------------------------------|---------------------------------
-$u_R$               | [p.u.] | DC voltage of the rectifier          | $V_{rect}$ in Fig. 1
-$u_I$               | [p.u.] | DC voltage of the inverter           | $V_{inv}$ in Fig. 1
-$i_{\mathrm{ord}R}$ | [p.u.] | Current order of the rectifier       | $id\_ordr$ with $Iaux$ in Fig. 1
-$i_{\mathrm{ord}I}$ | [p.u.] | Current order of the inverter        | $id\_ordi$ with $Iaux$ in Fig. 1
-$\alpha_I^{\max}$   | [deg]  | Maximum firing angle of the inverter | Limit (*) in Fig. 1
-$I_{r1}$            | [p.u.] | Real current into bus 1              | System base
-$I_{i1}$            | [p.u.] | Imaginary current into bus 1         | System base
-$I_{r2}$            | [p.u.] | Real current into bus 2              | System base
-$I_{i2}$            | [p.u.] | Imaginary current into bus 2         | System base
+None.
 
 ### External Variables
 
@@ -229,25 +224,30 @@ $c^\mathrm{ref}$             | [-]    | Reference of the maximum angle of the in
 
 ## Model Equations
 
-Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`latch`](../../../../CommonMath.md#latch), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [`sigmoid`](../../../../CommonMath.md#logistic-function).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`latch`](../../../../CommonMath.md#latch), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [`ramp`](../../../../CommonMath.md#ramp), [`sigmoid`](../../../../CommonMath.md#logistic-function).
 
 ```math
 \begin{aligned}
-  E_{C1} &= \sqrt{V_{r1}^2 + V_{i1}^2 + 10^{-12}} \\
-  E_{C2} &= \sqrt{V_{r2}^2 + V_{i2}^2 + 10^{-12}} \\
-  c_1 &= \text{clamp}\left(\cos\dfrac{\pi\alpha_R}{180} - \dfrac{X_R i_R}{k_R E_{C1}};\, -c^{\max}, c^{\max}\right) \\
-  c_2 &= \text{clamp}\left(-\cos\dfrac{\pi\alpha_I}{180} + \dfrac{X_I i_I}{k_I E_{C2}};\, -c^{\max}, c^{\max}\right) \\
-  c_\gamma &= -\cos\dfrac{\pi\alpha_I}{180} + \dfrac{2X_I i_I}{k_I E_{C2}} \\
+  E_{C1} &= \text{max}\left(\sqrt{V_{r1}^2 + V_{i1}^2}, V^{\min}\right) \\
+  E_{C2} &= \text{max}\left(\sqrt{V_{r2}^2 + V_{i2}^2}, V^{\min}\right) \\
+  u_R &= k_R E_{C1}\cos\alpha_R - u_{dR} - R_R i_R \\
+  u_I &= (1 - s_B)(-k_I E_{C2}\cos\alpha_I + u_{dI} + R_I i_I) \\
   u_m &= s_C u_C + (1 - s_C)\dfrac{1}{L_R + L_I}\left[L_I\left(u_R - \dfrac{1}{2}R i_R\right) + L_R\left(u_I + \dfrac{1}{2}R i_I\right)\right] \\
   i_\mathrm{ref}, i_\mathrm{aux} &= \dfrac{1}{I_\mathrm{base}^\mathrm{dc}}(I_\mathrm{dc}^\mathrm{ref}, I_\mathrm{dc}^\mathrm{aux}) \\
-  i_{VR} &= \text{min}\left(I_1 + \text{linseg}(u_{MR};\, U_1, U_2, I_2 - I_1), i_\mathrm{ref}\right) \\
-  i_{VI} &= \text{min}\left(I_1 + \text{linseg}(u_{MI};\, U_1, U_2, I_2 - I_1), i_\mathrm{ref}\right) \\
+  i_{Vk} &= \text{min}\left(i_\mathrm{ref}, I_1 + \text{linseg}(u_{Mk};\, U_1, U_2, I_2 - I_1)\right) \quad k \in \{R, I\} \\
+  i_{\mathrm{ord}k} &= i_{Vk} - s_\mathrm{AC}\,\text{ramp}(i_{Vk} - i_{Ak}) + i_\mathrm{aux} \quad k \in \{R, I\} \\
   e_R &= i_{MR} + \delta_R - i_{\mathrm{ord}R} \\
   e_I &= i_{MI} + \delta_I - i_{\mathrm{ord}I} \\
+  r_{Ak} &= \dfrac{1}{T_\mathrm{vd}}\text{clamp}(V_{Mk} - V^\mathrm{ref};\, e_V^{\min}, e_V^{\max}) \quad k \in \{1, 2\} \\
   \alpha_R^\mathrm{lo} &= \alpha_R^{\min} + s_A\left[\text{clamp}(s_A\alpha_\mathrm{ram} - x_W;\, \alpha_R^{\min}, \alpha_\mathrm{ram}) - \alpha_R^{\min}\right] \\
+  c_\beta &= \text{clamp}\left(c^\mathrm{ref} - \dfrac{K_\mathrm{cos}x_F}{\text{max}\left(V_{M2}/\tau_I, 0.05\right)} - x_E;\, c_\beta^{\min}, c_\beta^{\max}\right) \\
+  \alpha_I^{\max} &= \arccos(-c_\beta) \\
+  r_R^{\min}, r_R^{\max} &= \text{clamp}\left(\dfrac{1}{T_{\alpha R}}(\alpha_R^\mathrm{lo} - \alpha_R);\, r^{\min}, r^{\max}\right),\ \text{clamp}\left(\dfrac{1}{T_{\alpha R}}(\alpha_R^{\max} - \alpha_R);\, r^{\min}, r^{\max}\right) \\
+  r_I^{\min}, r_I^{\max} &= \text{clamp}\left(\dfrac{1}{T_{\alpha I}}(\alpha_I^{\min} - \alpha_I);\, r^{\min}, r^{\max}\right),\ \text{clamp}\left(\dfrac{1}{T_{\alpha I}}(\alpha_I^{\max} - \alpha_I);\, r^{\min}, r^{\max}\right) \\
+  c_\gamma &= -\cos\alpha_I + \dfrac{2X_I i_I}{k_I E_{C2}} \\
   p_A &= \sigma\left(\dfrac{1}{1 - V_A^2}(V_A^2 - V_{M1}^2)\right) \\
   p_V &= \sigma\left(\dfrac{1}{1 - V_B^2}(V_B^2 - E_{C2}^2)\right) \\
-  p_\gamma &= m_B\,\sigma\left(\dfrac{1}{h_B}\left(c_\gamma - \cos\dfrac{\pi\gamma_B}{180}\right)\right) \\
+  p_\gamma &= m_B\,\sigma\left(\dfrac{1}{h_B}(c_\gamma - \cos\gamma_B)\right) \\
   q_k &= \sigma\left(s_k - \tfrac{1}{4}\right) \quad k \in \{A, B\} \\
   f_k &= \dfrac{q_k}{T_k} - \dfrac{1}{T_r}(1 - q_k)x_k \quad k \in \{A, B\}
 \end{aligned}
@@ -266,16 +266,16 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
   0 &= -\dot{u}_{MI} + \left[\dfrac{1}{T_{dI}} + \left(\dfrac{1}{T_{uI}} - \dfrac{1}{T_{dI}}\right)\sigma(u_I - u_{MI})\right](u_I - u_{MI}) \\
   0 &= -\dot{V}_{M2} + \dfrac{1}{T_M}(E_{C2} - V_{M2}) \\
   0 &= -\dot{x}_R + \text{antiwindup}(x_R, K_{iR}e_R;\, \alpha_R^{\min}, \alpha_R^{\max}) \\
-  0 &= -\dot{\alpha}_R + \text{antiwindup}\left(\alpha_R, \text{clamp}\left(\dfrac{1}{T_{\alpha R}}\left[\text{clamp}(x_R + K_{pR}e_R;\, \alpha_R^\mathrm{lo}, \alpha_R^{\max}) - \alpha_R\right];\, r^{\min}, r^{\max}\right);\, \alpha_R^\mathrm{lo}, \alpha_R^{\max}\right) \\
+  0 &= -\dot{\alpha}_R + \text{clamp}\left(\dfrac{1}{T_{\alpha R}}(x_R + K_{pR}e_R - \alpha_R);\, r_R^{\min}, r_R^{\max}\right) \\
   0 &= -\dot{x}_W + \dfrac{1}{T_W}(s_A\alpha_\mathrm{ram} - x_W) \\
-  0 &= -\dot{i}_{AR} + \text{min}\left(\text{max}\left(\dfrac{1}{T_\mathrm{vd}}\text{clamp}(V_{M1} - V^\mathrm{ref};\, e_V^{\min}, e_V^{\max}), \dfrac{1}{\epsilon_T}(I^{\min} - i_{AR})\right), \dfrac{1}{\epsilon_T}(I^{\max} - i_{AR})\right) \\
+  0 &= -\dot{i}_{AR} + \text{min}\left(\text{max}\left(r_{A1}, \dfrac{1}{\epsilon_T}(I^{\min} - i_{AR})\right), \dfrac{1}{\epsilon_T}(I^{\max} - i_{AR})\right) \\
   0 &= -\dot{x}_I + \text{min}\left(\text{max}\left(K_{iI}e_I, \dfrac{1}{\epsilon_T}(\alpha_I^{\min} - x_I)\right), \dfrac{1}{\epsilon_T}(\alpha_I^{\max} - x_I)\right) \\
-  0 &= -\dot{\alpha}_I + \text{antiwindup}\left(\alpha_I, \text{clamp}\left(\dfrac{1}{T_{\alpha I}}\left[\text{clamp}(x_I + K_{pI}e_I;\, \alpha_I^{\min}, \alpha_I^{\max}) - \alpha_I\right];\, r^{\min}, r^{\max}\right);\, \alpha_I^{\min}, \alpha_I^{\max}\right) \\
+  0 &= -\dot{\alpha}_I + \text{clamp}\left(\dfrac{1}{T_{\alpha I}}(x_I + K_{pI}e_I - \alpha_I);\, r_I^{\min}, r_I^{\max}\right) \\
   0 &= -\dot{x}_F + \dfrac{1}{T_F}(K_F i_{\mathrm{ord}I} - x_F) \\
   0 &= -\dot{x}_E + \text{antiwindup}\left(x_E, \dfrac{1}{T_E}\left[K_E(i_{MI} - i_{\mathrm{ord}I}) - x_E\right];\, x_E^{\min}, x_E^{\max}\right) \\
-  0 &= -\dot{i}_{AI} + \text{min}\left(\text{max}\left(\dfrac{1}{T_\mathrm{vd}}\text{clamp}(V_{M2} - V^\mathrm{ref};\, e_V^{\min}, e_V^{\max}), \dfrac{1}{\epsilon_T}(I^{\min} - i_{AI})\right), \dfrac{1}{\epsilon_T}(I^{\max} - i_{AI})\right) \\
-  0 &= -\dot{i}_R + \text{antiwindup}\left(i_R, \omega_R\left(u_R - \dfrac{1}{2}R i_R - u_m\right);\, 0, i^{\max}\right) \\
-  0 &= -\dot{i}_I + \text{antiwindup}\left(i_I, \omega_I\left(u_m - \dfrac{1}{2}R i_I - u_I\right);\, 0, i^{\max}\right) \\
+  0 &= -\dot{i}_{AI} + \text{min}\left(\text{max}\left(r_{A2}, \dfrac{1}{\epsilon_T}(I^{\min} - i_{AI})\right), \dfrac{1}{\epsilon_T}(I^{\max} - i_{AI})\right) \\
+  0 &= -\dot{i}_R + \dfrac{1}{\epsilon_T}\text{max}\left(\epsilon_T\omega_R\left(u_R - \dfrac{1}{2}R i_R - u_m\right), -i_R\right) \\
+  0 &= -\dot{i}_I + \dfrac{1}{\epsilon_T}\text{max}\left(\epsilon_T\omega_I\left(u_m - \dfrac{1}{2}R i_I - u_I\right), -i_I\right) \\
   0 &= -\dot{u}_C + \omega_C(i_R - i_I) \\
   0 &= -\dot{x}_A + \text{antiwindup}(x_A, f_A;\, 0, 1) \\
   0 &= -\dot{s}_A + \dfrac{1}{T_s}\text{latch}\left(s_A, p_A, (1 - p_A)\,\sigma(x_A - 1)\right) \\
@@ -287,24 +287,18 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -u_R + k_R E_{C1}\cos\dfrac{\pi\alpha_R}{180} - u_{dR} - R_R i_R \\
-  0 &= -u_I + (1 - s_B)\left(-k_I E_{C2}\cos\dfrac{\pi\alpha_I}{180} + u_{dI} + R_I i_I\right) \\
-  0 &= -i_{\mathrm{ord}R} + (1 - s_\mathrm{AC})i_{VR} + s_\mathrm{AC}\,\text{min}(i_{VR}, i_{AR}) + i_\mathrm{aux} \\
-  0 &= -i_{\mathrm{ord}I} + (1 - s_\mathrm{AC})i_{VI} + s_\mathrm{AC}\,\text{min}(i_{VI}, i_{AI}) + i_\mathrm{aux} \\
-  0 &= -\alpha_I^{\max} + \text{max}\left(\alpha_I^{\min}, \dfrac{180}{\pi}\arccos\left[-\text{clamp}\left(c^\mathrm{ref} - \dfrac{K_\mathrm{cos}x_F}{\text{max}\left(V_{M2}/\tau_I, 0.05\right)} - x_E;\, 0, c_\beta^{\max}\right)\right]\right) \\
-  0 &= -k_\mathrm{base}I_{r1} - \dfrac{k_R i_R}{E_{C1}}\left(c_1 V_{r1} + \sqrt{1 - c_1^2}\,V_{i1}\right) \\
-  0 &= -k_\mathrm{base}I_{i1} - \dfrac{k_R i_R}{E_{C1}}\left(c_1 V_{i1} - \sqrt{1 - c_1^2}\,V_{r1}\right) \\
-  0 &= -k_\mathrm{base}I_{r2} + (1 - s_B)\dfrac{k_I i_I}{E_{C2}}\left(c_2 V_{r2} - \sqrt{1 - c_2^2}\,V_{i2}\right) \\
-  0 &= -k_\mathrm{base}I_{i2} + (1 - s_B)\dfrac{k_I i_I}{E_{C2}}\left(c_2 V_{i2} + \sqrt{1 - c_2^2}\,V_{r2}\right)
-\end{aligned}
-```
+None.
 
 ### External Equations
 
 ```math
 \begin{aligned}
+  c_1 &= \dfrac{1}{2}\left[\cos\alpha_R + \text{clamp}\left(\cos\alpha_R - \dfrac{2X_R i_R}{k_R E_{C1}};\, -c^{\max}, c^{\max}\right)\right] \\
+  c_2 &= \dfrac{1}{2}\left[\text{clamp}(c_\gamma;\, -c^{\max}, c^{\max}) - \cos\alpha_I\right] \\
+  I_{r1} &= -\dfrac{k_R i_R}{k_\mathrm{base}E_{C1}}\left(c_1 V_{r1} + \sqrt{1 - c_1^2}\,V_{i1}\right) \\
+  I_{i1} &= -\dfrac{k_R i_R}{k_\mathrm{base}E_{C1}}\left(c_1 V_{i1} - \sqrt{1 - c_1^2}\,V_{r1}\right) \\
+  I_{r2} &= (1 - s_B)\dfrac{k_I i_I}{k_\mathrm{base}E_{C2}}\left(c_2 V_{r2} - \sqrt{1 - c_2^2}\,V_{i2}\right) \\
+  I_{i2} &= (1 - s_B)\dfrac{k_I i_I}{k_\mathrm{base}E_{C2}}\left(c_2 V_{i2} + \sqrt{1 - c_2^2}\,V_{r2}\right) \\
   \Delta I_{r1}^\mathrm{bus} &+= I_{r1} \\
   \Delta I_{i1}^\mathrm{bus} &+= I_{i1} \\
   \Delta I_{r2}^\mathrm{bus} &+= I_{r2} \\
@@ -344,28 +338,26 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  u_R &\leftarrow \dfrac{U_\mathrm{dc}}{V^\mathrm{rate}} \\
+  \lambda(r) &= \dfrac{\epsilon_T}{\mu}\ln\left(\max(1 - e^{-\mu r}, 10^{-16})\right) \\
   i_R &\leftarrow \dfrac{I_\mathrm{dc}}{I_\mathrm{base}^\mathrm{dc}} \\
   i_I &\leftarrow i_R \\
-  u_C &\leftarrow u_R - \dfrac{1}{2}R i_R \\
+  u_R &\leftarrow \dfrac{U_\mathrm{dc}}{V^\mathrm{rate}} \\
   u_I &\leftarrow u_R - R i_R \\
-  \alpha_R &\leftarrow \dfrac{180}{\pi}\arccos\left[\dfrac{1}{k_R E_{C1}}(u_R + u_{dR} + R_R i_R)\right] \\
-  \alpha_I &\leftarrow \dfrac{180}{\pi}\arccos\left[-\dfrac{1}{k_I E_{C2}}(u_I - u_{dI} - R_I i_I)\right] \\
+  u_C &\leftarrow u_R - \dfrac{1}{2}R i_R \\
+  \alpha_R &\leftarrow \arccos\left[\dfrac{1}{k_R E_{C1}}(u_R + u_{dR} + R_R i_R)\right] \\
+  \alpha_I &\leftarrow \arccos\left[-\dfrac{1}{k_I E_{C2}}(u_I - u_{dI} - R_I i_I)\right] \\
   i_{MR} &\leftarrow i_R \\
   u_{MR} &\leftarrow u_R \\
   V_{M1} &\leftarrow E_{C1} \\
   i_{MI} &\leftarrow i_I \\
   u_{MI} &\leftarrow u_I \\
   V_{M2} &\leftarrow E_{C2} \\
-  i_{AR} &\leftarrow I^{\max} \\
-  i_{AI} &\leftarrow I^{\max} \\
-  i_{\mathrm{ord}R} &\leftarrow (1 - s_\mathrm{AC})i_{VR} + s_\mathrm{AC}\,\text{min}(i_{VR}, i_{AR}) + i_\mathrm{aux} \\
-  i_{\mathrm{ord}I} &\leftarrow (1 - s_\mathrm{AC})i_{VI} + s_\mathrm{AC}\,\text{min}(i_{VI}, i_{AI}) + i_\mathrm{aux} \\
+  i_{AR} &\leftarrow I^{\max} + \lambda(r_{A1}) \\
+  i_{AI} &\leftarrow I^{\max} + \lambda(r_{A2}) \\
   x_R &\leftarrow \alpha_R - K_{pR}e_R \\
   x_F &\leftarrow K_F i_{\mathrm{ord}I} \\
   x_E &\leftarrow K_E(i_{MI} - i_{\mathrm{ord}I}) \\
-  \alpha_I^{\max} &\leftarrow \alpha_I \\
-  x_I &\leftarrow \alpha_I^{\max} \\
+  x_I &\leftarrow \alpha_I^{\max} + \lambda(K_{iI}e_I) \\
   x_W &\leftarrow 0 \\
   x_A &\leftarrow 0 \\
   s_A &\leftarrow 0 \\
@@ -374,6 +366,10 @@ All internal derivatives initialize to zero.
   s_F &\leftarrow 0
 \end{aligned}
 ```
+
+At the distance $\lambda(r)$ from an upper limit, the smooth limit cancels the
+rate $r$. The CommonMath
+[smoothing scale](../../../../CommonMath.md#primitives) is $\mu$.
 
 ## Monitors
 

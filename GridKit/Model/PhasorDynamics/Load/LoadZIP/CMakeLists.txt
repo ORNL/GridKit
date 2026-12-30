@@ -1,1 +1,1 @@
-gridkit_add_phasor_model(phasor_dynamics_loadzip LoadZIP)
+gridkit_add_phasor_model(phasor_dynamics_loadzip LoadZIP SIGNALS)

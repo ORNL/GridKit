@@ -872,7 +872,7 @@ namespace GridKit
         // Bind the currents in reverse device order, independently of the state offsets.
         typename ComponentT::VectorT empty, w, h;
         success *= infinite_bus.bind(empty, empty, empty, empty, 0) == 0;
-        success *= system.inputSize() == 8;
+        success *= system.inputSize() == 9;
         success *= w.resize(system.inputSize()) == 0;
         success *= h.resize(system.couplingSize()) == 0;
         success *= bus2.bind(system.y(),
@@ -918,8 +918,9 @@ namespace GridKit
         success            *= isEqual(inputs[3], ScalarT{2.0});
         success            *= isEqual(inputs[4], ScalarT{3.0});
         success            *= isEqual(inputs[5], ScalarT{4.0});
-        success            *= isEqual(inputs[6], ScalarT{3.0});
-        success            *= isEqual(inputs[7], ScalarT{4.0});
+        success            *= isEqual(inputs[6], ScalarT{0.0});
+        success            *= isEqual(inputs[7], ScalarT{3.0});
+        success            *= isEqual(inputs[8], ScalarT{4.0});
 
         bus2.getResidual().setToConst(1.0);
         load.scatter();

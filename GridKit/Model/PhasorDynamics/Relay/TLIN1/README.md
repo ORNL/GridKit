@@ -7,7 +7,9 @@ line.
 
 - `V1` is in per unit for both measured signals.
 - The source does not define the values of `Flag`, so it must be 0.
-- If the pickup clears before the trip, the timer resets. A trip is permanent.
+- One timer covers the pickup time, $0 \le x \le 1$, and the breaker time,
+  $1 \le x \le 2$. If the pickup clears during the pickup time, the timer
+  resets. A trip is permanent.
 - The connections of `trip` select the breakers that open, such as `trip1` and
   `trip2` of a [Branch](../../Branch/README.md).
 
@@ -71,13 +73,11 @@ Name   | Port   | Init  | Description
 
 #### Differential
 
-Symbol            | Units  | Description                         | Note
-------------------|--------|-------------------------------------|-------------------------
-$u_\mathrm{filt}$ | [p.u.] | Filtered voltage or frequency       |
-$x$               | [-]    | Normalized timer                    |
-$s$               | [-]    | Trip command                        | Before the breaker time
-$x_\mathrm{B}$    | [-]    | Normalized breaker timer            |
-$s_\mathrm{B}$    | [-]    | Trip command after the breaker time | Published through `trip`
+Symbol            | Units  | Description                   | Note
+------------------|--------|-------------------------------|-------------------------
+$u_\mathrm{filt}$ | [p.u.] | Filtered voltage or frequency |
+$x$               | [-]    | Normalized timer              |
+$s$               | [-]    | Trip command                  | Published through `trip`
 
 #### Algebraic
 
@@ -107,8 +107,8 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`latch`](../..
   u &= s_V E_C + (1 - s_V)f \\
   d &= \dfrac{1}{V_1^2 - 1}(u_\mathrm{filt}^2 - V_1^2) \\
   p &= \sigma(d) \\
-  f_x &= \dfrac{p}{T_1} - \dfrac{1}{T_r}(1 - p)x \\
-  f_\mathrm{B} &= \dfrac{s}{T_\mathrm{B}} - \dfrac{1}{T_r}(1 - s)x_\mathrm{B}
+  z &= \sigma(x - 1) \\
+  f_x &= (1 - z)\left[\dfrac{p}{T_1} - \dfrac{1}{T_r}(1 - p)x\right] + \dfrac{z}{T_\mathrm{B}}
 \end{aligned}
 ```
 
@@ -119,10 +119,8 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`latch`](../..
 ```math
 \begin{aligned}
   0 &= -\dot{u}_\mathrm{filt} + \dfrac{1}{T_\mathrm{filt}}(u - u_\mathrm{filt}) \\
-  0 &= -\dot{x} + \text{antiwindup}(x, f_x;\, 0, 1) \\
-  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, \sigma(x - 1), 0) \\
-  0 &= -\dot{x}_\mathrm{B} + \text{antiwindup}(x_\mathrm{B}, f_\mathrm{B};\, 0, 1) \\
-  0 &= -\dot{s}_\mathrm{B} + \dfrac{1}{T_s}\text{latch}(s_\mathrm{B}, \sigma(x_\mathrm{B} - 1), 0)
+  0 &= -\dot{x} + \text{antiwindup}(x, f_x;\, 0, 2) \\
+  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, \sigma(x - 2), 0)
 \end{aligned}
 ```
 
@@ -138,10 +136,10 @@ None.
 
 ### Initial Values
 
-Symbol         | Units  | JSON   | Description                      | Default
----------------|--------|--------|----------------------------------|--------
-$s_\mathrm{B}$ | [-]    | `trip` | Trip command                     |
-$f$            | [p.u.] | `freq` | Bus frequency, absolute per unit | 1.0
+Symbol | Units  | JSON   | Description                      | Default
+-------|--------|--------|----------------------------------|--------
+$s$    | [-]    | `trip` | Trip command                     | 0.0
+$f$    | [p.u.] | `freq` | Bus frequency, absolute per unit | 1.0
 
 ### Input Initialization
 
@@ -158,9 +156,7 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   u_\mathrm{filt} &\leftarrow u \\
-  x &\leftarrow 0 \\
-  s &\leftarrow 0 \\
-  x_\mathrm{B} &\leftarrow 0
+  x &\leftarrow 0
 \end{aligned}
 ```
 
@@ -168,6 +164,6 @@ All internal derivatives initialize to zero.
 
 Monitor | Units  | Description                   | Note
 --------|--------|-------------------------------|------------------
-`trip`  | [-]    | Trip command                  | $s_\mathrm{B}$
+`trip`  | [-]    | Trip command                  | $s$
 `ufilt` | [p.u.] | Filtered voltage or frequency | $u_\mathrm{filt}$
 `x`     | [-]    | Normalized timer              | $x$

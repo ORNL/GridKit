@@ -14,6 +14,7 @@ Converter <Converter/README>
 Exciter <Exciter/README>
 Governor <Governor/README>
 Load <Load/README>
+Measurement <Measurement/README>
 Relay <Relay/README>
 SignalSource <SignalSource/README>
 Stabilizer <Stabilizer/README>

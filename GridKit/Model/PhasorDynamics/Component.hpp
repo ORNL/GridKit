@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <numeric>
 #include <stdexcept>
@@ -404,6 +405,32 @@ namespace GridKit
         }
       }
 
+      /**
+       * @brief Map a pair of current terms to the balance of a bus
+       *
+       * A published current keeps its own index. It enters the bus balance
+       * with unit weight.
+       *
+       * @param[in] bus - Connected bus port
+       * @param[in] term - Position of the real current in `h_`
+       * @param[in] publish_ir - Whether the real current is published
+       * @param[in] publish_ii - Whether the imaginary current is published
+       */
+      template <typename BusPortT>
+      void setPublishedCurrentIndices(const BusPortT& bus, size_t term, bool publish_ir, bool publish_ii)
+      {
+        auto*      indices = h_indices_.getData() + term;
+        const auto rows    = bus->getCurrentIndices();
+        bus.setCurrentIndices(indices, h_.getData() + term, publish_ir, publish_ii);
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+          if (rows[i] != INVALID_INDEX<IdxT> && rows[i] != indices[i])
+          {
+            published_currents_.push_back({rows[i], indices[i]});
+          }
+        }
+      }
+
       /// Leave the device's own initial value in unconnected slots.
       template <typename Ports>
       void gatherInputs(const Ports& ports)
@@ -439,38 +466,67 @@ namespace GridKit
         return 0;
       }
 
-      int evaluateOutOfService(const ScalarT* y, ScalarT* f) const
+      /// Rows and coupling terms of an open device. The model equations are not evaluated.
+      int evaluateOutOfService()
       {
+        const auto* y = y_.getData();
+        auto*       f = f_.getData();
         for (IdxT i = 0; i < size_; ++i)
         {
           f[i] = -y[i];
         }
+        f_.setDataUpdated();
+        h_.setToZero();
         return 0;
       }
 
-      /// The system gathers inputs before evaluating the component equations.
+      /**
+       * @brief Evaluate the equations of a model
+       *
+       * The system gathers inputs before evaluating the component equations.
+       * Static models omit `yp` from the internal equations. Models whose
+       * coupling terms read only internal variables omit `yp` and `w` from them.
+       */
       template <typename ModelT>
       int evaluateResiduals(ModelT& model)
       {
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        const auto* w  = w_.getData();
+        if (!in_service_)
+        {
+          return evaluateOutOfService();
+        }
 
-        if (const int status = model.evaluateInternalResidual(y, yp, w, f_.getData()); status != 0)
+        const auto* y      = y_.getData();
+        const auto* yp     = yp_.getData();
+        const auto* w      = w_.getData();
+        auto*       f      = f_.getData();
+        auto*       h      = h_.getData();
+        int         status = 0;
+
+        if constexpr (requires { model.evaluateInternalResidual(y, yp, w, f); })
+        {
+          status = model.evaluateInternalResidual(y, yp, w, f);
+        }
+        else
+        {
+          status = model.evaluateInternalResidual(y, w, f);
+        }
+        if (status != 0)
         {
           return status;
         }
         f_.setDataUpdated();
 
-        if constexpr (requires { model.evaluateCouplingResidual(y, yp, w, h_.getData()); })
+        if constexpr (requires { model.evaluateCouplingResidual(y, yp, w, h); })
         {
-          if (const int status = model.evaluateCouplingResidual(y, yp, w, h_.getData()); status != 0)
-          {
-            return status;
-          }
+          status = model.evaluateCouplingResidual(y, yp, w, h);
           h_.setDataUpdated();
         }
-        return 0;
+        else if constexpr (requires { model.evaluateCouplingResidual(y, h); })
+        {
+          status = model.evaluateCouplingResidual(y, h);
+          h_.setDataUpdated();
+        }
+        return status;
       }
 
       template <typename ModelT>
@@ -524,6 +580,8 @@ namespace GridKit
             throw std::runtime_error("Failed to allocate component vectors");
           }
         }
+
+        published_currents_.clear();
 
         if (parent_ == nullptr)
         {
@@ -783,6 +841,8 @@ namespace GridKit
       IdxT h_size_{0};
       IdxT nnz_{0};
 
+      bool in_service_{true}; ///< Initial service status
+
       VectorT y_;
       VectorT yp_;
       VectorT w_; ///< External inputs, including bus voltages
@@ -794,6 +854,9 @@ namespace GridKit
       IdxVectorT w_indices_;
       IdxVectorT f_indices_;
       IdxVectorT h_indices_;
+
+      /// Balance row and signal column of each published current.
+      std::vector<std::array<IdxT, 2>> published_currents_;
 
       std::vector<bool> tag_;
       bool              allocated_{false};

@@ -61,8 +61,8 @@ Omitted parameters default to the typical value.
   R_\mathrm{a}, S_{10}, S_{12} &\ge 0 \\
   H &> 0 \\
   0 \le X_\ell &\le X''_d, X''_q \\
-  X''_d &< X'_d \le X_d \\
-  X''_q &< X'_q \le X_q \\
+  0 < X''_d &< X'_d \le X_d \\
+  0 < X''_q &< X'_q \le X_q \\
   S_{10} &< S_{12} \text{ unless both are zero}
 \end{aligned}
 ```
@@ -114,16 +114,9 @@ $E''_d$  | [p.u.] | Direct axis sub-transient flux     | State 6 in Fig. 1
 
 #### Algebraic
 
-Symbol           | Units  | Description                           | Note
------------------|--------|---------------------------------------|------------------------------------------------------------------------------------------------
-$k_\mathrm{sat}$ | [p.u.] | Saturation coefficient                |
-$T_\mathrm{e}$   | [p.u.] | Electrical torque                     | Component base
-$I_d$            | [p.u.] | Direct axis terminal current          | Component base
-$I_q$            | [p.u.] | Quadrature axis terminal current      | Component base
-$I_r$            | [p.u.] | Terminal current, real component      | System base; published through `ir`
-$I_i$            | [p.u.] | Terminal current, imaginary component | System base; published through `ii`
-$I_\mathrm{fd}$  | [p.u.] | Field current                         | $L_\mathrm{ad}I_\mathrm{fd}$, equal to $E_\mathrm{fd}$ at steady state; published through `ifd`
-$P_\mathrm{e}$   | [p.u.] | Terminal electrical power             | System base; published through `pelec`
+Symbol           | Units  | Description            | Note
+-----------------|--------|------------------------|-----
+$k_\mathrm{sat}$ | [p.u.] | Saturation coefficient |
 
 ### External Variables
 
@@ -148,11 +141,17 @@ Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
 \begin{aligned}
   V_d^\mathrm{t} &= V_r\sin\delta - V_i\cos\delta \\
   V_q^\mathrm{t} &= V_r\cos\delta + V_i\sin\delta \\
-  \psi_\mathrm{ag} &= \sqrt{(V_q^\mathrm{t} + R_\mathrm{a}I_q + X_\ell I_d)^2 + (V_d^\mathrm{t} + R_\mathrm{a}I_d - X_\ell I_q)^2} \\
+  \Delta V_d &= (1 + \omega)E''_d - V_d^\mathrm{t} \\
+  \Delta V_q &= (1 + \omega)E''_q - V_q^\mathrm{t} \\
   S_d &= 1 + k_\mathrm{sat} \\
   S_q &= 1 + \dfrac{X_q}{X_d}k_\mathrm{sat} \\
   X_d^\mathrm{s} &= X_\ell + \dfrac{1}{S_d}(X''_d - X_\ell) \\
-  X_q^\mathrm{s} &= X_\ell + \dfrac{1}{S_q}(X''_q - X_\ell)
+  X_q^\mathrm{s} &= X_\ell + \dfrac{1}{S_q}(X''_q - X_\ell) \\
+  \Delta_\mathrm{s} &= R_\mathrm{a}^2 + X_d^\mathrm{s}X_q^\mathrm{s} \\
+  I_d &= \dfrac{1}{\Delta_\mathrm{s}}(R_\mathrm{a}\Delta V_d + X_q^\mathrm{s}\Delta V_q) \\
+  I_q &= \dfrac{1}{\Delta_\mathrm{s}}(R_\mathrm{a}\Delta V_q - X_d^\mathrm{s}\Delta V_d) \\
+  \psi_\mathrm{ag} &= \sqrt{(V_q^\mathrm{t} + R_\mathrm{a}I_q + X_\ell I_d)^2 + (V_d^\mathrm{t} + R_\mathrm{a}I_d - X_\ell I_q)^2} \\
+  T_\mathrm{e} &= (E''_q - X_d^\mathrm{s}I_d)I_q + (E''_d + X_q^\mathrm{s}I_q)I_d
 \end{aligned}
 ```
 
@@ -175,14 +174,7 @@ Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
 
 ```math
 \begin{aligned}
-  0 &= -k_\mathrm{sat} + S_B\,\text{qramp}\left(\psi_\mathrm{ag} - S_A\right) \\
-  0 &= -T_\mathrm{e} + (E''_q - X_d^\mathrm{s}I_d)I_q + (E''_d + X_q^\mathrm{s}I_q)I_d \\
-  0 &= -I_d + k_\mathrm{base}(I_r\sin\delta - I_i\cos\delta) \\
-  0 &= -I_q + k_\mathrm{base}(I_r\cos\delta + I_i\sin\delta) \\
-  0 &= -V_d^\mathrm{t} + (1 + \omega)E''_d - R_\mathrm{a} I_d + X_q^\mathrm{s} I_q \\
-  0 &= -V_q^\mathrm{t} + (1 + \omega)E''_q - R_\mathrm{a} I_q - X_d^\mathrm{s} I_d \\
-  0 &= -I_\mathrm{fd} + S_d\left[(1 + X_{d1})E'_q - X_{d1}E''_q\right] \\
-  0 &= -P_\mathrm{e} + V_r I_r + V_i I_i
+  0 &= -k_\mathrm{sat} + S_B\,\text{qramp}(\psi_\mathrm{ag} - S_A)
 \end{aligned}
 ```
 
@@ -190,6 +182,10 @@ Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
 
 ```math
 \begin{aligned}
+  I_r &= \dfrac{1}{k_\mathrm{base}}(I_d\sin\delta + I_q\cos\delta) \\
+  I_i &= \dfrac{1}{k_\mathrm{base}}(I_q\sin\delta - I_d\cos\delta) \\
+  I_\mathrm{fd} &= S_d\left[(1 + X_{d1})E'_q - X_{d1}E''_q\right] \\
+  P_\mathrm{e} &= V_r I_r + V_i I_i \\
   \Delta I_r^\mathrm{bus} &+= I_r \\
   \Delta I_i^\mathrm{bus} &+= I_i
 \end{aligned}
@@ -227,20 +223,14 @@ All internal derivatives initialize to zero.
   V_r^\mathrm{ag} &\leftarrow V_r + k_\mathrm{base}(R_\mathrm{a}I_r - X_\ell I_i) \\
   V_i^\mathrm{ag} &\leftarrow V_i + k_\mathrm{base}(R_\mathrm{a}I_i + X_\ell I_r) \\
   \psi_\mathrm{ag} &\leftarrow \sqrt{(V_r^\mathrm{ag})^2 + (V_i^\mathrm{ag})^2} \\
-  k_\mathrm{sat} &\leftarrow S_B\,\text{qramp}\left(\psi_\mathrm{ag} - S_A\right) \\
-  S_q &\leftarrow 1 + \dfrac{X_q}{X_d}k_\mathrm{sat} \\
+  k_\mathrm{sat} &\leftarrow S_B\,\text{qramp}(\psi_\mathrm{ag} - S_A) \\
   X_Q &\leftarrow \dfrac{1}{S_q}(X_q - X_\ell) \\
   \delta &\leftarrow \text{atan2}(V_i^\mathrm{ag} + k_\mathrm{base}X_Q I_r, V_r^\mathrm{ag} - k_\mathrm{base}X_Q I_i) \\
   I_d &\leftarrow k_\mathrm{base}(I_r\sin\delta - I_i\cos\delta) \\
   I_q &\leftarrow k_\mathrm{base}(I_r\cos\delta + I_i\sin\delta) \\
   E''_d &\leftarrow \dfrac{1}{S_q}(X_q - X''_q)I_q \\
   E'_d &\leftarrow \dfrac{1}{S_q}(X_q - X'_q)I_q \\
-  V_q^\mathrm{t} &\leftarrow V_r\cos\delta + V_i\sin\delta \\
-  S_d &\leftarrow 1 + k_\mathrm{sat} \\
-  X_d^\mathrm{s} &\leftarrow X_\ell + \dfrac{1}{S_d}(X''_d - X_\ell) \\
   E''_q &\leftarrow V_q^\mathrm{t} + R_\mathrm{a}I_q + X_d^\mathrm{s}I_d \\
-  X_q^\mathrm{s} &\leftarrow X_\ell + \dfrac{1}{S_q}(X''_q - X_\ell) \\
-  T_\mathrm{e} &\leftarrow (E''_q - X_d^\mathrm{s}I_d)I_q + (E''_d + X_q^\mathrm{s}I_q)I_d \\
   E'_q &\leftarrow E''_q + \dfrac{1}{S_d}(X'_d - X''_d)I_d
 \end{aligned}
 ```
@@ -248,11 +238,11 @@ All internal derivatives initialize to zero.
 ## Monitors
 
 Monitor | Units  | Description                           | Note
---------|--------|---------------------------------------|-----------------------------
+--------|--------|---------------------------------------|--------------------------------------------------
 `ir`    | [p.u.] | Terminal current, real component      | $I_r$ (system base)
 `ii`    | [p.u.] | Terminal current, imaginary component | $I_i$ (system base)
 `p`     | [p.u.] | Active power into the bus             | $P_\mathrm{e}$ (system base)
 `q`     | [p.u.] | Reactive power into the bus           | System base
 `delta` | [rad]  | Rotor angle                           | $\delta$
 `omega` | [p.u.] | Speed deviation                       | $\omega$
-`ifd`   | [p.u.] | Field current                         | $I_\mathrm{fd}$
+`ifd`   | [p.u.] | Field current                         | $I_\mathrm{fd}$, equal to $E_\mathrm{fd}$ at rest

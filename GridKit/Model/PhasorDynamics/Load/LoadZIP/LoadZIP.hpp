@@ -4,6 +4,7 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZIP/LoadZIPData.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -18,6 +19,7 @@ namespace GridKit
 
     enum class LoadZIPExternalVariables : size_t
     {
+      SHED, ///< \f$\phi_\mathrm{shed}\f$ fraction of the load disconnected
       VR,
       VI,
     };
@@ -39,36 +41,30 @@ namespace GridKit
       using Component<scalar_type, index_type>::size_;
       using Component<scalar_type, index_type>::w_size_;
       using Component<scalar_type, index_type>::h_size_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::time_;
-      using Component<scalar_type, index_type>::alpha_;
+      using Component<scalar_type, index_type>::in_service_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::w_;
-      using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::h_;
       using Component<scalar_type, index_type>::abs_tol_;
       using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::y_indices_;
       using Component<scalar_type, index_type>::w_indices_;
-      using Component<scalar_type, index_type>::f_indices_;
       using Component<scalar_type, index_type>::h_indices_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
 
     private:
-      using ScalarT    = scalar_type;
-      using IdxT       = index_type;
-      using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using ModelDataT = typename LoadZIPData<RealT, IdxT>::View;
-      using MonitorT   = Model::VariableMonitor<LoadZIP, LoadZIPData>;
+      using ScalarT      = scalar_type;
+      using IdxT         = index_type;
+      using RealT        = typename Component<ScalarT, IdxT>::RealT;
+      using ModelDataT   = typename LoadZIPData<RealT, IdxT>::View;
+      using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
+      using MonitorT     = Model::VariableMonitor<LoadZIP, LoadZIPData>;
 
       static constexpr auto Y_IR = static_cast<size_t>(LoadZIPInternalVariables::IR);
       static constexpr auto Y_II = static_cast<size_t>(LoadZIPInternalVariables::II);
 
-      static constexpr auto VR = static_cast<size_t>(LoadZIPExternalVariables::VR);
-      static constexpr auto VI = static_cast<size_t>(LoadZIPExternalVariables::VI);
+      static constexpr auto SHED = static_cast<size_t>(LoadZIPExternalVariables::SHED);
+      static constexpr auto VR   = static_cast<size_t>(LoadZIPExternalVariables::VR);
+      static constexpr auto VI   = static_cast<size_t>(LoadZIPExternalVariables::VI);
 
       static constexpr auto H_IR = static_cast<size_t>(LoadZIPCouplingTerms::IR);
       static constexpr auto H_II = static_cast<size_t>(LoadZIPCouplingTerms::II);
@@ -88,6 +84,11 @@ namespace GridKit
         return bus_ports_;
       }
 
+      SignalPortsT& getPorts()
+      {
+        return ports_;
+      }
+
       ~LoadZIP();
 
       int  setGridKitComponentID(IdxT) override final;
@@ -104,6 +105,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("LoadZIP");
         bus_ports_.verify(checks, this->parent_);
+        this->verifySignalInputs(ports_, checks);
         return checks;
       }
 
@@ -131,10 +133,11 @@ namespace GridKit
       __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
       __attribute__((always_inline)) inline int evaluateInternalResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT*, const ScalarT*, ScalarT*);
 
     private:
       BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
+      SignalPortsT                        ports_;
       /// Initial terminal current on system base
       RealT                               ir_{0};
       RealT                               ii_{0};
@@ -147,7 +150,7 @@ namespace GridKit
       RealT                               alphaZ_{1.0};
 
       std::unique_ptr<MonitorT> monitor_;
-      bool                      in_service_{true};
+      RealT                     shed_{ZERO<RealT>};
     };
 
   } // namespace PhasorDynamics

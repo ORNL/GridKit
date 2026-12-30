@@ -58,13 +58,20 @@ namespace GridKit
          * @param[in] w - External inputs
          * @param[out] f - Internal residual
          */
-        static void eval(ModelT*        model,
-                         const ScalarT* y,
-                         const ScalarT* yp,
-                         const ScalarT* w,
-                         ScalarT*       f)
+        __attribute__((always_inline)) static inline void eval(ModelT*        model,
+                                                               const ScalarT* y,
+                                                               const ScalarT* yp,
+                                                               const ScalarT* w,
+                                                               ScalarT*       f)
         {
-          model->evaluateInternalResidual(y, yp, w, f);
+          if constexpr (requires { model->evaluateInternalResidual(y, yp, w, f); })
+          {
+            model->evaluateInternalResidual(y, yp, w, f);
+          }
+          else
+          {
+            model->evaluateInternalResidual(y, w, f);
+          }
         }
       };
 
@@ -84,13 +91,20 @@ namespace GridKit
          * @param[in] w - External inputs
          * @param[out] h - Coupling terms
          */
-        static void eval(ModelT*        model,
-                         const ScalarT* y,
-                         const ScalarT* yp,
-                         const ScalarT* w,
-                         ScalarT*       h)
+        __attribute__((always_inline)) static inline void eval(ModelT*        model,
+                                                               const ScalarT* y,
+                                                               const ScalarT* yp,
+                                                               const ScalarT* w,
+                                                               ScalarT*       h)
         {
-          model->evaluateCouplingResidual(y, yp, w, h);
+          if constexpr (requires { model->evaluateCouplingResidual(y, yp, w, h); })
+          {
+            model->evaluateCouplingResidual(y, yp, w, h);
+          }
+          else
+          {
+            model->evaluateCouplingResidual(y, h);
+          }
         }
       };
 

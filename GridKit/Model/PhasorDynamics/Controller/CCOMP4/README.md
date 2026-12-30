@@ -92,7 +92,9 @@ $V_c$  | [p.u.] | Compensation voltage | Limited lag in Fig. 1
 
 #### Algebraic
 
-None.
+Symbol | Units  | Description                            | Note
+-------|--------|----------------------------------------|-----------------------
+$E_C$  | [p.u.] | Compensated terminal voltage magnitude | Published through `ec`
 
 ### External Variables
 
@@ -151,13 +153,15 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
 
 #### Algebraic
 
-None.
+```math
+\begin{aligned}
+  0 &= -E_C + E_T - V_c
+\end{aligned}
+```
 
 ### External Equations
 
-```math
-E_C = E_T - V_c
-```
+None.
 
 ## Initialization
 

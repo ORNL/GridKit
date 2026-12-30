@@ -178,16 +178,7 @@ $s$              | [-]    | Trip command                             |
 
 #### Algebraic
 
-Symbol                      | Units  | Description                           | Note
-----------------------------|--------|---------------------------------------|-----------------------------------------
-$V_M$                       | [p.u.] | Sensed voltage                        | $V_r$ in Fig. 1
-$V_\mathrm{comp}$           | [p.u.] | Sensed voltage with slope             |
-$V_\mathrm{ref}^\mathrm{c}$ | [p.u.] | Reference with slow regulator         |
-$B^\mathrm{lim}$            | [p.u.] | Capacitive limit                      | Component base
-$B_\mathrm{ord}$            | [p.u.] | Susceptance order                     | Component base
-$I_r$                       | [p.u.] | Terminal current, real component      | System base; published through `ir`
-$I_i$                       | [p.u.] | Terminal current, imaginary component | System base; published through `ii`
-$Q^\mathrm{br}$             | [p.u.] | Reactive power into the bus           | System base; published through `qbranch`
+None.
 
 ### External Variables
 
@@ -206,28 +197,35 @@ $V_S$            | [p.u.] | Auxiliary voltage signal              | Signal port 
 
 ## Model Equations
 
-Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../../../../CommonMath.md#below), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`latch`](../../../../CommonMath.md#latch), [`leadlag`](../../../../CommonMath.md#lead-lag), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [`sigmoid`](../../../../CommonMath.md#logistic-function).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../../../../CommonMath.md#below), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`latch`](../../../../CommonMath.md#latch), [`linseg`](../../../../CommonMath.md#linear-segment), [`sigmoid`](../../../../CommonMath.md#logistic-function).
 
 ```math
 \begin{aligned}
   E_C &= \sqrt{V_r^2 + V_i^2} \\
+  V_M &= x_1 + T_\mathrm{C1}\dot{x}_1 \\
   d_k &= \dfrac{1}{V_k^2 - 1}(V_M^2 - V_k^2) \quad k \in \{\mathrm{UV1}, \mathrm{UV2}, \mathrm{UVT}, \mathrm{OV1}, \mathrm{OV2}\} \\
   p_k &= m_k\,\sigma(d_k) \quad k \in \{\mathrm{UV1}, \mathrm{UV2}, \mathrm{UVT}, \mathrm{OV1}, \mathrm{OV2}\} \\
   f_k &= \dfrac{p_k}{T_k} - \dfrac{1}{T_r}(1 - p_k)x_k \quad k \in \{\mathrm{UV1}, \mathrm{UVT}, \mathrm{OV1}, \mathrm{OV2}\} \\
   p_P &= (1 - p_\mathrm{UV1})\,\sigma\left(s_P - \tfrac{1}{4}\right) \\
   f_P &= \dfrac{p_P}{T_\mathrm{PLL}} - \dfrac{1}{T_r}(1 - p_P)x_P \\
-  u_\mathrm{UV} &= 1 - (1 - p_\mathrm{UV1})\left[1 - \sigma\left(s_P - \tfrac{1}{2}\right)\right] \\
-  e_D &= V_\mathrm{ref}^\mathrm{c} - V_M \\
+  n_\mathrm{UV} &= (1 - p_\mathrm{UV1})\left[1 - \sigma\left(s_P - \tfrac{1}{2}\right)\right] \\
+  B^\mathrm{lim} &= B^{\min} + (1 - p_\mathrm{OV1})(1 - p_\mathrm{UV2})\left[B_\mathrm{UV}^{\max} - B^{\min} + n_\mathrm{UV}(B^{\max} - B_\mathrm{UV}^{\max})\right] \\
+  e_B &= -\text{deadband2}(B_\mathrm{svc};\, b^{\min}, b^{\max}) \\
+  V_\mathrm{ref}^\mathrm{c} &= V_\mathrm{ref} + s_B\left[\text{clamp}\left(V_\mathrm{ref} + \text{clamp}(K_\mathrm{PS} e_B + x_4;\, V_R^{\min}, V_R^{\max});\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}\right) - V_\mathrm{ref}\right] \\
+  V_\mathrm{comp} &= V_M + V_M B_\mathrm{svc}\left\{X_\mathrm{C1} + s_\mathrm{NL}\left[(X_\mathrm{C3} - X_\mathrm{C2})\,\text{below}(V_M;\, V_\mathrm{low}) + (X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(V_M;\, V_\mathrm{up})\right]\right\} \\
+  e_D &= V_\mathrm{ref} - V_M \\
   a_D &= \sigma(h_1 e_D^2 - 1) \\
   p_D &= \sigma(1 - h_2 e_D^2)\,\sigma\left(s_D - \tfrac{1}{4}\right) \\
   f_D &= \dfrac{p_D}{T_D} - \dfrac{1}{T_r}(1 - p_D)x_D \\
-  e_B &= -\text{deadband2}(B_\mathrm{svc};\, b^{\min}, b^{\max}) \\
-  e &= V_\mathrm{ref}^\mathrm{c} + V_S - V_\mathrm{comp} \\
-  e_V &= \left[1 - m_D + m_D\,\sigma\left(s_D - \tfrac{1}{2}\right)\right]\text{clamp}\left(D_e\,\text{deadband2}\left(\dfrac{1}{D_e}e;\, -1, 1\right);\, V_e^{\min}, V_e^{\max}\right) \\
-  y_5 &= \text{leadlag}(e_V, x_5; T_\mathrm{C2}, T_\mathrm{B2}) \\
+  e &= \dfrac{1}{D_e}(V_\mathrm{ref}^\mathrm{c} + V_S - V_\mathrm{comp}) \\
+  e_V &= \left[1 - m_D + m_D\,\sigma\left(s_D - \tfrac{1}{2}\right)\right]\left[\text{linseg}\left(e;\, 1, 1 + \dfrac{V_e^{\max}}{D_e}, V_e^{\max}\right) + \text{linseg}\left(-e;\, 1, 1 - \dfrac{V_e^{\min}}{D_e}, V_e^{\min}\right)\right] \\
+  y_5 &= x_5 + T_\mathrm{C2}\dot{x}_5 \\
+  B_\mathrm{ord} &= \text{clamp}(K_\mathrm{PV} y_5 + x_2;\, B^{\min}, B^\mathrm{lim}) \\
   r^{\max} &= \dfrac{1}{\epsilon_T}(B^\mathrm{lim} - x_2) \\
   r^{\min} &= \dfrac{1}{\epsilon_T}(B^{\min} - x_2) \\
-  B_\mathrm{tab} &= B_0 + \sum_{j=1}^{15} (B_j - B_{j-1})\,\sigma\left(s_j - \tfrac{1}{2}\right)
+  c_j &= \sigma\left(s_j - \tfrac{1}{2}\right) \quad j = 1, \dots, 15 \\
+  B_\mathrm{tab} &= B_0 + \sum_{j=1}^{15} (B_j - B_{j-1})c_j \\
+  B_\mathrm{on} &= B_\mathrm{svc}\left[1 - \sigma\left(s - \tfrac{1}{2}\right)\right]
 \end{aligned}
 ```
 
@@ -238,11 +236,11 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../..
 ```math
 \begin{aligned}
   0 &= -\dot{x}_1 + \dfrac{1}{T_\mathrm{B1}}(E_C - x_1) \\
-  0 &= -\dot{x}_2 + \text{min}(\text{max}(K_\mathrm{IV} y_5, r^{\min}), r^{\max}) \\
+  0 &= -\dot{x}_2 + \text{clamp}(K_\mathrm{IV} y_5;\, r^{\min}, r^{\max}) \\
   0 &= -\dot{B}_\mathrm{svc} + \dfrac{1}{T_2}(B_\mathrm{tab} - B_\mathrm{svc}) \\
   0 &= -\dot{x}_4 + s_B\,\text{antiwindup}(x_4, K_\mathrm{IS} e_B;\, V_R^{\min}, V_R^{\max}) \\
   0 &= -\dot{x}_5 + \dfrac{1}{T_\mathrm{B2}}(e_V - x_5) \\
-  0 &= -\dot{s}_j + \dfrac{1}{T_s}\text{latch}\left(s_j, \sigma\left(\dfrac{1}{D_B}(B_\mathrm{ord} - \bar{B}_j) - 1\right), \sigma\left(\dfrac{1}{D_B}(\bar{B}_j - B_\mathrm{ord}) - 1\right)\right) \quad j = 1, \dots, 15 \\
+  0 &= -\dot{s}_j + \dfrac{1}{T_s}\left[\sigma\left(\dfrac{1}{D_B}(B_\mathrm{ord} - \bar{B}_j) + 2c_j - 1\right) - s_j\right] \quad j = 1, \dots, 15 \\
   0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 1) \quad k \in \{\mathrm{UV1}, \mathrm{UVT}, \mathrm{OV1}, \mathrm{OV2}\} \\
   0 &= -\dot{s}_P + \dfrac{1}{T_s}\text{latch}(s_P, \sigma(x_\mathrm{UV1} - 1), \sigma(x_P - 1)) \\
   0 &= -\dot{x}_P + \text{antiwindup}(x_P, f_P;\, 0, 1) \\
@@ -254,23 +252,15 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../..
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -V_M + \text{leadlag}(E_C, x_1; T_\mathrm{C1}, T_\mathrm{B1}) \\
-  0 &= -V_\mathrm{comp} + V_M + V_M B_\mathrm{svc}\left\{X_\mathrm{C1} + s_\mathrm{NL}\left[(X_\mathrm{C3} - X_\mathrm{C2})\,\text{below}(V_M;\, V_\mathrm{low}) + (X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(V_M;\, V_\mathrm{up})\right]\right\} \\
-  0 &= -V_\mathrm{ref}^\mathrm{c} + V_\mathrm{ref} + s_B\left[\text{clamp}\left(V_\mathrm{ref} + \text{clamp}(K_\mathrm{PS} e_B + x_4;\, V_R^{\min}, V_R^{\max});\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}\right) - V_\mathrm{ref}\right] \\
-  0 &= -B^\mathrm{lim} + B^{\min} + (1 - p_\mathrm{OV1})(1 - p_\mathrm{UV2})\left[B^{\max} - B^{\min} - u_\mathrm{UV}(B^{\max} - B_\mathrm{UV}^{\max})\right] \\
-  0 &= -B_\mathrm{ord} + \text{clamp}(K_\mathrm{PV} y_5 + x_2;\, B^{\min}, B^\mathrm{lim}) \\
-  0 &= -k_\mathrm{base} I_r + V_i B_\mathrm{svc}\left[1 - \sigma\left(s - \tfrac{1}{2}\right)\right] \\
-  0 &= -k_\mathrm{base} I_i - V_r B_\mathrm{svc}\left[1 - \sigma\left(s - \tfrac{1}{2}\right)\right] \\
-  0 &= -Q^\mathrm{br} + V_i I_r - V_r I_i
-\end{aligned}
-```
+None.
 
 ### External Equations
 
 ```math
 \begin{aligned}
+  I_r &= \dfrac{1}{k_\mathrm{base}}V_i B_\mathrm{on} \\
+  I_i &= -\dfrac{1}{k_\mathrm{base}}V_r B_\mathrm{on} \\
+  Q^\mathrm{br} &= \dfrac{1}{k_\mathrm{base}}E_C^2 B_\mathrm{on} \\
   \Delta I_r^\mathrm{bus} &+= I_r \\
   \Delta I_i^\mathrm{bus} &+= I_i
 \end{aligned}
@@ -305,26 +295,13 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   x_1 &\leftarrow E_C \\
-  V_M &\leftarrow x_1 \\
-  x_k &\leftarrow 0 \quad k \in \{\mathrm{UV1}, \mathrm{UVT}, \mathrm{OV1}, \mathrm{OV2}\} \\
-  s_P &\leftarrow 0 \\
-  x_P &\leftarrow 0 \\
-  s_D &\leftarrow 0 \\
-  x_D &\leftarrow 0 \\
-  s &\leftarrow 0 \\
-  B^\mathrm{lim} &\leftarrow B^{\max} \\
   B_\mathrm{svc} &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C^2} \\
+  x_4 &\leftarrow 0 \\
   s_j &\leftarrow \begin{cases} 1 & B_\mathrm{svc} > \bar{B}_j \\
   0 & \text{otherwise} \end{cases} \quad j = 1, \dots, 15 \\
-  V_\mathrm{comp} &\leftarrow V_M + V_M B_\mathrm{svc}\left\{X_\mathrm{C1} + s_\mathrm{NL}\left[(X_\mathrm{C3} - X_\mathrm{C2})\,\text{below}(V_M;\, V_\mathrm{low}) + (X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(V_M;\, V_\mathrm{up})\right]\right\} \\
-  e_B &\leftarrow -\text{deadband2}(B_\mathrm{svc};\, b^{\min}, b^{\max}) \\
-  x_4 &\leftarrow 0 \\
-  V_\mathrm{ref}^\mathrm{c} &\leftarrow V_\mathrm{ref} + s_B\left[\text{clamp}\left(V_\mathrm{ref} + \text{clamp}(K_\mathrm{PS} e_B + x_4;\, V_R^{\min}, V_R^{\max});\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}\right) - V_\mathrm{ref}\right] \\
-  e &\leftarrow V_\mathrm{ref}^\mathrm{c} + V_S - V_\mathrm{comp} \\
-  e_V &\leftarrow \left[1 - m_D + m_D\,\sigma\left(s_D - \tfrac{1}{2}\right)\right]\text{clamp}\left(D_e\,\text{deadband2}\left(\dfrac{1}{D_e}e;\, -1, 1\right);\, V_e^{\min}, V_e^{\max}\right) \\
-  x_5 &\leftarrow e_V \\
-  y_5 &\leftarrow x_5 \\
-  B_\mathrm{ord} &\leftarrow \text{clamp}(K_\mathrm{PV} y_5 + x_2;\, B^{\min}, B^\mathrm{lim})
+  x_k &\leftarrow 0 \quad k \in \{\mathrm{UV1}, \mathrm{UVT}, \mathrm{OV1}, \mathrm{OV2}\} \\
+  s_P, x_P, s_D, x_D, s &\leftarrow 0 \\
+  x_5 &\leftarrow e_V
 \end{aligned}
 ```
 
@@ -332,7 +309,7 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  B_\mathrm{svc} &= B_0 + \sum_{j=1}^{15} (B_j - B_{j-1})s_j
+  \left|B_\mathrm{svc} - B_0 - \sum_{j=1}^{15} (B_j - B_{j-1})s_j\right| &< D_B
 \end{aligned}
 ```
 

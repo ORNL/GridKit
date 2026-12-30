@@ -1,8 +1,8 @@
 # EPCDC
 
 EPCDC is a DC line between two line-commutated converters without firing angle
-dynamics. The DC current and voltage follow their setpoints at once, inside the
-bridge characteristics, with voltage-dependent current limits, blocking and
+dynamics. The DC current and voltage follow their setpoints inside the bridge
+characteristics, with voltage-dependent current limits, blocking and
 bypassing.
 
 ## Notes
@@ -13,6 +13,9 @@ bypassing.
   $I_\mathrm{dc0}$. The monitors give kV and kA.
 - The parameters `ControlMode` to `Rcomp` come from the power flow. The
   transformer taps are constant.
+- The AC currents go to zero with the AC voltage below $V^{\min}$.
+- The DC current and voltage lag their setpoints by the minimum time constant,
+  so that they do not jump at a fault.
 - The state file must obey the bridge equations: `pref` and `udcref` must give
   `idc` and `udc`.
 - The current limit of a converter follows the curve through `v3r` and `v4r`, or
@@ -20,7 +23,8 @@ bypassing.
 - The instantaneous bypass compares `vbypas` with the inverter voltage that
   would follow without bypass. A bypassed inverter takes no AC current.
 - `rcut`, `alphamax`, `gammamax`, `accel` and `tpcmcu` are not used by
-  PowerWorld and are not parameters here.
+  PowerWorld and are not parameters here. The same applies to `tmeasi` and
+  state 2 in Fig. 1, which no block reads.
 
 ## Block Diagram
 
@@ -53,7 +57,6 @@ $R_\mathrm{comp}$ | [Ohm]     | `Rcomp`                     | Compounding resist
 $\alpha^{\min}$   | [deg]     | `alphamin`                  | Minimum firing angle of the rectifier                              | 5.0           |
 $\gamma^{\min}$   | [deg]     | `gammamin`                  | Minimum extinction angle of the inverter                           | 15.0          |
 $T_{MV}$          | [s]       | `tmeasv`                    | Measurement lag of the DC voltage                                  | 0.02          |
-$T_{MI}$          | [s]       | `tmeasi`                    | Measurement lag of the DC current                                  | 0.02          |
 $T_{dR}$          | [s]       | `trdown`                    | Current limit lag of the falling DC voltage, rectifier             | 0.02          |
 $T_{uR}$          | [s]       | `trup`                      | Current limit lag of the rising DC voltage, rectifier              | 0.2           |
 $T_{dI}$          | [s]       | `tidown`                    | Current limit lag of the falling DC voltage, inverter              | 0.02          |
@@ -96,7 +99,7 @@ Omitted parameters default to the typical value.
 ```math
 \begin{aligned}
   \epsilon_T &= 10^{-3} \\
-  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_{MV}, T_{MI}, T_{dR}, T_{uR}, T_{dI}, T_{uI}, T_V, T_1, \dots, T_7\} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_{MV}, T_{dR}, T_{uR}, T_{dI}, T_{uI}, T_V, T_1, \dots, T_7\} \\
   n_\mathrm{mode} &\in \{1, 2\} \\
   s_P &\in \{0, 1\} \\
   U_\mathrm{dc0}, I_\mathrm{dc0}, N_R, N_I, X_{cR}, D_R, D_I, \tau_R, \tau_I &> 0 \\
@@ -126,13 +129,15 @@ warning. Every other condition is a configuration error.
   R_R, R_I &= (X_R, X_I) + \dfrac{2I_\mathrm{dc0}}{U_\mathrm{dc0}}(N_R R_{cR}, N_I R_{cI}) \\
   u_{dR}, u_{dI} &= \dfrac{1}{U_\mathrm{dc0}}(N_R U_{dR}, N_I U_{dI}) \\
   R, R_c &= \dfrac{I_\mathrm{dc0}}{U_\mathrm{dc0}}(R_\mathrm{dc}, R_\mathrm{comp}) \\
-  u_\mathrm{cm} &= \max\left(\dfrac{U_\mathrm{cm}}{U_\mathrm{dc0}}, 0.05\right) \\
+  u^{\min} &= 0.05 \\
+  u_\mathrm{cm} &= \max\left(\dfrac{U_\mathrm{cm}}{U_\mathrm{dc0}}, u^{\min}\right) \\
   u_{jR}, u_{jI} &= \dfrac{1}{U_\mathrm{dc0}}(U_{jR}, U_{jI}) \quad j = 1, \dots, 4 \\
   i^{\min}, i^{\max}, \delta &= \dfrac{10^{-3}}{I_\mathrm{dc0}}(I^{\min}, I^{\max}, \Delta I) \\
   s_I &= \begin{cases} 1 & n_\mathrm{mode} = 2 \\
   0 & \text{otherwise} \end{cases} \\
   m_k &= \begin{cases} 1 & V_k > 0 \\
   0 & \text{otherwise} \end{cases} \quad k \in \{K1, K2, KR, B1, B2, B3, BR\} \\
+  V^{\min} &= 0.05 \\
   c^{\max} &= 0.999 \\
   T_r &= 5 \times 10^{-3} \\
   T_s &= 5 \times 10^{-3}
@@ -155,35 +160,30 @@ Name     | Port  | Init  | Description
 
 #### Differential
 
-Symbol   | Units  | Description                                | Note
----------|--------|--------------------------------------------|------------------------------------
-$u_{MI}$ | [p.u.] | Measured DC voltage, inverter              | State 1 in Fig. 1
-$i_{MI}$ | [p.u.] | Measured DC current, inverter              | State 2 in Fig. 1; read by no block
-$u_{MR}$ | [p.u.] | Measured DC voltage, rectifier             | State 3 in Fig. 1
-$u_{LI}$ | [p.u.] | DC voltage of the current limit, inverter  | State 4 in Fig. 1
-$u_{LR}$ | [p.u.] | DC voltage of the current limit, rectifier | State 5 in Fig. 1
-$V_{M2}$ | [p.u.] | Filtered voltage of bus 2                  | State 6 in Fig. 1
-$i_{LI}$ | [p.u.] | Current limit, inverter                    | Between the two curves
-$i_{LR}$ | [p.u.] | Current limit, rectifier                   | Between the two curves
-$s_1$    | [-]    | Instantaneous block                        |
-$s_2$    | [-]    | Delayed block                              |
-$s_3$    | [-]    | Instantaneous bypass                       |
-$s_4$    | [-]    | Delayed bypass                             |
-$s_5$    | [-]    | Forced current control                     |
-$x_k$    | [-]    | Normalized timer k                         | k = 1, ..., 7
+Symbol          | Units  | Description                                | Note
+----------------|--------|--------------------------------------------|-----------------------
+$u_{MI}$        | [p.u.] | Measured DC voltage, inverter              | State 1 in Fig. 1
+$u_{MR}$        | [p.u.] | Measured DC voltage, rectifier             | State 3 in Fig. 1
+$u_{LI}$        | [p.u.] | DC voltage of the current limit, inverter  | State 4 in Fig. 1
+$u_{LR}$        | [p.u.] | DC voltage of the current limit, rectifier | State 5 in Fig. 1
+$V_{M2}$        | [p.u.] | Filtered voltage of bus 2                  | State 6 in Fig. 1
+$i_{LI}$        | [p.u.] | Current limit, inverter                    | Between the two curves
+$i_{LR}$        | [p.u.] | Current limit, rectifier                   | Between the two curves
+$i_\mathrm{dc}$ | [p.u.] | DC current                                 |
+$u_L$           | [p.u.] | DC voltage set by the inverter             |
+$u_R$           | [p.u.] | DC voltage of the rectifier                |
+$s_1$           | [-]    | Instantaneous block                        |
+$s_2$           | [-]    | Delayed block                              |
+$s_3$           | [-]    | Instantaneous bypass                       |
+$s_4$           | [-]    | Delayed bypass                             |
+$s_5$           | [-]    | Forced current control                     |
+$x_k$           | [-]    | Normalized timer k                         | k = 1, ..., 7
 
 #### Algebraic
 
-Symbol           | Units  | Description                  | Note
------------------|--------|------------------------------|------------------------
-$i_\mathrm{set}$ | [p.u.] | DC current setpoint          | $DynamicIset$ in Fig. 1
-$i_\mathrm{dc}$  | [p.u.] | DC current                   |
-$u_R$            | [p.u.] | DC voltage of the rectifier  |
-$u_I$            | [p.u.] | DC voltage of the inverter   |
-$I_{r1}$         | [p.u.] | Real current into bus 1      | System base
-$I_{i1}$         | [p.u.] | Imaginary current into bus 1 | System base
-$I_{r2}$         | [p.u.] | Real current into bus 2      | System base
-$I_{i2}$         | [p.u.] | Imaginary current into bus 2 | System base
+Symbol           | Units  | Description         | Note
+-----------------|--------|---------------------|------------------------
+$i_\mathrm{set}$ | [p.u.] | DC current setpoint | $DynamicIset$ in Fig. 1
 
 ### External Variables
 
@@ -209,25 +209,24 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 ```math
 \begin{aligned}
-  E_{C1} &= \sqrt{V_{r1}^2 + V_{i1}^2 + 10^{-12}} \\
-  E_{C2} &= \sqrt{V_{r2}^2 + V_{i2}^2 + 10^{-12}} \\
+  E_{C1} &= \text{max}\left(\sqrt{V_{r1}^2 + V_{i1}^2}, V^{\min}\right) \\
+  E_{C2} &= \text{max}\left(\sqrt{V_{r2}^2 + V_{i2}^2}, V^{\min}\right) \\
   h_k &= \sigma\left(s_k - \tfrac{1}{4}\right) \quad k = 1, \dots, 5 \\
   a_k &= \sigma(x_k - 1) \quad k = 1, \dots, 7 \\
   s_K &= 1 - (1 - s_1)(1 - s_2) \\
   s_B &= 1 - (1 - s_3)(1 - s_4) \\
   u_\mathrm{ref} &= \dfrac{U_\mathrm{dc}^\mathrm{ref}}{U_\mathrm{dc0}} \\
-  u_\mathrm{div} &= s_I u_\mathrm{ref} + (1 - s_I)\left[(1 - s_5)\,\text{max}\left(s_P u_{MR} + (1 - s_P)u_{MI}, u_\mathrm{cm}\right) + s_5 u_\mathrm{cm}\right] \\
+  u_\mathrm{div} &= s_I\,\text{max}(u_\mathrm{ref}, u^{\min}) + (1 - s_I)\left[(1 - s_5)\,\text{max}\left(s_P u_{MR} + (1 - s_P)u_{MI}, u_\mathrm{cm}\right) + s_5 u_\mathrm{cm}\right] \\
   i_\mathrm{ord} &= \text{clamp}\left(\dfrac{k_\mathrm{base}}{u_\mathrm{div}}(P^\mathrm{ref} + P^\mathrm{aux});\, i^{\min}, i^{\max}\right) \\
   i_{LI}^{\min}, i_{LI}^{\max} &= I_{1I} + \text{linseg}(u_{LI};\, u_{3I}, u_{4I}, I_{2I} - I_{1I}),\ I_{1I} + \text{linseg}(u_{LI};\, u_{1I}, u_{2I}, I_{2I} - I_{1I}) \\
   i_{LR}^{\min}, i_{LR}^{\max} &= I_{1R} + \text{linseg}(u_{LR};\, u_{3R}, u_{4R}, I_{2R} - I_{1R}),\ I_{1R} + \text{linseg}(u_{LR};\, u_{1R}, u_{2R}, I_{2R} - I_{1R}) \\
   u_X &= k_I E_{C2}\cos\dfrac{\pi\gamma^{\min}}{180} + u_{dI} + (R_I - 2X_I + R)i_\mathrm{set} \\
   u_S &= u_\mathrm{ref} + (R - R_c)i_\mathrm{set} \\
+  u_V &= \text{min}(u_X, u_S) \\
   u_0 &= k_R E_{C1}\cos\dfrac{\pi\alpha^{\min}}{180} - u_{dR} \\
-  u_L &= (1 - s_B)\,\text{min}(u_X, u_S) + s_B R i_\mathrm{set} \\
-  i_Z &= \dfrac{1}{R_R + R_I + R}\,\text{ramp}(u_0 - u_{dI}) \\
-  u_N &= \text{min}\left(\text{min}(u_X, u_S), u_0 - R_R i_\mathrm{dc}\right) - R i_\mathrm{dc} \\
-  c_1 &= \text{clamp}\left(\dfrac{1}{k_R E_{C1}}\left[u_R + u_{dR} + (R_R - X_R)i_\mathrm{dc}\right];\, -c^{\max}, c^{\max}\right) \\
-  c_2 &= \text{clamp}\left(\dfrac{1}{k_I E_{C2}}\left[u_I - u_{dI} - (R_I - X_I)i_\mathrm{dc}\right];\, -c^{\max}, c^{\max}\right) \\
+  i_Z &= \dfrac{1}{R_R + R_I + R}(u_0 - u_{dI}) \\
+  u_I &= u_R - R i_\mathrm{dc} \\
+  u_N &= \text{min}(u_V, u_0 - R_R i_\mathrm{dc}) - R i_\mathrm{dc} \\
   p_k &= m_k\,\sigma\left(\dfrac{1}{1 - V_k^2}(V_k^2 - E_{C1}^2)\right) \quad k \in \{K1, K2, KR\} \\
   p_k &= m_k\,\sigma\left(\dfrac{1}{1 - V_k^2}(V_k^2 - E_{C2}^2)\right) \quad k \in \{B2, BR\} \\
   p_{B1} &= m_{B1}\,\sigma\left(\dfrac{1}{1 - V_{B1}}(V_{B1} - u_N)\right) \\
@@ -247,13 +246,15 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 ```math
 \begin{aligned}
   0 &= -\dot{u}_{MI} + \dfrac{1}{T_{MV}}(u_I - u_{MI}) \\
-  0 &= -\dot{i}_{MI} + \dfrac{1}{T_{MI}}(i_\mathrm{dc} - i_{MI}) \\
   0 &= -\dot{u}_{MR} + \dfrac{1}{T_{MV}}(u_R - u_{MR}) \\
   0 &= -\dot{u}_{LI} + \left[\dfrac{1}{T_{dI}} + \left(\dfrac{1}{T_{uI}} - \dfrac{1}{T_{dI}}\right)\sigma(u_I - u_{LI})\right](u_I - u_{LI}) \\
   0 &= -\dot{u}_{LR} + \left[\dfrac{1}{T_{dR}} + \left(\dfrac{1}{T_{uR}} - \dfrac{1}{T_{dR}}\right)\sigma(u_R - u_{LR})\right](u_R - u_{LR}) \\
   0 &= -\dot{V}_{M2} + \dfrac{1}{T_V}(E_{C2} - V_{M2}) \\
   0 &= -\dot{i}_{LI} + \dfrac{1}{T_s}\left[\text{ramp}(i_{LI}^{\min} - i_{LI}) - \text{ramp}(i_{LI} - i_{LI}^{\max})\right] \\
   0 &= -\dot{i}_{LR} + \dfrac{1}{T_s}\left[\text{ramp}(i_{LR}^{\min} - i_{LR}) - \text{ramp}(i_{LR} - i_{LR}^{\max})\right] \\
+  0 &= -\dot{i}_\mathrm{dc} + \dfrac{1}{\epsilon_T}\left[(1 - s_K)\,\text{max}\left(\text{min}\left(i_\mathrm{set}, \dfrac{1}{R_R}(u_0 - u_L)\right), \text{ramp}\left(\text{min}(i_\mathrm{set} - \delta, i_Z)\right)\right) - i_\mathrm{dc}\right] \\
+  0 &= -\dot{u}_L + \dfrac{1}{\epsilon_T}\left[(1 - s_B)u_V + s_B R i_\mathrm{set} - u_L\right] \\
+  0 &= -\dot{u}_R + \dfrac{1}{\epsilon_T}\left[(1 - s_K)\,\text{min}(u_L, u_0 - R_R i_\mathrm{dc}) - u_R\right] \\
   0 &= -\dot{s}_1 + \dfrac{1}{T_s}\text{latch}\left(s_1, p_{K1}, (1 - p_{KR})a_1\right) \\
   0 &= -\dot{s}_2 + \dfrac{1}{T_s}\text{latch}(s_2, a_2, a_3) \\
   0 &= -\dot{s}_3 + \dfrac{1}{T_s}\text{latch}\left(s_3, (1 - s_K)\left[1 - (1 - p_{B1})(1 - p_{B3})\right], (1 - p_{BR})a_4\right) \\
@@ -267,14 +268,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 ```math
 \begin{aligned}
-  0 &= -i_\mathrm{set} + \text{min}\left(\text{min}(i_\mathrm{ord}, i_{LR}), i_{LI}\right) \\
-  0 &= -i_\mathrm{dc} + (1 - s_K)\,\text{ramp}\left(\text{min}\left(i_\mathrm{set}, \text{max}\left(\dfrac{1}{R_R}(u_0 - u_L), \text{min}(i_\mathrm{set} - \delta, i_Z)\right)\right)\right) \\
-  0 &= -u_R + (1 - s_K)\,\text{min}(u_L, u_0 - R_R i_\mathrm{dc}) \\
-  0 &= -u_I + u_R - R i_\mathrm{dc} \\
-  0 &= -k_\mathrm{base}I_{r1} - \dfrac{k_R i_\mathrm{dc}}{E_{C1}}\left(c_1 V_{r1} + \sqrt{1 - c_1^2}\,V_{i1}\right) \\
-  0 &= -k_\mathrm{base}I_{i1} - \dfrac{k_R i_\mathrm{dc}}{E_{C1}}\left(c_1 V_{i1} - \sqrt{1 - c_1^2}\,V_{r1}\right) \\
-  0 &= -k_\mathrm{base}I_{r2} + (1 - s_B)\dfrac{k_I i_\mathrm{dc}}{E_{C2}}\left(c_2 V_{r2} - \sqrt{1 - c_2^2}\,V_{i2}\right) \\
-  0 &= -k_\mathrm{base}I_{i2} + (1 - s_B)\dfrac{k_I i_\mathrm{dc}}{E_{C2}}\left(c_2 V_{i2} + \sqrt{1 - c_2^2}\,V_{r2}\right)
+  0 &= -i_\mathrm{set} + \text{min}\left(\text{min}(i_\mathrm{ord}, i_{LR}), i_{LI}\right)
 \end{aligned}
 ```
 
@@ -282,6 +276,14 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 ```math
 \begin{aligned}
+  c_\alpha &= \dfrac{1}{k_R E_{C1}}(u_R + u_{dR} + R_R i_\mathrm{dc}) \\
+  c_\gamma &= \dfrac{1}{k_I E_{C2}}\left[u_I - u_{dI} - (R_I - 2X_I)i_\mathrm{dc}\right] \\
+  c_1 &= \dfrac{1}{2}\left[\text{clamp}(c_\alpha;\, -c^{\max}, c^{\max}) + \text{clamp}\left(c_\alpha - \dfrac{2X_R i_\mathrm{dc}}{k_R E_{C1}};\, -c^{\max}, c^{\max}\right)\right] \\
+  c_2 &= \dfrac{1}{2}\left[\text{clamp}(c_\gamma;\, -c^{\max}, c^{\max}) + \text{clamp}\left(c_\gamma - \dfrac{2X_I i_\mathrm{dc}}{k_I E_{C2}};\, -c^{\max}, c^{\max}\right)\right] \\
+  I_{r1} &= -\dfrac{k_R i_\mathrm{dc}}{k_\mathrm{base}E_{C1}}\left(c_1 V_{r1} + \sqrt{1 - c_1^2}\,V_{i1}\right) \\
+  I_{i1} &= -\dfrac{k_R i_\mathrm{dc}}{k_\mathrm{base}E_{C1}}\left(c_1 V_{i1} - \sqrt{1 - c_1^2}\,V_{r1}\right) \\
+  I_{r2} &= (1 - s_B)\dfrac{k_I i_\mathrm{dc}}{k_\mathrm{base}E_{C2}}\left(c_2 V_{r2} - \sqrt{1 - c_2^2}\,V_{i2}\right) \\
+  I_{i2} &= (1 - s_B)\dfrac{k_I i_\mathrm{dc}}{k_\mathrm{base}E_{C2}}\left(c_2 V_{i2} + \sqrt{1 - c_2^2}\,V_{r2}\right) \\
   \Delta I_{r1}^\mathrm{bus} &+= I_{r1} \\
   \Delta I_{i1}^\mathrm{bus} &+= I_{i1} \\
   \Delta I_{r2}^\mathrm{bus} &+= I_{r2} \\
@@ -321,12 +323,11 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  i_\mathrm{set} &\leftarrow 1 \\
   i_\mathrm{dc} &\leftarrow 1 \\
+  u_L &\leftarrow 1 \\
   u_R &\leftarrow 1 \\
   u_I &\leftarrow 1 - R \\
   u_{MI} &\leftarrow u_I \\
-  i_{MI} &\leftarrow i_\mathrm{dc} \\
   u_{MR} &\leftarrow u_R \\
   u_{LI} &\leftarrow u_I \\
   u_{LR} &\leftarrow u_R \\
@@ -338,7 +339,8 @@ All internal derivatives initialize to zero.
   s_3 &\leftarrow 0 \\
   s_4 &\leftarrow 0 \\
   s_5 &\leftarrow 0 \\
-  x_k &\leftarrow 0 \quad k = 1, \dots, 7
+  x_k &\leftarrow 0 \quad k = 1, \dots, 7 \\
+  i_\mathrm{set} &\leftarrow 1
 \end{aligned}
 ```
 

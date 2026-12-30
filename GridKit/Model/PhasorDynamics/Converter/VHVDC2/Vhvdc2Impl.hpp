@@ -391,11 +391,6 @@ namespace GridKit
           const ScalarT* w,
           ScalarT*       f)
       {
-        if (!in_service_)
-        {
-          return this->evaluateOutOfService(y, f);
-        }
-
         const ScalarT ucap   = y[UCAP];
         const ScalarT iline  = y[ILINE];
         const ScalarT xdcv   = y[XDCV];
@@ -561,16 +556,12 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Vhvdc2<scalar_type, index_type>::evaluateCouplingResidual(
-          const ScalarT* y,
-          const ScalarT*,
-          const ScalarT*,
-          ScalarT* h)
+      __attribute__((always_inline)) inline int Vhvdc2<scalar_type, index_type>::evaluateCouplingResidual(const ScalarT* y, ScalarT* h)
       {
-        h[H_IR1] = in_service_ ? y[Y_IR1] : ScalarT{0};
-        h[H_II1] = in_service_ ? y[Y_II1] : ScalarT{0};
-        h[H_IR2] = in_service_ ? y[Y_IR2] : ScalarT{0};
-        h[H_II2] = in_service_ ? y[Y_II2] : ScalarT{0};
+        h[H_IR1] = y[Y_IR1];
+        h[H_II1] = y[Y_II1];
+        h[H_IR2] = y[Y_IR2];
+        h[H_II2] = y[Y_II2];
         return 0;
       }
 

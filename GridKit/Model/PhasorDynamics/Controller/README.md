@@ -5,6 +5,7 @@ Controllers produce command signals for dynamic devices.
 ## Types
 
 - [BASOEL2](BASOEL2/README.md): Over-excitation limiter
+- [CCOMP4](CCOMP4/README.md): Cross-current and reactive-current compensator
 - [EWTGFC](EWTGFC/README.md): Wind-turbine electrical control
 - [EXWTG1](EXWTG1/README.md): Rotor-resistance control
 - [EXWTGE](EXWTGE/README.md): Wind-turbine electrical control
@@ -34,6 +35,7 @@ Controllers produce command signals for dynamic devices.
 - [REPCB](REPCB/README.md): Plant control
 - [REPCC](REPCC/README.md): Plant control
 - [REPCD](REPCD/README.md): Plant control
+- [REPCE](REPCE/README.md): Plant control with secondary frequency response
 - [REPCGFMC1](REPCGFMC1/README.md): Hybrid plant control
 - [SCL1C](SCL1C/README.md): Stator current limiter
 - [SCL2C](SCL2C/README.md): Stator current limiter
@@ -43,6 +45,7 @@ Controllers produce command signals for dynamic devices.
 - [VAR1](VAR1/README.md): Var controller
 - [VAR2](VAR2/README.md): Var control
 - [WT12A1](WT12A1/README.md): Wind-turbine aerodynamics and pitch control
+- [WT1PB](WT1PB/README.md): Wind-turbine pitch control
 - [WT2E](WT2E/README.md): Rotor-resistance control
 - [WT2E1](WT2E1/README.md): Wind-turbine rotor-resistance control
 - [WT2P](WT2P/README.md): Wind-turbine aerodynamics
@@ -51,6 +54,7 @@ Controllers produce command signals for dynamic devices.
 - [WT4E](WT4E/README.md): Wind-turbine electrical control
 - [WT4E1](WT4E1/README.md): Wind-turbine electrical control
 - [WTGARA](WTGARA/README.md): Wind-turbine aerodynamics
+- [WTGIBFFRA](WTGIBFFRA/README.md): Wind-turbine inertial-based fast-frequency response
 - [WTGPTA](WTGPTA/README.md): Wind-turbine pitch control
 - [WTGPTB](WTGPTB/README.md): Wind-turbine pitch control
 - [WTGTRQA](WTGTRQA/README.md): Wind-turbine torque control

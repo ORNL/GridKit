@@ -94,9 +94,7 @@ $x_R$  | [p.u.]   | Transient droop state      | State 4 in Fig. 1; component ba
 
 #### Algebraic
 
-Symbol         | Units  | Description      | Note
----------------|--------|------------------|---------------------------------------
-$P_\mathrm{m}$ | [p.u.] | Mechanical power | System base; published through `pmech`
+None.
 
 ### External Variables
 
@@ -138,15 +136,13 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -k_\mathrm{base} P_\mathrm{m} + a_{23}\,\text{leadlag}(g, x_T; T_\mathrm{lead}, T_\mathrm{lag})
-\end{aligned}
-```
+None.
 
 ### External Equations
 
-None.
+```math
+P_\mathrm{m} = \dfrac{a_{23}}{k_\mathrm{base}}\text{leadlag}(g, x_T;\, T_\mathrm{lead}, T_\mathrm{lag})
+```
 
 ## Initialization
 
@@ -165,11 +161,9 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
   g &\leftarrow \dfrac{k_\mathrm{base}}{a_{23}}P_\mathrm{m} \\
   x_T &\leftarrow g \\
   x_R &\leftarrow g \\
-  e &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega_\mathrm{db} - R_\mathrm{perm}g - R_\mathrm{temp}(g - x_R) \\
   v &\leftarrow \min\left(\max\left(\dfrac{e}{T_G}, U_C\right), U_O\right)
 \end{aligned}
 ```

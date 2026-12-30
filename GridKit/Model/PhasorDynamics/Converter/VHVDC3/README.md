@@ -12,7 +12,8 @@ controls the active power or forms its grid, the other controls the DC voltage.
 - `pref` is positive into bus 1. The power limit curve lowers `Pmax` only.
 - With `GFMflag` = 1 `vqref1` and `qref1` are the voltage and reactive power
   references of converter 1, and `freq1` acts on the secondary frequency
-  control. `RefFlag` and `vaux1` then have no effect on converter 1.
+  control. `RefFlag` and `vaux1` then have no effect on converter 1. Its
+  integrators $x_d$ and $x_{Q1}$ serve the control mode in use.
 - The specification has no names for `GFMflag`, `Vdcrated` and `ECHmax`.
 - DC voltages are in per unit of `Vdcrated` and DC currents in per unit of
   $I_\mathrm{base}^\mathrm{dc}$. The monitors give kV and kA.
@@ -21,9 +22,7 @@ controls the active power or forms its grid, the other controls the DC voltage.
   The signs in Fig. 1 are the opposite.
 - When the chopper energy reaches `ECHmax`, both converters block permanently.
 - The rule [`sqrtramp`](../VHVDC1/README.md#appendix-a-sqrtramp) is defined in
-  the VHVDC1 README and
-  [`droop`](../../Controller/REPCA/README.md#appendix-a-droop) in the REPCA
-  README.
+  the VHVDC1 README.
 
 ## Block Diagram
 
@@ -174,18 +173,20 @@ warning. Every other condition is a configuration error.
   0 & \text{otherwise} \end{cases} \\
   s_F &= \begin{cases} 1 & n_\mathrm{ref} = 2 \\
   0 & \text{otherwise} \end{cases} \\
-  s_{RP} &= \begin{cases} 0 & R_P^{\max} = R_P^{\min} = 0 \\
-  1 & \text{otherwise} \end{cases} \\
-  s_{RQ} &= \begin{cases} 0 & R_Q^{\max} = R_Q^{\min} = 0 \\
-  1 & \text{otherwise} \end{cases} \\
-  s_{A1} &= 1 - s_G \\
-  s_{A2} &= 1 \\
+  (r_P^{\min}, r_P^{\max}) &= \begin{cases} (-10^4, 10^4) & R_P^{\min} = R_P^{\max} = 0 \\
+  (R_P^{\min}, R_P^{\max}) & \text{otherwise} \end{cases} \\
+  (r_Q^{\min}, r_Q^{\max}) &= \begin{cases} (-10^4, 10^4) & R_Q^{\min} = R_Q^{\max} = 0 \\
+  (R_Q^{\min}, R_Q^{\max}) & \text{otherwise} \end{cases} \\
   V_{B1} &= V_\mathrm{blkf} \\
   V_{B2} &= V_\mathrm{blkt} \\
   s_{Nk} &= \begin{cases} 1 & V_{Bk} > 0 \\
   0 & \text{otherwise} \end{cases} \quad k = 1, 2 \\
-  k_{XP} &= s_V K_\mathrm{pv} + 1 - s_V \\
-  k_{XI} &= s_V K_\mathrm{iv} \\
+  s_{X1} &= s_G + (1 - s_G)s_V \\
+  s_{X2} &= s_V \\
+  k_{XP1} &= (1 - s_G)(s_V K_\mathrm{pv} + 1 - s_V) \\
+  k_{XP2} &= s_V K_\mathrm{pv} + 1 - s_V \\
+  k_{XI1} &= (1 - s_G)s_V K_\mathrm{iv} \\
+  k_{XI2} &= s_V K_\mathrm{iv} \\
   i_{q1}^{\max} &= \sqrt{(I^{\max})^2 - (I_{p1}^{\max})^2} \\
   i_{q1}^{\min} &= -i_{q1}^{\max} \\
   i_{qj}^{\max} &= \min\left(I_{qj}^{\max}, \sqrt{(I^{\max})^2 - (I_{pj}^{\max})^2}\right) \quad j = 2, 3 \\
@@ -195,10 +196,7 @@ warning. Every other condition is a configuration error.
   \kappa_1 &= \dfrac{P_{c1}}{V_{c1}} \\
   \kappa_j &= \dfrac{P_{cj} - P_{c,j-1}}{V_{cj} - V_{c,j-1}} \quad j = 2, 3, 4 \\
   \kappa_5 &= \dfrac{P_{c4}}{V_{c6} - V_{c5}} \\
-  u^{\min} &= \dfrac{0.1}{U_\mathrm{rated}} \\
-  \epsilon_V &= 0.01 \\
   T_\mathrm{rate} &= 0.01 \\
-  T_\mathrm{rst} &= 5 \times 10^{-3} \\
   T_s &= 5 \times 10^{-3}
 \end{aligned}
 ```
@@ -224,48 +222,39 @@ Name     | Port  | Init  | Description
 
 #### Differential
 
-Symbol          | Units  | Description                                         | Note
-----------------|--------|-----------------------------------------------------|-----------------------------------------------------
-$u_1$           | [p.u.] | DC voltage of converter 1                           |
-$u_2$           | [p.u.] | DC voltage of converter 2                           |
-$i_L$           | [p.u.] | Current of the DC line                              | Positive from converter 1 to converter 2
-$s_\mathrm{ch}$ | [-]    | Chopper state                                       | 1 with the chopper connected
-$E_\mathrm{CH}$ | [MJ]   | Chopper energy                                      |
-$s$             | [-]    | Trip command                                        |
-$V_{Mk}$        | [p.u.] | Filtered voltage of bus k                           | k = 1, 2
-$P_{Mk}$        | [p.u.] | Filtered active power into bus k                    | Component base; k = 1, 2
-$Q_{Mk}$        | [p.u.] | Filtered reactive power into bus k                  | Component base; k = 1, 2
-$x_{Vk}$        | [p.u.] | Voltage control integrator, bus k                   | Component base; k = 1, 2
-$x_{Qk}$        | [p.u.] | Reactive power control integrator, bus k            | Component base; k = 1, 2
-$Q_{Rk}$        | [p.u.] | Ramp-limited reactive command, bus k                | Component base; constant with $s_{RQ} = 0$; k = 1, 2
-$P_F$           | [p.u.] | Filtered active power of converter 1                | $P_\mathrm{filt}$ in Fig. 1; component base
-$\omega_M$      | [p.u.] | Filtered frequency deviation of bus 1               |
-$P_R$           | [p.u.] | Ramp-limited power reference                        | Component base; constant with $s_{RP} = 0$
-$x_P$           | [p.u.] | Active power control integrator                     | Component base; constant with $s_G = 1$
-$x_U$           | [p.u.] | DC voltage control integrator                       | Component base
-$x_\omega$      | [p.u.] | Secondary frequency control integrator              | Component base; constant with $s_G = 0$
-$\omega$        | [p.u.] | Frequency deviation of the droop control            | $\Delta\omega$ in Fig. 1; constant with $s_G = 0$
-$x_H$           | [p.u.] | Maximum active power limiter integrator             | Constant with $s_G = 0$
-$x_L$           | [p.u.] | Minimum active power limiter integrator             | Constant with $s_G = 0$
-$\delta$        | [rad]  | Angle of the grid-forming frame                     | $\Delta\theta$ in Fig. 1; constant with $s_G = 0$
-$x_d$           | [p.u.] | Grid-forming active current integrator              | Component base; constant with $s_G = 0$
-$x_q$           | [p.u.] | Grid-forming reactive current integrator            | Component base; constant with $s_G = 0$
-$I_G$           | [p.u.] | Grid-forming reactive current                       | Component base; constant with $s_G = 0$
-$I_{dk}$        | [p.u.] | Active current of converter k                       | Component base; k = 1, 2
-$E_{dk}$        | [p.u.] | Source voltage of converter k, direct component     | k = 1, 2
-$E_{qk}$        | [p.u.] | Source voltage of converter k, quadrature component | k = 1, 2
-$s_{Bk}$        | [-]    | Blocking of converter k                             | k = 1, 2
-$x_{Bk}$        | [-]    | Normalized timer of the restart of converter k      | k = 1, 2
+Symbol          | Units  | Description                                                                                            | Note
+----------------|--------|--------------------------------------------------------------------------------------------------------|--------------------------------------------------
+$u_1$           | [p.u.] | DC voltage of converter 1                                                                              |
+$u_2$           | [p.u.] | DC voltage of converter 2                                                                              |
+$i_L$           | [p.u.] | Current of the DC line                                                                                 | Positive from converter 1 to converter 2
+$s_\mathrm{ch}$ | [-]    | Chopper state                                                                                          | 1 with the chopper connected
+$E_\mathrm{CH}$ | [MJ]   | Chopper energy                                                                                         |
+$s$             | [-]    | Trip command                                                                                           |
+$V_{Mk}$        | [p.u.] | Filtered voltage of bus k                                                                              | k = 1, 2
+$P_{Mk}$        | [p.u.] | Filtered active power into bus k                                                                       | Component base; k = 1, 2
+$Q_{Mk}$        | [p.u.] | Filtered reactive power into bus k                                                                     | Component base; k = 1, 2
+$x_{Vk}$        | [p.u.] | Voltage control integrator, bus k                                                                      | Component base; k = 1, 2
+$x_{Q1}$        | [p.u.] | Reactive power control integrator of bus 1, or grid-forming reactive current integrator with $s_G = 1$ | Component base
+$x_{Q2}$        | [p.u.] | Reactive power control integrator of bus 2                                                             | Component base
+$Q_{Rk}$        | [p.u.] | Ramp-limited reactive command, bus k                                                                   | Component base; k = 1, 2
+$P_F$           | [p.u.] | Filtered active power of converter 1                                                                   | $P_\mathrm{filt}$ in Fig. 1; component base
+$\omega_M$      | [p.u.] | Filtered frequency deviation of bus 1                                                                  |
+$P_R$           | [p.u.] | Ramp-limited power reference                                                                           | Component base
+$x_d$           | [p.u.] | Active power control integrator, or grid-forming active current integrator with $s_G = 1$              | Component base
+$x_U$           | [p.u.] | DC voltage control integrator                                                                          | Component base
+$x_\omega$      | [p.u.] | Secondary frequency control integrator                                                                 | Component base; constant with $s_G = 0$
+$\omega$        | [p.u.] | Frequency deviation of the droop control                                                               | $\Delta\omega$ in Fig. 1; constant with $s_G = 0$
+$x_L$           | [p.u.] | Active power limiter integrator                                                                        | Constant with $s_G = 0$
+$\delta$        | [rad]  | Angle of the grid-forming frame                                                                        | $\Delta\theta$ in Fig. 1; constant with $s_G = 0$
+$I_G$           | [p.u.] | Grid-forming reactive current                                                                          | Component base; constant with $s_G = 0$
+$I_{dk}$        | [p.u.] | Active current of converter k                                                                          | Component base; k = 1, 2
+$E_{dk}$        | [p.u.] | Source voltage of converter k, direct component                                                        | k = 1, 2
+$E_{qk}$        | [p.u.] | Source voltage of converter k, quadrature component                                                    | k = 1, 2
+$s_{Bk}$        | [-]    | Blocking of converter k                                                                                | Blocked above 0.5; k = 1, 2
 
 #### Algebraic
 
-Symbol   | Units  | Description                             | Note
----------|--------|-----------------------------------------|------------
-$i_{dk}$ | [p.u.] | DC current of converter k into the line | k = 1, 2
-$I_{r1}$ | [p.u.] | Real current into bus 1                 | System base
-$I_{i1}$ | [p.u.] | Imaginary current into bus 1            | System base
-$I_{r2}$ | [p.u.] | Real current into bus 2                 | System base
-$I_{i2}$ | [p.u.] | Imaginary current into bus 2            | System base
+None.
 
 ### External Variables
 
@@ -292,53 +281,61 @@ $f_1$                        | [p.u.] | Frequency of bus 1                    | 
 
 ## Model Equations
 
-Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`latch`](../../../../CommonMath.md#latch), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [`ramp`](../../../../CommonMath.md#ramp), [`sigmoid`](../../../../CommonMath.md#logistic-function).
+Functions: [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`ramp`](../../../../CommonMath.md#ramp), [`sigmoid`](../../../../CommonMath.md#logistic-function).
 
 ```math
 \begin{aligned}
-  E_{Ck} &= \sqrt{V_{rk}^2 + V_{ik}^2} \quad k = 1, 2 \\
-  V_{Tk} &= \text{max}(E_{Ck}, \epsilon_V) \quad k = 1, 2 \\
-  c_k &= \dfrac{s_{Ak}V_{rk}}{V_{Tk}} + (1 - s_{Ak})\cos\delta \quad k = 1, 2 \\
-  n_k &= \dfrac{s_{Ak}V_{ik}}{V_{Tk}} + (1 - s_{Ak})\sin\delta \quad k = 1, 2 \\
-  V_{dk} &= V_{rk}c_k + V_{ik}n_k \quad k = 1, 2 \\
-  V_{qk} &= V_{ik}c_k - V_{rk}n_k \quad k = 1, 2 \\
+  h(x) &= \dfrac{1}{2}\left(x + \sqrt{x^2 + 10^{-14}}\right) \\
+  L(x;\, a, b) &= b - h\left(b - a - h(x - a)\right) \\
+  V_{Tk} &= \sqrt[4]{(V_{rk}^2 + V_{ik}^2)^2 + 10^{-11}} \quad k = 1, 2 \\
+  c_1 &= (1 - s_G)\dfrac{V_{r1}}{V_{T1}} + s_G\cos\delta \\
+  n_1 &= (1 - s_G)\dfrac{V_{i1}}{V_{T1}} + s_G\sin\delta \\
+  c_2 &= \dfrac{V_{r2}}{V_{T2}} \\
+  n_2 &= \dfrac{V_{i2}}{V_{T2}} \\
+  \Delta E_{rk} &= E_{dk}c_k - E_{qk}n_k - V_{rk} \quad k = 1, 2 \\
+  \Delta E_{ik} &= E_{dk}n_k + E_{qk}c_k - V_{ik} \quad k = 1, 2 \\
+  I_{rk} &= \dfrac{1}{k_\mathrm{base}}(G\,\Delta E_{rk} - B\,\Delta E_{ik}) \quad k = 1, 2 \\
+  I_{ik} &= \dfrac{1}{k_\mathrm{base}}(B\,\Delta E_{rk} + G\,\Delta E_{ik}) \quad k = 1, 2 \\
   P_k &= k_\mathrm{base}(V_{rk}I_{rk} + V_{ik}I_{ik}) \quad k = 1, 2 \\
   Q_k &= k_\mathrm{base}(V_{ik}I_{rk} - V_{rk}I_{ik}) \quad k = 1, 2 \\
+  V_{d1} &= (1 - s_G)V_{T1} + s_G(V_{r1}\cos\delta + V_{i1}\sin\delta) \\
+  V_{d2} &= V_{T2} \\
+  V_{q1} &= s_G(V_{i1}\cos\delta - V_{r1}\sin\delta) \\
+  V_{q2} &= 0 \\
   P_{\mathrm{dc}k} &= \eta_R P_k + \left(\dfrac{1}{\eta_I} - \eta_R\right)\text{ramp}(P_k) \quad k = 1, 2 \\
+  i_{dk} &= -\dfrac{P_{\mathrm{dc}k}u_k^3}{u_k^4 + 10^{-11}} \quad k = 1, 2 \\
   i_\mathrm{ch} &= G_\mathrm{ch}s_\mathrm{ch}u_2 \\
-  g_k &= \sigma\left(\tfrac{1}{2} - s_{Bk}\right)\sigma\left(\tfrac{1}{2} - s\right) \quad k = 1, 2 \\
-  p_{Bk} &= \sigma\left(\dfrac{1}{1 - V_\mathrm{unblk}}(E_{Ck} - V_\mathrm{unblk})\right)\sigma\left(s_{Bk} - \tfrac{1}{4}\right) \quad k = 1, 2 \\
-  f_{Bk} &= \dfrac{p_{Bk}}{T_\mathrm{pll}} - \dfrac{1}{T_\mathrm{rst}}(1 - p_{Bk})x_{Bk} \quad k = 1, 2 \\
-  V_\mathrm{lo} &= \text{min}(V_{M1}, V_{M2}) \\
-  P_V &= \kappa_1 V_\mathrm{lo} + \sum_{j=1}^{3}(\kappa_{j+1} - \kappa_j)\,\text{ramp}(V_\mathrm{lo} - V_{cj}) - \kappa_4\,\text{ramp}(V_\mathrm{lo} - V_{c4}) - \kappa_5\left[\text{ramp}(V_\mathrm{lo} - V_{c5}) - \text{ramp}(V_\mathrm{lo} - V_{c6})\right] \\
-  P_\mathrm{lim} &= \text{min}(P_V, P^{\max}) \\
+  g_k &= \sigma\left(\tfrac{1}{2} - s_{Bk} - s\right) \quad k = 1, 2 \\
   P_\mathrm{g}^\mathrm{ref} &= g_1 g_2 k_\mathrm{base}P^\mathrm{ref} \\
-  e_f &= \text{deadband2}(-\omega_0\omega_M;\, -\omega_0 D_{f\mathrm{dn}}, \omega_0 D_{f\mathrm{up}}) \\
-  P_\mathrm{cmd} &= P_\mathrm{g}^\mathrm{ref} + \dfrac{1}{\omega_0}\text{droop}(e_f; D_\mathrm{dn}, D_\mathrm{up}) \\
-  e_P &= \text{clamp}\left(s_{RP}P_R + (1 - s_{RP})P_\mathrm{cmd};\, P^{\min}, P_\mathrm{lim}\right) - P_F \\
-  P_\mathrm{ord} &= \text{clamp}(K_\mathrm{pp}e_P + x_P;\, P^{\min}, P_\mathrm{lim}) \\
-  I_P &= \text{clamp}\left(\dfrac{P_\mathrm{ord}}{\text{max}(V_{M1}, \epsilon_V)};\, I_d^{\min}, I_d^{\max}\right) \\
+  P_f &= \dfrac{1}{\omega_0}\left[D_\mathrm{up}\,\text{ramp}\left(-\omega_0(\omega_M + D_{f\mathrm{up}})\right) - D_\mathrm{dn}\,\text{ramp}\left(\omega_0(\omega_M - D_{f\mathrm{dn}})\right)\right] \\
+  P_S &= s_G(P_\mathrm{g}^\mathrm{ref} - K_\mathrm{p\omega}\omega_M + x_\omega) + (1 - s_G)P_R \\
+  V_\mathrm{lo} &= V_{M2} - h(V_{M2} - V_{M1}) \\
+  P_V &= \kappa_1 V_\mathrm{lo} + \sum_{j=1}^{3}(\kappa_{j+1} - \kappa_j)\,\text{ramp}(V_\mathrm{lo} - V_{cj}) - \kappa_4\,\text{ramp}(V_\mathrm{lo} - V_{c4}) - \kappa_5\left[\text{ramp}(V_\mathrm{lo} - V_{c5}) - \text{ramp}(V_\mathrm{lo} - V_{c6})\right] \\
+  P_\mathrm{lim} &= P^{\max} - h(P^{\max} - P_V) \\
+  e_P &= L(P_S;\, P^{\min}, P_\mathrm{lim}) - P_F \\
   e_U &= u_2 - \dfrac{U_\mathrm{dc}^\mathrm{ref}}{U_\mathrm{rated}} \\
-  I_U &= \text{clamp}(K_\mathrm{pi}e_U + x_U;\, I_d^{\min}, I_d^{\max}) \\
   e_V &= X_1^\mathrm{ref} - D_Q(Q_{M1} - k_\mathrm{base}Q_1^\mathrm{ref}) - V_{M1} \\
-  I_d^\mathrm{r} &= \text{clamp}(x_d - K_\mathrm{pg}V_{q1};\, I_d^{\min}, I_d^{\max}) \\
-  I_q^\mathrm{r} &= \text{clamp}(K_\mathrm{pg}e_V + x_q;\, I_q^{\min}, I_q^{\max}) \\
-  \lambda &= \dfrac{I^{\max}}{\sqrt{(I^{\max})^2 + \text{ramp}\left((I_d^\mathrm{r})^2 + (I_q^\mathrm{r})^2 - (I^{\max})^2\right)}} \\
-  I_{d1}^\mathrm{cmd} &= g_1 g_2\left[s_G\lambda I_d^\mathrm{r} + (1 - s_G)I_P\right] \\
-  I_{d2}^\mathrm{cmd} &= g_1 g_2 I_U \\
-  P_G &= \text{clamp}(P_\mathrm{g}^\mathrm{ref} - K_\mathrm{p\omega}\omega_M + x_\omega;\, P^{\min}, P_\mathrm{lim}) \\
-  \omega_\mathrm{hi} &= S_l\,\text{min}\left(\dfrac{1}{S_l}\left[K_\mathrm{pl}(P_\mathrm{lim} - P_F) + x_H\right], 0\right) \\
-  \omega_\mathrm{lo} &= S_l\,\text{max}\left(\dfrac{1}{S_l}\left[K_\mathrm{pl}(P^{\min} - P_F) + x_L\right], 0\right) \\
   I_{ak} &= \sqrt{I_{dk}^2 + 10^{-12}} \quad k = 1, 2 \\
-  I_{\mathrm{circ}k} &= \text{sqrtramp}\left((I^{\max} - I_{ak})(I^{\max} + I_{ak})\right) \quad k = 1, 2 \\
-  Q_k^{\max} &= V_{Tk}\,\text{min}\left(i_{q3}^{\max} + \kappa_{q2}^{\max}\,\text{ramp}(I_{ak} - I_{p3}^{\max}) + (\kappa_{q1}^{\max} - \kappa_{q2}^{\max})\,\text{ramp}(I_{ak} - I_{p2}^{\max}) - \kappa_{q1}^{\max}\,\text{ramp}(I_{ak} - I_{p1}^{\max}), I_{\mathrm{circ}k}\right) \quad k = 1, 2 \\
-  Q_k^{\min} &= V_{Tk}\,\text{max}\left(i_{q3}^{\min} + \kappa_{q2}^{\min}\,\text{ramp}(I_{ak} - I_{p3}^{\max}) + (\kappa_{q1}^{\min} - \kappa_{q2}^{\min})\,\text{ramp}(I_{ak} - I_{p2}^{\max}) - \kappa_{q1}^{\min}\,\text{ramp}(I_{ak} - I_{p1}^{\max}), -I_{\mathrm{circ}k}\right) \quad k = 1, 2 \\
+  I_{ck} &= I_{p1}^{\max} + \text{ramp}(I_{ak} - I_{p1}^{\max}) \quad k = 1, 2 \\
+  \Delta I_{qk} &= i_{q1}^{\max} - \text{sqrtramp}\left((I^{\max} - I_{ck})(I^{\max} + I_{ck})\right) \quad k = 1, 2 \\
+  I_{qk}^{\max} &= i_{q3}^{\max} + \kappa_{q2}^{\max}\,\text{ramp}(I_{ak} - I_{p3}^{\max}) + (\kappa_{q1}^{\max} - \kappa_{q2}^{\max})\,\text{ramp}(I_{ak} - I_{p2}^{\max}) - \kappa_{q1}^{\max}\,\text{ramp}(I_{ak} - I_{p1}^{\max}) - \Delta I_{qk} \quad k = 1, 2 \\
+  I_{qk}^{\min} &= i_{q3}^{\min} + \kappa_{q2}^{\min}\,\text{ramp}(I_{ak} - I_{p3}^{\max}) + (\kappa_{q1}^{\min} - \kappa_{q2}^{\min})\,\text{ramp}(I_{ak} - I_{p2}^{\max}) - \kappa_{q1}^{\min}\,\text{ramp}(I_{ak} - I_{p1}^{\max}) + \Delta I_{qk} \quad k = 1, 2 \\
+  Q_k^{\max} &= V_{Mk}I_{qk}^{\max} \quad k = 1, 2 \\
+  Q_k^{\min} &= V_{Mk}I_{qk}^{\min} \quad k = 1, 2 \\
   u_{Xk} &= s_V\,\text{deadband2}(X_k^\mathrm{ref} + V_k^\mathrm{aux} - V_{Mk} - K_c Q_{Mk};\, -D_1, D_1) + (1 - s_V - s_F)k_\mathrm{base}X_k^\mathrm{ref} + P_{Mk}\tan(s_F X_k^\mathrm{ref}) \quad k = 1, 2 \\
-  e_{Qk} &= \text{deadband2}\left(\text{clamp}(k_{XP}u_{Xk} + x_{Vk};\, Q_k^{\min}, Q_k^{\max}) - Q_{Mk};\, -D_2, D_2\right) \quad k = 1, 2 \\
-  Q_{\mathrm{cmd}k} &= \text{clamp}\left(s_{RQ}Q_{Rk} + (1 - s_{RQ})(K_\mathrm{pq}e_{Qk} + x_{Qk});\, Q_k^{\min}, Q_k^{\max}\right) \quad k = 1, 2 \\
-  I_{Qk} &= \dfrac{s_{Ak}g_k Q_{\mathrm{cmd}k}}{V_{Tk}} + (1 - s_{Ak})I_G \quad k = 1, 2 \\
-  \Delta E_{rk} &= E_{dk}c_k - E_{qk}n_k - V_{rk} \quad k = 1, 2 \\
-  \Delta E_{ik} &= E_{dk}n_k + E_{qk}c_k - V_{ik} \quad k = 1, 2
+  Q_{\mathrm{sel}k} &= L(k_{XPk}u_{Xk} + x_{Vk};\, Q_k^{\min}, Q_k^{\max}) \quad k = 1, 2 \\
+  e_{Qk} &= \text{deadband2}(Q_{\mathrm{sel}k} - Q_{Mk};\, -D_2, D_2) \quad k = 1, 2 \\
+  P_\mathrm{ord} &= L(K_\mathrm{pp}e_P + x_d;\, P^{\min}, P_\mathrm{lim}) \\
+  I_d^\mathrm{r} &= L\left(s_G x_d - K_\mathrm{pg}V_{q1} + (1 - s_G)\dfrac{P_\mathrm{ord}}{V_{M1}};\, I_d^{\min}, I_d^{\max}\right) \\
+  I_q^\mathrm{r} &= L(K_\mathrm{pg}e_V + x_{Q1};\, I_q^{\min}, I_q^{\max}) \\
+  \lambda &= \dfrac{I^{\max}}{\sqrt{(I^{\max})^2 + s_G h\left((I_d^\mathrm{r})^2 + (I_q^\mathrm{r})^2 - (I^{\max})^2\right)}} \\
+  I_{d1}^\mathrm{cmd} &= g_1 g_2\lambda I_d^\mathrm{r} \\
+  I_{d2}^\mathrm{cmd} &= g_1 g_2 L(K_\mathrm{pi}e_U + x_U;\, I_d^{\min}, I_d^{\max}) \\
+  I_{Q1} &= s_G I_G + (1 - s_G)g_1 L\left(\dfrac{Q_{R1}}{V_{T1}};\, I_{q1}^{\min}, I_{q1}^{\max}\right) \\
+  I_{Q2} &= g_2 L\left(\dfrac{Q_{R2}}{V_{T2}};\, I_{q2}^{\min}, I_{q2}^{\max}\right) \\
+  f_d &= (1 - s_G)K_\mathrm{ip}e_P - K_\mathrm{ig}V_{q1} \\
+  f_{Q1} &= (1 - s_G)K_\mathrm{iq}e_{Q1} + s_G K_\mathrm{ig}e_V \\
+  \omega_l &= S_l L\left(0;\, \dfrac{1}{S_l}\left[K_\mathrm{pl}(P^{\min} - P_F) + x_L\right], \dfrac{1}{S_l}\left[K_\mathrm{pl}(P_\mathrm{lim} - P_F) + x_L\right]\right)
 \end{aligned}
 ```
 
@@ -351,47 +348,36 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
   0 &= -\dot{u}_1 + \omega_C(i_{d1} - i_L) \\
   0 &= -\dot{u}_2 + \omega_C(i_{d2} + i_L - i_\mathrm{ch}) \\
   0 &= -\dot{i}_L + \omega_L(u_1 - u_2 - R i_L) \\
-  0 &= -\dot{s}_\mathrm{ch} + \dfrac{1}{T_s}\text{latch}\left(s_\mathrm{ch}, \sigma\left(\dfrac{1}{U_\mathrm{on} - U_\mathrm{off}}(u_2 - U_\mathrm{on}) + s_\mathrm{ch}\right), \sigma\left(\dfrac{1}{U_\mathrm{on} - U_\mathrm{off}}(U_\mathrm{off} - u_2)\right)\right) \\
+  0 &= -\dot{s}_\mathrm{ch} + \dfrac{1}{T_s}\left[\sigma\left(\dfrac{1}{U_\mathrm{on} - U_\mathrm{off}}(u_2 - U_\mathrm{on}) + s_\mathrm{ch}\right) - s_\mathrm{ch}\right] \\
   0 &= -\dot{E}_\mathrm{CH} + S^\mathrm{base}u_2 i_\mathrm{ch} - \dfrac{1}{T_\mathrm{diss}}E_\mathrm{CH} \\
-  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}\left(s, \sigma\left(\dfrac{E_\mathrm{CH}}{E_\mathrm{CH}^{\max}} - 1\right), 0\right) \\
-  0 &= -\dot{V}_{Mk} + \dfrac{1}{T_r}(E_{Ck} - V_{Mk}) \quad k = 1, 2 \\
+  0 &= -\dot{s} + \dfrac{1}{T_s}\sigma\left(\dfrac{E_\mathrm{CH}}{E_\mathrm{CH}^{\max}} - 1\right)(1 - s) \\
+  0 &= -\dot{V}_{Mk} + \dfrac{1}{T_r}(V_{Tk} - V_{Mk}) \quad k = 1, 2 \\
   0 &= -\dot{P}_{Mk} + \dfrac{1}{T_p}(P_k - P_{Mk}) \quad k = 1, 2 \\
   0 &= -\dot{Q}_{Mk} + \dfrac{1}{T_{Qk}}(Q_k - Q_{Mk}) \quad k = 1, 2 \\
-  0 &= -\dot{x}_{Vk} + s_{Ak}g_k\,\text{antiwindup}(x_{Vk}, k_{XI}u_{Xk};\, Q_k^{\min}, Q_k^{\max}) \quad k = 1, 2 \\
-  0 &= -\dot{x}_{Qk} + s_{Ak}g_k\,\text{antiwindup}(x_{Qk}, K_\mathrm{iq}e_{Qk};\, Q_k^{\min}, Q_k^{\max}) \quad k = 1, 2 \\
-  0 &= -\dot{Q}_{Rk} + s_{Ak}s_{RQ}\,\text{clamp}\left(\dfrac{1}{T_\mathrm{rate}}(K_\mathrm{pq}e_{Qk} + x_{Qk} - Q_{Rk});\, R_Q^{\min}, R_Q^{\max}\right) \quad k = 1, 2 \\
+  0 &= -\dot{x}_{Vk} + g_k L\left(k_{XIk}u_{Xk};\, \dfrac{1}{\epsilon_T}(Q_k^{\min} - x_{Vk}), \dfrac{1}{\epsilon_T}(Q_k^{\max} - x_{Vk})\right) \quad k = 1, 2 \\
+  0 &= -\dot{x}_{Q1} + g_1 L\left(f_{Q1};\, \dfrac{1}{\epsilon_T}(s_G I_q^{\min} + (1 - s_G)Q_1^{\min} - x_{Q1}), \dfrac{1}{\epsilon_T}(s_G I_q^{\max} + (1 - s_G)Q_1^{\max} - x_{Q1})\right) \\
+  0 &= -\dot{x}_{Q2} + g_2 L\left(K_\mathrm{iq}e_{Q2};\, \dfrac{1}{\epsilon_T}(Q_2^{\min} - x_{Q2}), \dfrac{1}{\epsilon_T}(Q_2^{\max} - x_{Q2})\right) \\
+  0 &= -\dot{Q}_{Rk} + L\left(\dfrac{1}{T_\mathrm{rate}}(K_\mathrm{pq}e_{Qk} + x_{Qk} - Q_{Rk});\, r_Q^{\min}, r_Q^{\max}\right) \quad k = 1, 2 \\
   0 &= -\dot{P}_F + \dfrac{1}{T_r}(P_1 - P_F) \\
   0 &= -\dot{\omega}_M + \dfrac{1}{T_r}(f_1 - 1 - \omega_M) \\
-  0 &= -\dot{P}_R + s_{RP}\,\text{clamp}\left(\dfrac{1}{T_\mathrm{rate}}(P_\mathrm{cmd} - P_R);\, R_P^{\min}, R_P^{\max}\right) \\
-  0 &= -\dot{x}_P + (1 - s_G)\,\text{antiwindup}(x_P, K_\mathrm{ip}e_P;\, P^{\min}, P_\mathrm{lim}) \\
-  0 &= -\dot{x}_U + \text{antiwindup}(x_U, K_\mathrm{ii}e_U;\, I_d^{\min}, I_d^{\max}) \\
+  0 &= -\dot{P}_R + L\left(\dfrac{1}{T_\mathrm{rate}}(P_\mathrm{g}^\mathrm{ref} + P_f - P_R);\, r_P^{\min}, r_P^{\max}\right) \\
+  0 &= -\dot{x}_d + L\left(f_d;\, \dfrac{1}{\epsilon_T}(s_G I_d^{\min} + (1 - s_G)P^{\min} - x_d), \dfrac{1}{\epsilon_T}(s_G I_d^{\max} + (1 - s_G)P_\mathrm{lim} - x_d)\right) \\
+  0 &= -\dot{x}_U + L\left(K_\mathrm{ii}e_U;\, \dfrac{1}{\epsilon_T}(I_d^{\min} - x_U), \dfrac{1}{\epsilon_T}(I_d^{\max} - x_U)\right) \\
   0 &= -\dot{x}_\omega - s_G K_\mathrm{i\omega}\omega_M \\
-  0 &= -\dot{\omega} + \dfrac{s_G}{T_M}\left[\dfrac{D_P}{d}(P_G - P_F) - \omega\right] \\
-  0 &= -\dot{x}_H + s_G K_\mathrm{il}\,\text{min}\left(P_\mathrm{lim} - P_F, -\dfrac{x_H}{\epsilon_T R_l}\right) \\
-  0 &= -\dot{x}_L + s_G K_\mathrm{il}\,\text{max}\left(P^{\min} - P_F, -\dfrac{x_L}{\epsilon_T R_l}\right) \\
-  0 &= -\dot{\delta} + s_G\omega_0(\omega + \omega_\mathrm{hi} + \omega_\mathrm{lo}) \\
-  0 &= -\dot{x}_d + s_G\,\text{antiwindup}(x_d, -K_\mathrm{ig}V_{q1};\, I_d^{\min}, I_d^{\max}) \\
-  0 &= -\dot{x}_q + s_G\,\text{antiwindup}(x_q, K_\mathrm{ig}e_V;\, I_q^{\min}, I_q^{\max}) \\
+  0 &= -\dot{\omega} + \dfrac{s_G}{T_M}\left(\dfrac{D_P}{d}e_P - \omega\right) \\
+  0 &= -\dot{x}_L + s_G K_\mathrm{il} L\left(-\dfrac{x_L}{\epsilon_T R_l};\, P^{\min} - P_F, P_\mathrm{lim} - P_F\right) \\
+  0 &= -\dot{\delta} + s_G\omega_0(\omega + \omega_l) \\
   0 &= -\dot{I}_G + \dfrac{s_G}{T_\mathrm{gr}}(g_1\lambda I_q^\mathrm{r} - I_G) \\
   0 &= -\dot{I}_{dk} + \dfrac{1}{T_{Dk}}(I_{dk}^\mathrm{cmd} - I_{dk}) \quad k = 1, 2 \\
   0 &= -\dot{E}_{dk} + \dfrac{1}{T_e}(V_{dk} + R_f I_{dk} + X_f I_{Qk} - E_{dk}) \quad k = 1, 2 \\
   0 &= -\dot{E}_{qk} + \dfrac{1}{T_e}(V_{qk} + X_f I_{dk} - R_f I_{Qk} - E_{qk}) \quad k = 1, 2 \\
-  0 &= -\dot{s}_{Bk} + \dfrac{1}{T_s}\text{latch}\left(s_{Bk}, s_{Nk}\,\sigma\left(\dfrac{1}{1 - V_{Bk}}(V_{Bk} - E_{Ck})\right), \sigma(x_{Bk} - 1)\right) \quad k = 1, 2 \\
-  0 &= -\dot{x}_{Bk} + \text{antiwindup}(x_{Bk}, f_{Bk};\, 0, 1) \quad k = 1, 2
+  0 &= -\dot{s}_{Bk} + \dfrac{s_{Nk}}{T_s}\,\sigma\left(\dfrac{1}{1 - V_{Bk}}(V_{Bk} - V_{Tk})\right)(1 - s_{Bk}) - \dfrac{\ln 2}{T_\mathrm{pll}}\,\sigma\left(\dfrac{1}{1 - V_\mathrm{unblk}}(V_{Tk} - V_\mathrm{unblk})\right)s_{Bk} \quad k = 1, 2
 \end{aligned}
 ```
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -i_{dk}\,\text{max}(u_k, u^{\min}) - P_{\mathrm{dc}k} \quad k = 1, 2 \\
-  0 &= -k_\mathrm{base}I_{r1} + G\,\Delta E_{r1} - B\,\Delta E_{i1} \\
-  0 &= -k_\mathrm{base}I_{i1} + B\,\Delta E_{r1} + G\,\Delta E_{i1} \\
-  0 &= -k_\mathrm{base}I_{r2} + G\,\Delta E_{r2} - B\,\Delta E_{i2} \\
-  0 &= -k_\mathrm{base}I_{i2} + B\,\Delta E_{r2} + G\,\Delta E_{i2}
-\end{aligned}
-```
+None.
 
 ### External Equations
 
@@ -416,7 +402,7 @@ $I_{r2}$                     | [p.u.] | `ir2`        | Initial real current into
 $I_{i2}$                     | [p.u.] | `ii2`        | Initial imaginary current into bus 2 on system base |
                              | -      | `in_service` | Initial service status                              | `true`
 $P^\mathrm{ref}$             | [p.u.] | `pref`       | Active power reference of converter 1               | 0.0
-$U_\mathrm{dc}^\mathrm{ref}$ | [kV]   | `udcref`     | DC voltage reference of converter 2                 | 0.0
+$U_\mathrm{dc}^\mathrm{ref}$ | [kV]   | `udcref`     | DC voltage reference of converter 2                 |
 $X_1^\mathrm{ref}$           | [p.u.] | `vqref1`     | Reactive control reference of bus 1                 | 0.0
 $X_2^\mathrm{ref}$           | [p.u.] | `vqref2`     | Reactive control reference of bus 2                 | 0.0
 $Q_1^\mathrm{ref}$           | [p.u.] | `qref1`      | Grid-forming reactive power reference               | 0.0
@@ -443,32 +429,31 @@ All internal derivatives initialize to zero.
   Q_k &\leftarrow k_\mathrm{base}(V_{ik}I_{rk} - V_{rk}I_{ik}) \quad k = 1, 2 \\
   P_{\mathrm{dc}k} &\leftarrow \eta_R P_k + \left(\dfrac{1}{\eta_I} - \eta_R\right)\text{ramp}(P_k) \quad k = 1, 2 \\
   u_2 &\leftarrow \dfrac{U_\mathrm{dc}^\mathrm{ref}}{U_\mathrm{rated}} \\
-  i_{d2} &\leftarrow -\dfrac{P_{\mathrm{dc}2}}{u_2} \\
-  i_L &\leftarrow -i_{d2} \\
+  i_L &\leftarrow \dfrac{P_{\mathrm{dc}2}}{u_2} \\
   u_1 &\leftarrow u_2 + R i_L \\
-  i_{d1} &\leftarrow -\dfrac{P_{\mathrm{dc}1}}{u_1} \\
   s_\mathrm{ch}, E_\mathrm{CH}, s &\leftarrow 0 \\
-  s_{Bk}, x_{Bk} &\leftarrow 0 \quad k = 1, 2 \\
-  V_{Mk} &\leftarrow E_{Ck} \quad k = 1, 2 \\
+  s_{Bk} &\leftarrow 0 \quad k = 1, 2 \\
+  V_{Mk} &\leftarrow V_{Tk} \quad k = 1, 2 \\
   P_{Mk} &\leftarrow P_k \quad k = 1, 2 \\
   Q_{Mk} &\leftarrow Q_k \quad k = 1, 2 \\
-  x_{Vk} &\leftarrow s_V Q_k \quad k = 1, 2 \\
-  x_{Qk} &\leftarrow Q_k \quad k = 1, 2 \\
-  Q_{Rk} &\leftarrow Q_k \quad k = 1, 2 \\
   P_F &\leftarrow P_1 \\
   \omega_M &\leftarrow f_1 - 1 \\
-  e_f &\leftarrow \text{deadband2}(-\omega_0\omega_M;\, -\omega_0 D_{f\mathrm{dn}}, \omega_0 D_{f\mathrm{up}}) \\
-  P_R &\leftarrow k_\mathrm{base}P^\mathrm{ref} + \dfrac{1}{\omega_0}\text{droop}(e_f; D_\mathrm{dn}, D_\mathrm{up}) \\
-  x_P &\leftarrow P_1 \\
-  I_{dk} &\leftarrow \dfrac{P_k}{E_{Ck}} \quad k = 1, 2 \\
-  I_{Qk} &\leftarrow \dfrac{Q_k}{E_{Ck}} \quad k = 1, 2 \\
+  P_R &\leftarrow k_\mathrm{base}P^\mathrm{ref} + P_f \\
+  \delta &\leftarrow \text{atan2}(V_{i1}, V_{r1}) \\
+  I_{dk} &\leftarrow \dfrac{P_k}{V_{Tk}} \quad k = 1, 2 \\
+  I_{Qk} &\leftarrow \dfrac{Q_k}{V_{Tk}} \quad k = 1, 2 \\
+  V_{O1} &\leftarrow s_G + (1 - s_G)V_{T1} \\
+  V_{O2} &\leftarrow V_{T2} \\
+  x_{Vk} &\leftarrow s_{Xk}Q_k \quad k = 1, 2 \\
+  x_{Q1} &\leftarrow V_{O1}I_{Q1} \\
+  x_{Q2} &\leftarrow V_{O2}I_{Q2} \\
+  Q_{Rk} &\leftarrow V_{Ok}I_{Qk} \quad k = 1, 2 \\
+  x_d &\leftarrow V_{O1}I_{d1} \\
   x_U &\leftarrow I_{d2} \\
   x_\omega &\leftarrow s_\omega(P_1 - k_\mathrm{base}P^\mathrm{ref} + K_\mathrm{p\omega}\omega_M) \\
-  \omega, x_H, x_L &\leftarrow 0 \\
-  \delta &\leftarrow \text{atan2}(V_{i1}, V_{r1}) \\
-  x_d &\leftarrow I_{d1} \\
-  x_q, I_G &\leftarrow I_{Q1} \\
-  E_{dk} &\leftarrow E_{Ck} + R_f I_{dk} + X_f I_{Qk} \quad k = 1, 2 \\
+  \omega, x_L &\leftarrow 0 \\
+  I_G &\leftarrow I_{Q1} \\
+  E_{dk} &\leftarrow V_{Tk} + R_f I_{dk} + X_f I_{Qk} \quad k = 1, 2 \\
   E_{qk} &\leftarrow X_f I_{dk} - R_f I_{Qk} \quad k = 1, 2
 \end{aligned}
 ```
@@ -477,14 +462,14 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  i_{d1} &= i_L
+  P_{\mathrm{dc}1} &= -u_1 i_L
 \end{aligned}
 ```
 
 ## Monitors
 
 Monitor  | Units  | Description                                     | Note
----------|--------|-------------------------------------------------|---------------------------------------------------
+---------|--------|-------------------------------------------------|-------------------------
 `p1`     | [p.u.] | Active power into bus 1                         | System base
 `q1`     | [p.u.] | Reactive power into bus 1                       | System base
 `p2`     | [p.u.] | Active power into bus 2                         | System base
@@ -494,7 +479,7 @@ Monitor  | Units  | Description                                     | Note
 `idc`    | [kA]   | Current of the DC line                          |
 `ich`    | [kA]   | Chopper current                                 |
 `ech`    | [MJ]   | Chopper energy                                  | $E_\mathrm{CH}$
-`speed`  | [p.u.] | Frequency deviation of the grid-forming control | $\omega + \omega_\mathrm{hi} + \omega_\mathrm{lo}$
-`block1` | [-]    | Blocking of converter 1                         | $s_{B1}$
-`block2` | [-]    | Blocking of converter 2                         | $s_{B2}$
+`speed`  | [p.u.] | Frequency deviation of the grid-forming control | $s_G(\omega + \omega_l)$
+`block1` | [-]    | Blocking of converter 1                         | $\sigma(s_{B1} - 1/2)$
+`block2` | [-]    | Blocking of converter 2                         | $\sigma(s_{B2} - 1/2)$
 `trip`   | [-]    | Trip command                                    | $s$

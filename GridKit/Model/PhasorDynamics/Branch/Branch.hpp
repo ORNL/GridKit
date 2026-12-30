@@ -56,6 +56,7 @@ namespace GridKit
       using Component<scalar_type, index_type>::w_size_;
       using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::nnz_;
+      using Component<scalar_type, index_type>::in_service_;
       using Component<scalar_type, index_type>::time_;
       using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::y_;
@@ -189,7 +190,6 @@ namespace GridKit
       RealT                               phase_{0.0};
       RealT                               trip1_{0.0};
       RealT                               trip2_{0.0};
-      bool                                in_service_{true};
       IdxT                                bus1_id_{0};
       IdxT                                bus2_id_{0};
 

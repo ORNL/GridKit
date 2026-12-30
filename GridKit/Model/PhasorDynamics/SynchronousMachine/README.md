@@ -18,6 +18,7 @@ For the d–q reference frame:
 - Salient Rotor/Pole (See [GENSAL](GENSAL/README.md))
 - One-Axis (See [GENPWFluxDecay](GENPWFluxDecay/README.md))
 - Two-Axis (See [GENPWTwoAxis](GENPWTwoAxis/README.md))
+- Cross-Compound Unit, Saturated Inductances (See [GENCC](GENCC/README.md))
 - Saturated Inductances, Field Current Compensation (See [GENQEC](GENQEC/README.md))
 - Saturated Inductances, Current-Dependent Saturation Flux (See [GENQEJ](GENQEJ/README.md))
 - Round Rotor, Exponential Saturation (See [GENROE](GENROE/README.md))

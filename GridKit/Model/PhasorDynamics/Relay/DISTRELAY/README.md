@@ -205,17 +205,21 @@ Name       | Port   | Init  | Description
 
 #### Differential
 
-Symbol            | Units | Description                           | Note
-------------------|-------|---------------------------------------|----------------------------------
-$x_k$             | [-]   | Normalized timer k                    | k = 1, ..., 4
-$s_j$             | [-]   | Trip command j                        | j = 1, 2; before the breaker time
-$x_{\mathrm{B}j}$ | [-]   | Normalized breaker timer j            | j = 1, 2
-$s_{\mathrm{B}j}$ | [-]   | Trip command j after the breaker time | j = 1, 2; before the no-trip flag
-$x_{\mathrm{C}j}$ | [s]   | Reclosing clock j                     | j = 1, 2
+Symbol            | Units | Description                       | Note
+------------------|-------|-----------------------------------|-----------------------------
+$x_k$             | [-]   | Normalized timer k                | k = 1, ..., 4
+$x_{\mathrm{B}j}$ | [-]   | Normalized breaker timer j        | j = 1, 2
+$x_{\mathrm{C}j}$ | [s]   | Reclosing clock j                 | j = 1, 2
+$s_1$             | [-]   | Trip command of the direct trip   | Published through `trip`
+$s_2$             | [-]   | Trip command of the transfer trip | Published through `transfer`
 
 #### Algebraic
 
-None.
+Symbol            | Units | Description                  | Note
+------------------|-------|------------------------------|------------------------
+$z_{\mathrm{A}1}$ | [-]   | Zone 1 after its pickup time | Published through `za1`
+$z_{\mathrm{A}2}$ | [-]   | Zone 2 after its pickup time | Published through `za2`
+$z_{\mathrm{A}3}$ | [-]   | Zone 3 after its pickup time | Published through `za3`
 
 ### External Variables
 
@@ -257,7 +261,7 @@ multiplied by the squared current.
   A_k &= P\cos\phi_k + Q\sin\phi_k \\
   N_k &= Q\cos\phi_k - P\sin\phi_k \\
   D_k &= E_C^2 + c_k^2 I_m^2 - 2c_k A_k \\
-  d_{Mk} &= \dfrac{1}{D_k + r_k^2 I_m^2 + \epsilon_S}\left(r_k^2 I_m^2 - D_k + \kappa_k\sqrt{N_k^2 + \epsilon_S^2} - \epsilon_S\right) \\
+  d_{Mk} &= \dfrac{1}{D_k + r_k^2 I_m^2 + \epsilon_S}\left[r_k^2 I_m^2 - D_k + \kappa_k\left(\sqrt{N_k^2 + \epsilon_S^2} - \epsilon_S\right) - \epsilon_S\right] \\
   D_{Ak} &= (A_k - c_k I_m^2)^2 + \epsilon_S^2 \\
   D_{Nk} &= N_k^2 + \epsilon_S^2 \\
   d_{Ak} &= \dfrac{1}{D_{Ak} + r_k^2 I_m^4}(r_k^2 I_m^4 - D_{Ak}) \\
@@ -275,14 +279,17 @@ multiplied by the squared current.
   g &= s_{\mathrm{T}0} + s_{\mathrm{T}2}z_{\mathrm{B}2} + s_{\mathrm{T}3}z_{\mathrm{B}1} + s_{\mathrm{T}4}(1 - z_{\mathrm{B}3}) \\
   a &= 1 - (1 - z_1)(1 - g z_2)(1 - s_{\mathrm{T}0}z_3)(1 - s_{\mathrm{T}0}z_4) \\
   b_j &= m_{\mathrm{C}j}\,\text{inside}(x_{\mathrm{C}j};\, T_{\mathrm{C}j}, T_{\mathrm{C}j} + T_w) \\
-  f_{\mathrm{B}j} &= \dfrac{s_j}{T_{\mathrm{B}j}} - \dfrac{1}{T_r}(1 - s_j)x_{\mathrm{B}j} \\
-  f_{\mathrm{C}j} &= m_{\mathrm{C}j}\left[1 - (1 - s_{\mathrm{B}j})\,\text{below}\left(\dfrac{x_{\mathrm{C}j}}{T_{\mathrm{C}j}};\, \dfrac{1}{2}\right)\right]
+  z_{\mathrm{B}j} &= \sigma(x_{\mathrm{B}j} - 1) \\
+  a_j &= \sigma(x_{\mathrm{B}j} - 2) \\
+  f_{\mathrm{B}j} &= (1 - b_j)\left\{(1 - z_{\mathrm{B}j})\left[\dfrac{a}{T_s} - \dfrac{1}{T_r}(1 - a)x_{\mathrm{B}j}\right] + \dfrac{z_{\mathrm{B}j}}{T_{\mathrm{B}j}}\right\} - \dfrac{b_j}{T_r}x_{\mathrm{B}j} \\
+  f_{\mathrm{C}j} &= m_{\mathrm{C}j}\left[1 - (1 - a_j)\,\text{below}\left(\dfrac{x_{\mathrm{C}j}}{T_{\mathrm{C}j}};\, \dfrac{1}{2}\right)\right]
 \end{aligned}
 ```
 
-The clock $x_{\mathrm{C}j}$ starts with the opening of the breaker, resets the
-trip at $T_{\mathrm{C}j}$, and then stays at its limit, so a second trip is
-permanent. The relay does not trip for $T_w$ after the reclosure.
+The timer $x_{\mathrm{B}j}$ seals the trip in at 1 and covers the breaker time
+from 1 to 2. The clock $x_{\mathrm{C}j}$ starts with the opening of the breaker,
+resets the trip at $T_{\mathrm{C}j}$, and then stays at its limit, so a second
+trip is permanent. The relay does not trip for $T_w$ after the reclosure.
 
 ### Internal Equations
 
@@ -291,43 +298,43 @@ permanent. The relay does not trip for $T_w$ after the reclosure.
 ```math
 \begin{aligned}
   0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 1) \quad k = 1, \dots, 4 \\
-  0 &= -\dot{s}_j + \dfrac{1}{T_s}\text{latch}(s_j, a, b_j) \quad j = 1, 2 \\
-  0 &= -\dot{x}_{\mathrm{B}j} + \text{antiwindup}(x_{\mathrm{B}j}, f_{\mathrm{B}j};\, 0, 1) \quad j = 1, 2 \\
-  0 &= -\dot{s}_{\mathrm{B}j} + \dfrac{1}{T_s}\text{latch}(s_{\mathrm{B}j}, \sigma(x_{\mathrm{B}j} - 1), b_j) \quad j = 1, 2 \\
-  0 &= -\dot{x}_{\mathrm{C}j} + \text{antiwindup}(x_{\mathrm{C}j}, f_{\mathrm{C}j};\, 0, T_{\mathrm{C}j}^{\max}) \quad j = 1, 2
+  0 &= -\dot{x}_{\mathrm{B}j} + \text{antiwindup}(x_{\mathrm{B}j}, f_{\mathrm{B}j};\, 0, 2) \quad j = 1, 2 \\
+  0 &= -\dot{x}_{\mathrm{C}j} + \text{antiwindup}(x_{\mathrm{C}j}, f_{\mathrm{C}j};\, 0, T_{\mathrm{C}j}^{\max}) \quad j = 1, 2 \\
+  0 &= -\dot{s}_1 + \dfrac{1}{T_s}\text{latch}(s_1, s_A a_1, b_1) \\
+  0 &= -\dot{s}_2 + \dfrac{1}{T_s}\text{latch}(s_2, s_A a_2, b_2)
 \end{aligned}
 ```
 
 #### Algebraic
 
-None.
+```math
+\begin{aligned}
+  0 &= -z_{\mathrm{A}1} + z_1 \\
+  0 &= -z_{\mathrm{A}2} + z_2 \\
+  0 &= -z_{\mathrm{A}3} + z_3
+\end{aligned}
+```
 
 ### External Equations
 
-```math
-\begin{aligned}
-  s_\mathrm{trip} &= s_A s_{\mathrm{B}1} \\
-  s_\mathrm{trans} &= s_A s_{\mathrm{B}2} \\
-  z_{\mathrm{A}k} &= z_k \quad k = 1, 2, 3
-\end{aligned}
-```
+None.
 
 ## Initialization
 
 ### Initial Values
 
-Symbol             | Units  | JSON       | Description                           | Default
--------------------|--------|------------|---------------------------------------|--------
-$s_\mathrm{trip}$  | [-]    | `trip`     | Trip command of the direct trip       |
-$s_\mathrm{trans}$ | [-]    | `transfer` | Trip command of the transfer trip     |
-$z_{\mathrm{A}1}$  | [-]    | `za1`      | Zone 1 after its pickup time          |
-$z_{\mathrm{A}2}$  | [-]    | `za2`      | Zone 2 after its pickup time          |
-$z_{\mathrm{A}3}$  | [-]    | `za3`      | Zone 3 after its pickup time          |
-$I_r$              | [p.u.] | `ir`       | Measured current, real component      | 0.0
-$I_i$              | [p.u.] | `ii`       | Measured current, imaginary component | 0.0
-$z_{\mathrm{B}1}$  | [-]    | `zb1`      | Zone 1 of the far relay               | 0.0
-$z_{\mathrm{B}2}$  | [-]    | `zb2`      | Zone 2 of the far relay               | 0.0
-$z_{\mathrm{B}3}$  | [-]    | `zb3`      | Zone 3 of the far relay               | 0.0
+Symbol            | Units  | JSON       | Description                           | Default
+------------------|--------|------------|---------------------------------------|--------
+$s_1$             | [-]    | `trip`     | Trip command of the direct trip       | 0.0
+$s_2$             | [-]    | `transfer` | Trip command of the transfer trip     | 0.0
+$z_{\mathrm{A}1}$ | [-]    | `za1`      | Zone 1 after its pickup time          | 0.0
+$z_{\mathrm{A}2}$ | [-]    | `za2`      | Zone 2 after its pickup time          | 0.0
+$z_{\mathrm{A}3}$ | [-]    | `za3`      | Zone 3 after its pickup time          | 0.0
+$I_r$             | [p.u.] | `ir`       | Measured current, real component      | 0.0
+$I_i$             | [p.u.] | `ii`       | Measured current, imaginary component | 0.0
+$z_{\mathrm{B}1}$ | [-]    | `zb1`      | Zone 1 of the far relay               | 0.0
+$z_{\mathrm{B}2}$ | [-]    | `zb2`      | Zone 2 of the far relay               | 0.0
+$z_{\mathrm{B}3}$ | [-]    | `zb3`      | Zone 3 of the far relay               | 0.0
 
 ### Input Initialization
 
@@ -344,10 +351,7 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   x_k &\leftarrow 0 \\
-  s_j &\leftarrow 0 \\
   x_{\mathrm{B}j} &\leftarrow 0 \\
-  s_{\mathrm{B}1} &\leftarrow s_\mathrm{trip} \\
-  s_{\mathrm{B}2} &\leftarrow s_\mathrm{trans} \\
   x_{\mathrm{C}j} &\leftarrow 0
 \end{aligned}
 ```
@@ -356,8 +360,8 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  m_{\mathrm{C}1}s_\mathrm{trip} &= 0 \\
-  m_{\mathrm{C}2}s_\mathrm{trans} &= 0 \\
+  m_{\mathrm{C}1}s_1 &= 0 \\
+  m_{\mathrm{C}2}s_2 &= 0 \\
   z_{\mathrm{A}k} &= 0
 \end{aligned}
 ```
@@ -365,8 +369,8 @@ All internal derivatives initialize to zero.
 ## Monitors
 
 Monitor      | Units | Description                          | Note
--------------|-------|--------------------------------------|-------------------
-`trip`       | [-]   | Trip command of the direct trip      | $s_\mathrm{trip}$
-`transfer`   | [-]   | Trip command of the transfer trip    | $s_\mathrm{trans}$
-`alarm`      | [-]   | Trip command before the no-trip flag | $s_{\mathrm{B}1}$
+-------------|-------|--------------------------------------|------
+`trip`       | [-]   | Trip command of the direct trip      | $s_1$
+`transfer`   | [-]   | Trip command of the transfer trip    | $s_2$
+`alarm`      | [-]   | Trip command before the no-trip flag | $a_1$
 `x1` to `x4` | [-]   | Normalized timer k                   | $x_k$

@@ -27,6 +27,11 @@ indices once in the model header as private `static constexpr` members in
 enum order. When two vectors share a name, qualify the index with the
 vector, as in `Y_IR` and `H_IR`.
 
+The equations omit the vectors they do not read. A static model omits `yp`
+from its internal residual. Coupling terms that read only internal variables
+omit `yp` and `w`. `Component` evaluates an out-of-service device, so the
+model equations contain no service status.
+
 When using `gatherInputs` and `setInputIndices`, place signal inputs first
 in `ExternalVariables`, in `SignalInputs` order. Initialize their `w_` slots
 from the device state. A disconnected input keeps this value.

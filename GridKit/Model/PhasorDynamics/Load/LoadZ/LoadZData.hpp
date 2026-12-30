@@ -28,6 +28,7 @@ namespace GridKit
     /// Signal inputs supported for a load
     enum class LoadZSignalInputs : size_t
     {
+      shed, ///< Fraction of the load disconnected
     };
 
     /// Signal outputs supported for a load
@@ -48,6 +49,7 @@ namespace GridKit
       ir,         ///< Initial real terminal current into the bus on system base
       ii,         ///< Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status; defaults to true
+      shed,       ///< Fraction of the load disconnected; defaults to zero
     };
 
     /**
@@ -88,7 +90,9 @@ namespace GridKit
         .buses          = {{
             {LoadZBuses::bus, "Terminal bus"},
         }},
-        .inputs         = {},
+        .inputs         = {{
+            {LoadZSignalInputs::shed, "Fraction of the load disconnected"},
+        }},
         .outputs        = {},
         .monitors       = {{
             {LoadZMonitorableVariables::p, "p.u.", "Active power injected into the connected bus"},
@@ -98,6 +102,7 @@ namespace GridKit
             {LoadZInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
             {LoadZInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {LoadZInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+            {LoadZInitialValues::shed, "-", "Fraction of the load disconnected, defaults to zero"},
         }},
     };
 

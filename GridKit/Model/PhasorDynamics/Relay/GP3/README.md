@@ -13,6 +13,8 @@ overcurrent, and power/load unbalance elements.
   current. The current is positive into the bus.
 - The stator overcurrent timer resets with `troc`. The other timers reset at
   once when the pickup clears. A trip is permanent.
+- The generator is tripped through the branch that connects it: `trip` opens the
+  terminals of the [Branch](../../Branch/README.md) that it is connected to.
 - The frequency elements measure the machine speed.
 - A pickup of 0 disables a voltage or frequency element.
 
@@ -125,7 +127,7 @@ Symbol           | Units | Description                                 | Note
 $x_k$            | [-]   | Normalized timer k                          | k = vhz, uv, ov, mtr, z1, z2, of, uf, plu, foc
 $x_\mathrm{soc}$ | [-]   | Normalized timer soc                        | Stator overcurrent
 $s_V$            | [-]   | Low-voltage block of the frequency elements | Set below 0.7 p.u., released above 0.75 p.u.
-$s$              | [-]   | Trip command                                | Before the trip flag
+$s$              | [-]   | Trip command                                | Published through `trip`
 
 #### Algebraic
 
@@ -156,8 +158,8 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 ```math
 \begin{aligned}
-  E_C &= \sqrt{V_r^2 + V_i^2} \\
-  d_\mathrm{vhz} &= \dfrac{1}{V_\mathrm{vhz}^2 - 1}\left[\dfrac{E_C^2}{(1 + \omega)^2} - V_\mathrm{vhz}^2\right] \\
+  E_C^2 &= V_r^2 + V_i^2 \\
+  d_\mathrm{vhz} &= \dfrac{1}{V_\mathrm{vhz}^2 - 1}\left[E_C^2 - V_\mathrm{vhz}^2(1 + \omega)^2\right] \\
   d_\mathrm{uv} &= \dfrac{1}{V_\mathrm{uv}^2 - 1}(E_C^2 - V_\mathrm{uv}^2) \\
   d_\mathrm{ov} &= \dfrac{1}{V_\mathrm{ov}^2 - 1}(E_C^2 - V_\mathrm{ov}^2) \\
   d_\mathrm{mtr} &= \dfrac{k_\mathrm{base}}{P_\mathrm{mtr}}P_\mathrm{e} - 1 \\
@@ -173,7 +175,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
   p_k &= (1 - s_V)m_k\,\sigma(d_k) \quad k \in \{\mathrm{of}, \mathrm{uf}\} \\
   p_k &= \sigma(d_k) \quad k \in \{\mathrm{mtr}, \mathrm{z1}, \mathrm{z2}, \mathrm{plu}, \mathrm{foc}\} \\
   f_k &= \dfrac{p_k}{T_k} - \dfrac{1}{T_r}(1 - p_k)x_k \quad k \in K \\
-  I_\mathrm{p} &= I_\mathrm{soc}\,\text{clamp}(E_C;\, 0.25, 1) \\
+  I_\mathrm{p}^2 &= I_\mathrm{soc}^2\,\text{clamp}(E_C^2;\, 0.25^2, 1) \\
   d_\mathrm{soc} &= \dfrac{k_\mathrm{base}^2}{I_\mathrm{p}^2}(I_r^2 + I_i^2) - 1 \\
   p_\mathrm{soc} &= \sigma(d_\mathrm{soc}) \\
   m &= (1 + p_\mathrm{soc}d_\mathrm{soc})^{\alpha_\mathrm{soc}/2} - 1 \\
@@ -191,7 +193,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
   0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 1) \quad k \in K \\
   0 &= -\dot{x}_\mathrm{soc} + \text{antiwindup}(x_\mathrm{soc}, f_\mathrm{soc};\, 0, 1) \\
   0 &= -\dot{s}_V + \dfrac{1}{T_s}\text{latch}(s_V, \sigma(d_\mathrm{blk}), \sigma(d_\mathrm{rel})) \\
-  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, a, 0)
+  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, s_A a, 0)
 \end{aligned}
 ```
 
@@ -201,23 +203,21 @@ None.
 
 ### External Equations
 
-```math
-s_\mathrm{trip} = s_A s
-```
+None.
 
 ## Initialization
 
 ### Initial Values
 
-Symbol            | Units  | JSON    | Description                                   | Default
-------------------|--------|---------|-----------------------------------------------|--------
-$s_\mathrm{trip}$ | [-]    | `trip`  | Trip command                                  |
-$\omega$          | [p.u.] | `speed` | Machine speed deviation                       | 0.0
-$P_\mathrm{m}$    | [p.u.] | `pmech` | Mechanical power                              | 0.0
-$P_\mathrm{e}$    | [p.u.] | `pelec` | Machine electrical power                      | 0.0
-$I_r$             | [p.u.] | `ir`    | Machine terminal current, real component      | 0.0
-$I_i$             | [p.u.] | `ii`    | Machine terminal current, imaginary component | 0.0
-$I_\mathrm{fd}$   | [p.u.] | `ifd`   | Machine field current                         | 0.0
+Symbol          | Units  | JSON    | Description                                   | Default
+----------------|--------|---------|-----------------------------------------------|--------
+$s$             | [-]    | `trip`  | Trip command                                  | 0.0
+$\omega$        | [p.u.] | `speed` | Machine speed deviation                       | 0.0
+$P_\mathrm{m}$  | [p.u.] | `pmech` | Mechanical power                              | 0.0
+$P_\mathrm{e}$  | [p.u.] | `pelec` | Machine electrical power                      | 0.0
+$I_r$           | [p.u.] | `ir`    | Machine terminal current, real component      | 0.0
+$I_i$           | [p.u.] | `ii`    | Machine terminal current, imaginary component | 0.0
+$I_\mathrm{fd}$ | [p.u.] | `ifd`   | Machine field current                         | 0.0
 
 ### Input Initialization
 
@@ -235,17 +235,16 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   x_k &\leftarrow 0 \\
   x_\mathrm{soc} &\leftarrow 0 \\
-  s_V &\leftarrow \sigma(d_\mathrm{blk}) \\
-  s &\leftarrow s_\mathrm{trip}
+  s_V &\leftarrow \sigma(d_\mathrm{blk})
 \end{aligned}
 ```
 
 ## Monitors
 
 Monitor | Units | Description                           | Note
---------|-------|---------------------------------------|------------------
-`trip`  | [-]   | Trip command                          | $s_\mathrm{trip}$
-`alarm` | [-]   | Trip command before the trip flag     | $s$
+--------|-------|---------------------------------------|-----------------
+`trip`  | [-]   | Trip command                          | $s$
+`alarm` | [-]   | Trip command before the trip flag     | $a$
 `xvhz`  | [-]   | Normalized volts per hertz timer      | $x_\mathrm{vhz}$
 `xuv`   | [-]   | Normalized undervoltage timer         | $x_\mathrm{uv}$
 `xov`   | [-]   | Normalized overvoltage timer          | $x_\mathrm{ov}$

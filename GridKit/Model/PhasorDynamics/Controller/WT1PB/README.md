@@ -12,7 +12,7 @@ for a time that depends on the depth of the dip.
 - $T_F$ follows the lowest voltage of the dip: `T1` below `Vt1`, `T2` below
   `Vt2`, `T3` below `Vt3`, and `T4` below `Vt4`.
 - $P_0$ is the initial mechanical power and stays constant.
-- The initial voltage must be above `Vt4`.
+- An initial voltage below `Vt4` starts the reduction.
 - The rating `mva` is not inherited from the generator.
 
 ## Block Diagram
@@ -119,7 +119,7 @@ Functions: [`below`](../../../../CommonMath.md#below), [`clamp`](../../../../Com
   0 & \text{otherwise} \end{cases} \\
   p &= s_P\,\sigma\left(\dfrac{1}{1 - V_4}(V_4 - V_\mathrm{tfilt})\right) \\
   T_F &= T_4 + (T_3 - T_4)\,\text{below}(V_\mathrm{dip};\, V_3) + (T_2 - T_3)\,\text{below}(V_\mathrm{dip};\, V_2) + (T_1 - T_2)\,\text{below}(V_\mathrm{dip};\, V_1) \\
-  s_\mathrm{rst} &= \text{below}\left(p;\, \tfrac{1}{4}\right)\,\text{below}\left(s;\, \tfrac{1}{4}\right)
+  s_\mathrm{dip} &= 1 - \text{below}\left(p;\, \tfrac{1}{4}\right)\,\text{below}\left(s;\, \tfrac{1}{4}\right)
 \end{aligned}
 ```
 
@@ -130,8 +130,8 @@ Functions: [`below`](../../../../CommonMath.md#below), [`clamp`](../../../../Com
 ```math
 \begin{aligned}
   0 &= -\dot{V}_\mathrm{tfilt} + \dfrac{1}{T_R}(E_C - V_\mathrm{tfilt}) \\
-  0 &= -\dot{V}_\mathrm{dip} + \dfrac{1}{\tau}\left[(1 - s)V_\mathrm{tfilt} + s\,\text{min}(V_\mathrm{tfilt}, V_\mathrm{dip}) - V_\mathrm{dip}\right] \\
-  0 &= -\dot{x}_T + s - \dfrac{s_\mathrm{rst}}{\tau}x_T \\
+  0 &= -\dot{V}_\mathrm{dip} + \dfrac{1}{\tau}\left[(1 - s_\mathrm{dip})V_\mathrm{tfilt} + s_\mathrm{dip}\,\text{min}(V_\mathrm{tfilt}, V_\mathrm{dip}) - V_\mathrm{dip}\right] \\
+  0 &= -\dot{x}_T + s_\mathrm{dip} - \dfrac{1}{\tau}(1 - s_\mathrm{dip})x_T \\
   0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}\left(s, p, \sigma\left(\dfrac{x_T}{T_F} - 1\right)\right) \\
   0 &= -\dot{x}_P + \text{clamp}\left(P_0 + s(P^{\min} - P_0) - k_\mathrm{base}P_\mathrm{m};\, r^{\min}, r^{\max}\right) \\
   0 &= -\dot{P}_\mathrm{m} + \dfrac{1}{T_\mathrm{lag}}\left(\dfrac{x_P}{k_\mathrm{base}} - P_\mathrm{m}\right)

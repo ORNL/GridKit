@@ -155,7 +155,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Wtgara<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
-          const ScalarT*,
           const ScalarT* w,
           ScalarT*       f)
       {

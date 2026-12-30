@@ -119,12 +119,14 @@ For more information, see the detailed documentation for each device class conta
 Use the `class_name` in the model's manifest for `class`. The model
 directories describe parameters, ports, units, and [initial values](STATE.md).
 
-- [Branches](Branch/README.md)
+- [Branches](Branch/README.md) and [series capacitors](Branch/SCMOV/README.md)
 - [Controllers](Controller/README.md)
 - [Converters](Converter/README.md)
 - [Exciters](Exciter/README.md)
 - [Governors](Governor/README.md)
 - [Loads](Load/README.md)
+- [Measurements](Measurement/README.md)
+- [Relays](Relay/README.md)
 - [Signal sources](SignalSource/README.md)
 - [Stabilizers](Stabilizer/README.md)
 - [Synchronous machines](SynchronousMachine/README.md)

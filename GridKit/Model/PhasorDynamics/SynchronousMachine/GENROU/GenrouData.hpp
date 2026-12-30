@@ -51,6 +51,10 @@ namespace GridKit
     enum class GenrouSignalOutputs : size_t
     {
       speed, ///< Unique ID of the signal receiving speed deviation
+      ifd,   ///< Unique ID of the signal receiving field current
+      pelec, ///< Unique ID of the signal receiving electrical power
+      ir,    ///< Unique ID of the signal receiving the real terminal current
+      ii,    ///< Unique ID of the signal receiving the imaginary terminal current
     };
 
     /// Variables able to be monitored for a Genrou generator model
@@ -74,6 +78,8 @@ namespace GridKit
       pmech,      ///< Mechanical power on system base
       efd,        ///< Field voltage
       speed,      ///< Machine speed deviation
+      ifd,        ///< Machine field current
+      pelec,      ///< Electrical power output
     };
 
     /**
@@ -135,6 +141,10 @@ namespace GridKit
         }},
         .outputs        = {{
             {GenrouSignalOutputs::speed, "Machine speed-deviation output"},
+            {GenrouSignalOutputs::ifd, "Machine field current"},
+            {GenrouSignalOutputs::pelec, "Electrical power output, system base"},
+            {GenrouSignalOutputs::ir, "Terminal-current real component, system base"},
+            {GenrouSignalOutputs::ii, "Terminal-current imaginary component, system base"},
         }},
         .monitors       = {{
             {GenrouMonitorableVariables::ir, "p.u.", "Terminal current, real component, system base"},
@@ -152,6 +162,8 @@ namespace GridKit
             {GenrouInitialValues::pmech, "p.u.", "Mechanical power on system base"},
             {GenrouInitialValues::efd, "p.u.", "Field voltage"},
             {GenrouInitialValues::speed, "p.u.", "Machine speed deviation"},
+            {GenrouInitialValues::ifd, "p.u.", "Machine field current"},
+            {GenrouInitialValues::pelec, "p.u.", "Electrical power output, system base"},
         }},
     };
 

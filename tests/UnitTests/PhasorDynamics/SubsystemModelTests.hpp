@@ -812,14 +812,14 @@ namespace GridKit
         // One root allocation, even when the contributing device is a grandchild.
         const auto* h  = top.getCouplingResidual().getData();
         success       *= a->getCouplingResidual().getSize() == 4;
-        success       *= b->getCouplingResidual().getSize() == 13;
-        success       *= c->getCouplingResidual().getSize() == 13;
-        success       *= top.getCouplingResidual().getSize() == 17;
+        success       *= b->getCouplingResidual().getSize() == 15;
+        success       *= c->getCouplingResidual().getSize() == 15;
+        success       *= top.getCouplingResidual().getSize() == 19;
         success       *= a->getCouplingResidual().getData() == h;
         success       *= b->getCouplingResidual().getData() == h + 4;
         success       *= c->getCouplingResidual().getData() == h + 4;
         success       *= c->getComponent(2)->getCouplingResidual().getData() == h + 12;
-        success       *= c->getComponent(4)->getCouplingResidual().getData() == h + 16;
+        success       *= c->getComponent(4)->getCouplingResidual().getData() == h + 18;
 
         // Evaluating one area alone leaves its ancestor's balance untouched.
         success              *= top.evaluateResidual() == 0;

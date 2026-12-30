@@ -14,7 +14,8 @@ pickup.
   element has no voltage memory.
 - The connections of `trip` select the branches that open, so `t3trip` must be
   0.
-- A trip is permanent.
+- One timer covers the relay travel, $0 \le x \le 1$, and the breaker time,
+  $1 \le x \le 2$. A trip is permanent.
 
 ## Block Diagram
 
@@ -81,7 +82,6 @@ warning. Every other condition is a configuration error.
   k_M &= 100 \\
   \delta_x &= 10^{-2} \\
   \epsilon_S &= 10^{-6} \\
-  T_r &= 5 \times 10^{-3} \\
   T_s &= 5 \times 10^{-3}
 \end{aligned}
 ```
@@ -104,12 +104,10 @@ Name   | Port   | Init  | Description
 
 #### Differential
 
-Symbol         | Units | Description                         | Note
----------------|-------|-------------------------------------|------------------------
-$x$            | [-]   | Normalized relay travel             |
-$s$            | [-]   | Trip command                        | Before the breaker time
-$x_\mathrm{B}$ | [-]   | Normalized breaker timer            |
-$s_\mathrm{B}$ | [-]   | Trip command after the breaker time | Before the monitor flag
+Symbol | Units | Description      | Note
+-------|-------|------------------|-------------------------
+$x$    | [-]   | Normalized timer |
+$s$    | [-]   | Trip command     | Published through `trip`
 
 #### Algebraic
 
@@ -147,8 +145,9 @@ $P$ and $Q$ are the power from the bus into the line.
   p &= \sigma(d) \\
   M &= \sqrt{1 + p\,d} \\
   T_M &= T_{\mathrm{m}0} + \sum_{k=0}^{4} \text{linseg}(k_M M;\, k_M M_k, k_M M_{k+1}, T_{\mathrm{m},k+1} - T_{\mathrm{m}k}) \\
-  f_x &= \dfrac{1}{T_\mathrm{dm}}\left[\dfrac{p}{T_M} + \dfrac{1}{t_r}(1 - p)d\dfrac{x}{\sqrt{x^2 + \delta_x^2}}\right] \\
-  f_\mathrm{B} &= \dfrac{s}{T_\mathrm{B}} - \dfrac{1}{T_r}(1 - s)x_\mathrm{B}
+  z &= \sigma(x - 1) \\
+  f_x &= \dfrac{1}{T_\mathrm{dm}}(1 - z)\left[\dfrac{p}{T_M} + \dfrac{1}{t_r}(1 - p)d\dfrac{x}{\sqrt{x^2 + \delta_x^2}}\right] + \dfrac{z}{T_\mathrm{B}} \\
+  a &= \sigma(x - 2)
 \end{aligned}
 ```
 
@@ -158,10 +157,8 @@ $P$ and $Q$ are the power from the bus into the line.
 
 ```math
 \begin{aligned}
-  0 &= -\dot{x} + (1 - s)\,\text{antiwindup}(x, f_x;\, 0, 1) \\
-  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, \sigma(x - 1), 0) \\
-  0 &= -\dot{x}_\mathrm{B} + \text{antiwindup}(x_\mathrm{B}, f_\mathrm{B};\, 0, 1) \\
-  0 &= -\dot{s}_\mathrm{B} + \dfrac{1}{T_s}\text{latch}(s_\mathrm{B}, \sigma(x_\mathrm{B} - 1), 0)
+  0 &= -\dot{x} + \text{antiwindup}(x, f_x;\, 0, 2) \\
+  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, s_A a, 0)
 \end{aligned}
 ```
 
@@ -171,19 +168,17 @@ None.
 
 ### External Equations
 
-```math
-s_\mathrm{trip} = s_A s_\mathrm{B}
-```
+None.
 
 ## Initialization
 
 ### Initial Values
 
-Symbol            | Units  | JSON   | Description                           | Default
-------------------|--------|--------|---------------------------------------|--------
-$s_\mathrm{trip}$ | [-]    | `trip` | Trip command                          |
-$I_r$             | [p.u.] | `ir`   | Measured current, real component      | 0.0
-$I_i$             | [p.u.] | `ii`   | Measured current, imaginary component | 0.0
+Symbol | Units  | JSON   | Description                           | Default
+-------|--------|--------|---------------------------------------|--------
+$s$    | [-]    | `trip` | Trip command                          | 0.0
+$I_r$  | [p.u.] | `ir`   | Measured current, real component      | 0.0
+$I_i$  | [p.u.] | `ii`   | Measured current, imaginary component | 0.0
 
 ### Input Initialization
 
@@ -199,10 +194,7 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  x &\leftarrow 0 \\
-  s &\leftarrow 0 \\
-  x_\mathrm{B} &\leftarrow 0 \\
-  s_\mathrm{B} &\leftarrow s_\mathrm{trip}
+  x &\leftarrow 0
 \end{aligned}
 ```
 
@@ -210,7 +202,7 @@ All internal derivatives initialize to zero.
 
 Monitor | Units  | Description                          | Note
 --------|--------|--------------------------------------|-----------------------
-`trip`  | [-]    | Trip command                         | $s_\mathrm{trip}$
-`alarm` | [-]    | Trip command before the monitor flag | $s_\mathrm{B}$
+`trip`  | [-]    | Trip command                         | $s$
+`alarm` | [-]    | Trip command before the monitor flag | $a$
 `im`    | [p.u.] | Measured current magnitude           | $\sqrt{I_r^2 + I_i^2}$
-`x`     | [-]    | Normalized relay travel              | $x$
+`x`     | [-]    | Normalized timer                     | $x$

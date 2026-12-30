@@ -105,6 +105,7 @@ warning. Every other condition is a configuration error.
   t_{2,j} &= t_{1,j} + T_{\mathrm{peak},j} \\
   t_{3,j} &= t_{2,j} + T_{\mathrm{fall},j} \\
   t_{4,j} &= t_{3,j} + \max(T_{\mathrm{rec},j}, T_{\mathrm{bal},j}, \epsilon_T) \\
+  t_{5,j} &= t_{4,j} + \max(T_\mathrm{lapse}, 0) \\
   s_\mathrm{lapse} &= \begin{cases} 1 & T_\mathrm{lapse} > 0 \\
   0 & \text{otherwise} \end{cases} \\
   T_r &= 5 \times 10^{-3} \\
@@ -134,9 +135,7 @@ $s$            | [-]    | Event flag                        |
 
 #### Algebraic
 
-Symbol           | Units  | Description     | Note
------------------|--------|-----------------|--------------------------------------
-$P^\mathrm{aux}$ | [p.u.] | Auxiliary power | System base; published through `paux`
+None.
 
 ### External Variables
 
@@ -163,7 +162,7 @@ none.
   s_P &= \begin{cases} 1 & P_0 \ge P_1 \\
   0 & \text{otherwise} \end{cases} \\
   p &= \sigma\left(\dfrac{1}{D}(1 - f_\mathrm{f}) - 1\right) \\
-  r &= s_\mathrm{lapse}(1 - p)\,\sigma\left(\dfrac{x_T}{t_{4,k} + T_\mathrm{lapse}} - 1\right) \\
+  r &= s_\mathrm{lapse}(1 - p)\,\sigma\left(\dfrac{x_T}{t_{5,k}} - 1\right) \\
   s_\mathrm{on} &= \text{above}\left(s;\, \tfrac{1}{2}\right) \\
   s_\mathrm{rst} &= \text{below}\left(s;\, \tfrac{1}{4}\right) \\
   y &= \text{linseg}(x_T;\, 0, t_{1,k}, \Delta P_k) - \text{linseg}(x_T;\, t_{2,k}, t_{3,k}, \Delta P_k + \Delta P_k^{\min}) + \text{linseg}(x_T;\, t_{3,k}, t_{4,k}, \Delta P_k^{\min})
@@ -184,15 +183,13 @@ none.
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -k_\mathrm{base} P^\mathrm{aux} + s_P s_\mathrm{on}P_0\,y
-\end{aligned}
-```
+None.
 
 ### External Equations
 
-None.
+```math
+P^\mathrm{aux} = \dfrac{P_0}{k_\mathrm{base}}s_P s_\mathrm{on}\,y
+```
 
 ## Initialization
 

@@ -11,6 +11,8 @@ low voltage and out at high voltage. A lockout time delays its return.
 - The lockout is the discharge time of the capacitor. A capacitor that is out
   initially is discharged.
 - An active lower limit is below 1 p.u. and an active upper limit above.
+- The susceptance follows the latch with the threshold 3/5 when switching in and
+  2/5 when switching out, so that the voltage step cannot reverse the switching.
 
 ## Block Diagram
 
@@ -79,18 +81,15 @@ Name      | Port   | Init  | Description
 
 #### Differential
 
-Symbol | Units | Description        | Note
--------|-------|--------------------|------------------------------------
-$x_k$  | [-]   | Normalized timer k | k = 1, ..., 5; $x_5$ is the lockout
-$s$    | [-]   | Connected state    |
+Symbol | Units | Description              | Note
+-------|-------|--------------------------|--------------
+$x_k$  | [-]   | Normalized timer k       | k = 1, ..., 4
+$x_5$  | [-]   | Normalized lockout timer |
+$s$    | [-]   | Connected state          |
 
 #### Algebraic
 
-Symbol          | Units  | Description                           | Note
-----------------|--------|---------------------------------------|-----------------------------------------
-$I_r$           | [p.u.] | Terminal current, real component      | System base; published through `ir`
-$I_i$           | [p.u.] | Terminal current, imaginary component | System base; published through `ii`
-$Q^\mathrm{br}$ | [p.u.] | Reactive power into the bus           | System base; published through `qbranch`
+None.
 
 ### External Variables
 
@@ -111,14 +110,14 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`latch`](../..
 
 ```math
 \begin{aligned}
-  E_C &= \sqrt{V_r^2 + V_i^2} \\
+  E_C^2 &= V_r^2 + V_i^2 \\
   d_k &= \dfrac{1}{V_k^2 - 1}(E_C^2 - V_k^2) \quad k = 1, \dots, 4 \\
   p_k &= m_k\,\sigma(d_k) \quad k = 1, \dots, 4 \\
   p_5 &= \sigma\left(\tfrac{3}{4} - s\right) \\
   f_k &= \dfrac{p_k}{T_k} - \dfrac{1}{T_r}(1 - p_k)x_k \quad k = 1, \dots, 5 \\
   a &= \left\{1 - \left[1 - \sigma(x_1 - 1)\right]\left[1 - \sigma(x_2 - 1)\right]\right\}\sigma(x_5 - 1) \\
   b &= 1 - \left[1 - \sigma(x_3 - 1)\right]\left[1 - \sigma(x_4 - 1)\right] \\
-  B_s &= B\,\sigma\left(s - \tfrac{1}{2}\right)
+  B_s &= B\,\sigma\left(s - \tfrac{3}{5} + \tfrac{1}{5}\,\sigma\left(b - \tfrac{1}{4}\right)\right)
 \end{aligned}
 ```
 
@@ -128,25 +127,23 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`latch`](../..
 
 ```math
 \begin{aligned}
-  0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 1) \quad k = 1, \dots, 5 \\
+  0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 1) \quad k = 1, \dots, 4 \\
+  0 &= -\dot{x}_5 + \text{antiwindup}(x_5, f_5;\, 0, 1) \\
   0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, a, b)
 \end{aligned}
 ```
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -I_r + V_i B_s \\
-  0 &= -I_i - V_r B_s \\
-  0 &= -Q^\mathrm{br} + V_i I_r - V_r I_i
-\end{aligned}
-```
+None.
 
 ### External Equations
 
 ```math
 \begin{aligned}
+  I_r &= V_i B_s \\
+  I_i &= -V_r B_s \\
+  Q^\mathrm{br} &= E_C^2 B_s \\
   \Delta I_r^\mathrm{bus} &+= I_r \\
   \Delta I_i^\mathrm{bus} &+= I_i
 \end{aligned}
@@ -179,7 +176,7 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   x_k &\leftarrow 0 \quad k = 1, \dots, 4 \\
-  x_5 &\leftarrow 1.1(1 - s)
+  x_5 &\leftarrow 1.2(1 - s)
 \end{aligned}
 ```
 
@@ -188,7 +185,7 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   s &\in \{0, 1\} \\
-  Q^\mathrm{br} &= s B E_C^2
+  \left|Q^\mathrm{br} - s B E_C^2\right| &< 10^{-3}B
 \end{aligned}
 ```
 

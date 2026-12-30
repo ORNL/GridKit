@@ -21,7 +21,7 @@ Symbol            | Units  | JSON    | Description                              
 ------------------|--------|---------|--------------------------------------------------------|---------------|-----
 $H$               | [s]    | `H`     | rotor inertia                                          | 3             |
 $D$               | [p.u.] | `D`     | damping coefficient                                    | 0             |
-$R_\mathrm{a}$             | [p.u.] | `Ra`    | winding resistance                                     | 0             |
+$R_\mathrm{a}$    | [p.u.] | `Ra`    | winding resistance                                     | 0             |
 $T'_{d0}$         | [s]    | `Tdop`  | Open circuit direct axis transient time const.         | 7             |
 $T''_{d0}$        | [s]    | `Tdopp` | Open circuit direct axis sub-transient time const.     | 0.04          |
 $T''_{q0}$        | [s]    | `Tqopp` | Open circuit quadrature axis sub-transient time const. | 0.05          |
@@ -60,11 +60,15 @@ System bases $f_\mathrm{sys}$ [Hz] and $S^\mathrm{sys}$ [MVA] are taken from the
 ## Model Ports
 
 Name    | Port   | Description
---------|--------|------------
+--------|--------|-----------------------------------------------------------
 `bus`   | Bus    | Terminal bus voltage and current-balance residuals
 `pmech` | Input  | Optional mechanical power input, constant when unconnected
 `efd`   | Input  | Optional field voltage input, constant when unconnected
 `speed` | Output | Machine speed-deviation output
+`ifd`   | Output | Optional machine field current
+`pelec` | Output | Optional electrical power output on system base
+`ir`    | Output | Optional real terminal current on system base
+`ii`    | Output | Optional imaginary terminal current on system base
 
 ## Model Variables
 
@@ -72,24 +76,24 @@ Name    | Port   | Description
 
 #### Differential
 
-Symbol       | Units  | Description                       | Note
--------------|--------|-----------------------------------|-------
-$\delta$     | [rad]  | Machine internal rotor angle      |
-$\omega$     | [p.u.] | Machine speed deviation           | Optionally read by governor or stabilizer component
-$E'_q$       | [p.u.] | Quadrature axis transient flux    |
-$\psi'_d$    | [p.u.] | Direct axis transient flux        |
-$\psi''_q$   | [p.u.] | Total q-axis subtransient flux    |
+Symbol     | Units  | Description                    | Note
+-----------|--------|--------------------------------|----------------------------------------------------
+$\delta$   | [rad]  | Machine internal rotor angle   |
+$\omega$   | [p.u.] | Machine speed deviation        | Optionally read by governor or stabilizer component
+$E'_q$     | [p.u.] | Quadrature axis transient flux |
+$\psi'_d$  | [p.u.] | Direct axis transient flux     |
+$\psi''_q$ | [p.u.] | Total q-axis subtransient flux |
 
 #### Algebraic
-Symbol             | Units  | Description                                                      | Note
--------------------|--------|------------------------------------------------------------------|----------------------------------------------------------------
-$\psi''_d$         | [p.u.] | Total d-axis subtransient flux                                   |
-$k_{\mathrm{sat}}$ | [p.u.] | Saturation factor                                                |
-$V_d$              | [p.u.] | Machine internal voltage, d-axis                                 |
-$V_q$              | [p.u.] | Machine internal voltage, q-axis                                 |
-$T_\mathrm{e}$              | [p.u.] | Electrical torque                                                |
-$I_d$              | [p.u.] | Terminal current, d-axis                                         |
-$I_q$              | [p.u.] | Terminal current, q-axis                                         |
+Symbol             | Units  | Description                      | Note
+-------------------|--------|----------------------------------|-----
+$\psi''_d$         | [p.u.] | Total d-axis subtransient flux   |
+$k_{\mathrm{sat}}$ | [p.u.] | Saturation factor                |
+$V_d$              | [p.u.] | Machine internal voltage, d-axis |
+$V_q$              | [p.u.] | Machine internal voltage, q-axis |
+$T_\mathrm{e}$     | [p.u.] | Electrical torque                |
+$I_d$              | [p.u.] | Terminal current, d-axis         |
+$I_q$              | [p.u.] | Terminal current, q-axis         |
 
 ### External Variables
 
@@ -98,10 +102,10 @@ None.
 
 #### Algebraic
 Symbol            | Units  | Description                                                      | Note
-------------------|--------|------------------------------------------------------------------|------------------------------------------------------------------------------------------
+------------------|--------|------------------------------------------------------------------|--------------------
 $V_r$             | [p.u.] | Terminal voltage, real component on network reference frame      | owned by bus object
 $V_i$             | [p.u.] | Terminal voltage, imaginary component on network reference frame | owned by bus object
-$P_\mathrm{m}$             | [p.u.] | Mechanical power from the prime mover                            | System base
+$P_\mathrm{m}$    | [p.u.] | Mechanical power from the prime mover                            | System base
 $E_{\mathrm{fd}}$ | [p.u.] | Field winding voltage from the excitation system                 | Machine base
 
 ## Model Equations
@@ -148,7 +152,8 @@ $\Delta V_q=V_q-V_r\cos\delta-V_i\sin\delta$.
 ### External Equations
 
 The machine computes the network currents directly. The coupling terms
-`IR` and `II` carry their system-base values to the bus.
+`IR` and `II` carry their system-base values to the bus. The terms `IFD` and
+`PE` are published through `ifd` and `pelec`.
 
 ```math
 \begin{aligned}
@@ -159,7 +164,11 @@ I_r^{\mathrm{bus}}
   + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} I_r \\
 I_i^{\mathrm{bus}}
   &\leftarrow I_i^{\mathrm{bus}}
-  + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} I_i
+  + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} I_i \\
+I_{\mathrm{fd}}
+  &= E'_q+X_{d1}(I_d+X_{d3}(E'_q-\psi'_d-X_{d2}I_d))+E'_q k_{\mathrm{sat}} \\
+P_\mathrm{e}
+  &= \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} (V_r I_r + V_i I_i)
 \end{aligned}
 ```
 
@@ -175,6 +184,8 @@ $I_i$             | [p.u.]    | `ii`         | Imaginary current into the bus | 
 $P_\mathrm{m}$    | [p.u.]    | `pmech`      | Mechanical power               |
 $E_{\mathrm{fd}}$ | [p.u.]    | `efd`        | Field voltage (machine base)   |
 $\omega$          | [p.u.]    | `speed`      | Machine speed deviation        | 0.0
+$I_\mathrm{fd}$   | [p.u.]    | `ifd`        | Machine field current          |
+$P_\mathrm{e}$    | [p.u.]    | `pelec`      | Electrical power output        |
 
 ### Internal Initialization
 
@@ -198,23 +209,28 @@ The remaining variables are initialized from the steady-state GENSAL equations.
 \end{aligned}
 ```
 
+### Output Initialization
+
+The machine computes its initial field current and electrical power from the
+[external equations](#external-equations).
+
 ## Monitors
 
-Monitor  | Units  | Description                                                                                                   | Note
----------|--------|---------------------------------------------------------------------------------------------------------------|------------------------------------------
+Monitor  | Units  | Description                                                                                             | Note
+---------|--------|---------------------------------------------------------------------------------------------------------|------------------------------------------
 `ir`     | [p.u.] | Terminal current, real component $\dfrac{S^\mathrm{base}}{S^\mathrm{sys}}I_r$ in the network frame      | Oriented leaving the machine; system base
 `ii`     | [p.u.] | Terminal current, imaginary component $\dfrac{S^\mathrm{base}}{S^\mathrm{sys}}I_i$ in the network frame | Oriented leaving the machine; system base
 `p`      | [p.u.] | Active power $P=\dfrac{S^\mathrm{base}}{S^\mathrm{sys}}(V_rI_r+V_iI_i)$                                 | Oriented leaving the machine; system base
 `q`      | [p.u.] | Reactive power $Q=\dfrac{S^\mathrm{base}}{S^\mathrm{sys}}(V_iI_r-V_rI_i)$                               | Oriented leaving the machine; system base
-`delta`  | [rad]  | Machine internal rotor angle $\delta$                                                                         |
-`omega`  | [p.u.] | Machine speed deviation $\omega$                                                                              | $\omega=0$ at synchronous speed
-`speed`  | [p.u.] | Per-unit machine speed                                                                                        | $1+\omega$
-`Eqp`    | [p.u.] | Quadrature-axis transient flux $E'_q$                                                                         | Machine base
-`psidp`  | [p.u.] | Direct-axis transient flux $\psi'_d$                                                                          | Machine base
-`psiqpp` | [p.u.] | Total q-axis subtransient flux $\psi''_q$                                                                     | Machine base
-`psidpp` | [p.u.] | Total d-axis subtransient flux $\psi''_d$                                                                     | Machine base
-`vd`     | [p.u.] | Machine internal voltage, d-axis $V_d$                                                                        | Machine base
-`vq`     | [p.u.] | Machine internal voltage, q-axis $V_q$                                                                        | Machine base
-`te`     | [p.u.] | Electrical torque $T_\mathrm{e}$                                                                                       | Machine base
-`id`     | [p.u.] | Terminal current, d-axis $I_d$                                                                                | Machine base
-`iq`     | [p.u.] | Terminal current, q-axis $I_q$                                                                                | Machine base
+`delta`  | [rad]  | Machine internal rotor angle $\delta$                                                                   |
+`omega`  | [p.u.] | Machine speed deviation $\omega$                                                                        | $\omega=0$ at synchronous speed
+`speed`  | [p.u.] | Per-unit machine speed                                                                                  | $1+\omega$
+`Eqp`    | [p.u.] | Quadrature-axis transient flux $E'_q$                                                                   | Machine base
+`psidp`  | [p.u.] | Direct-axis transient flux $\psi'_d$                                                                    | Machine base
+`psiqpp` | [p.u.] | Total q-axis subtransient flux $\psi''_q$                                                               | Machine base
+`psidpp` | [p.u.] | Total d-axis subtransient flux $\psi''_d$                                                               | Machine base
+`vd`     | [p.u.] | Machine internal voltage, d-axis $V_d$                                                                  | Machine base
+`vq`     | [p.u.] | Machine internal voltage, q-axis $V_q$                                                                  | Machine base
+`te`     | [p.u.] | Electrical torque $T_\mathrm{e}$                                                                        | Machine base
+`id`     | [p.u.] | Terminal current, d-axis $I_d$                                                                          | Machine base
+`iq`     | [p.u.] | Terminal current, q-axis $I_q$                                                                          | Machine base

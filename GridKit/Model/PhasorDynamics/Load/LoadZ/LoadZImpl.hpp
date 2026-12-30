@@ -40,6 +40,7 @@ namespace GridKit
       using InitialValue = typename ModelDataT::InitialValues;
       const Model::InitialValueReader initial_values(data, "LoadZ");
       in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true);
+      shed_       = initial_values.readReal(InitialValue::shed).value_or(shed_);
 
       const Model::ParameterReader reader(data, "LoadZ");
 
@@ -82,6 +83,9 @@ namespace GridKit
 
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
+
+      w_.getData()[SHED] = shed_;
+      w_.setDataUpdated();
 
       y[Y_IR]  = ir;
       y[Y_II]  = ii;
@@ -139,11 +143,13 @@ namespace GridKit
     __attribute__((always_inline)) int LoadZ<scalar_type, index_type>::evaluateCouplingResidual(
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* w,
+        const ScalarT*                  w,
         ScalarT*                        h)
     {
-      h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
-      h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
+      const ScalarT connected = ONE<RealT> - w[SHED];
+
+      h[H_IR] = connected * y[Y_IR];
+      h[H_II] = connected * y[Y_II];
       return 0;
     }
 
@@ -153,16 +159,10 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) int LoadZ<scalar_type, index_type>::evaluateInternalResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  w,
-        ScalarT*                        f)
+        const ScalarT* y,
+        const ScalarT* w,
+        ScalarT*       f)
     {
-      if (!in_service_)
-      {
-        return this->evaluateOutOfService(y, f);
-      }
-
       const ScalarT Vr = w[VR];
       const ScalarT Vi = w[VI];
       const ScalarT Ir = y[Y_IR];
@@ -177,6 +177,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::setIndices()
     {
+      this->setInputIndices(ports_);
       h_indices_.setToConst(INVALID_INDEX<IdxT>);
 
       auto* w_indices = w_indices_.getData();
@@ -195,6 +196,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void LoadZ<scalar_type, index_type>::gather()
     {
+      this->gatherInputs(ports_);
       auto* w = w_.getData();
 
       const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
@@ -212,26 +214,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::evaluateResidual()
     {
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      const auto* w  = w_.getData();
-      auto*       f  = f_.getData();
-      auto*       h  = h_.getData();
-
-      if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
-      {
-        return status;
-      }
-
-      if (const int status = evaluateCouplingResidual(y, yp, w, h); status != 0)
-      {
-        return status;
-      }
-
-      f_.setDataUpdated();
-      h_.setDataUpdated();
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>
@@ -274,21 +257,23 @@ namespace GridKit
           Variable::p,
           [this]
           {
-            const auto* y   = y_.getData();
-            const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
-            const auto& vr  = bus->Vr();
-            const auto& vi  = bus->Vi();
-            return vr * y[Y_IR] + vi * y[Y_II];
+            const auto*   y         = y_.getData();
+            const ScalarT connected = ONE<RealT> - w_.getData()[SHED];
+            const auto&   bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+            const auto&   vr        = bus->Vr();
+            const auto&   vi        = bus->Vi();
+            return connected * (vr * y[Y_IR] + vi * y[Y_II]);
           });
       monitor_->set(
           Variable::q,
           [this]
           {
-            const auto* y   = y_.getData();
-            const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
-            const auto& vr  = bus->Vr();
-            const auto& vi  = bus->Vi();
-            return vi * y[Y_IR] - vr * y[Y_II];
+            const auto*   y         = y_.getData();
+            const ScalarT connected = ONE<RealT> - w_.getData()[SHED];
+            const auto&   bus       = bus_ports_.template get<ModelDataT::Buses::bus>();
+            const auto&   vr        = bus->Vr();
+            const auto&   vi        = bus->Vi();
+            return connected * (vi * y[Y_IR] - vr * y[Y_II]);
           });
     }
 

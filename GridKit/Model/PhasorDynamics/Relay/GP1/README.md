@@ -13,6 +13,8 @@ reverse power elements.
 - The frequency elements measure the machine speed.
 - A pickup of 0 disables a voltage or frequency element.
 - If the pickup clears before the trip, the timer resets. A trip is permanent.
+- The generator is tripped through the branch that connects it: `trip` opens the
+  terminals of the [Branch](../../Branch/README.md) that it is connected to.
 
 ## Block Diagram
 
@@ -175,7 +177,7 @@ None.
 
 Symbol          | Units  | JSON    | Description                                   | Default
 ----------------|--------|---------|-----------------------------------------------|--------
-$s$             | [-]    | `trip`  | Trip command                                  |
+$s$             | [-]    | `trip`  | Trip command                                  | 0.0
 $\omega$        | [p.u.] | `speed` | Machine speed deviation                       | 0.0
 $P_\mathrm{e}$  | [p.u.] | `pelec` | Machine electrical power                      | 0.0
 $I_r$           | [p.u.] | `ir`    | Machine terminal current, real component      | 0.0

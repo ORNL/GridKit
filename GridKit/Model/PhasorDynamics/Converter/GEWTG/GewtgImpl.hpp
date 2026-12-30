@@ -225,11 +225,6 @@ namespace GridKit
           const ScalarT* w,
           ScalarT*       f)
       {
-        if (!in_service_)
-        {
-          return this->evaluateOutOfService(y, f);
-        }
-
         const ScalarT eq  = y[EQ];
         const ScalarT ip  = y[IP];
         const ScalarT vm  = y[VM];
@@ -268,14 +263,10 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline int Gewtg<scalar_type, index_type>::evaluateCouplingResidual(
-          const ScalarT* y,
-          const ScalarT*,
-          const ScalarT*,
-          ScalarT* h)
+      __attribute__((always_inline)) inline int Gewtg<scalar_type, index_type>::evaluateCouplingResidual(const ScalarT* y, ScalarT* h)
       {
-        h[H_IR] = in_service_ ? y[Y_IR] : ScalarT{0};
-        h[H_II] = in_service_ ? y[Y_II] : ScalarT{0};
+        h[H_IR] = y[Y_IR];
+        h[H_II] = y[Y_II];
         return 0;
       }
 

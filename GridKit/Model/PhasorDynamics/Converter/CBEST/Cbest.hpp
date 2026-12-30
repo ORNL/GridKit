@@ -66,6 +66,7 @@ namespace GridKit
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::w_size_;
         using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::in_service_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
         using Component<scalar_type, index_type>::w_;
@@ -107,8 +108,6 @@ namespace GridKit
         static constexpr auto H_IR = static_cast<size_t>(CbestCouplingTerms::IR);
         static constexpr auto H_II = static_cast<size_t>(CbestCouplingTerms::II);
 
-        bool in_service_{true};
-
       public:
         static constexpr const auto& manifest = CBEST_MANIFEST;
 
@@ -144,11 +143,7 @@ namespace GridKit
             const ScalarT* w,
             ScalarT*       f);
 
-        __attribute__((always_inline)) inline int evaluateCouplingResidual(
-            const ScalarT* y,
-            const ScalarT* yp,
-            const ScalarT* w,
-            ScalarT*       h);
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(const ScalarT* y, ScalarT* h);
 
       private:
         void initializeParameters(const ModelDataT& data);

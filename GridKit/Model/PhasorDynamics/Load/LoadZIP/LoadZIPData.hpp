@@ -23,6 +23,7 @@ namespace GridKit
     /// Signal inputs supported for a loadZIP
     enum class LoadZIPSignalInputs : size_t
     {
+      shed, ///< Fraction of the load disconnected
     };
 
     /// Signal outputs supported for a loadZIP
@@ -46,6 +47,7 @@ namespace GridKit
       ir,         ///< Initial real terminal current into the bus on system base; defaults to zero
       ii,         ///< Initial imaginary terminal current into the bus on system base; defaults to zero
       in_service, ///< Initial service status; defaults to true
+      shed,       ///< Fraction of the load disconnected; defaults to zero
     };
 
     /**
@@ -86,7 +88,9 @@ namespace GridKit
         .buses          = {{
             {LoadZIPBuses::bus, "Terminal bus"},
         }},
-        .inputs         = {},
+        .inputs         = {{
+            {LoadZIPSignalInputs::shed, "Fraction of the load disconnected"},
+        }},
         .outputs        = {},
         .monitors       = {{
             {LoadZIPMonitorableVariables::ir, "p.u.", "Terminal current, real component"},
@@ -99,6 +103,7 @@ namespace GridKit
             {LoadZIPInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
             {LoadZIPInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
             {LoadZIPInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+            {LoadZIPInitialValues::shed, "-", "Fraction of the load disconnected, defaults to zero"},
         }},
     };
 

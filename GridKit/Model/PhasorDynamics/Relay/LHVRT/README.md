@@ -11,6 +11,8 @@ the level.
 - A positive level picks up above $V_\mathrm{ref} + \Delta V_k$, a negative one
   below it. A level of 0 disables the stage.
 - If the pickup clears before the trip, the timer resets. A trip is permanent.
+- The generator is tripped through the branch that connects it: `trip` opens the
+  terminals of the [Branch](../../Branch/README.md) that it is connected to.
 
 ## Model Parameters
 
@@ -83,9 +85,9 @@ Name   | Port   | Init  | Description
 #### Differential
 
 Symbol | Units | Description        | Note
--------|-------|--------------------|----------------------
+-------|-------|--------------------|-------------------------
 $x_k$  | [-]   | Normalized timer k | k = 1, ..., 10
-$s$    | [-]   | Trip command       | Before the alarm code
+$s$    | [-]   | Trip command       | Published through `trip`
 
 #### Algebraic
 
@@ -124,7 +126,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`latch`](../..
 ```math
 \begin{aligned}
   0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 1) \quad k = 1, \dots, 10 \\
-  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, a, 0)
+  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, s_A a, 0)
 \end{aligned}
 ```
 
@@ -134,17 +136,15 @@ None.
 
 ### External Equations
 
-```math
-s_\mathrm{trip} = s_A s
-```
+None.
 
 ## Initialization
 
 ### Initial Values
 
-Symbol            | Units | JSON   | Description  | Default
-------------------|-------|--------|--------------|--------
-$s_\mathrm{trip}$ | [-]   | `trip` | Trip command |
+Symbol | Units | JSON   | Description  | Default
+-------|-------|--------|--------------|--------
+$s$    | [-]   | `trip` | Trip command | 0.0
 
 ### Input Initialization
 
@@ -160,8 +160,7 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  x_k &\leftarrow 0 \\
-  s &\leftarrow s_\mathrm{trip}
+  x_k &\leftarrow 0
 \end{aligned}
 ```
 
@@ -169,7 +168,7 @@ All internal derivatives initialize to zero.
 
 Monitor       | Units  | Description                        | Note
 --------------|--------|------------------------------------|-----------------------
-`trip`        | [-]    | Trip command                       | $s_\mathrm{trip}$
-`alarm`       | [-]    | Trip command before the alarm code | $s$
+`trip`        | [-]    | Trip command                       | $s$
+`alarm`       | [-]    | Trip command before the alarm code | $a$
 `vt`          | [p.u.] | Terminal voltage                   | $\sqrt{V_r^2 + V_i^2}$
 `x1` to `x10` | [-]    | Normalized timer k                 | $x_k$

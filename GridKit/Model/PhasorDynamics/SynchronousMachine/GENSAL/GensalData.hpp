@@ -48,6 +48,10 @@ namespace GridKit
     enum class GensalSignalOutputs : size_t
     {
       speed, ///< \f$\omega\f$ Unique ID of the signal receiving speed deviation
+      ifd,   ///< Unique ID of the signal receiving field current
+      pelec, ///< Unique ID of the signal receiving electrical power
+      ir,    ///< Unique ID of the signal receiving the real terminal current
+      ii,    ///< Unique ID of the signal receiving the imaginary terminal current
     };
 
     /// Variables able to be monitored for a Gensal generator model
@@ -80,6 +84,8 @@ namespace GridKit
       pmech,      ///< \f$P_m\f$ Mechanical power on system base
       efd,        ///< \f$E_{fd}\f$ Field voltage
       speed,      ///< \f$\omega\f$ Machine speed deviation
+      ifd,        ///< Machine field current
+      pelec,      ///< Electrical power output
     };
 
     /**
@@ -138,6 +144,10 @@ namespace GridKit
         }},
         .outputs        = {{
             {GensalSignalOutputs::speed, "Machine speed-deviation output"},
+            {GensalSignalOutputs::ifd, "Machine field current"},
+            {GensalSignalOutputs::pelec, "Electrical power output, system base"},
+            {GensalSignalOutputs::ir, "Terminal-current real component, system base"},
+            {GensalSignalOutputs::ii, "Terminal-current imaginary component, system base"},
         }},
         .monitors       = {{
             {GensalMonitorableVariables::ir, "p.u.", "Terminal current, real component, system base"},
@@ -164,6 +174,8 @@ namespace GridKit
             {GensalInitialValues::pmech, "p.u.", "Mechanical power on system base"},
             {GensalInitialValues::efd, "p.u.", "Field voltage"},
             {GensalInitialValues::speed, "p.u.", "Machine speed deviation"},
+            {GensalInitialValues::ifd, "p.u.", "Machine field current"},
+            {GensalInitialValues::pelec, "p.u.", "Electrical power output, system base"},
         }},
     };
 

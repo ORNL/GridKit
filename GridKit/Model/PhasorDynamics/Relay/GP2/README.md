@@ -11,6 +11,8 @@ alarm-only option.
 - The frequency elements measure the machine speed.
 - A pickup of 0 disables a voltage or frequency element.
 - If the pickup clears before the trip, the timer resets. A trip is permanent.
+- The generator is tripped through the branch that connects it: `trip` opens the
+  terminals of the [Branch](../../Branch/README.md) that it is connected to.
 
 ## Block Diagram
 
@@ -104,7 +106,7 @@ Name    | Port   | Init  | Description
 Symbol | Units | Description        | Note
 -------|-------|--------------------|----------------------------------
 $x_k$  | [-]   | Normalized timer k | k = uv, ov, foc, of, uf, soc, mtr
-$s$    | [-]   | Trip command       | Before the trip flag
+$s$    | [-]   | Trip command       | Published through `trip`
 
 #### Algebraic
 
@@ -158,7 +160,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`latch`](../..
 ```math
 \begin{aligned}
   0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 1) \quad k \in K \\
-  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, a, 0)
+  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, s_A a, 0)
 \end{aligned}
 ```
 
@@ -168,22 +170,20 @@ None.
 
 ### External Equations
 
-```math
-s_\mathrm{trip} = s_A s
-```
+None.
 
 ## Initialization
 
 ### Initial Values
 
-Symbol            | Units  | JSON    | Description                                   | Default
-------------------|--------|---------|-----------------------------------------------|--------
-$s_\mathrm{trip}$ | [-]    | `trip`  | Trip command                                  |
-$\omega$          | [p.u.] | `speed` | Machine speed deviation                       | 0.0
-$P_\mathrm{e}$    | [p.u.] | `pelec` | Machine electrical power                      | 0.0
-$I_r$             | [p.u.] | `ir`    | Machine terminal current, real component      | 0.0
-$I_i$             | [p.u.] | `ii`    | Machine terminal current, imaginary component | 0.0
-$I_\mathrm{fd}$   | [p.u.] | `ifd`   | Machine field current                         | 0.0
+Symbol          | Units  | JSON    | Description                                   | Default
+----------------|--------|---------|-----------------------------------------------|--------
+$s$             | [-]    | `trip`  | Trip command                                  | 0.0
+$\omega$        | [p.u.] | `speed` | Machine speed deviation                       | 0.0
+$P_\mathrm{e}$  | [p.u.] | `pelec` | Machine electrical power                      | 0.0
+$I_r$           | [p.u.] | `ir`    | Machine terminal current, real component      | 0.0
+$I_i$           | [p.u.] | `ii`    | Machine terminal current, imaginary component | 0.0
+$I_\mathrm{fd}$ | [p.u.] | `ifd`   | Machine field current                         | 0.0
 
 ### Input Initialization
 
@@ -199,17 +199,16 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  x_k &\leftarrow 0 \\
-  s &\leftarrow s_\mathrm{trip}
+  x_k &\leftarrow 0
 \end{aligned}
 ```
 
 ## Monitors
 
 Monitor | Units | Description                         | Note
---------|-------|-------------------------------------|------------------
-`trip`  | [-]   | Trip command                        | $s_\mathrm{trip}$
-`alarm` | [-]   | Trip command before the trip flag   | $s$
+--------|-------|-------------------------------------|-----------------
+`trip`  | [-]   | Trip command                        | $s$
+`alarm` | [-]   | Trip command before the trip flag   | $a$
 `xuv`   | [-]   | Normalized undervoltage timer       | $x_\mathrm{uv}$
 `xov`   | [-]   | Normalized overvoltage timer        | $x_\mathrm{ov}$
 `xfoc`  | [-]   | Normalized field overcurrent timer  | $x_\mathrm{foc}$

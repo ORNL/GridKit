@@ -78,22 +78,16 @@ namespace GridKit
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::w_size_;
         using Component<scalar_type, index_type>::h_size_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::alpha_;
+        using Component<scalar_type, index_type>::in_service_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
         using Component<scalar_type, index_type>::w_;
-        using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::h_;
         using Component<scalar_type, index_type>::abs_tol_;
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::y_indices_;
         using Component<scalar_type, index_type>::w_indices_;
-        using Component<scalar_type, index_type>::f_indices_;
         using Component<scalar_type, index_type>::h_indices_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
 
       private:
         using ScalarT             = scalar_type;
@@ -164,8 +158,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y, const ScalarT* yp, const ScalarT* w, ScalarT* f);
 
-        __attribute__((always_inline)) inline int evaluateCouplingResidual(
-            const ScalarT* y, const ScalarT* yp, const ScalarT* w, ScalarT* h);
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(const ScalarT* y, ScalarT* h);
 
       private:
         void initializeParameters(const ModelDataT& data);
@@ -274,7 +267,6 @@ namespace GridKit
         /// Device operating point on system base.
         RealT ipcmd_{0};
         RealT iqcmd_{0};
-        bool  in_service_{true};
       };
     } // namespace Converter
   } // namespace PhasorDynamics

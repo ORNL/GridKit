@@ -47,8 +47,10 @@ namespace GridKit
 
     enum class GensalCouplingTerms : size_t
     {
-      IR,
-      II,
+      IR,  ///< \f$I_r\f$ terminal current, real component (system base)
+      II,  ///< \f$I_i\f$ terminal current, imaginary component (system base)
+      IFD, ///< \f$I_{fd}\f$ field current
+      PE,  ///< \f$P_e\f$ terminal electrical power (system base)
     };
 
     template <typename scalar_type, typename index_type>
@@ -58,23 +60,16 @@ namespace GridKit
       using Component<scalar_type, index_type>::size_;
       using Component<scalar_type, index_type>::w_size_;
       using Component<scalar_type, index_type>::h_size_;
-      using Component<scalar_type, index_type>::nnz_;
-      using Component<scalar_type, index_type>::time_;
-      using Component<scalar_type, index_type>::alpha_;
+      using Component<scalar_type, index_type>::in_service_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::w_;
-      using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::h_;
       using Component<scalar_type, index_type>::abs_tol_;
       using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::y_indices_;
       using Component<scalar_type, index_type>::w_indices_;
-      using Component<scalar_type, index_type>::f_indices_;
       using Component<scalar_type, index_type>::h_indices_;
-      using Component<scalar_type, index_type>::J_rows_buffer_;
-      using Component<scalar_type, index_type>::J_cols_buffer_;
-      using Component<scalar_type, index_type>::J_vals_buffer_;
       using Component<scalar_type, index_type>::freq_system_base_;
 
     private:
@@ -105,8 +100,10 @@ namespace GridKit
       static constexpr auto PM  = static_cast<size_t>(GensalExternalVariables::PM);
       static constexpr auto EFD = static_cast<size_t>(GensalExternalVariables::EFD);
 
-      static constexpr auto IR = static_cast<size_t>(GensalCouplingTerms::IR);
-      static constexpr auto II = static_cast<size_t>(GensalCouplingTerms::II);
+      static constexpr auto IR  = static_cast<size_t>(GensalCouplingTerms::IR);
+      static constexpr auto II  = static_cast<size_t>(GensalCouplingTerms::II);
+      static constexpr auto IFD = static_cast<size_t>(GensalCouplingTerms::IFD);
+      static constexpr auto PE  = static_cast<size_t>(GensalCouplingTerms::PE);
 
     public:
       static constexpr const auto& manifest = GENSAL_MANIFEST;
@@ -152,6 +149,10 @@ namespace GridKit
       /// Associate variable getter functions with enum values
       void initializeMonitor();
       void setDerivedParams();
+
+      /// Field current from the direct axis flux linkages.
+      __attribute__((always_inline)) inline ScalarT fieldCurrent(
+          ScalarT Eqp, ScalarT psidp, ScalarT saturation, ScalarT id) const;
 
     public:
       __attribute__((always_inline)) inline int evaluateInternalResidual(
@@ -206,7 +207,6 @@ namespace GridKit
       RealT pmech_{0.0};
       RealT efd_{0.0};
       RealT speed_{ZERO<RealT>};
-      bool  in_service_{true};
     };
 
   } // namespace PhasorDynamics

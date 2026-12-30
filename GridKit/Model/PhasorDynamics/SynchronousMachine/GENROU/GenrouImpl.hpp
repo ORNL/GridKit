@@ -173,6 +173,26 @@ namespace GridKit
         port.link(&y[OMEGA], &y_indices[OMEGA]);
       }
 
+      auto* h         = h_.getData();
+      auto* h_indices = h_indices_.getData();
+
+      if (auto port = ports_.out.template get<GenrouSignalOutputs::ifd>())
+      {
+        port.link(&h[IFD], &h_indices[IFD]);
+      }
+      if (auto port = ports_.out.template get<GenrouSignalOutputs::pelec>())
+      {
+        port.link(&h[PE], &h_indices[PE]);
+      }
+      if (auto port = ports_.out.template get<GenrouSignalOutputs::ir>())
+      {
+        port.link(&h[IR], &h_indices[IR]);
+      }
+      if (auto port = ports_.out.template get<GenrouSignalOutputs::ii>())
+      {
+        port.link(&h[II], &h_indices[II]);
+      }
+
       return 0;
     }
 
@@ -266,6 +286,8 @@ namespace GridKit
       y[IQ]          = iq;
       h[IR]          = ir_;
       h[II]          = ii_;
+      h[IFD]         = fieldCurrent(Eqp, psidp, psidpp * ksat, id);
+      h[PE]          = vr * ir_ + vi * ii_;
 
       for (IdxT i = 0; i < size_; ++i)
       {
@@ -332,11 +354,6 @@ namespace GridKit
         const ScalarT* w,
         ScalarT*       f)
     {
-      if (!in_service_)
-      {
-        return this->evaluateOutOfService(y, f);
-      }
-
       /* Read variables */
       ScalarT delta  = y[DELTA];
       ScalarT omega  = y[OMEGA];
@@ -373,7 +390,7 @@ namespace GridKit
       /* 6 Genrou differential equations */
       f[DELTA] = delta_dot - omega * (TWO<RealT> * pi * freq_system_base_);
       f[OMEGA] = omega_dot - (ONE<RealT> / (TWO<RealT> * H_)) * ((pmech - D_ * omega) / (ONE<RealT> + omega) - telec);
-      f[EPQ]   = Eqp_dot - (ONE<RealT> / Tdop_) * (efd - (Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat));
+      f[EPQ]   = Eqp_dot - (ONE<RealT> / Tdop_) * (efd - fieldCurrent(Eqp, psidp, psidpp * ksat, id));
       f[PSIPD] = psidp_dot - (ONE<RealT> / Tdopp_) * (Eqp - psidp - Xd2_ * id);
       f[PSIPQ] = psiqp_dot - (ONE<RealT> / Tqopp_) * (Edp - psiqp + Xq2_ * iq);
       f[EPD]   = Edp_dot - (ONE<RealT> / Tqop_) * (-Edp + Xqd_ * psiqpp * ksat + Xq1_ * (iq - Xq3_ * (Edp + iq * Xq2_ - psiqp)));
@@ -396,6 +413,22 @@ namespace GridKit
     }
 
     /**
+     * @brief Field current from the direct axis flux linkages
+     *
+     * @param[in] Eqp Quadrature axis transient voltage.
+     * @param[in] psidp Direct axis transient flux.
+     * @param[in] saturation Saturation part of the field current.
+     * @param[in] id Direct axis terminal current.
+     * @return Field current, equal to the field voltage at rest.
+     */
+    template <typename scalar_type, typename index_type>
+    __attribute__((always_inline)) inline scalar_type Genrou<scalar_type, index_type>::fieldCurrent(
+        ScalarT Eqp, ScalarT psidp, ScalarT saturation, ScalarT id) const
+    {
+      return Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + saturation;
+    }
+
+    /**
      * @brief Coupling residual
      *
      */
@@ -406,13 +439,6 @@ namespace GridKit
         const ScalarT*                  w,
         ScalarT*                        h)
     {
-      if (!in_service_)
-      {
-        h[IR] = ScalarT{0};
-        h[II] = ScalarT{0};
-        return 0;
-      }
-
       const ScalarT delta = y[DELTA];
       const ScalarT vr    = w[VR];
       const ScalarT vi    = w[VI];
@@ -422,8 +448,13 @@ namespace GridKit
       const ScalarT dv_r = vd * std::sin(delta) + vq * std::cos(delta) - vr;
       const ScalarT dv_i = -vd * std::cos(delta) + vq * std::sin(delta) - vi;
 
-      h[IR] = this->toSystemBase(G_ * dv_r - B_ * dv_i);
-      h[II] = this->toSystemBase(B_ * dv_r + G_ * dv_i);
+      const ScalarT ir = this->toSystemBase(G_ * dv_r - B_ * dv_i);
+      const ScalarT ii = this->toSystemBase(B_ * dv_r + G_ * dv_i);
+
+      h[IR]  = ir;
+      h[II]  = ii;
+      h[IFD] = fieldCurrent(y[EPQ], y[PSIPD], y[PSIPPD] * y[KSAT], y[ID]);
+      h[PE]  = vr * ir + vi * ii;
 
       return 0;
     }
@@ -436,14 +467,12 @@ namespace GridKit
     int Genrou<scalar_type, index_type>::setIndices()
     {
       w_indices_.setToConst(INVALID_INDEX<IdxT>);
-      h_indices_.setToConst(INVALID_INDEX<IdxT>);
 
       auto* w_indices = w_indices_.getData();
-      auto* h_indices = h_indices_.getData();
 
       const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
       bus.setVoltageIndices(&w_indices[VR]);
-      bus.setCurrentIndices(&h_indices[IR], &h_.getData()[IR]);
+      this->setPublishedCurrentIndices(bus, IR, ports_.out[GenrouSignalOutputs::ir], ports_.out[GenrouSignalOutputs::ii]);
 
       if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {
@@ -493,26 +522,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::evaluateResidual()
     {
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      const auto* w  = w_.getData();
-      auto*       f  = f_.getData();
-      auto*       h  = h_.getData();
-
-      if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
-      {
-        return status;
-      }
-
-      if (const int status = evaluateCouplingResidual(y, yp, w, h); status != 0)
-      {
-        return status;
-      }
-
-      f_.setDataUpdated();
-      h_.setDataUpdated();
-
-      return 0;
+      return this->evaluateResiduals(*this);
     }
 
     template <typename scalar_type, typename index_type>

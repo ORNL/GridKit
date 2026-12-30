@@ -108,10 +108,9 @@ $g$              | [p.u.]   | Gate position                   | State 7 in Fig. 
 
 #### Algebraic
 
-Symbol          | Units  | Description      | Note
-----------------|--------|------------------|---------------------------------------
-$P_\mathrm{GV}$ | [p.u.] | Gate-curve power | Component base
-$P_\mathrm{m}$  | [p.u.] | Mechanical power | System base; published through `pmech`
+Symbol         | Units  | Description      | Note
+---------------|--------|------------------|---------------------------------------
+$P_\mathrm{m}$ | [p.u.] | Mechanical power | System base; published through `pmech`
 
 ### External Variables
 
@@ -135,7 +134,8 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 ```math
 \begin{aligned}
   \omega_\mathrm{db} &= \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
-  e &= x_\mathrm{reg} - \omega_\mathrm{db}
+  e &= x_\mathrm{reg} - \omega_\mathrm{db} \\
+  P_\mathrm{GV} &= N_\mathrm{GV}(g)
 \end{aligned}
 ```
 
@@ -159,8 +159,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 ```math
 \begin{aligned}
-  0 &= -P_\mathrm{GV} + N_\mathrm{GV}(g) \\
-  0 &= -k_\mathrm{base} P_\mathrm{m} + \text{clamp}\left(\text{leadlag}\left(P_\mathrm{GV}, x_T; -T_W, \tfrac{1}{2}T_W\right);\, P^{\min}, P^{\max}\right) - D\omega_\mathrm{db}
+  0 &= -k_\mathrm{base} P_\mathrm{m} + \text{clamp}\left(\text{leadlag}\left(P_\mathrm{GV}, x_T;\, -T_W, \tfrac{1}{2}T_W\right);\, P^{\min}, P^{\max}\right) - D\omega_\mathrm{db}
 \end{aligned}
 ```
 
@@ -187,14 +186,11 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
-  P_\mathrm{GV} &\leftarrow N_\mathrm{GV}(g) \\
   x_T &\leftarrow P_\mathrm{GV} \\
   v &\leftarrow 0 \\
   x_2 &\leftarrow 0 \\
   x_I &\leftarrow 0 \\
   x_\mathrm{reg} &\leftarrow R_\mathrm{reg}k_\mathrm{base}(P_\mathrm{e} - P^\mathrm{ref} + P^\mathrm{aux}) \\
-  e &\leftarrow x_\mathrm{reg} - \omega_\mathrm{db} \\
   x_1 &\leftarrow e
 \end{aligned}
 ```

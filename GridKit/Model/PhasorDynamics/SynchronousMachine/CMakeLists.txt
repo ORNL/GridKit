@@ -4,6 +4,7 @@
 #    - Slaven Peles <peless@ornl.gov>
 # ]]
 
+add_subdirectory(GENCC)
 add_subdirectory(GenClassical)
 add_subdirectory(GENPWFluxDecay)
 add_subdirectory(GENPWTwoAxis)

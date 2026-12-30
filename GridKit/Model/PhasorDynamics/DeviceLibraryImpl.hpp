@@ -28,6 +28,8 @@ namespace GridKit::PhasorDynamics
   template <typename, typename>
   class Cmpldw;
   template <typename, typename>
+  class Cmpldwg;
+  template <typename, typename>
   class Cmpldwnf;
   template <typename, typename>
   class ConstantSignalSource;
@@ -37,6 +39,8 @@ namespace GridKit::PhasorDynamics
   class Extl;
   template <typename, typename>
   class FunctionSignalSource;
+  template <typename, typename>
+  class Gencc;
   template <typename, typename>
   class GenClassical;
   template <typename, typename>
@@ -98,12 +102,16 @@ namespace GridKit::PhasorDynamics
   template <typename, typename>
   class Perc2;
   template <typename, typename>
+  class Scmov;
+  template <typename, typename>
   class Wscc;
 
   namespace Controller
   {
     template <typename, typename>
     class Basoel2;
+    template <typename, typename>
+    class Ccomp4;
     template <typename, typename>
     class Ewtgfc;
     template <typename, typename>
@@ -163,6 +171,8 @@ namespace GridKit::PhasorDynamics
     template <typename, typename>
     class Repcd;
     template <typename, typename>
+    class Repce;
+    template <typename, typename>
     class Repcgfmc1;
     template <typename, typename>
     class Scl1c;
@@ -181,6 +191,8 @@ namespace GridKit::PhasorDynamics
     template <typename, typename>
     class Wt12a1;
     template <typename, typename>
+    class Wt1pb;
+    template <typename, typename>
     class Wt2e;
     template <typename, typename>
     class Wt2e1;
@@ -197,6 +209,8 @@ namespace GridKit::PhasorDynamics
     template <typename, typename>
     class Wtgara;
     template <typename, typename>
+    class Wtgibffra;
+    template <typename, typename>
     class Wtgpta;
     template <typename, typename>
     class Wtgptb;
@@ -209,9 +223,15 @@ namespace GridKit::PhasorDynamics
   namespace Converter
   {
     template <typename, typename>
+    class Aspsh;
+    template <typename, typename>
     class Cbest;
     template <typename, typename>
+    class Cdc6;
+    template <typename, typename>
     class Chsvct;
+    template <typename, typename>
+    class Chvdc2;
     template <typename, typename>
     class Cimtr1;
     template <typename, typename>
@@ -231,11 +251,17 @@ namespace GridKit::PhasorDynamics
     template <typename, typename>
     class Dgpv;
     template <typename, typename>
+    class Epcdc;
+    template <typename, typename>
     class Genind;
     template <typename, typename>
     class Genwri;
     template <typename, typename>
     class Gewtg;
+    template <typename, typename>
+    class Msc1;
+    template <typename, typename>
+    class Msr1;
     template <typename, typename>
     class Pv1g;
     template <typename, typename>
@@ -259,11 +285,19 @@ namespace GridKit::PhasorDynamics
     template <typename, typename>
     class Svsmo1;
     template <typename, typename>
+    class Svsmo2;
+    template <typename, typename>
     class Svsmo3;
+    template <typename, typename>
+    class Svsmo4;
     template <typename, typename>
     class Vhvdc1;
     template <typename, typename>
     class Vhvdc2;
+    template <typename, typename>
+    class Vhvdc3;
+    template <typename, typename>
+    class Vhvdca1;
     template <typename, typename>
     class Vscdct;
     template <typename, typename>
@@ -605,6 +639,8 @@ namespace GridKit::PhasorDynamics
     template <typename, typename>
     class Ieeeg3;
     template <typename, typename>
+    class Ieeeg3d;
+    template <typename, typename>
     class Ieeeg3ge;
     template <typename, typename>
     class Ieesgo;
@@ -615,6 +651,8 @@ namespace GridKit::PhasorDynamics
     template <typename, typename>
     class Pidgov;
     template <typename, typename>
+    class Pidgovd;
+    template <typename, typename>
     class Tgov1;
     template <typename, typename>
     class Tgov1d;
@@ -624,6 +662,8 @@ namespace GridKit::PhasorDynamics
     class Tgov3;
     template <typename, typename>
     class Tgov5;
+    template <typename, typename>
+    class Tpsh;
     template <typename, typename>
     class Turczt;
     template <typename, typename>
@@ -647,6 +687,8 @@ namespace GridKit::PhasorDynamics
     template <typename, typename>
     class Wpidhy;
     template <typename, typename>
+    class Wpidhyd;
+    template <typename, typename>
     class Wshydd;
     template <typename, typename>
     class Wshygp;
@@ -669,6 +711,42 @@ namespace GridKit::PhasorDynamics
     template <typename, typename>
     class Wtgtb;
   } // namespace Governor
+
+  namespace Measurement
+  {
+    template <typename, typename>
+    class FrequencySensor;
+  } // namespace Measurement
+
+  namespace Relay
+  {
+    template <typename, typename>
+    class Distrelay;
+    template <typename, typename>
+    class Gp1;
+    template <typename, typename>
+    class Gp2;
+    template <typename, typename>
+    class Gp3;
+    template <typename, typename>
+    class Lhfrt;
+    template <typename, typename>
+    class Lhvrt;
+    template <typename, typename>
+    class Locti;
+    template <typename, typename>
+    class Lsdt1;
+    template <typename, typename>
+    class Lsdt2;
+    template <typename, typename>
+    class Lsdt9;
+    template <typename, typename>
+    class Ooslen;
+    template <typename, typename>
+    class Tiocrs;
+    template <typename, typename>
+    class Tlin1;
+  } // namespace Relay
 
   namespace Stabilizer
   {
@@ -733,8 +811,11 @@ namespace GridKit::PhasorDynamics
   {
     static const DeviceEntry<ScalarT, IdxT> entries[] = {
         deviceEntry<Converter::Regca, ScalarT, IdxT>(),
+        deviceEntry<Converter::Aspsh, ScalarT, IdxT>(),
         deviceEntry<Converter::Cbest, ScalarT, IdxT>(),
+        deviceEntry<Converter::Cdc6, ScalarT, IdxT>(),
         deviceEntry<Converter::Chsvct, ScalarT, IdxT>(),
+        deviceEntry<Converter::Chvdc2, ScalarT, IdxT>(),
         deviceEntry<Converter::Cimtr1, ScalarT, IdxT>(),
         deviceEntry<Converter::Cimtr3, ScalarT, IdxT>(),
         deviceEntry<Converter::Cstatt, ScalarT, IdxT>(),
@@ -744,9 +825,12 @@ namespace GridKit::PhasorDynamics
         deviceEntry<Converter::Csvgn6, ScalarT, IdxT>(),
         deviceEntry<Converter::Dera, ScalarT, IdxT>(),
         deviceEntry<Converter::Dgpv, ScalarT, IdxT>(),
+        deviceEntry<Converter::Epcdc, ScalarT, IdxT>(),
         deviceEntry<Converter::Genind, ScalarT, IdxT>(),
         deviceEntry<Converter::Genwri, ScalarT, IdxT>(),
         deviceEntry<Converter::Gewtg, ScalarT, IdxT>(),
+        deviceEntry<Converter::Msc1, ScalarT, IdxT>(),
+        deviceEntry<Converter::Msr1, ScalarT, IdxT>(),
         deviceEntry<Converter::Pv1g, ScalarT, IdxT>(),
         deviceEntry<Converter::Pvd1, ScalarT, IdxT>(),
         deviceEntry<Converter::Regcb, ScalarT, IdxT>(),
@@ -757,9 +841,13 @@ namespace GridKit::PhasorDynamics
         deviceEntry<Converter::Stcon, ScalarT, IdxT>(),
         deviceEntry<Converter::Svcwsc, ScalarT, IdxT>(),
         deviceEntry<Converter::Svsmo1, ScalarT, IdxT>(),
+        deviceEntry<Converter::Svsmo2, ScalarT, IdxT>(),
         deviceEntry<Converter::Svsmo3, ScalarT, IdxT>(),
+        deviceEntry<Converter::Svsmo4, ScalarT, IdxT>(),
         deviceEntry<Converter::Vhvdc1, ScalarT, IdxT>(),
         deviceEntry<Converter::Vhvdc2, ScalarT, IdxT>(),
+        deviceEntry<Converter::Vhvdc3, ScalarT, IdxT>(),
+        deviceEntry<Converter::Vhvdca1, ScalarT, IdxT>(),
         deviceEntry<Converter::Vscdct, ScalarT, IdxT>(),
         deviceEntry<Converter::Vwscc, ScalarT, IdxT>(),
         deviceEntry<Converter::Wt1g, ScalarT, IdxT>(),
@@ -772,6 +860,7 @@ namespace GridKit::PhasorDynamics
         deviceEntry<Converter::Wt4g, ScalarT, IdxT>(),
         deviceEntry<Converter::Wt4g1, ScalarT, IdxT>(),
         deviceEntry<Branch, ScalarT, IdxT>(),
+        deviceEntry<Scmov, ScalarT, IdxT>(),
         deviceEntry<LoadZ, ScalarT, IdxT>(),
         deviceEntry<LoadZIP, ScalarT, IdxT>(),
         deviceEntry<Bpainductionmotori, ScalarT, IdxT>(),
@@ -784,6 +873,7 @@ namespace GridKit::PhasorDynamics
         deviceEntry<Cimw, ScalarT, IdxT>(),
         deviceEntry<Cmld, ScalarT, IdxT>(),
         deviceEntry<Cmpldw, ScalarT, IdxT>(),
+        deviceEntry<Cmpldwg, ScalarT, IdxT>(),
         deviceEntry<Cmpldwnf, ScalarT, IdxT>(),
         deviceEntry<Dlight, ScalarT, IdxT>(),
         deviceEntry<Extl, ScalarT, IdxT>(),
@@ -807,6 +897,7 @@ namespace GridKit::PhasorDynamics
         deviceEntry<Genrou, ScalarT, IdxT>(),
         deviceEntry<Gensal, ScalarT, IdxT>(),
         deviceEntry<GenClassical, ScalarT, IdxT>(),
+        deviceEntry<Gencc, ScalarT, IdxT>(),
         deviceEntry<GenPwFluxDecay, ScalarT, IdxT>(),
         deviceEntry<GenPwTwoAxis, ScalarT, IdxT>(),
         deviceEntry<Genqec, ScalarT, IdxT>(),
@@ -816,8 +907,12 @@ namespace GridKit::PhasorDynamics
         deviceEntry<Gentpf, ScalarT, IdxT>(),
         deviceEntry<Gentpj, ScalarT, IdxT>(),
         deviceEntry<Gentra, ScalarT, IdxT>(),
+        deviceEntry<Controller::Ccomp4, ScalarT, IdxT>(),
         deviceEntry<Controller::Reecb, ScalarT, IdxT>(),
+        deviceEntry<Controller::Repce, ScalarT, IdxT>(),
+        deviceEntry<Controller::Wt1pb, ScalarT, IdxT>(),
         deviceEntry<Controller::Wtgara, ScalarT, IdxT>(),
+        deviceEntry<Controller::Wtgibffra, ScalarT, IdxT>(),
         deviceEntry<Controller::Wtgtrqa, ScalarT, IdxT>(),
         deviceEntry<Controller::Wtgpta, ScalarT, IdxT>(),
         deviceEntry<Controller::Wtgptb, ScalarT, IdxT>(),
@@ -866,9 +961,13 @@ namespace GridKit::PhasorDynamics
         deviceEntry<Controller::Repcgfmc1, ScalarT, IdxT>(),
         deviceEntry<Controller::Var1, ScalarT, IdxT>(),
         deviceEntry<Controller::Var2, ScalarT, IdxT>(),
+        deviceEntry<Governor::Ieeeg3d, ScalarT, IdxT>(),
+        deviceEntry<Governor::Pidgovd, ScalarT, IdxT>(),
         deviceEntry<Governor::Tgov1, ScalarT, IdxT>(),
         deviceEntry<Governor::GastPti, ScalarT, IdxT>(),
         deviceEntry<Governor::Hygov, ScalarT, IdxT>(),
+        deviceEntry<Governor::Tpsh, ScalarT, IdxT>(),
+        deviceEntry<Governor::Wpidhyd, ScalarT, IdxT>(),
         deviceEntry<Governor::Wtdta1, ScalarT, IdxT>(),
         deviceEntry<Governor::Wtgta, ScalarT, IdxT>(),
         deviceEntry<Governor::Wtgtb, ScalarT, IdxT>(),
@@ -1081,6 +1180,20 @@ namespace GridKit::PhasorDynamics
         deviceEntry<Exciter::Texs, ScalarT, IdxT>(),
         deviceEntry<Exciter::Urst5t, ScalarT, IdxT>(),
         deviceEntry<Controller::Repca, ScalarT, IdxT>(),
+        deviceEntry<Measurement::FrequencySensor, ScalarT, IdxT>(),
+        deviceEntry<Relay::Distrelay, ScalarT, IdxT>(),
+        deviceEntry<Relay::Gp1, ScalarT, IdxT>(),
+        deviceEntry<Relay::Gp2, ScalarT, IdxT>(),
+        deviceEntry<Relay::Gp3, ScalarT, IdxT>(),
+        deviceEntry<Relay::Lhfrt, ScalarT, IdxT>(),
+        deviceEntry<Relay::Lhvrt, ScalarT, IdxT>(),
+        deviceEntry<Relay::Locti, ScalarT, IdxT>(),
+        deviceEntry<Relay::Lsdt1, ScalarT, IdxT>(),
+        deviceEntry<Relay::Lsdt2, ScalarT, IdxT>(),
+        deviceEntry<Relay::Lsdt9, ScalarT, IdxT>(),
+        deviceEntry<Relay::Ooslen, ScalarT, IdxT>(),
+        deviceEntry<Relay::Tiocrs, ScalarT, IdxT>(),
+        deviceEntry<Relay::Tlin1, ScalarT, IdxT>(),
         deviceEntry<ConstantSignalSource, ScalarT, IdxT>(),
         deviceEntry<FunctionSignalSource, ScalarT, IdxT>(),
     };

@@ -381,13 +381,11 @@ $P_{\mathrm{o},6}$             | [p.u.] | Active-power command of device 6      
 
 #### Algebraic
 
-Symbol               | Units  | Description                  | Note
----------------------|--------|------------------------------|---------------------------------------------------
-$Q_{QV}^\mathrm{PI}$ | [p.u.] | Voltage PI output            | Component base
-$Q^\mathrm{PI}$      | [p.u.] | Reactive-loop control output | Component base; voltage with $s_\mathrm{volt} = 1$
-$P^\mathrm{PI}$      | [p.u.] | Active-loop control output   | Component base
-$Q^\mathrm{ext}$     | [p.u.] | Plant reactive-power command | System base; voltage with $s_\mathrm{volt} = 1$
-$P^\mathrm{ext}$     | [p.u.] | Plant active-power command   | System base
+Symbol             | Units  | Description                | Note
+-------------------|--------|----------------------------|--------------------------------------------------
+$P_\Sigma$         | [p.u.] | Active-power setpoint      | Component base
+$Q^\mathrm{set}$   | [p.u.] | Reactive-power setpoint    | Component base
+$e_Q^\mathrm{lim}$ | [p.u.] | Error of the reactive loop | Component base; voltage with $M_\mathrm{ref} = 1$
 
 ### External Variables
 
@@ -429,7 +427,7 @@ $P_{\mathrm{ref},6}$            | [p.u.] | Active-command reference of device 6 
 
 ## Model Equations
 
-Functions: [`above`](../../../../CommonMath.md#above), [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`inside`](../../../../CommonMath.md#inside).
+Functions: [`above`](../../../../CommonMath.md#above), [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`inside`](../../../../CommonMath.md#inside), [`max`](../../../../CommonMath.md#maximum).
 
 ```math
 \begin{aligned}
@@ -442,19 +440,21 @@ Functions: [`above`](../../../../CommonMath.md#above), [`antiwindup`](../../../.
   (Q_\mathrm{pom}^{\min}, Q_\mathrm{pom}^{\max}) & s_\mathrm{pf} = 0 \end{cases} \\
   e_f &= \text{above}(V_\mathrm{reg};\, V^\mathrm{freq})\,\text{clamp}\left(\text{deadband2}\left(\omega_0(f^\mathrm{ref} - f^\mathrm{meas});\, \omega_0 D_\mathrm{bd1}^f, \omega_0 D_\mathrm{bd2}^f\right);\, \omega_0\Delta f^{\min}, \omega_0\Delta f^{\max}\right) \\
   e_{f1} &= s_\mathrm{sfr}\,\text{above}(V_\mathrm{reg};\, V^\mathrm{freq})\,\text{clamp}\left(\text{deadband2}\left(\omega_0(f^\mathrm{ref} - f^\mathrm{meas});\, \omega_0 D_\mathrm{bd3}^f, \omega_0 D_\mathrm{bd4}^f\right);\, \omega_0\Delta f_1^{\min}, \omega_0\Delta f_1^{\max}\right) \\
-  P_\Sigma &= \text{clamp}\left(P_\mathrm{plant}^\mathrm{rl} + k_\mathrm{base}P^\mathrm{aux} + s_\mathrm{freq}(P_\mathrm{pfr} + P_\mathrm{sfr});\, P_\mathrm{ref}^{\min}, P_\mathrm{ref}^{\max}\right) \\
   P_\mathrm{fb} &= s_\mathrm{fb}P_\Sigma + (1 - s_\mathrm{fb})P^\mathrm{meas} \\
   e_{\Delta V} &= \text{deadband2}(V^\mathrm{set} - V_\mathrm{reg};\, -D_\mathrm{bd}^{qv}, D_\mathrm{bd}^{qv}) \\
   e_{QV}^\mathrm{lim} &= s_\mathrm{PI}\,\text{clamp}(e_{\Delta V};\, e_{QV}^{\min}, e_{QV}^{\max}) \\
+  Q_{QV}^\mathrm{PI} &= \text{clamp}(K_\mathrm{pqv}e_{QV}^\mathrm{lim} + x_{QV}^\mathrm{PI};\, L_\mathrm{pom}^{\min}, L_\mathrm{pom}^{\max}) \\
   Q_{\mathrm{t}0} &= \text{clamp}(Q_\mathrm{ref}^\mathrm{rl};\, L_\mathrm{pom}^{\min}, L_\mathrm{pom}^{\max}) \\
-  Q_{\mathrm{t}2} &= \text{clamp}\left(\text{clamp}(\rho^\mathrm{ref};\, r^{\min}, r^{\max})|P_\mathrm{fb}|;\, L_\mathrm{pom}^{\min}, L_\mathrm{pom}^{\max}\right) \\
+  Q_{\mathrm{t}2} &= \text{clamp}\left(\text{clamp}(\rho^\mathrm{ref};\, r^{\min}, r^{\max})\,\text{max}(P_\mathrm{fb}, -P_\mathrm{fb});\, L_\mathrm{pom}^{\min}, L_\mathrm{pom}^{\max}\right) \\
   Q_{\mathrm{t}3} &= \text{clamp}(K_\mathrm{dqdv}e_{\Delta V};\, L_\mathrm{pom}^{\min}, L_\mathrm{pom}^{\max}) \\
-  Q^\mathrm{set} &= s_\mathrm{Q}Q_{\mathrm{t}0} + s_\mathrm{PF}Q_{\mathrm{t}2} + s_\mathrm{VQ}Q_{\mathrm{t}3} + s_\mathrm{PI}Q_{\mathrm{t}4} \\
   e_Q &= s_\mathrm{V}(V^\mathrm{set} - V^\mathrm{ctrl}) + (1 - s_\mathrm{V})(Q^\mathrm{set} - Q^\mathrm{meas}) + s_\mathrm{Q}k_\mathrm{base}Q^\mathrm{aux} \\
-  e_Q^\mathrm{lim} &= s_\mathrm{QV}\,\text{clamp}\left(\text{deadband2}(e_Q;\, D_\mathrm{bd1}, D_\mathrm{bd2});\, e^{\min}, e^{\max}\right) \\
+  Q^\mathrm{PI} &= \text{clamp}(K_\mathrm{p}e_Q^\mathrm{lim} + x_Q^\mathrm{PI};\, L_\mathrm{XI}^{\min}, L_\mathrm{XI}^{\max}) \\
   Q^\mathrm{cmd} &= s_{\Sigma\mathrm{Q}}\,\text{clamp}\left(Q^\mathrm{PI} + s_\mathrm{QF}Q^\mathrm{set} + X_\mathrm{loss}\left[P_\Sigma^2 + (Q^\mathrm{set})^2\right];\, L_\mathrm{X}^{\min}, L_\mathrm{X}^{\max}\right) + (1 - s_{\Sigma\mathrm{Q}})Q^\mathrm{PI} \\
   e_P^\mathrm{lim} &= \text{clamp}(P_\Sigma - s_\mathrm{PE}P^\mathrm{meas};\, e_P^{\min}, e_P^{\max}) \\
-  P^\mathrm{cmd} &= s_{\Sigma\mathrm{P}}\,\text{clamp}\left(P^\mathrm{PI} + s_\mathrm{FF}P_\Sigma + R_\mathrm{loss}\left[P_\Sigma^2 + (Q^\mathrm{set})^2\right];\, P^{\min}, P^{\max}\right) + (1 - s_{\Sigma\mathrm{P}})P^\mathrm{PI}
+  P^\mathrm{PI} &= \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim} + x_P^\mathrm{PI};\, L_\mathrm{PI}^{\min}, L_\mathrm{PI}^{\max}) \\
+  P^\mathrm{cmd} &= s_{\Sigma\mathrm{P}}\,\text{clamp}\left(P^\mathrm{PI} + s_\mathrm{FF}P_\Sigma + R_\mathrm{loss}\left[P_\Sigma^2 + (Q^\mathrm{set})^2\right];\, P^{\min}, P^{\max}\right) + (1 - s_{\Sigma\mathrm{P}})P^\mathrm{PI} \\
+  Q^\mathrm{ext} &= C_\mathrm{Q}Q^\mathrm{lag} \\
+  P^\mathrm{ext} &= \dfrac{P^\mathrm{lag}}{k_\mathrm{base}}
 \end{aligned}
 ```
 
@@ -499,11 +499,9 @@ Functions: [`above`](../../../../CommonMath.md#above), [`antiwindup`](../../../.
 
 ```math
 \begin{aligned}
-  0 &= -Q_{QV}^\mathrm{PI} + \text{clamp}(K_\mathrm{pqv}e_{QV}^\mathrm{lim} + x_{QV}^\mathrm{PI};\, L_\mathrm{pom}^{\min}, L_\mathrm{pom}^{\max}) \\
-  0 &= -Q^\mathrm{PI} + \text{clamp}(K_\mathrm{p}e_Q^\mathrm{lim} + x_Q^\mathrm{PI};\, L_\mathrm{XI}^{\min}, L_\mathrm{XI}^{\max}) \\
-  0 &= -P^\mathrm{PI} + \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim} + x_P^\mathrm{PI};\, L_\mathrm{PI}^{\min}, L_\mathrm{PI}^{\max}) \\
-  0 &= -Q^\mathrm{ext} + C_\mathrm{Q}Q^\mathrm{lag} \\
-  0 &= -k_\mathrm{base} P^\mathrm{ext} + P^\mathrm{lag}
+  0 &= -P_\Sigma + \text{clamp}\left(P_\mathrm{plant}^\mathrm{rl} + k_\mathrm{base}P^\mathrm{aux} + s_\mathrm{freq}(P_\mathrm{pfr} + P_\mathrm{sfr});\, P_\mathrm{ref}^{\min}, P_\mathrm{ref}^{\max}\right) \\
+  0 &= -Q^\mathrm{set} + s_\mathrm{Q}Q_{\mathrm{t}0} + s_\mathrm{PF}Q_{\mathrm{t}2} + s_\mathrm{VQ}Q_{\mathrm{t}3} + s_\mathrm{PI}Q_{\mathrm{t}4} \\
+  0 &= -e_Q^\mathrm{lim} + s_\mathrm{QV}\,\text{clamp}\left(\text{deadband2}(e_Q;\, D_\mathrm{bd1}, D_\mathrm{bd2});\, e^{\min}, e^{\max}\right)
 \end{aligned}
 ```
 
@@ -581,17 +579,16 @@ All internal derivatives initialize to zero.
   P_\mathrm{pfr} &\leftarrow \dfrac{1}{\omega_0}\text{droop}(e_f; D_\mathrm{dn}, D_\mathrm{up}) \\
   P_\mathrm{sfr} &\leftarrow \dfrac{1}{\omega_0}\text{droop}(e_{f1}; D_\mathrm{dn1}, D_\mathrm{up1}) \\
   x_{QV}^\mathrm{PI} &\leftarrow Q^\mathrm{meas} - K_\mathrm{pqv}e_{QV}^\mathrm{lim} \\
-  Q_{QV}^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{pqv}e_{QV}^\mathrm{lim} + x_{QV}^\mathrm{PI};\, L_\mathrm{pom}^{\min}, L_\mathrm{pom}^{\max}) \\
   Q_{\mathrm{t}4} &\leftarrow Q_{QV}^\mathrm{PI} \\
-  Q^\mathrm{ext} &\leftarrow \begin{cases} \sum_k Q_{\mathrm{o},k} & s_\mathrm{volt} = 0 \\ \dfrac{\sum_k Q_{\mathrm{o},k}}{\sum_k w_{\mathrm{Q},k}} & s_\mathrm{volt} = 1 \end{cases} \\
-  P^\mathrm{ext} &\leftarrow \sum_k P_{\mathrm{o},k} \\
-  Q_\mathrm{ref0}, P_\mathrm{ref0} &\leftarrow Q^\mathrm{ext}, P^\mathrm{ext} \\
-  Q^\mathrm{lag} &\leftarrow \dfrac{Q^\mathrm{ext}}{C_\mathrm{Q}} \\
-  P^\mathrm{lag} &\leftarrow k_\mathrm{base}P^\mathrm{ext} \\
+  P_\Sigma &\leftarrow \text{clamp}\left(P_\mathrm{plant}^\mathrm{rl} + k_\mathrm{base}P^\mathrm{aux} + s_\mathrm{freq}(P_\mathrm{pfr} + P_\mathrm{sfr});\, P_\mathrm{ref}^{\min}, P_\mathrm{ref}^{\max}\right) \\
+  Q^\mathrm{set} &\leftarrow s_\mathrm{Q}Q_{\mathrm{t}0} + s_\mathrm{PF}Q_{\mathrm{t}2} + s_\mathrm{VQ}Q_{\mathrm{t}3} + s_\mathrm{PI}Q_{\mathrm{t}4} \\
+  e_Q^\mathrm{lim} &\leftarrow s_\mathrm{QV}\,\text{clamp}\left(\text{deadband2}(e_Q;\, D_\mathrm{bd1}, D_\mathrm{bd2});\, e^{\min}, e^{\max}\right) \\
+  Q_\mathrm{ref0} &\leftarrow \begin{cases} \sum_k Q_{\mathrm{o},k} & s_\mathrm{volt} = 0 \\ \dfrac{\sum_k Q_{\mathrm{o},k}}{\sum_k w_{\mathrm{Q},k}} & s_\mathrm{volt} = 1 \end{cases} \\
+  P_\mathrm{ref0} &\leftarrow \sum_k P_{\mathrm{o},k} \\
+  Q^\mathrm{lag} &\leftarrow \dfrac{Q_\mathrm{ref0}}{C_\mathrm{Q}} \\
+  P^\mathrm{lag} &\leftarrow k_\mathrm{base}P_\mathrm{ref0} \\
   x_Q^\mathrm{PI} &\leftarrow Q^\mathrm{lag} - s_\mathrm{QF}Q^\mathrm{set} - X_\mathrm{loss}\left[P_\Sigma^2 + (Q^\mathrm{set})^2\right] - K_\mathrm{p}e_Q^\mathrm{lim} \\
-  Q^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{p}e_Q^\mathrm{lim} + x_Q^\mathrm{PI};\, L_\mathrm{XI}^{\min}, L_\mathrm{XI}^{\max}) \\
-  x_P^\mathrm{PI} &\leftarrow P^\mathrm{lag} - s_\mathrm{FF}P_\Sigma - R_\mathrm{loss}\left[P_\Sigma^2 + (Q^\mathrm{set})^2\right] - K_\mathrm{pg}e_P^\mathrm{lim} \\
-  P^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim} + x_P^\mathrm{PI};\, L_\mathrm{PI}^{\min}, L_\mathrm{PI}^{\max})
+  x_P^\mathrm{PI} &\leftarrow P^\mathrm{lag} - s_\mathrm{FF}P_\Sigma - R_\mathrm{loss}\left[P_\Sigma^2 + (Q^\mathrm{set})^2\right] - K_\mathrm{pg}e_P^\mathrm{lim}
 \end{aligned}
 ```
 

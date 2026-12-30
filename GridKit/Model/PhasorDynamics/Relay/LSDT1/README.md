@@ -6,8 +6,9 @@ its breaker time.
 
 ## Notes
 
-- If the frequency recovers before the trip, the timer decays with the time
-  constant `tres`. A tripped stage stays tripped.
+- One timer per stage covers the pickup time, $0 \le x_k \le 1$, and the breaker
+  time, $1 \le x_k \le 2$. If the frequency recovers during the pickup time, the
+  timer decays with the time constant `tres`. A tripped stage stays tripped.
 - A shedding frequency of zero disables the stage.
 
 ## Block Diagram
@@ -77,13 +78,11 @@ Name   | Port   | Init  | Description
 
 #### Differential
 
-Symbol            | Units  | Description                           | Note
-------------------|--------|---------------------------------------|------------
-$f_\mathrm{filt}$ | [p.u.] | Filtered frequency                    |
-$x_k$             | [-]    | Normalized timer k                    | k = 1, 2, 3
-$s_k$             | [-]    | Trip command k                        | k = 1, 2, 3
-$x_{\mathrm{B}k}$ | [-]    | Normalized breaker timer k            | k = 1, 2, 3
-$s_{\mathrm{B}k}$ | [-]    | Trip command k after the breaker time | k = 1, 2, 3
+Symbol            | Units  | Description        | Note
+------------------|--------|--------------------|------------
+$f_\mathrm{filt}$ | [p.u.] | Filtered frequency |
+$x_k$             | [-]    | Normalized timer k | k = 1, 2, 3
+$s_k$             | [-]    | Trip command k     | k = 1, 2, 3
 
 #### Algebraic
 
@@ -109,8 +108,8 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`latch`](../..
 \begin{aligned}
   d_k &= \dfrac{1}{F_{\mathrm{p}k}^2 - 1}(f_\mathrm{filt}^2 - F_{\mathrm{p}k}^2) \\
   p_k &= m_k\,\sigma(d_k) \\
-  f_k &= \dfrac{p_k}{T_k} - \dfrac{1}{T_r}(1 - p_k)x_k \\
-  f_{\mathrm{B}k} &= \dfrac{s_k}{T_{\mathrm{B}k}} - \dfrac{1}{T_r}(1 - s_k)x_{\mathrm{B}k}
+  z_k &= \sigma(x_k - 1) \\
+  f_k &= (1 - z_k)\left[\dfrac{p_k}{T_k} - \dfrac{1}{T_r}(1 - p_k)x_k\right] + \dfrac{z_k}{T_{\mathrm{B}k}}
 \end{aligned}
 ```
 
@@ -121,10 +120,8 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`latch`](../..
 ```math
 \begin{aligned}
   0 &= -\dot{f}_\mathrm{filt} + \dfrac{1}{T_\mathrm{filt}}(f - f_\mathrm{filt}) \\
-  0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 1) \quad k = 1, 2, 3 \\
-  0 &= -\dot{s}_k + \dfrac{1}{T_s}\text{latch}(s_k, \sigma(x_k - 1), 0) \quad k = 1, 2, 3 \\
-  0 &= -\dot{x}_{\mathrm{B}k} + \text{antiwindup}(x_{\mathrm{B}k}, f_{\mathrm{B}k};\, 0, 1) \quad k = 1, 2, 3 \\
-  0 &= -\dot{s}_{\mathrm{B}k} + \dfrac{1}{T_s}\text{latch}(s_{\mathrm{B}k}, \sigma(x_{\mathrm{B}k} - 1), 0) \quad k = 1, 2, 3
+  0 &= -\dot{x}_k + \text{antiwindup}(x_k, f_k;\, 0, 2) \quad k = 1, 2, 3 \\
+  0 &= -\dot{s}_k + \dfrac{1}{T_s}\text{latch}(s_k, \sigma(x_k - 2), 0) \quad k = 1, 2, 3
 \end{aligned}
 ```
 
@@ -135,7 +132,7 @@ None.
 ### External Equations
 
 ```math
-\phi_\mathrm{shed} = \sum_{k=1}^{3} \phi_k s_{\mathrm{B}k}
+\phi_\mathrm{shed} = \sum_{k=1}^{3} \phi_k s_k
 ```
 
 ## Initialization
@@ -144,7 +141,7 @@ None.
 
 Symbol               | Units  | JSON   | Description                       | Default
 ---------------------|--------|--------|-----------------------------------|--------
-$\phi_\mathrm{shed}$ | [-]    | `shed` | Fraction of the load disconnected |
+$\phi_\mathrm{shed}$ | [-]    | `shed` | Fraction of the load disconnected | 0.0
 $f$                  | [p.u.] | `freq` | Bus frequency, absolute per unit  | 1.0
 
 ### Internal Initialization
@@ -155,9 +152,7 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   f_\mathrm{filt} &\leftarrow f \\
   x_k &\leftarrow 0 \\
-  s_k &\leftarrow 0 \\
-  x_{\mathrm{B}k} &\leftarrow 0 \\
-  s_{\mathrm{B}k} &\leftarrow 0
+  s_k &\leftarrow 0
 \end{aligned}
 ```
 
@@ -169,9 +164,9 @@ All internal derivatives initialize to zero.
 
 ## Monitors
 
-Monitor            | Units  | Description                           | Note
--------------------|--------|---------------------------------------|---------------------
-`shed`             | [-]    | Fraction of the load disconnected     | $\phi_\mathrm{shed}$
-`ffilt`            | [p.u.] | Filtered frequency                    | $f_\mathrm{filt}$
-`x1` to `x3`       | [-]    | Normalized timer k                    | $x_k$
-`trip1` to `trip3` | [-]    | Trip command k after the breaker time | $s_{\mathrm{B}k}$
+Monitor            | Units  | Description                       | Note
+-------------------|--------|-----------------------------------|---------------------
+`shed`             | [-]    | Fraction of the load disconnected | $\phi_\mathrm{shed}$
+`ffilt`            | [p.u.] | Filtered frequency                | $f_\mathrm{filt}$
+`x1` to `x3`       | [-]    | Normalized timer k                | $x_k$
+`trip1` to `trip3` | [-]    | Trip command k                    | $s_k$
