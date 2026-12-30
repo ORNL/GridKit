@@ -5,7 +5,10 @@ if(GRIDKIT_ENABLE_ENZYME)
   gridkit_add_library(
     optimal_power_flow_core
     INTERFACE_TARGET
-    HEADERS Component.hpp ComponentData.hpp
+    HEADERS BusBase.hpp
+            Component.hpp
+            ComponentData.hpp
+            CooBuffer.hpp
     LINK_LIBRARIES
       INTERFACE
       GridKit::definitions
@@ -16,6 +19,8 @@ if(GRIDKIT_ENABLE_ENZYME)
       INTERFACE
       GridKit::sparse_matrix
       INTERFACE
+      GridKit::signals_core
+      INTERFACE
       GridKit::utilities_logger)
 
   gridkit_add_library(
@@ -25,14 +30,17 @@ if(GRIDKIT_ENABLE_ENZYME)
     LINK_LIBRARIES PUBLIC GridKit::optimal_power_flow_core
     INCLUDE_DIRECTORIES PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
-  target_link_libraries(optimal_power_flow_components INTERFACE GridKit::optimal_power_flow_core)
-  target_link_libraries(optimal_power_flow_components_dependency_tracking
-                        INTERFACE GridKit::optimal_power_flow_core)
+  target_link_libraries(optimal_power_flow_components INTERFACE GridKit::optimal_power_flow_core
+                                                                GridKit::signals)
+  target_link_libraries(
+    optimal_power_flow_components_dependency_tracking
+    INTERFACE GridKit::optimal_power_flow_core GridKit::signals_dependency_tracking)
 
   add_subdirectory(Branch)
   add_subdirectory(Bus)
   add_subdirectory(Generator)
   add_subdirectory(Load)
+  add_subdirectory(PhasorSteadyState)
 
   add_library(GridKit::optimal_power_flow_components ALIAS optimal_power_flow_components)
   add_library(GridKit::optimal_power_flow_components_dependency_tracking ALIAS

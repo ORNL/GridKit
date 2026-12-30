@@ -14,6 +14,7 @@
 #include <GridKit/Model/OptimalPowerFlow/Bus/BusData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/GeneratorData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/LoadData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/PhasorSteadyState/Machine/GENROU/GenrouData.hpp>
 
 namespace GridKit
 {
@@ -36,6 +37,8 @@ namespace GridKit
       std::vector<BranchDataT>    branch;
       std::vector<GeneratorDataT> generator;
       std::vector<LoadDataT>      load;
+
+      std::vector<PhasorSteadyState::GenrouData<RealT, IdxT>> genrou;
     };
 
     /**

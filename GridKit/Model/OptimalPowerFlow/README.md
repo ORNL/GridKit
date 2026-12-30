@@ -13,21 +13,37 @@ within the component limits.
 \end{aligned}
 ```
 
-The objective and each constraint sum component contributions, and an equality
-has $g_l = g_u = 0$. Every island needs a reference bus, which the system does
+The objective is the sum of the component contributions $f(x) = \sum_k f_k(x)$.
+An equality has $g_l = g_u = 0$. Every island needs a reference bus, which the system does
 not check. Cartesian voltages make a solution a starting point for phasor
 dynamics.
 
 ## Components
 
-A component owns blocks of the variables and constraints. At each port it reads
-the variables of another component and adds to its constraints, so a device
-adds its power to the balance of its bus. `tagInequality()` marks each
-constraint as an inequality or an equality, as `tagDifferentiable()` marks the
-variables in PhasorDynamics. `allocate()` composes the system and builds the
-sparsity patterns, and `initialize()` sets the bounds and the flat start.
-Enzyme differentiates the components for the gradient, the constraint Jacobian,
-and the Hessian of $\sigma f + \lambda^T g$ at the multipliers `lambda()`.
+A component owns blocks of internal variables and constraints. As in
+PhasorDynamics, it can connect to buses, signal inputs, and signal outputs.
+Buses derive from `BusBase` and devices from `Component`. Each binds its own
+blocks of the system vectors. Device blocks come first, followed by open
+signal inputs and then bus blocks. Buses start the balance equations before
+devices add their injections through ports connected to those buses.
+
+- Each port declares how many variables it reads and how many coupling terms
+  it contributes. The bus shares only its voltage and power balance equations.
+  For example, a generator contributes active and reactive power to the bus
+  balance equations without reading the bus voltage.
+- [Signal ports](../Signals/README.md) connect one output to any number of
+  inputs. They share the same optimization variable and add no constraints.
+  Each open input gets its own variable, which can be fixed through its bounds.
+
+`tagInequality()` marks each constraint as an inequality or an equality, as
+`tagDifferentiable()` marks the variables in PhasorDynamics. `allocate()`
+composes the system and builds the sparsity patterns. `initialize()` sets
+the bounds and default values. Before solving, an application can set its
+starting point in `x()` and fix variables with `fixVariable()`.
+
+Enzyme differentiates the components for the gradient, the constraint
+Jacobian, and the Hessian of
+$\sigma f + \lambda^T g$ at the multipliers `lambda()`.
 
 ## Data
 
@@ -41,3 +57,7 @@ An unknown class, parameter, or port is an error. Real parameters are finite
 and accept integers. `reference` and `in_service` are booleans, and $u$ is 1 in
 service and 0 out of service. `Bus` and `Branch` share their class names with
 PhasorDynamics but not their parameters, so a case file belongs to one family.
+
+The [`Initialization` example](../../../examples/OptimalPowerFlow/Initialization/README.md)
+builds a [steady-state model](PhasorSteadyState/README.md) from a PhasorDynamics
+case and a partial state, then writes the solution for `DynamicSimulation`.

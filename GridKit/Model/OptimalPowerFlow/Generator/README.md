@@ -49,7 +49,7 @@ None.
 
 ```math
 \begin{aligned}
-f &\mathrel{+}= u (c_0 + c_1 P + c_2 P^2)
+f_k &= u (c_0 + c_1 P + c_2 P^2)
 \end{aligned}
 ```
 
@@ -77,14 +77,16 @@ Q^{\min} &\le Q \le Q^{\max}
 \end{aligned}
 ```
 
-### External Constraints
+### Coupling Terms
 
-Power into the bus, added to its balance:
+The generator at terminal $k$, connected to bus $b$, contributes active and
+reactive power $P$ and $Q$ as coupling terms in the power balance equality
+constraints.
 
 ```math
 \begin{aligned}
-\Delta P^\mathrm{bus} &\mathrel{+}= P \\
-\Delta Q^\mathrm{bus} &\mathrel{+}= Q
+\Delta P_{bk} &= P \\
+\Delta Q_{bk} &= Q
 \end{aligned}
 ```
 

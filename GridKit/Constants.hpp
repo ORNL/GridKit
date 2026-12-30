@@ -9,6 +9,9 @@ namespace GridKit
   inline constexpr IdxT INVALID_INDEX = std::numeric_limits<IdxT>::max();
 
   template <typename RealT>
+  inline constexpr RealT UNBOUNDED = std::numeric_limits<RealT>::infinity();
+
+  template <typename RealT>
   inline constexpr RealT ZERO = 0.0;
 
   template <typename RealT>

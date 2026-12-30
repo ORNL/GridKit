@@ -98,16 +98,16 @@ P_2^2 + Q_2^2 &\le (S^{\max})^2
 \end{aligned}
 ```
 
-### External Constraints
+### Coupling Terms
 
-Power into each bus, added to its balance:
+At each branch end $j \in \lbrace 1, 2 \rbrace$, connected at terminal $k_j$, the
+branch contributes the following terms to the power balance equations at bus
+$b_j$. They couple the branch to that bus and depend on the voltages at both buses.
 
 ```math
 \begin{aligned}
-\Delta P_1^\mathrm{bus} &\mathrel{+}= P_1 \\
-\Delta Q_1^\mathrm{bus} &\mathrel{+}= Q_1 \\
-\Delta P_2^\mathrm{bus} &\mathrel{+}= P_2 \\
-\Delta Q_2^\mathrm{bus} &\mathrel{+}= Q_2
+\Delta P_{b_j k_j} &= P_j \\
+\Delta Q_{b_j k_j} &= Q_j
 \end{aligned}
 ```
 

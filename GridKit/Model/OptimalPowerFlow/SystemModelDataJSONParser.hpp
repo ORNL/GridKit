@@ -68,15 +68,44 @@ namespace GridKit
       bus.parameters = readParameters<BusParameters, RealT, IdxT>(j.at("params"), std::format("bus {}", bus.number));
     }
 
-    template <typename RealT, typename IdxT, typename Parameters, typename Ports>
-    void from_json(const json& j, ComponentData<RealT, IdxT, Parameters, Ports>& device)
+    /// Bus or signal number at each port of `device`
+    template <typename data_type>
+    void readPorts(const json& ports, data_type& device)
+    {
+      for (const auto& [key, value] : ports.items())
+      {
+        if (const auto input =
+                Utilities::enum_cast<typename data_type::SignalInputs>(key))
+        {
+          value.get_to(device.signal_inputs[*input]);
+        }
+        else if (const auto output =
+                     Utilities::enum_cast<typename data_type::SignalOutputs>(key))
+        {
+          value.get_to(device.signal_outputs[*output]);
+        }
+        else
+        {
+          const auto port = enumKey<typename data_type::Ports>(key, "port", device.id);
+          value.get_to(device.ports[port]);
+        }
+      }
+    }
+
+    template <typename real_type,
+              typename index_type,
+              typename parameters_type,
+              typename... ports_type>
+    void from_json(const json&                   j,
+                   ComponentData<real_type,
+                                 index_type,
+                                 parameters_type,
+                                 ports_type...>& device)
     {
       j.at("id").get_to(device.id);
-      device.parameters = readParameters<Parameters, RealT, IdxT>(j.at("params"), device.id);
-      for (const auto& [key, value] : j.at("ports").items())
-      {
-        value.get_to(device.ports[enumKey<Ports>(key, "port", device.id)]);
-      }
+      device.parameters = readParameters<parameters_type, real_type, index_type>(
+          j.at("params"), device.id);
+      readPorts(j.at("ports"), device);
     }
 
     /// See the `README.md` in `GridKit/Model/OptimalPowerFlow`

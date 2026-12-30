@@ -9,6 +9,7 @@ Branch <Branch/README>
 Bus <Bus/README>
 Generator <Generator/README>
 Load <Load/README>
+PhasorSteadyState <PhasorSteadyState/README>
 ```
 
 ```{include} ../../../../GridKit/Model/OptimalPowerFlow/README.md

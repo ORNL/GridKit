@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <memory>
 #include <numbers>
 #include <stdexcept>
 #include <type_traits>
@@ -40,7 +41,9 @@ namespace GridKit
       using IdxT          = size_t;
       using VariableT     = DependencyTracking::Variable;
       using DependencyMap = VariableT::DependencyMap;
-      using CooBufferT    = OPF::Component<RealT, IdxT>::CooBuffer;
+      using CooBufferT    = OPF::CooBuffer<RealT, IdxT>;
+      using SystemT       = OPF::SystemModel<RealT, IdxT>;
+      using TrackedT      = OPF::SystemModel<VariableT, IdxT>;
       using BranchT       = OPF::Branch<RealT, IdxT>;
 
     public:
@@ -53,9 +56,10 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto branch_owner  = std::make_unique<BranchT>(branchData());
-        auto system        = branchSystem(std::move(branch_owner));
-        success           *= system.allocate() == 0 && system.initialize() == 0;
+        auto    branch_owner = std::make_unique<BranchT>(branchData());
+        SystemT system;
+        addBranch(system, std::move(branch_owner));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -85,10 +89,11 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto  branch_owner  = std::make_unique<BranchT>(branchData());
-        auto& branch        = *branch_owner;
-        auto  system        = branchSystem(std::move(branch_owner));
-        success            *= system.allocate() == 0 && system.initialize() == 0;
+        auto    branch_owner = std::make_unique<BranchT>(branchData());
+        auto&   branch       = *branch_owner;
+        SystemT system;
+        addBranch(system, std::move(branch_owner));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -100,8 +105,10 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        auto tracked  = branchSystem(std::make_unique<OPF::Branch<VariableT, IdxT>>(branchData()));
-        success      *= tracked.allocate() == 0 && tracked.initialize() == 0;
+        TrackedT tracked;
+        addBranch(tracked,
+                  std::make_unique<OPF::Branch<VariableT, IdxT>>(branchData()));
+        success *= tracked.allocate() == 0 && tracked.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -135,10 +142,11 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto  branch_owner  = std::make_unique<BranchT>(branchData());
-        auto& branch        = *branch_owner;
-        auto  system        = branchSystem(std::move(branch_owner));
-        success            *= system.allocate() == 0 && system.initialize() == 0;
+        auto    branch_owner = std::make_unique<BranchT>(branchData());
+        auto&   branch       = *branch_owner;
+        SystemT system;
+        addBranch(system, std::move(branch_owner));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -157,8 +165,10 @@ namespace GridKit
         addPowerHessian(expected, 1, BUS2_ADMITTANCE, BRANCH_LAMBDA[BRANCH_BALANCE_ROWS[2]], BRANCH_LAMBDA[BRANCH_BALANCE_ROWS[3]]);
 
         // Flows: |S|^2 = P^2 + Q^2 by the chain rule over tracked gradients
-        auto tracked  = branchSystem(std::make_unique<OPF::Branch<VariableT, IdxT>>(branchData()));
-        success      *= tracked.allocate() == 0 && tracked.initialize() == 0;
+        TrackedT tracked;
+        addBranch(tracked,
+                  std::make_unique<OPF::Branch<VariableT, IdxT>>(branchData()));
+        success *= tracked.allocate() == 0 && tracked.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -196,10 +206,11 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto  active_owner   = std::make_unique<BranchT>(branchData());
-        auto& active_branch  = *active_owner;
-        auto  active         = branchSystem(std::move(active_owner));
-        success             *= active.allocate() == 0 && active.initialize() == 0;
+        auto    active_owner  = std::make_unique<BranchT>(branchData());
+        auto&   active_branch = *active_owner;
+        SystemT active;
+        addBranch(active, std::move(active_owner));
+        success *= active.allocate() == 0 && active.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -215,10 +226,11 @@ namespace GridKit
         auto data                                          = branchData();
         data.parameters[OPF::BranchParameters::in_service] = false;
 
-        auto  branch_owner  = std::make_unique<BranchT>(data);
-        auto& branch        = *branch_owner;
-        auto  system        = branchSystem(std::move(branch_owner));
-        success            *= system.allocate() == 0 && system.initialize() == 0;
+        auto    branch_owner = std::make_unique<BranchT>(data);
+        auto&   branch       = *branch_owner;
+        SystemT system;
+        addBranch(system, std::move(branch_owner));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -263,8 +275,10 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        auto system  = makeSystem<RealT>(std::move(generator_owner), std::move(bus_owner));
-        success     *= system.allocate() == 0 && system.initialize() == 0;
+        SystemT system;
+        system.addDevice(std::move(generator_owner));
+        system.addBus(std::move(bus_owner));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -338,8 +352,10 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        auto system  = makeSystem<RealT>(std::move(generator_owner), std::move(bus_owner));
-        success     *= system.allocate() == 0 && system.initialize() == 0;
+        SystemT system;
+        system.addDevice(std::move(generator_owner));
+        system.addBus(std::move(bus_owner));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -380,10 +396,11 @@ namespace GridKit
         data.parameters[OPF::BusParameters::G] = SHUNT_G;
         data.parameters[OPF::BusParameters::B] = SHUNT_B;
 
-        auto  bus_owner  = std::make_unique<OPF::Bus<RealT, IdxT>>(data);
-        auto& bus        = *bus_owner;
-        auto  system     = makeSystem<RealT>(std::move(bus_owner));
-        success         *= system.allocate() == 0 && system.initialize() == 0;
+        auto    bus_owner = std::make_unique<OPF::Bus<RealT, IdxT>>(data);
+        auto&   bus       = *bus_owner;
+        SystemT system;
+        system.addBus(std::move(bus_owner));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -439,10 +456,11 @@ namespace GridKit
         data.parameters[OPF::BusParameters::Vmin] = VMIN;
         data.parameters[OPF::BusParameters::Vmax] = VMAX;
 
-        auto  bus_owner  = std::make_unique<OPF::Bus<RealT, IdxT>>(data);
-        auto& bus        = *bus_owner;
-        auto  system     = makeSystem<RealT>(std::move(bus_owner));
-        success         *= system.allocate() == 0 && system.initialize() == 0;
+        auto    bus_owner = std::make_unique<OPF::Bus<RealT, IdxT>>(data);
+        auto&   bus       = *bus_owner;
+        SystemT system;
+        system.addBus(std::move(bus_owner));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -507,16 +525,19 @@ namespace GridKit
 
         success *= matches(sum(bus.hessianEntries()), EntryMap{{{0, 0}, hessian}, {{1, 1}, hessian}}, kTol);
 
-        data.parameters[OPF::BusParameters::reference]  = true;
-        auto reference_owner                            = std::make_unique<OPF::Bus<RealT, IdxT>>(data);
-        auto reference_system                           = makeSystem<RealT>(std::move(reference_owner));
-        success                                        *= reference_system.allocate() == 0 && reference_system.initialize() == 0;
+        data.parameters[OPF::BusParameters::reference] = true;
+        SystemT reference_system;
+        reference_system.addBus(std::make_unique<OPF::Bus<RealT, IdxT>>(data));
+        success *= reference_system.allocate() == 0
+                   && reference_system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
         }
-        success *= std::isinf(reference_system.xLower().getData()[0]) && std::isinf(reference_system.xUpper().getData()[0]);
-        success *= isEqual(reference_system.xLower().getData()[1], ZERO<RealT>) && isEqual(reference_system.xUpper().getData()[1], ZERO<RealT>);
+        success *= std::isinf(reference_system.xLower().getData()[0])
+                   && std::isinf(reference_system.xUpper().getData()[0]);
+        success *= isEqual(reference_system.xLower().getData()[1], ZERO<RealT>)
+                   && isEqual(reference_system.xUpper().getData()[1], ZERO<RealT>);
 
         return success.report(__func__);
       }
@@ -546,8 +567,11 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        auto system  = makeSystem<RealT>(std::move(load_owner), std::move(out_of_service_owner), std::move(bus_owner));
-        success     *= system.allocate() == 0 && system.initialize() == 0;
+        SystemT system;
+        system.addDevice(std::move(load_owner));
+        system.addDevice(std::move(out_of_service_owner));
+        system.addBus(std::move(bus_owner));
+        success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -592,8 +616,9 @@ namespace GridKit
         {
           for (const ZipParts& zip : ZIP_PARTS)
           {
-            auto system  = loadSystem<RealT>(loadData(in_service, zip));
-            success     *= system.allocate() == 0 && system.initialize() == 0;
+            SystemT system;
+            addLoad(system, loadData(in_service, zip));
+            success *= system.allocate() == 0 && system.initialize() == 0;
             if (!success)
             {
               return success.report(__func__);
@@ -626,11 +651,13 @@ namespace GridKit
         {
           for (const ZipParts& zip : ZIP_PARTS)
           {
-            const auto data     = loadData(in_service, zip);
-            auto       system   = loadSystem<RealT>(data);
-            auto       tracked  = loadSystem<VariableT>(data);
-            success            *= system.allocate() == 0 && system.initialize() == 0;
-            success            *= tracked.allocate() == 0 && tracked.initialize() == 0;
+            const auto data = loadData(in_service, zip);
+            SystemT    system;
+            addLoad(system, data);
+            TrackedT tracked;
+            addLoad(tracked, data);
+            success *= system.allocate() == 0 && system.initialize() == 0;
+            success *= tracked.allocate() == 0 && tracked.initialize() == 0;
             if (!success)
             {
               return success.report(__func__);
@@ -672,8 +699,9 @@ namespace GridKit
         {
           for (const ZipParts& zip : ZIP_PARTS)
           {
-            auto system  = loadSystem<RealT>(loadData(in_service, zip));
-            success     *= system.allocate() == 0 && system.initialize() == 0;
+            SystemT system;
+            addLoad(system, loadData(in_service, zip));
+            success *= system.allocate() == 0 && system.initialize() == 0;
             if (!success)
             {
               return success.report(__func__);
@@ -788,29 +816,40 @@ namespace GridKit
                 -u * (LOAD_LAMBDA[0] * zip.Pz + LOAD_LAMBDA[1] * zip.Qz)};
       }
 
-      template <typename ScalarT>
-      static OPF::SystemModel<ScalarT, IdxT> loadSystem(const OPF::LoadData<RealT, IdxT>& data)
+      /// Add a load and its bus
+      template <typename scalar_type>
+      static void addLoad(OPF::SystemModel<scalar_type, IdxT>& system,
+                          const OPF::LoadData<RealT, IdxT>&    data)
       {
+        using ScalarT = scalar_type;
+
         auto bus  = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
         auto load = std::make_unique<OPF::Load<ScalarT, IdxT>>(data);
         if (load->connect(0, *bus) != 0)
         {
           throw std::invalid_argument("Invalid load test connection");
         }
-        return makeSystem<ScalarT>(std::move(load), std::move(bus));
+        system.addDevice(std::move(load));
+        system.addBus(std::move(bus));
       }
 
-      template <typename ScalarT>
-      static OPF::SystemModel<ScalarT, IdxT>
-      branchSystem(std::unique_ptr<OPF::Branch<ScalarT, IdxT>> branch)
+      /// Add a branch and its two buses
+      template <typename scalar_type>
+      static void addBranch(
+          OPF::SystemModel<scalar_type, IdxT>&            system,
+          std::unique_ptr<OPF::Branch<scalar_type, IdxT>> branch)
       {
+        using ScalarT = scalar_type;
+
         auto bus1 = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
         auto bus2 = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(2));
         if (branch->connect(0, *bus1) != 0 || branch->connect(1, *bus2) != 0)
         {
           throw std::invalid_argument("Invalid branch test connections");
         }
-        return makeSystem<ScalarT>(std::move(branch), std::move(bus1), std::move(bus2));
+        system.addDevice(std::move(branch));
+        system.addBus(std::move(bus1));
+        system.addBus(std::move(bus2));
       }
 
       static constexpr const char* BRANCH_ID = "branch_1_2";

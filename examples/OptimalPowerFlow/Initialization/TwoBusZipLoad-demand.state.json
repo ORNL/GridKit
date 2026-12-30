@@ -1,0 +1,19 @@
+{
+    "header": {
+        "format_version": 0.2,
+        "format_revision": 0,
+        "description": "Slack voltage and load power of the TwoBusZipLoad case"
+    },
+    "buses": {
+        "0": {
+            "Vr": 1.0,
+            "Vi": 0.0
+        }
+    },
+    "devices": {
+        "LD1": {
+            "p": -0.5,
+            "q": -0.1
+        }
+    }
+}

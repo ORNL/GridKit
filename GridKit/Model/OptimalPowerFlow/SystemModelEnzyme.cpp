@@ -1,9 +1,9 @@
 /**
  * @file SystemModelEnzyme.cpp
- * @brief Optimal power flow system derivatives from component Enzyme entries.
+ * @brief Optimal power flow system derivatives from model Enzyme entries.
  *
- * Each component writes its derivative entries to its own buffer, so the
- * components can be differentiated in parallel. `refill` then adds every entry
+ * Each model writes its derivative entries to its own buffer, so the
+ * models can be differentiated in parallel. `refill` then adds every entry
  * into the CSR values, and entries from devices at the same bus land on the
  * same value, so a parallel refill must synchronize those additions.
  */
@@ -23,9 +23,18 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::evaluateGradient()
     {
       gradient_.setToZero();
-      for (auto& component : components_)
+      for (const auto& bus : buses_)
       {
-        const int status = component->evaluateGradient();
+        const int status = bus->evaluateGradient();
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+
+      for (const auto& device : devices_)
+      {
+        const int status = device->evaluateGradient();
         if (status != 0)
         {
           return status;
@@ -39,9 +48,18 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateJacobian()
     {
-      for (auto& component : components_)
+      for (const auto& bus : buses_)
       {
-        const int status = component->evaluateJacobian();
+        const int status = bus->evaluateJacobian();
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+
+      for (const auto& device : devices_)
+      {
+        const int status = device->evaluateJacobian();
         if (status != 0)
         {
           return status;
@@ -54,9 +72,18 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateHessian(RealT sigma)
     {
-      for (auto& component : components_)
+      for (const auto& bus : buses_)
       {
-        const int status = component->evaluateHessian(sigma);
+        const int status = bus->evaluateHessian(sigma);
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+
+      for (const auto& device : devices_)
+      {
+        const int status = device->evaluateHessian(sigma);
         if (status != 0)
         {
           return status;
@@ -66,21 +93,32 @@ namespace GridKit
       return refill(*hessian_, hessian_assembly_);
     }
 
-    /// CSR patterns from the component entries, which are structural
+    /// CSR patterns from the model entries, which are structural
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::allocateDerivatives()
     {
       jacobian_assembly_.entries.clear();
       hessian_assembly_.entries.clear();
-      for (auto& component : components_)
+      for (const auto& bus : buses_)
       {
-        if (component->evaluateJacobian() != 0 || component->evaluateHessian(ONE<RealT>) != 0)
+        if (bus->evaluateJacobian() != 0 || bus->evaluateHessian(ONE<RealT>) != 0)
         {
           return 1;
         }
 
-        jacobian_assembly_.entries.push_back(&component->jacobianEntries());
-        hessian_assembly_.entries.push_back(&component->hessianEntries());
+        jacobian_assembly_.entries.push_back(&bus->jacobianEntries());
+        hessian_assembly_.entries.push_back(&bus->hessianEntries());
+      }
+
+      for (const auto& device : devices_)
+      {
+        if (device->evaluateJacobian() != 0 || device->evaluateHessian(ONE<RealT>) != 0)
+        {
+          return 1;
+        }
+
+        jacobian_assembly_.entries.push_back(&device->jacobianEntries());
+        hessian_assembly_.entries.push_back(&device->hessianEntries());
       }
 
       jacobian_ = assemble(g_.getSize(), x_.getSize(), jacobian_assembly_);
@@ -144,7 +182,7 @@ namespace GridKit
       return std::make_unique<CsrMatrixT>(rows, cols, nnz, &row_ptrs, &csr_cols, &csr_vals);
     }
 
-    /// Sum the component entries into the CSR values, or fail if their number changed
+    /// Sum the model entries into the CSR values, or fail if their number changed
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::refill(CsrMatrixT& matrix, const Assembly& assembly) const
     {
@@ -179,6 +217,7 @@ namespace GridKit
     }
 
     // Available template instantiations
+    template class BusBase<double, size_t>;
     template class Component<double, size_t>;
     template class SystemModel<double, size_t>;
   } // namespace OptimalPowerFlow

@@ -57,15 +57,15 @@ None.
 
 None.
 
-### External Constraints
+### Coupling Terms
 
-With $|V| = \sqrt{V_\mathrm{r}^2 + V_\mathrm{i}^2}$, power into the bus, added
-to its balance:
+At bus $b$ with $|V| = \sqrt{V_\mathrm{r}^2 + V_\mathrm{i}^2}$, load terminal
+$k$ contributes the following terms to the power balance.
 
 ```math
 \begin{aligned}
-\Delta P^\mathrm{bus} &\mathrel{+}= -u (P + P_I |V| + P_Z |V|^2) \\
-\Delta Q^\mathrm{bus} &\mathrel{+}= -u (Q + Q_I |V| + Q_Z |V|^2)
+\Delta P_{bk} &= -u (P + P_I |V| + P_Z |V|^2) \\
+\Delta Q_{bk} &= -u (Q + Q_I |V| + Q_Z |V|^2)
 \end{aligned}
 ```
 

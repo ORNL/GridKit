@@ -6,6 +6,11 @@ namespace GridKit
 {
   namespace Testing
   {
+    int TestGovernor::evaluateJacobian()
+    {
+      return Component::evaluateJacobian(*this);
+    }
+
     int CoupledComponent::evaluateGradient()
     {
       return Component::evaluateGradient(*this);

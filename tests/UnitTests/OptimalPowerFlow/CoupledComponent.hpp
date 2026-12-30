@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <type_traits>
 
+#include <GridKit/Model/OptimalPowerFlow/BusBaseImpl.hpp>
+#include <GridKit/Model/OptimalPowerFlow/ComponentData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
 
 namespace GridKit
@@ -12,8 +14,73 @@ namespace GridKit
   {
     namespace OPF = GridKit::OptimalPowerFlow;
 
-    /// Two variables and two equality constraints for other components to read and add to
-    class EqualityOwner final : public OPF::Component<double, size_t>
+    /// A governor that reads speed and supplies mechanical power without a bus port.
+    class TestGovernor final : public OPF::Component<double, size_t>
+    {
+    public:
+      enum class Inputs : size_t
+      {
+        speed,
+      };
+
+      enum class Outputs : size_t
+      {
+        pmech,
+      };
+
+      using DataT                = OPF::ComponentData<double,
+                                                      size_t,
+                                                      Utilities::EmptyEnum,
+                                                      Utilities::EmptyEnum,
+                                                      Inputs,
+                                                      Outputs>;
+      using InternalVariablesT   = Outputs;
+      using ExternalVariablesT   = Inputs;
+      using InternalConstraintsT = Outputs;
+      using ExternalConstraintsT = Utilities::EmptyEnum;
+      using SignalInputPortsT    = Inputs;
+
+      static constexpr std::array<size_t, 0> NUM_PORT_VARIABLES{};
+      static constexpr std::array<size_t, 0> NUM_PORT_CONSTRAINTS{};
+
+      explicit TestGovernor(const DataT& data)
+        : Component(std::type_identity<TestGovernor>{}, data.id)
+      {
+        setSignalInputs(signal_ports_);
+      }
+
+      Signals::SignalPorts<double, DataT>& getPorts()
+      {
+        return signal_ports_;
+      }
+
+      Model::ConfigurationChecks verify() const override
+      {
+        return {};
+      }
+
+      int allocate() override
+      {
+        linkOutput(signal_ports_.out[Outputs::pmech], 0);
+        return 0;
+      }
+
+      int evaluateJacobian() override;
+
+      [[gnu::always_inline]] void internalConstraints(const double* x,
+                                                      const double* external,
+                                                      double*       g) const override
+      {
+        g[0] = x[0] + 2.0 * external[0] - 1.0;
+      }
+
+    private:
+      Signals::SignalPorts<double, DataT> signal_ports_;
+    };
+
+    /// Bus with two variables and two equality constraints for components to
+    /// read and add to
+    class EqualityOwner final : public OPF::BusBase<double, size_t>
     {
       using RealT = double;
       using IdxT  = size_t;
@@ -32,16 +99,34 @@ namespace GridKit
       };
 
       using InternalVariablesT   = Variables;
-      using ExternalVariablesT   = Utilities::EmptyEnum;
       using InternalConstraintsT = Constraints;
-      using ExternalConstraintsT = Utilities::EmptyEnum;
 
-      static constexpr std::array<IdxT, 0> NUM_PORT_VARIABLES{};
-      static constexpr std::array<IdxT, 0> NUM_PORT_CONSTRAINTS{};
+      static constexpr IdxT NUM_SHARED_VARIABLES =
+          Utilities::enum_size<InternalVariablesT>();
+      static constexpr IdxT NUM_SHARED_CONSTRAINTS =
+          Utilities::enum_size<InternalConstraintsT>();
+
+      /// Number of the only owner in a test system
+      static constexpr IdxT NUMBER{1};
 
       EqualityOwner()
-        : Component(std::type_identity<EqualityOwner>{}, "owner")
+        : BusBase(std::type_identity<EqualityOwner>{}, "owner")
       {
+      }
+
+      IdxT number() const override
+      {
+        return NUMBER;
+      }
+
+      const RealT& Vr() const override
+      {
+        return x_.getData()[static_cast<IdxT>(Variables::A)];
+      }
+
+      const RealT& Vi() const override
+      {
+        return x_.getData()[static_cast<IdxT>(Variables::B)];
       }
 
       Model::ConfigurationChecks verify() const override
@@ -49,10 +134,12 @@ namespace GridKit
         return {};
       }
 
-      void internalConstraints(const RealT*, const RealT*, RealT* g) const override
+      int evaluateConstraints() override
       {
-        g[0] = 10.0;
-        g[1] = -10.0;
+        RealT* g = g_.getData();
+        g[0]     = 10.0;
+        g[1]     = -10.0;
+        return g_.setDataUpdated();
       }
     };
 

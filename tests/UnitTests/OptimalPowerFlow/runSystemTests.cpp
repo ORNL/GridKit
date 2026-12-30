@@ -13,6 +13,7 @@ int main()
   result += test.configuration();
   result += test.parseCase();
   result += test.connections();
+  result += test.governorFeedback();
   result += test.objectiveAssembly();
   result += test.constraintAssembly();
   result += test.hessianAssembly();
