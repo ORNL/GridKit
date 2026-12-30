@@ -107,7 +107,7 @@ namespace
         if (voltage.Vr == 0.0 && voltage.Vi == 0.0)
         {
           throw std::invalid_argument(
-              "Bus " + number + ": supplied voltage must be nonzero");
+              "Bus " + number + ": supplied voltage must be nonzero.");
         }
         data.voltage.emplace(bus.number, voltage);
       }
