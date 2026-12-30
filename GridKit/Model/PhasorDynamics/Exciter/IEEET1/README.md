@@ -244,17 +244,16 @@ None.
 
 Symbol             | Units  | JSON    | Description                      | Default
 -------------------|--------|---------|----------------------------------|--------
-$E_{\mathrm{fd}}$  | [p.u.] | `efd`   | Field voltage (machine base)     |
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`   | Field voltage (machine base)     | 0.0
 $\omega$           | [p.u.] | `speed` | Machine speed deviation          | 0.0
 $V_S$              | [p.u.] | `vs`    | Stabilizer voltage               | 0.0
 $V_{\mathrm{uel}}$ | [p.u.] | `vuel`  | Under-excitation limiter voltage | 0.0
 $V_{\mathrm{oel}}$ | [p.u.] | `voel`  | Over-excitation limiter voltage  | 0.0
-$V_\mathrm{ref}$   | [p.u.] | `vref`  | Voltage reference                |
+$V_\mathrm{ref}$   | [p.u.] | `vref`  | Voltage reference                | 1.0
 
 ### Internal Initialization
 
-Use the machine field voltage $E_{\mathrm{fd}}$ to solve for $V_\mathrm{ref}$
-at steady state.
+Use the supplied field voltage, speed, reference and auxiliary inputs.
 
 ```math
 \begin{aligned}
@@ -263,11 +262,10 @@ at steady state.
    k_\mathrm{sat}  &\leftarrow S_B\, q(E_{\mathrm{fd}}' - S_A) \\
    V_E      &\leftarrow k_\mathrm{sat} \\
    V_R      &\leftarrow K_E^{\mathrm{eff}} E_{\mathrm{fd}}' + V_E \\
-   V_{\mathrm{tr}}   &\leftarrow \dfrac{V_R}{K_A} \\
+   V_{\mathrm{tr}}   &\leftarrow V_\mathrm{ref}+V_S+V_{\mathrm{uel}}+V_{\mathrm{oel}}-E_C \\
    V_\mathrm{fx}   &\leftarrow \dfrac{K_F}{T_F}\, E_{\mathrm{fd}}' \\
    V_\mathrm{ts}   &\leftarrow E_C \\
-   V_\mathrm{f}      &\leftarrow 0 \\
-   V_\mathrm{ref}  &\leftarrow E_C + V_{\mathrm{tr}} - V_{\mathrm{uel}} - V_{\mathrm{oel}} - V_S
+   V_\mathrm{f}      &\leftarrow 0
 \end{aligned}
 ```
 

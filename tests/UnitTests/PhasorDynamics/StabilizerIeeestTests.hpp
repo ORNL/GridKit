@@ -75,7 +75,7 @@ namespace GridKit
 
         stab.allocate();
         success *= (stab.verify().passed());
-        stab.initialize();
+        success *= (stab.initialize() == 0);
         stab.evaluateResidual();
 
         auto        tol    = 10 * std::numeric_limits<RealT>::epsilon();
@@ -129,7 +129,7 @@ namespace GridKit
         stab.getPorts().out.template get<IeeestSignalOutputs::output>().connect(&vss_node);
 
         stab.allocate();
-        stab.initialize();
+        success *= (stab.initialize() == 0);
         setStatePoint(stab);
         stab.evaluateResidual();
 

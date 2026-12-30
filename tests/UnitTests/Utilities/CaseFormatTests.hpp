@@ -260,6 +260,12 @@ namespace GridKit
         success *= data.subsystems[0].bus[0].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.75}}, {BusInitialValues::Vi, RealT{-0.125}}};
         success *= data.subsystems[0].branch[0].initial_values == line;
 
+        // Omitted fields use model defaults even when replacing a previous state.
+        auto next = state;
+        next.at("devices").erase("line");
+        applyState(next, data);
+        success *= data.subsystems[0].branch[0].initial_values.empty();
+
         for (const auto* number : {"2", "3"})
         {
           auto incomplete = state;

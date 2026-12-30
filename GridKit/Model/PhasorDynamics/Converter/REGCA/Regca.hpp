@@ -207,8 +207,6 @@ namespace GridKit
         ScalarT& Ir();
         ScalarT& Ii();
 
-        static RealT iramp(RealT value);
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static constexpr RealT KL_                   = static_cast<RealT>(100.0);
         static constexpr RealT EPSILON               = std::numeric_limits<RealT>::epsilon();
@@ -216,9 +214,13 @@ namespace GridKit
 
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
-        // Initial terminal current on system base
+        // Initial values
         RealT ir_{0};
         RealT ii_{0};
+        RealT ipcmd_{0};
+        RealT iqcmd_{0};
+        RealT pbranch_{0};
+        RealT qbranch_{0};
 
         // Input parameters
         RealT mva_base_{0};
@@ -242,10 +244,6 @@ namespace GridKit
         // Recovery-rate limit selected at initialization
         RealT use_rqmax_{0};
         RealT use_rqmin_{0};
-
-        // Unattached command setpoints
-        ScalarT ipcmd_set_{0};
-        ScalarT iqcmd_set_{0};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

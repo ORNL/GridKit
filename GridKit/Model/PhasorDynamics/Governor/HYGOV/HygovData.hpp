@@ -86,6 +86,7 @@ namespace GridKit
         speed,
         paux,
         pref,
+        gate, ///< Gate position [p.u.]
       };
 
       /**
@@ -174,6 +175,7 @@ namespace GridKit
               {HygovInitialValues::speed, "p.u.", "Machine speed deviation"},
               {HygovInitialValues::paux, "p.u.", "Auxiliary power on system base"},
               {HygovInitialValues::pref, "p.u.", "Active-power reference on system base"},
+              {HygovInitialValues::gate, "p.u.", "Gate position"},
           }},
       };
 

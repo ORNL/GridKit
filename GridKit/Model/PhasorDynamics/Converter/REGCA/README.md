@@ -217,44 +217,26 @@ Symbol             | Units     | JSON         | Description                    |
 $I_r$              | [p.u.]    | `ir`         | Real current into the bus      | 0.0
 $I_i$              | [p.u.]    | `ii`         | Imaginary current into the bus | 0.0
 —                  | [boolean] | `in_service` | Service status                 | `true`
-$I_p^\mathrm{cmd}$ | [p.u.]    | `ipcmd`      | Active current command         |
-$I_q^\mathrm{cmd}$ | [p.u.]    | `iqcmd`      | Reactive current command       |
-$P^\mathrm{br}$    | [p.u.]    | `pbranch`    | Branch active power            |
-$Q^\mathrm{br}$    | [p.u.]    | `qbranch`    | Branch reactive power          |
-
-### Input Initialization
-
-```math
-\begin{aligned}
-  V_r,V_i &\leftarrow \text{terminal-bus voltage} \\
-  I_r,I_i &\leftarrow \text{state terminal current on system base}
-\end{aligned}
-```
+$I_p^\mathrm{cmd}$ | [p.u.]    | `ipcmd`      | Active current command         | 0.0
+$I_q^\mathrm{cmd}$ | [p.u.]    | `iqcmd`      | Reactive current command       | 0.0
+$P^\mathrm{br}$    | [p.u.]    | `pbranch`    | Branch active power            | 0.0
+$Q^\mathrm{br}$    | [p.u.]    | `qbranch`    | Branch reactive power          | 0.0
 
 ### Internal Initialization
 
-All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) defines `iramp`.
+Use the terminal bus voltage and the supplied system-base currents,
+commands and branch powers. All derivatives start at zero.
 
 ```math
 \begin{aligned}
   V_T &\leftarrow \sqrt{V_r^2+V_i^2} \\
-  P^\mathrm{br} &\leftarrow V_rI_r+V_iI_i \\
-  Q^\mathrm{br} &\leftarrow V_iI_r-V_rI_i \\
   V_M &\leftarrow V_T \\
-  I_L &\leftarrow \text{linseg}(V_T;V_{L0},V_{L1},I_{L1})
-    +K_L\,\text{ramp}(V_T-V_{L1}) \\
-  I_p &\leftarrow \dfrac{k_\mathrm{base}P^\mathrm{br}}{V_T\,\text{linseg}(V_T;V_{A0},V_{A1},1)} \\
-  I_q^\mathrm{extra} &\leftarrow V_\mathrm{hv}^{\max}-V_T-\text{iramp}(V_\mathrm{hv}^{\max}-V_T) \\
-  I_q &\leftarrow \dfrac{k_\mathrm{base}Q^\mathrm{br}}{V_T}+I_q^\mathrm{extra}
-\end{aligned}
-```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  I_p^\mathrm{cmd} &\leftarrow \dfrac{I_p}{k_\mathrm{base}} \\
-  I_q^\mathrm{cmd} &\leftarrow \dfrac{I_q}{k_\mathrm{base}}
+  I_L &\leftarrow \text{linseg}(V_T;V_{L0},V_{L1},I_{L1})+K_L\,\text{ramp}(V_T-V_{L1}) \\
+  I_p &\leftarrow k_\mathrm{base} I_p^\mathrm{cmd} \\
+  I_q &\leftarrow k_\mathrm{base} I_q^\mathrm{cmd} \\
+  I_q^\mathrm{extra} &\leftarrow I_q-k_\mathrm{base}Q^\mathrm{br}/V_T \\
+  P^\mathrm{br} &= V_rI_r+V_iI_i \\
+  Q^\mathrm{br} &= V_iI_r-V_rI_i
 \end{aligned}
 ```
 
@@ -334,14 +316,3 @@ The model evaluates this rule with the following smooth approximation:
 
 With a stationary bound ($\dot u = 0$) this reduces to the `antiwindup` of
 CommonMath restricted to its upper limit, which admits an algebraic bound $u$.
-
-## Appendix C: `iramp`
-
-For a positive smooth-ramp output $v>0$ and smoothing parameter $\mu$,
-
-```math
-\text{iramp}(v) = v+\dfrac{1}{\mu}\log(1-\exp(-\mu v))
-```
-
-This is the positive-range inverse of GridKit's smooth
-[`ramp`](../../../../CommonMath.md#ramp).

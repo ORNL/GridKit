@@ -78,17 +78,12 @@ A valid HYGOV parameter set must satisfy the following conditions:
     &\le P_{\mathrm{GV}}^{(k+1)}
     \quad k\in\{0,\ldots,4\} \\
   G_V^{(0)} \le G^{\min}
-    &< G^{\max} \le G_V^{(5)} \\
-  P_\mathrm{m}(G_V^{(5)}) - P_\mathrm{m}(G_V^{(0)})
-    &> \epsilon_{\mathrm{init}}
+    &< G^{\max} \le G_V^{(5)}
 \end{aligned}
 ```
 
-Real-valued parameters, `pmech`, `speed`, and `paux` must be finite.
+Real-valued parameters and initial values must be finite.
 Power bases and conversion ratios must be finite and positive.
-
-The final condition uses the steady mechanical power and tolerance defined
-under [Internal Initialization](#internal-initialization).
 
 ### Model Derived Parameters
 
@@ -246,93 +241,38 @@ None.
 
 Symbol           | Units  | JSON    | Description             | Default
 -----------------|--------|---------|-------------------------|--------
-$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        | 0.0
 $\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
 $P^\mathrm{aux}$ | [p.u.] | `paux`  | Auxiliary power         | 0.0
-$P^\mathrm{ref}$ | [p.u.] | `pref`  | Active power reference  |
-
-### Input Initialization
-
-```math
-\begin{aligned}
-  \omega
-    &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{m}
-    &\leftarrow \text{machine mechanical power on system base} \\
-  P^\mathrm{aux}
-    &\leftarrow \text{auxiliary power input on system base}
-\end{aligned}
-```
-
-Initialization never replaces the system-base value held in $P_\mathrm{m}$.
+$P^\mathrm{ref}$ | [p.u.] | `pref`  | Active power reference  | 0.0
+$g$              | [p.u.] | `gate`  | Gate position           | 0.0
 
 ### Internal Initialization
 
-All internal derivatives start at zero.
-
-Initialization solves the gate at the configured dam head over
-$[G^{\min},G^{\max}]$, using the same smooth $N_{\mathrm{GV}}$ curve as the
-residual. The gate limits and dam head are not changed. PowerWorld's default
-`Modify Limits and Run` would widen them instead.
+The supplied gate position selects the operating point even for zero
+permanent droop or a flat segment of the turbine curve.
 
 ```math
 \begin{aligned}
-  H
-    &\leftarrow H_{\mathrm{dam}} \\
-  g
-    &\leftarrow \text{gate in } [G^{\min},G^{\max}] \text{ satisfying} \\
-  &\qquad k_{\mathrm{base}}P_\mathrm{m}
-    = A_\mathrm{t} H\left(\sqrt{H}\,N_{\mathrm{GV}}(g) - q_{\mathrm{NL}}\right) \\
-  P_{\mathrm{GV}}
-    &\leftarrow N_{\mathrm{GV}}(g) \\
-  q
-    &\leftarrow \sqrt{H}\,P_{\mathrm{GV}} \\
-  c
-    &\leftarrow g \\
-  \omega_{\mathrm{db}}
-    &\leftarrow \text{deadband1}\!(\omega;\, -D_{\omega}, D_{\omega}) \\
-  x_\mathrm{n}
-    &\leftarrow \omega_{\mathrm{db}} \\
-  x_\mathrm{f}
-    &\leftarrow 0 \\
-  e_f
-    &\leftarrow 0 \\
-  f_c
-    &\leftarrow 0 \\
-  r_c
-    &\leftarrow 0
-\end{aligned}
-```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref}
-    &\leftarrow
-      \dfrac{1}{k_{\mathrm{base}}}
-      \left[
-        e_f
-        - k_{\mathrm{base}}P^\mathrm{aux}
-        + \omega_{\mathrm{db}}
-        + R_{\mathrm{perm}}c
-      \right]
+  c &\leftarrow g \\
+  H &\leftarrow H_{\mathrm{dam}} \\
+  P_{\mathrm{GV}} &\leftarrow N_{\mathrm{GV}}(g) \\
+  q &\leftarrow \sqrt{H}\,P_{\mathrm{GV}} \\
+  \omega_{\mathrm{db}},x_\mathrm{n},x_\mathrm{f},e_f,f_c,r_c &\leftarrow 0
 \end{aligned}
 ```
 
 ### Initialization Validation
 
-Initialization requires exactly zero speed deviation ($\omega=0$).
+The gate must lie within its configured limits. At zero derivatives,
 
-A mechanical power up to
-$\epsilon_{\mathrm{init}} = 100\,\epsilon_{\mathrm{mach}}$ outside the range
-reached on $[G^{\min},G^{\max}]$ initializes at the nearer gate limit with a
-mechanical-power residual up to $\epsilon_{\mathrm{init}}$. A value farther
-outside is rejected. All other accepted values initialize with every residual
-at machine rounding.
-
-Every check resolves before state or signals are written, so a rejected
-initialization leaves them unchanged.
+```math
+\begin{aligned}
+  \omega &= 0 \\
+  k_\mathrm{base}(P^\mathrm{ref}+P^\mathrm{aux}) &= R_\mathrm{perm}g \\
+  k_\mathrm{base}P_\mathrm{m} &= A_\mathrm{t} H(q-q_\mathrm{NL})
+\end{aligned}
+```
 
 ## Monitors
 

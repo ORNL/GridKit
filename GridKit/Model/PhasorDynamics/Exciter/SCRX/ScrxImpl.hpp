@@ -59,8 +59,7 @@ namespace GridKit
        * @brief Allocate the model vectors and link the field-voltage output
        *
        * @return Zero on success.
-       * @post A connected `efd` node refers to the internal field voltage, which
-       *       the machine sets before initialize().
+       * @post A connected `efd` node refers to the internal field voltage.
        */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::allocate()
@@ -137,15 +136,10 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize SCRX at rest from the field voltage of the machine
+       * @brief Initialize SCRX at the supplied operating point.
        *
-       * @return Zero on success; nonzero when the configuration is invalid, the
-       *         source multiplier is zero, or \f$E_{\mathrm{fd}}'\f$ is outside
-       *         its limits.
+       * @return Zero on success, nonzero for invalid configuration or initial values.
        * @pre allocate() has completed.
-       * @pre The machine has set `efd` and every connected input except `vref`
-       *      has its initial value.
-       * @post `efd` is unchanged and a connected `vref` has the voltage reference.
        */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::initialize()
@@ -157,7 +151,7 @@ namespace GridKit
         const auto MSRC = static_cast<size_t>(InternalVariablesT::MSRC);
         const auto EFD  = static_cast<size_t>(InternalVariablesT::EFD);
 
-        if (!this->verifyAndLog())
+        if (!this->allocated_ || !this->verifyAndLog())
         {
           return 1;
         }
@@ -166,89 +160,59 @@ namespace GridKit
         et_from_bus_ = static_cast<RealT>(!ports_.in.template get<ScrxSignalInputs::et>());
 
         // Separate limiter coefficients keep the summing junction sparse-solvable in Enzyme.
-        uel_on_ = static_cast<RealT>(ports_.in.template get<ScrxSignalInputs::vuel>().connected());
-        oel_on_ = static_cast<RealT>(ports_.in.template get<ScrxSignalInputs::voel>().connected());
-        readInputs();
+        uel_on_ = static_cast<RealT>(ports_.in.template get<ScrxSignalInputs::vuel>().connected() || vuel_ != ZERO<RealT>);
+        oel_on_ = static_cast<RealT>(ports_.in.template get<ScrxSignalInputs::voel>().connected() || voel_ != ZERO<RealT>);
+        ScalarT wb[2]{};
+        if (const auto& bus = bus_ports_.template get<ScrxBuses::bus>(); bus.connected())
+        {
+          wb[0] = bus->Vr();
+          wb[1] = bus->Vi();
+        }
+        const RealT   vt   = static_cast<RealT>(std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]));
+        const RealT   ec   = (ONE<RealT> - ec_from_bus_) * ec_;
+        const RealT   et   = (ONE<RealT> - et_from_bus_) * et_;
+        const ScalarT ws[] = {ScalarT{ec}, ScalarT{et}, ScalarT{vref_}, ScalarT{vuel_}, ScalarT{vs_}, ScalarT{voel_}};
 
-        auto*         y    = y_.getData();
-        const auto*   wb   = wb_.getData();
-        const auto*   ws   = ws_.getData();
-        const ScalarT vt   = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT ec   = ws[static_cast<size_t>(ExternalVariablesT::EC)] + ec_from_bus_ * vt;
-        const ScalarT et   = ws[static_cast<size_t>(ExternalVariablesT::ET)] + et_from_bus_ * vt;
-        const ScalarT vuel = ws[static_cast<size_t>(ExternalVariablesT::VUEL)];
-        const ScalarT vs   = ws[static_cast<size_t>(ExternalVariablesT::VS)];
-        const ScalarT voel = ws[static_cast<size_t>(ExternalVariablesT::VOEL)];
-
-        const ScalarT msrc = (ONE<RealT> - Cswitch_) * et + Cswitch_;
-        if (!std::isfinite(static_cast<RealT>(msrc)) || msrc == ZERO<RealT>)
+        const RealT msrc = (ONE<RealT> - Cswitch_) * (et + et_from_bus_ * vt) + Cswitch_;
+        if (!std::isfinite(msrc) || msrc == ZERO<RealT>)
         {
           Log::error() << "Scrx: initial source multiplier must be finite and nonzero\n";
           return 1;
         }
 
-        const RealT efdp = static_cast<RealT>(y[EFD] / msrc);
+        const RealT efdp = efd_ / msrc;
         if (!(efdp >= Efdmin_ && efdp <= Efdmax_))
         {
           Log::error() << "Scrx: initial Efd' is outside limits\n";
           return 1;
         }
 
-        const bool has_lag = Te_ > ZERO<RealT>;
-        bypass_lag_        = static_cast<RealT>(!has_lag);
-
-        const RealT   drive = has_lag ? efdp : iclamp(efdp);
-        const ScalarT vll{drive / K_};
-        const ScalarT ev   = vll;
-        const ScalarT vref = ev + ec - vuel - vs - voel;
-        if (!std::isfinite(static_cast<RealT>(vref)))
-        {
-          Log::error() << "Scrx: initial voltage reference must be finite\n";
-          return 1;
-        }
-
+        bypass_lag_    = static_cast<RealT>(Te_ == ZERO<RealT>);
+        const RealT ev = vref_ + uel_on_ * vuel_ + vs_ + oel_on_ * voel_ - ec - ec_from_bus_ * vt;
+        ScalarT     y[Utilities::enum_size<InternalVariablesT>()]{};
         y[XLL]  = ev;
         y[EFDP] = efdp;
         y[EV]   = ev;
-        y[VLL]  = vll;
+        y[VLL]  = ev;
         y[MSRC] = msrc;
+        y[EFD]  = efd_;
 
-        vref_ = static_cast<RealT>(vref);
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vref>())
+        ScalarT yp[std::size(y)]{};
+        ScalarT f[std::size(y)]{};
+        evaluateInternalResidual(y, yp, wb, ws, f);
+        if (!this->verifyInitialResidual(f))
         {
-          port.writeValue(vref_);
+          return 1;
         }
 
+        std::copy_n(y, std::size(y), y_.getData());
         y_.setDataUpdated();
         yp_.setToZero();
-
         if constexpr (std::is_same_v<ScalarT, DependencyTracking::Variable>)
         {
           this->initializeDependencyTrackingVariableNumbers();
         }
         return 0;
-      }
-
-      /**
-       * @brief Invert Math::clamp over the field-voltage limits
-       *
-       * @param[in] output Limited exciter output.
-       * @return Finite input for which Math::clamp gives @p output to roundoff.
-       * @pre @p output is between `Efdmin` and `Efdmax`.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Scrx<scalar_type, index_type>::RealT
-      Scrx<scalar_type, index_type>::iclamp(RealT output) const
-      {
-        const RealT mu  = Math::MU<RealT>;
-        const RealT eps = std::numeric_limits<RealT>::epsilon();
-
-        // expm1 preserves small margins in 1 - exp(-mu * margin).
-        // At either limit the inverse is infinite. Floor the factors at epsilon
-        // to keep the drive finite and reproduce the limit to roundoff.
-        const RealT lower = std::max(-std::expm1(-mu * (output - Efdmin_)), eps);
-        const RealT upper = std::max(-std::expm1(-mu * (Efdmax_ - output)), eps);
-        return output + std::log(lower / upper) / mu;
       }
 
       /**
@@ -294,7 +258,11 @@ namespace GridKit
         for (auto input : Utilities::enum_values<ScrxSignalInputs>())
         {
           const auto& port                        = ports_.in[input];
-          ws_indices_[static_cast<size_t>(input)] = port ? port.signalVariableIndex() : INVALID_INDEX<IdxT>;
+          ws_indices_[static_cast<size_t>(input)] = INVALID_INDEX<IdxT>;
+          if (port)
+          {
+            ws_indices_[static_cast<size_t>(input)] = port.signalVariableIndex();
+          }
         }
         return 0;
       }
@@ -376,8 +344,7 @@ namespace GridKit
        * @brief Copy the bus voltage and signal inputs into the local buffers
        *
        * @pre allocate() has completed.
-       * @post An unconnected `vref` has the reference found by initialize(). Any
-       *       other unconnected input is zero.
+       * @post Unconnected control inputs retain their supplied values.
        */
       template <typename scalar_type, typename index_type>
       void Scrx<scalar_type, index_type>::readInputs()
@@ -389,9 +356,11 @@ namespace GridKit
           wb[1]    = bus->Vi();
         }
 
-        const auto VREF = static_cast<size_t>(ExternalVariablesT::VREF);
-        auto*      ws   = ws_.getData();
-        ws[VREF]        = vref_;
+        auto* ws                                          = ws_.getData();
+        ws[static_cast<size_t>(ExternalVariablesT::VREF)] = vref_;
+        ws[static_cast<size_t>(ExternalVariablesT::VS)]   = vs_;
+        ws[static_cast<size_t>(ExternalVariablesT::VUEL)] = vuel_;
+        ws[static_cast<size_t>(ExternalVariablesT::VOEL)] = voel_;
         for (auto input : Utilities::enum_values<ScrxSignalInputs>())
         {
           if (const auto& port = ports_.in[input])
@@ -425,6 +394,16 @@ namespace GridKit
         Efdmin_  = reader.readReal(Params::Efdmin).value_or(Efdmin_);
         Cswitch_ = reader.readReal(Params::Cswitch).value_or(Cswitch_);
         Rc_Rfd_  = reader.readReal(Params::Rc_Rfd).value_or(Rc_Rfd_);
+
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "Scrx");
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ec_   = initial_values.readReal(InitialValue::ec).value_or(ec_);
+        et_   = initial_values.readReal(InitialValue::et).value_or(et_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
       }
 
       /**

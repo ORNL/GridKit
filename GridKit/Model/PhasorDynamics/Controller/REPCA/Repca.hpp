@@ -113,8 +113,6 @@ namespace GridKit
         using ExternalVariablesT  = RepcaExternalVariables;
 
       public:
-        static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);
-
         explicit Repca(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -162,19 +160,11 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        bool invertClamp(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
-
-        bool invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
-
-        static RealT logOneMinusExp(RealT x);
-
         ScalarT& Vr();
         ScalarT& Vi();
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
-
-        static constexpr RealT INITIALIZATION_LIMIT_OFFSET = static_cast<RealT>(0.1);
 
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
@@ -221,13 +211,23 @@ namespace GridKit
         RealT p_feedback_gain_{ONE<RealT>};
         RealT p_integral_gain_{ZERO<RealT>};
 
-        ScalarT freqref_set_{ONE<RealT>};
-        ScalarT vref_set_{ONE<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        // Initial values
+        RealT qext_{};
+        RealT xqpi_{};
+        RealT xppi_{};
+        RealT pext_{};
+        RealT ir_{};
+        RealT ii_{};
+        RealT p_{};
+        RealT q_{};
+        RealT freq_{1.0};
+        RealT vref_{1.0};
+        RealT pref_{};
+        RealT qref_{};
+        RealT freqref_{1.0};
       };
     } // namespace Controller
   } // namespace PhasorDynamics

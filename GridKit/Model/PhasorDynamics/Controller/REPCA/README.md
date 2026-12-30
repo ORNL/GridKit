@@ -246,102 +246,41 @@ None.
 
 Symbol                          | Units  | JSON      | Description                  | Default
 --------------------------------|--------|-----------|------------------------------|--------
-$Q^\mathrm{ext}$                | [p.u.] | `qext`    | Reactive power command       |
-$P^\mathrm{ext}$                | [p.u.] | `pext`    | Active power command         |
-$I_r$                           | [p.u.] | `ir`      | Real branch current          |
-$I_i$                           | [p.u.] | `ii`      | Imaginary branch current     |
-$P$                             | [p.u.] | `p`       | Branch active power          |
-$Q$                             | [p.u.] | `q`       | Branch reactive power        |
+$Q^\mathrm{ext}$                | [p.u.] | `qext`    | Reactive power command       | 0.0
+$P^\mathrm{ext}$                | [p.u.] | `pext`    | Active power command         | 0.0
+$I_r$                           | [p.u.] | `ir`      | Real branch current          | 0.0
+$I_i$                           | [p.u.] | `ii`      | Imaginary branch current     | 0.0
+$P$                             | [p.u.] | `p`       | Branch active power          | 0.0
+$Q$                             | [p.u.] | `q`       | Branch reactive power        | 0.0
 $f$                             | [p.u.] | `freq`    | Absolute frequency           | 1.0
-$V^\mathrm{ref}$                | [p.u.] | `vref`    | Voltage reference            |
-$P_\mathrm{plant}^\mathrm{ref}$ | [p.u.] | `pref`    | Plant active power reference |
-$Q^\mathrm{ref}$                | [p.u.] | `qref`    | Reactive power reference     |
-$f^\mathrm{ref}$                | [p.u.] | `freqref` | Absolute frequency reference |
-
-REPCA reconstructs a steady operating point. Arbitrary-state restart is unsupported.
-
-### Input Initialization
-
-```math
-\begin{aligned}
-  V_r, V_i &\leftarrow \text{regulated-bus voltage} \\
-  I_r, I_i &\leftarrow \text{branch current} \\
-  P, Q &\leftarrow \text{branch power} \\
-  f &\leftarrow \text{frequency input} \\
-  Q^\mathrm{ext} &\leftarrow \text{known reactive-power command on system base} \\
-  P^\mathrm{ext} &\leftarrow \text{known active-power command on system base}, \quad s_\mathrm{freq}=1
-\end{aligned}
-```
+$V^\mathrm{ref}$                | [p.u.] | `vref`    | Voltage reference            | 1.0
+$P_\mathrm{plant}^\mathrm{ref}$ | [p.u.] | `pref`    | Plant active power reference | 0.0
+$Q^\mathrm{ref}$                | [p.u.] | `qref`    | Reactive power reference     | 0.0
+$f^\mathrm{ref}$                | [p.u.] | `freqref` | Absolute frequency reference | 1.0
+$x_Q^\mathrm{PI}$               | [p.u.] | `xqpi`    | Reactive PI integrator state | 0.0
+$x_P^\mathrm{PI}$               | [p.u.] | `xppi`    | Active PI integrator state   | 0.0
 
 ### Internal Initialization
 
-`iclamp` and `ideadband2` denote the initialization helpers `invertClamp` and
-`invertDeadband`, which recover inputs for the smooth CommonMath
-[clamp](../../../../CommonMath.md#clamp) and
-[Type II deadband](../../../../CommonMath.md#type-ii-deadband) functions.
-Within $10^{-12}$ of a clamp bound, REPCA uses that
-bound moved outward by $0.1$; intervals of width at most $10^{-12}$ return
-$\ell$. Deadband outputs within $10^{-12}$ of zero use the midpoint; other
-values are inverted by bisection.
+Use the regulated-bus voltage and supplied currents and powers to evaluate
+voltage compensation. Compute both error signals from the supplied references
+using the configured deadbands and limits.
 
 ```math
 \begin{aligned}
-  V &\leftarrow \sqrt{V_r^2 + V_i^2} \\
-  V^\mathrm{ldc} &\leftarrow \sqrt{(V_r-R_c I_r^\mathrm{comp}+X_c I_i^\mathrm{comp})^2 + (V_i-R_c I_i^\mathrm{comp}-X_c I_r^\mathrm{comp})^2} \\
-  V^\mathrm{droop} &\leftarrow V + K_c k_\mathrm{base}Q \\
-  V^\mathrm{ctrl} &\leftarrow s_\mathrm{comp}V^\mathrm{ldc} + s_\mathrm{comp}^\mathrm{off}V^\mathrm{droop} \\
   V^\mathrm{meas} &\leftarrow V^\mathrm{ctrl} \\
   Q^\mathrm{meas} &\leftarrow k_\mathrm{base}Q \\
   P^\mathrm{meas} &\leftarrow k_\mathrm{base}P \\
-  s_\mathrm{frz} &\leftarrow \text{above}(V;\,V^\mathrm{frz}) \\
-  e_\mathrm{RQ}^\mathrm{db} &\leftarrow \text{iclamp}(0;\,e^{\min},e^{\max}) \\
-  e_\mathrm{RQ} &\leftarrow \text{ideadband2}(e_\mathrm{RQ}^\mathrm{db};\,D_\mathrm{bd1},D_\mathrm{bd2}) \\
-  e_\mathrm{RQ}^\mathrm{lim} &\leftarrow 0 \\
-  Q^\mathrm{PI} &\leftarrow k_\mathrm{base}Q^\mathrm{ext} \\
+  Q^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{p}e_\mathrm{RQ}^\mathrm{lim}+x_Q^\mathrm{PI};Q^{\min},Q^{\max}) \\
   x_Q^\mathrm{lag} &\leftarrow Q^\mathrm{PI} \\
-  u_Q^\mathrm{PI} &\leftarrow \text{iclamp}(Q^\mathrm{PI};\,Q^{\min},Q^{\max}) \\
-  x_Q^\mathrm{PI} &\leftarrow u_Q^\mathrm{PI} - K_\mathrm{p}e_\mathrm{RQ}^\mathrm{lim} \\
-  e_f &\leftarrow 0 \\
-  P^\mathrm{freq} &\leftarrow \text{droop}(e_f;D_\mathrm{dn},D_\mathrm{up}) \\
-  e_P &\leftarrow \text{iclamp}(0;\,e_P^{\min},e_P^{\max}) \\
-  e_P^\mathrm{lim} &\leftarrow 0 \\
-  P^\mathrm{ref} &\leftarrow \begin{cases}
-    k_\mathrm{base}P^\mathrm{ext} & s_\mathrm{freq}=1 \\
-    P^\mathrm{meas} & s_\mathrm{freq}=0
-  \end{cases} \\
-  P^\mathrm{PI} &\leftarrow P^\mathrm{ref} \\
-  u_P^\mathrm{PI} &\leftarrow \text{iclamp}(P^\mathrm{PI};\,P^{\min},P^{\max}) \\
-  x_P^\mathrm{PI} &\leftarrow u_P^\mathrm{PI} - K_\mathrm{pg}e_P^\mathrm{lim} \\
-  P^\mathrm{ext} &\leftarrow \dfrac{s_\mathrm{freq}}{k_\mathrm{base}}P^\mathrm{ref} \\
-  \dot{V}^\mathrm{meas},\dot{Q}^\mathrm{meas}, \dot{x}_Q^\mathrm{PI},\dot{x}_Q^\mathrm{lag}, \dot{P}^\mathrm{meas},\dot{x}_P^\mathrm{PI},\dot{P}^\mathrm{ref} &\leftarrow 0
+  P^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim}+x_P^\mathrm{PI};P^{\min},P^{\max}) \\
+  P^\mathrm{ref} &\leftarrow P^\mathrm{PI}
 \end{aligned}
 ```
 
-### Output Initialization
-
-REPCA preserves `qext`. It preserves `pext` when $s_\mathrm{freq}=1$ and
-sets it to zero otherwise. It writes the references to connected inputs and
-holds the others constant.
-
-```math
-\begin{aligned}
-  V^\mathrm{ref} &\leftarrow V^\mathrm{meas} + s_\mathrm{ref}e_\mathrm{RQ} \\
-  Q^\mathrm{ref} &\leftarrow Q + \dfrac{s_\mathrm{ref}^\mathrm{off}e_\mathrm{RQ}}{k_\mathrm{base}} \\
-  P_\mathrm{plant}^\mathrm{ref} &\leftarrow P + \dfrac{e_P-P^\mathrm{freq}}{k_\mathrm{base}} \\
-  f^\mathrm{ref} &\leftarrow f + \text{ideadband2}(0;\,D_\mathrm{bd1}^{f},D_\mathrm{bd2}^{f})
-\end{aligned}
-```
-
-### Initialization Validation
-
-An initial PI output outside its configured limits is rejected. The limits are
-not changed. PowerWorld's default `Modify Limits and Run` would widen them
-instead.
-
-Initialization rejects an operating point if a required input or derived value
-is not finite.
-
-REPCA validates the operating point before changing any state or signal.
+The supplied `xqpi` and `xppi` determine the PI outputs even at a limit.
+The model checks `qext` and `pext` with zero derivatives. With frequency
+control disabled, `pext` must be zero.
 
 ## Monitors
 

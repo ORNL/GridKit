@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -293,6 +295,23 @@ namespace GridKit
       }
 
     protected:
+      /// Check the local equations at the supplied operating point.
+      template <size_t N>
+      [[nodiscard]] bool verifyInitialResidual(const ScalarT (&f)[N]) const
+      {
+        constexpr RealT tolerance = static_cast<RealT>(1.0e-9);
+        for (size_t i = 0; i < N; ++i)
+        {
+          const RealT residual = static_cast<RealT>(f[i]);
+          if (!(std::abs(residual) <= tolerance))
+          {
+            Log::error() << "Initial residual at row " << i << " is " << residual << '\n';
+            return false;
+          }
+        }
+        return true;
+      }
+
       /**
        * @brief Log every problem verify() reports.
        *

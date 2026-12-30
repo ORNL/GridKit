@@ -38,6 +38,14 @@ its state fields.
 - Use port names for signals. Connected ports have equal values.
 - Out-of-service devices have zero terminal current.
 
-A complete state specifies every field, even for unconnected ports and
-values that match the default. A blank **Default** means the operating
-point determines the value.
+Device fields with a **Default** can be omitted. The resulting operating
+point must satisfy the model equations with zero derivatives.
+
+PhasorDynamics initializes the buses first. Devices read terminal voltages
+from their buses and use their own initial values for signals. Connected
+inputs follow their sources during simulation. Unconnected control inputs
+retain their supplied values.
+
+Supply `gate` for HYGOV, `xpiq` and `xpiv` for REECB, and `xqpi` and `xppi`
+for REPCA in the model's internal units. These values select the operating
+point at limits and on flat portions of a characteristic.
