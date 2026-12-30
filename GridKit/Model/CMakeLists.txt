@@ -17,6 +17,7 @@ install(
   FILES ComponentManifest.hpp
         ConfigurationChecks.hpp
         ContributionMap.hpp
+        EvaluationView.hpp
         SparseAssembly.hpp
         DataReader.hpp
         Evaluator.hpp

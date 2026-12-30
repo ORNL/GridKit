@@ -20,6 +20,7 @@
 #include <GridKit/Model/EMT/Component.hpp>
 #include <GridKit/Model/EMT/Saturation.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
+#include <GridKit/Model/EvaluationView.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
@@ -41,7 +42,7 @@ namespace GridKit
      * `scatter`.
      */
     template <typename scalar_type, typename index_type>
-    class SystemModel : public Component<scalar_type, index_type>
+    class SystemModel : public Component<scalar_type, index_type>, public Model::EvaluationView<scalar_type>
     {
       using Component<scalar_type, index_type>::size_;
       using Component<scalar_type, index_type>::w_size_;
@@ -68,6 +69,7 @@ namespace GridKit
       using ModelDataT = SystemModelData<RealT, IdxT>;
       using BusT       = BusBase<ScalarT, IdxT>;
       using ComponentT = Component<ScalarT, IdxT>;
+      using View       = Model::TrialVector<ScalarT>;
       using MonitorT   = Model::VariableMonitorController<ScalarT>;
 
     public:
@@ -105,6 +107,9 @@ namespace GridKit
       void scatter();
       int  evaluateResidual() override;
       int  evaluateJacobian() override;
+      int  evaluateRootsAt(Model::TrialVector<const ScalarT> y, ScalarT* roots) override;
+      int  evaluateResidualAt(View y, View yp, View f) override;
+      int  evaluateJacobianAt(View y, View yp, ScalarT* values) override;
 
       IdxT nnz() override
       {
@@ -125,6 +130,19 @@ namespace GridKit
         std::string        input;
         std::vector<RealT> values;
       };
+
+      /// An actual switch opening, with phases numbered from one as in the case.
+      struct Opening
+      {
+        std::string label;
+        IdxT        phase;
+        RealT       time;
+      };
+
+      std::span<const Opening> openings() const
+      {
+        return openings_;
+      }
 
       bool set(std::span<const InputChange> changes);
       bool set(const std::string& label, const std::string& input, const std::vector<RealT>& values);
@@ -148,7 +166,19 @@ namespace GridKit
       size_t         partition_begin_{};
       std::set<IdxT> retained_buses_;
       void           stamp(ComponentT& device, const std::string& label);
-      void           linearResidual(const ScalarT* y, const ScalarT* yp, ScalarT* f) const;
+      void           linearResidual(View y, View yp, View f) const;
+      void           gather(View y, View yp);
+      void           scatter(View f);
+      template <typename Visit>
+      int evaluateComponents(const Visit& visit);
+
+      struct Trial
+      {
+        ComponentT& device;
+        ScalarT *   y, *yp, *f;
+        Trial(ComponentT& device, View y, View yp, View f);
+        ~Trial();
+      };
 
       struct Stamp
       {
@@ -172,7 +202,7 @@ namespace GridKit
       bool                                 initialized_{false};
       int                                  bindChildren();
       int                                  checkInitialResidual();
-      int                                  evaluateCooJacobians();
+      int                                  evaluateCooJacobians(View y, View yp);
       void                                 constructCsr();
 
       std::vector<std::unique_ptr<BusT>>       buses_;
@@ -186,7 +216,16 @@ namespace GridKit
       std::unique_ptr<CsrMatrixT>                csr_jac_;
       Signals::SignalConnectorSet<ScalarT, IdxT> signals_;
 
-      std::map<IdxT, IdxT> pending_openings_; ///< Command in w to current in y, one per waiting phase
+      struct PendingOpening
+      {
+        IdxT        current;
+        std::string label;
+        IdxT        phase;
+      };
+
+      void                           openPhase(IdxT input, PendingOpening& opening);
+      std::map<IdxT, PendingOpening> pending_openings_;
+      std::vector<Opening>           openings_;
 
       struct Partial
       {

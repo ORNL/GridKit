@@ -376,6 +376,7 @@ namespace GridKit
         abs_tol_.getData()[state.index] = tolerance_ * state.tolerance;
       }
       pending_openings_.clear();
+      openings_.clear();
       updateTime(ZERO<RealT>, ZERO<RealT>);
 
       for (const auto& bus : buses_)
@@ -427,7 +428,7 @@ namespace GridKit
       {
         return status;
       }
-      if (const int status = evaluateCooJacobians())
+      if (const int status = evaluateCooJacobians(y_.getData(), yp_.getData()))
       {
         return status;
       }
@@ -631,8 +632,12 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::gather()
     {
-      const auto* y         = y_.getData();
-      const auto* yp        = yp_.getData();
+      gather(y_.getData(), yp_.getData());
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::gather(View y, View yp)
+    {
       const auto* w_indices = w_indices_.getData();
       auto*       w         = w_.getData();
       for (IdxT j = 0; j < w_size_; ++j)
@@ -653,51 +658,96 @@ namespace GridKit
       w_.setDataUpdated();
     }
 
-    /// Add the coupling terms to their residuals.
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::scatter()
     {
-      const auto* h = h_.getData();
-      auto*       f = f_.getData();
-      for (IdxT row = 0; row < size_; ++row)
-      {
-        for (const IdxT i : coupling_[row])
-        {
-          f[row] += h[i];
-        }
-      }
+      scatter(f_.getData());
     }
 
-    /// Evaluate the local equations, then reduce injections in source order.
     template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::evaluateResidual()
+    void SystemModel<scalar_type, index_type>::scatter(View f)
     {
-      gather();
-      if (linear_y_.empty())
-        f_.setToZero();
-      else
-        linearResidual(y_.getData(), yp_.getData(), f_.getData());
+      if (!h_size_)
+        return;
+      const auto* h = h_.getData();
+      for (IdxT row = 0; row < size_; ++row)
+        for (const auto entry : coupling_[row])
+          f[row] += h[entry];
+    }
+
+    template <typename scalar_type, typename index_type>
+    template <typename Visit>
+    int SystemModel<scalar_type, index_type>::evaluateComponents(const Visit& visit)
+    {
       for (const auto& component : components_)
-      {
-        const int status = component->evaluateResidual();
-        if (status != 0)
-        {
+        if (const int status = visit(*component))
           return status;
-        }
-      }
-      scatter();
-
-      f_.setDataUpdated();
-      h_.setDataUpdated();
-
       return 0;
     }
 
-    /**
-     * @brief Update the system and its models for the current solver step.
-     * @param[in] t Simulation time in seconds.
-     * @param[in] a Jacobian multiplier for derivative terms.
-     */
+    template <typename scalar_type, typename index_type>
+    SystemModel<scalar_type, index_type>::Trial::Trial(ComponentT& component, View values, View rates, View residual)
+      : device(component), y(device.y().getData()), yp(device.yp().getData()), f(device.getResidual().getData())
+    {
+      if (device.size() == 0)
+      {
+        return;
+      }
+      const auto offset = device.getVariableIndex(0);
+      device.y().setData(&values[offset], device.size());
+      device.yp().setData(&rates[offset], device.size());
+      if (residual.owned)
+      {
+        device.getResidual().setData(&residual[offset], device.size());
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    SystemModel<scalar_type, index_type>::Trial::~Trial()
+    {
+      if (device.size() == 0)
+      {
+        return;
+      }
+      device.y().setData(y, device.size());
+      device.yp().setData(yp, device.size());
+      device.getResidual().setData(f, device.size());
+    }
+
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateResidual()
+    {
+      const int status = evaluateResidualAt(y_.getData(), yp_.getData(), f_.getData());
+      f_.setDataUpdated();
+      return status;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateResidualAt(View y, View yp, View f)
+    {
+      if (linear_y_.empty())
+      {
+        for (IdxT row = 0; row < size_; ++row)
+          f[row] = ZERO<ScalarT>;
+      }
+      else
+        linearResidual(y, yp, f);
+      gather(y, yp);
+      const int status = evaluateComponents(
+          [&](ComponentT& device)
+          {
+            Trial trial(device, y, yp, f);
+            return device.evaluateResidual();
+          });
+      if (status)
+      {
+        return status;
+      }
+      scatter(f);
+      h_.setDataUpdated();
+      return 0;
+    }
+
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::updateTime(RealT t, RealT a)
     {
@@ -800,9 +850,9 @@ namespace GridKit
 
       struct Entry
       {
-        IdxT                input;
-        RealT               value;
-        std::optional<IdxT> current;
+        IdxT                          input;
+        RealT                         value;
+        std::optional<PendingOpening> opening;
       };
 
       std::vector<Entry> entries;
@@ -821,35 +871,52 @@ namespace GridKit
           {
             throw std::invalid_argument(std::format("{}: '{}' requires finite values", label, input));
           }
-          std::optional<IdxT> current;
+          std::optional<PendingOpening> opening;
           if (block->opening_current)
           {
             if (value != ZERO<RealT> && value != ONE<RealT>)
             {
               throw std::invalid_argument(std::format("{}: '{}' takes 0 or 1", label, input));
             }
-            current = device->getVariableIndex(*block->opening_current + phase);
+            if (value == ONE<RealT>)
+            {
+              opening = PendingOpening{device->getVariableIndex(*block->opening_current + phase), label, phase + 1};
+            }
           }
-          entries.push_back({block->offset + phase, value, current});
+          entries.push_back({block->offset + phase, value, std::move(opening)});
         }
       }
 
       bool  jump = false;
       auto* w    = w_.getData();
-      for (const auto& [input, value, current] : entries)
+      for (auto& [input, value, opening] : entries)
       {
-        const bool opens = current && value == ONE<RealT>;
-        if (opens && w[input] == ZERO<RealT> && y_.getData()[*current] != ZERO<RealT>)
+        if (opening && w[input] == ZERO<RealT>)
         {
-          pending_openings_[input] = *current;
-          continue;
+          if (y_.getData()[opening->current] != ZERO<RealT>)
+          {
+            pending_openings_.insert_or_assign(input, std::move(*opening));
+            continue;
+          }
+          openPhase(input, *opening);
+        }
+        else if (w[input] != value)
+        {
+          w[input] = value;
+          jump     = true;
         }
         pending_openings_.erase(input);
-        jump     |= !opens && w[input] != value;
-        w[input]  = value;
       }
       w_.setDataUpdated();
       return jump;
+    }
+
+    /// Immediate and root-triggered openings have the same observable effect.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::openPhase(IdxT input, PendingOpening& opening)
+    {
+      w_.getData()[input] = ONE<RealT>;
+      openings_.push_back({std::move(opening.label), opening.phase, time_});
     }
 
     /// One root per phase waiting to open.
@@ -863,9 +930,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateRoots(const ScalarT* y, RealT* roots)
     {
-      for (const auto& [input, current] : pending_openings_)
+      return evaluateRootsAt(y, roots);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateRootsAt(Model::TrialVector<const ScalarT> y, ScalarT* roots)
+    {
+      for (const auto& [input, pending] : pending_openings_)
       {
-        *roots++ = y[current];
+        *roots++ = y[pending.current];
       }
       return 0;
     }
@@ -883,8 +956,8 @@ namespace GridKit
       {
         if (crossed[root++])
         {
-          w_.getData()[it->first] = ONE<RealT>;
-          it                      = pending_openings_.erase(it);
+          openPhase(it->first, it->second);
+          it = pending_openings_.erase(it);
         }
         else
         {

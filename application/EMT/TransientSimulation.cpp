@@ -99,8 +99,9 @@ int runApplication(int argc, const char* argv[])
     // End a step at the event so the algebraic constraints hold there.
     ida.setStopTime(event.time);
     ida.runSimulation(event.time, solver_data.dt_monitor);
+    Log::summary() << "Applying events at " << event.time << " s\n";
     const bool discontinuity = sys.set(event.changes);
-    if (ida.restartSimulation(discontinuity) != 0)
+    if (ida.restartSimulation(discontinuity, solver_data.event_ic_tol) != 0)
     {
       return 1;
     }
@@ -113,8 +114,19 @@ int runApplication(int argc, const char* argv[])
 
   GridKit::Testing::TestStatus status = checkErrors(solver_data);
 
+  bool failed = status.get() != 0 || !checkOpenings(solver_data, sys);
+  if (!ida.reached(solver_data.tmax))
+  {
+    Log::error() << "IDA stopped before the requested final time\n";
+    failed = true;
+  }
+  for (const auto& opening : sys.openings())
+  {
+    Log::summary() << std::format("Opened {} phase {} at {:.17g} s\n", opening.label, opening.phase, opening.time);
+  }
+  Log::summary() << "Pending openings " << sys.sizeRoots() << '\n';
   Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
-  return status.get();
+  return failed ? 1 : 0;
 }
 
 int main(int argc, const char* argv[])

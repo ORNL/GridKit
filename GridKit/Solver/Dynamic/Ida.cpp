@@ -2,6 +2,7 @@
 #include "Ida.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -13,6 +14,7 @@
 #include <idas/idas_ls.h>
 #include <sunnonlinsol/sunnonlinsol_newton.h>
 
+#include <GridKit/Model/EvaluationView.hpp>
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -131,10 +133,20 @@ namespace AnalysisManager
       int retval = 0;
 
       // Allocate solution vectors
-      yy_ = N_VNew_Serial(static_cast<sunindextype>(model_->size()), context_);
-      checkAllocation((void*) yy_, "N_VNew_Serial");
-      yp_ = N_VClone(yy_);
-      checkAllocation((void*) yp_, "N_VClone");
+      const auto n = static_cast<sunindextype>(model_->size());
+      if (dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model_))
+      {
+        yy_ = N_VMake_Serial(n, model_->y().getData(), context_);
+        yp_ = N_VMake_Serial(n, model_->yp().getData(), context_);
+      }
+      else
+      {
+        yy_ = N_VNew_Serial(n, context_);
+        checkAllocation(yy_, "N_VNew_Serial");
+        yp_ = N_VClone(yy_);
+      }
+      checkAllocation(yy_, "IDA state");
+      checkAllocation(yp_, "IDA derivative");
 
       // get initial conditions
       this->getDefaultInitialCondition();
@@ -239,12 +251,18 @@ namespace AnalysisManager
       sunindextype n   = static_cast<sunindextype>(model_->size());
       sunindextype nnz = static_cast<sunindextype>(model_->getCsrJacobian()->getNnz());
 
-      JacobianMat_ = SUNSparseMatrix(n,
-                                     n,
-                                     nnz,
-                                     CSR_MAT,
-                                     context_);
+      JacobianMat_ = SUNSparseMatrix(n, n, nnz, CSR_MAT, context_);
       checkAllocation((void*) JacobianMat_, "SUNSparseMatrix");
+
+      if (dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model_))
+      {
+        auto* csr = model_->getCsrJacobian();
+        std::copy_n(csr->getRowData(), n + 1, SUNSparseMatrix_IndexPointers(JacobianMat_));
+        std::copy_n(csr->getColData(), nnz, SUNSparseMatrix_IndexValues(JacobianMat_));
+        // IDA calls SUNMatZero before Jac. Every slot is overwritten, and the pattern is fixed.
+        JacobianMat_->ops->zero = [](SUNMatrix) -> SUNErrCode
+        { return SUN_SUCCESS; };
+      }
 
       linearSolver_ = SUNLinSol_KLU(yy_, JacobianMat_, context_);
       checkAllocation((void*) linearSolver_, "SUNLinSol_KLU");
@@ -284,6 +302,8 @@ namespace AnalysisManager
 
       retval = IDASetLinearSolver(solver_, linearSolver_, JacobianMat_);
       checkOutput(retval, "IDASetLinearSolver");
+      if (time_step_ != 0)
+        checkOutput(IDASetJacFn(solver_, fixedStepJacobian), "IDASetJacFn");
 
       return retval;
     }
@@ -330,6 +350,7 @@ namespace AnalysisManager
       t_init_         = t0;
       time_           = t0;
       previous_stats_ = {};
+      ic_seconds_     = 0;
       return restart(findConsistent);
     }
 
@@ -338,13 +359,15 @@ namespace AnalysisManager
      *        integration reached, after a group of events.
      *
      * @param[in] findConsistent Whether the events change a value at once.
+     * @param[in] correction_tol Optional weighted L2 target for this event's IC solve.
      * @return Return code.
      */
     template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::restartSimulation(bool findConsistent)
+    int Ida<ScalarT, IdxT>::restartSimulation(bool findConsistent, std::optional<RealT> correction_tol)
     {
-      t_init_ = time_;
-      return resume(applyArrivals() || findConsistent);
+      t_init_            = time_;
+      const bool arrival = applyArrivals();
+      return resume(arrival || findConsistent, findConsistent ? correction_tol : std::nullopt);
     }
 
     /// Apply the arrivals at the present time, and return whether a value jumps
@@ -363,10 +386,11 @@ namespace AnalysisManager
      *
      * @param[in] jump Whether a value jumps, so that the state needs
      *                 consistent initial conditions.
+     * @param[in] correction_tol Optional weighted L2 target for a commanded jump.
      * @return The status of the last IDA call.
      */
     template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::resume(bool jump)
+    int Ida<ScalarT, IdxT>::resume(bool jump, std::optional<RealT> correction_tol)
     {
       copyVec(model_->y(), yy_);
       copyVec(model_->yp(), yp_);
@@ -378,7 +402,7 @@ namespace AnalysisManager
         checkOutput(IDAGetLastStep(solver_, &step), "IDAGetLastStep");
       }
       checkOutput(IDASetInitStep(solver_, step), "IDASetInitStep");
-      return restart(jump);
+      return restart(jump, correction_tol);
     }
 
     /**
@@ -388,10 +412,11 @@ namespace AnalysisManager
      * simulation does not move them.
      *
      * @param[in] findConsistent Whether IDA computes consistent initial conditions.
+     * @param[in] correction_tol Optional weighted L2 target for a commanded jump.
      * @return The status of the last IDA call.
      */
     template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::restart(bool findConsistent)
+    int Ida<ScalarT, IdxT>::restart(bool findConsistent, std::optional<RealT> correction_tol)
     {
       root_ = false;
 
@@ -412,8 +437,16 @@ namespace AnalysisManager
       // Find a consistent set of initial conditions for DAE
       if (findConsistent)
       {
-        const int consistentICType = getIDAConsistentICType();
-        retval                     = IDACalcIC(solver_, consistentICType, time_ + 0.1);
+        const int   consistentICType = getIDAConsistentICType();
+        const RealT scale            = time_step_ == 0 ? 1 : FIXED_STEP_TOL_FAC;
+        if (correction_tol)
+          setICTolerances(solver_, scale, correction_tol);
+        const auto start  = std::chrono::steady_clock::now();
+        retval            = IDACalcIC(solver_, consistentICType, time_ + 0.1);
+        ic_seconds_      += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        // Restore before checking the IDA status, including failed IC solves.
+        if (correction_tol)
+          setICTolerances(solver_, scale);
         checkOutput(retval, "IDACalcIC");
 
         retval = IDAGetConsistentIC(solver_, yy_, yp_);
@@ -591,6 +624,7 @@ namespace AnalysisManager
         checkOutput(status, "IDASolve");
 
         bool interpolated = false;
+        bool at_step      = false;
         for (; output <= nsteps; ++output)
         {
           const RealT t = getMonitorTime(tf, dt_monitor, output, nsteps);
@@ -598,13 +632,14 @@ namespace AnalysisManager
           {
             break;
           }
-          if (history)
+          if (history && (t != time_ || interpolated))
           {
             interpolate(t);
-            interpolated = true;
+            interpolated = t != time_;
           }
           steps = 0;
           updateModelState(t);
+          at_step = t == time_ && !step_callback;
           if (model_->monitoring())
           {
             model_->printMonitoredVariables();
@@ -621,7 +656,7 @@ namespace AnalysisManager
         {
           interpolate(time_);
         }
-        if (history || root_)
+        if ((history || root_) && !at_step)
         {
           updateModelState(time_);
         }
@@ -654,6 +689,31 @@ namespace AnalysisManager
     {
       checkOutput(IDAGetDky(solver_, t, 0, yy_), "IDAGetDky");
       checkOutput(IDAGetDky(solver_, t, 1, yp_), "IDAGetDky");
+    }
+
+    /// Scale the nonlinear test and line search together. Only commands use a
+    /// global weighted L2 target. IDA tests a weighted RMS correction.
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::setICTolerances(void* mem, RealT scale, std::optional<RealT> correction_tol)
+    {
+      constexpr RealT DEFAULT_IC_COEF = 0.0033;
+      const auto      step            = std::pow(std::numeric_limits<RealT>::epsilon(), RealT{2} / 3);
+      RealT           target          = DEFAULT_IC_COEF;
+      if (correction_tol)
+      {
+        if (!std::isfinite(*correction_tol) || *correction_tol <= 0)
+          throw std::invalid_argument("The event correction tolerance must be positive and finite");
+        const auto length = static_cast<RealT>(N_VGetLength(yy_));
+        target            = std::max(4 * step, *correction_tol / std::sqrt(length));
+      }
+      checkOutput(IDASetNonlinConvCoefIC(mem, target / scale), "IDASetNonlinConvCoefIC");
+      checkOutput(IDASetStepToleranceIC(mem, step / scale), "IDASetStepToleranceIC");
+    }
+
+    template <class ScalarT, typename IdxT>
+    bool Ida<ScalarT, IdxT>::reached(RealT target) const
+    {
+      return std::isfinite(time_) && std::abs(target - time_) <= timeTolerance(target);
     }
 
     /// Difference below which two times are equal
@@ -1047,6 +1107,12 @@ namespace AnalysisManager
     {
       GridKit::Model::Evaluator<ScalarT, IdxT>* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
 
+      if (auto* view = dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model))
+      {
+        model->updateTime(tres, 0.0);
+        return view->evaluateResidualAt(N_VGetArrayPointer(yy), N_VGetArrayPointer(yp), N_VGetArrayPointer(rr));
+      }
+
       copyVec(yy, model->y());
       copyVec(yp, model->yp());
       model->updateTime(tres, 0.0);
@@ -1057,6 +1123,38 @@ namespace AnalysisManager
       }
       copyVec(model->getResidual(), rr);
 
+      return 0;
+    }
+
+    /// IDA normally differences dense residuals with a step no smaller than the
+    /// inverse error weight. Fixed steps deliberately inflate that bound by 1e100.
+    /// Use the state scale instead, with IDA's scratch vectors for the trial.
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::fixedStepJacobian(RealT t, RealT cj, N_Vector y, N_Vector yp, N_Vector residual, SUNMatrix J, void* data, N_Vector trial, N_Vector rate, N_Vector result)
+    {
+      N_VScale(1, y, trial);
+      N_VScale(1, yp, rate);
+      auto*       x       = N_VGetArrayPointer(trial);
+      auto*       dx      = N_VGetArrayPointer(rate);
+      const auto* f       = N_VGetArrayPointer(residual);
+      const auto* shifted = N_VGetArrayPointer(result);
+      const auto  n       = SUNDenseMatrix_Rows(J);
+      const auto  eps     = std::sqrt(std::numeric_limits<RealT>::epsilon());
+      for (sunindextype j = 0; j < n; ++j)
+      {
+        const RealT value = x[j], derivative = dx[j];
+        const auto  scale  = std::max({RealT{1}, std::abs(value), cj == 0 ? RealT{0} : std::abs(derivative / cj)});
+        x[j]              += std::copysign(eps * scale, derivative);
+        const RealT delta  = x[j] - value;
+        dx[j]             += cj * delta;
+        if (const int status = Residual(t, trial, rate, result, data))
+          return status;
+        x[j]         = value;
+        dx[j]        = derivative;
+        auto* column = SUNDenseMatrix_Column(J, j);
+        for (sunindextype i = 0; i < n; ++i)
+          column[i] = (shifted[i] - f[i]) / delta;
+      }
       return 0;
     }
 
@@ -1072,6 +1170,12 @@ namespace AnalysisManager
     int Ida<ScalarT, IdxT>::Jac(RealT t, RealT cj, N_Vector yy, N_Vector yp, N_Vector, SUNMatrix J, void* user_data, N_Vector, N_Vector, N_Vector)
     {
       GridKit::Model::Evaluator<ScalarT, IdxT>* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+
+      if (auto* view = dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model))
+      {
+        model->updateTime(t, cj);
+        return view->evaluateJacobianAt(N_VGetArrayPointer(yy), N_VGetArrayPointer(yp), SUNSparseMatrix_Data(J));
+      }
 
       copyVec(yy, model->y());
       copyVec(yp, model->yp());
@@ -1187,13 +1291,15 @@ namespace AnalysisManager
       const auto ysize = static_cast<size_t>(y.getSize());
       if (xsize != ysize)
       {
-        GridKit::Utilities::Logger::error() << "N_Vector size (" << xsize << ") does not match vector size ("
-                                            << y.getSize() << ").\n";
+        GridKit::Utilities::Logger::error() << "N_Vector size (" << xsize << ") does not match vector size (" << y.getSize() << ").\n";
         throw SundialsException();
       }
 
       const ScalarT* xdata = N_VGetArrayPointer(x);
-      std::copy_n(xdata, ysize, y.getData());
+      if (xdata != y.getData())
+      {
+        std::copy_n(xdata, ysize, y.getData());
+      }
       y.setDataUpdated();
     }
 
@@ -1210,14 +1316,16 @@ namespace AnalysisManager
       const auto xsize = static_cast<size_t>(x.getSize());
       if (xsize != ysize)
       {
-        GridKit::Utilities::Logger::error() << "vector size (" << x.getSize() << ") does not match N_Vector size ("
-                                            << ysize << ").\n";
+        GridKit::Utilities::Logger::error() << "vector size (" << x.getSize() << ") does not match N_Vector size (" << ysize << ").\n";
         throw SundialsException();
       }
 
       const auto* xdata = x.getData();
       auto*       ydata = N_VGetArrayPointer(y);
-      std::copy_n(xdata, xsize, ydata);
+      if (xdata != ydata)
+      {
+        std::copy_n(xdata, xsize, ydata);
+      }
     }
 
     /**
@@ -1658,7 +1766,6 @@ namespace AnalysisManager
         checkOutput(retval, "IDASetMaxNonlinIters");
 
         // Set a large tolerance so the error test will never fail
-        static constexpr RealT FIXED_STEP_TOL_FAC = 1e100;
         setTolerance(mem, rel_tol, abs_tol_override, FIXED_STEP_TOL_FAC);
 
         /* We want the nonlinear solver tolerance to be ~rel_tol, but the with
@@ -1667,15 +1774,7 @@ namespace AnalysisManager
         retval = IDASetNonlinConvCoef(mem, 1 / FIXED_STEP_TOL_FAC);
         checkOutput(retval, "IDASetNonlinConvCoef");
 
-        static constexpr RealT DEFAULT_NONLIN_CONV_COEF_IC = 0.0033;
-
-        retval = IDASetNonlinConvCoefIC(mem, DEFAULT_NONLIN_CONV_COEF_IC / FIXED_STEP_TOL_FAC);
-        checkOutput(retval, "IDASetNonlinConvCoefIC");
-
-        // Scale the IC line-search threshold with the same error weights.
-        const RealT step_tol_ic = std::pow(std::numeric_limits<RealT>::epsilon(), 2.0 / 3.0);
-        retval                  = IDASetStepToleranceIC(mem, step_tol_ic / FIXED_STEP_TOL_FAC);
-        checkOutput(retval, "IDASetStepToleranceIC");
+        setICTolerances(mem, FIXED_STEP_TOL_FAC);
       }
     }
 

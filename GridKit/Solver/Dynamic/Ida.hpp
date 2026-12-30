@@ -70,7 +70,7 @@ namespace AnalysisManager
       int  configureLinearSolverDense();
       int  getDefaultInitialCondition();
       int  initializeSimulation(RealT t0, bool findConsistent = true);
-      int  restartSimulation(bool findConsistent);
+      int  restartSimulation(bool findConsistent, std::optional<RealT> correction_tol = {});
       void setStopTime(RealT time);
 
       int getStepCount(RealT tf, RealT dt) const;
@@ -110,6 +110,9 @@ namespace AnalysisManager
         N_VScale(1.0, yp0_, yp_);
         return 0;
       }
+
+      /// Whether IDA reached the requested endpoint within its time tolerance.
+      bool reached(RealT target) const;
 
       RealT getInitialTime()
       {
@@ -160,6 +163,12 @@ namespace AnalysisManager
 
       IdaStats getStats() const;
 
+      /// Cumulative time in IDACalcIC since initializeSimulation.
+      double icSeconds() const
+      {
+        return ic_seconds_;
+      }
+
     private:
       static int Roots(RealT t, N_Vector yy, N_Vector yp, RealT* roots, void* user_data);
 
@@ -168,6 +177,8 @@ namespace AnalysisManager
                           N_Vector yp,
                           N_Vector rr,
                           void*    user_data);
+
+      static int fixedStepJacobian(RealT t, RealT cj, N_Vector y, N_Vector yp, N_Vector residual, SUNMatrix J, void* data, N_Vector trial, N_Vector rate, N_Vector result);
 
       static int Jac(RealT     t,
                      RealT     cj,
@@ -208,13 +219,15 @@ namespace AnalysisManager
       void  updateModelState(RealT t);
       void  interpolate(RealT t);
       bool  applyArrivals();
-      int   resume(bool jump);
-      int   restart(bool findConsistent);
+      int   resume(bool jump, std::optional<RealT> correction_tol = {});
+      int   restart(bool findConsistent, std::optional<RealT> correction_tol = {});
 
       static RealT timeTolerance(RealT t);
 
     private:
-      static constexpr ScalarT DEFAULT_REL_TOL = 1e-5;
+      static constexpr ScalarT DEFAULT_REL_TOL    = 1e-5;
+      static constexpr RealT   FIXED_STEP_TOL_FAC = 1e100;
+      void                     setICTolerances(void* mem, RealT scale, std::optional<RealT> correction_tol = {});
 
       void*           solver_{};
       SUNContext      context_{};
@@ -260,6 +273,7 @@ namespace AnalysisManager
       N_Vector ypB_{}; ///< Adjoint solution derivatives vector
       N_Vector qB_{};  ///< Backward integrand vector
 
+      double   ic_seconds_{};
       IdaStats previous_stats_; ///< Statistics before the last restart
 
       int backwardID_{};

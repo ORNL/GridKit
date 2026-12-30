@@ -17,6 +17,7 @@ int main()
   result += test.suppressAlgebraicErrors();
   result += test.algebraicStateAtStop();
   result += test.restart();
+  result += test.eventRestart();
   result += test.consistentICType();
 
   return result.summary();

@@ -173,14 +173,20 @@ namespace GridKit
         success *= system.sizeRoots() == 0;
 
         // Phase 2 has no current.
+        system.updateTime(0.01, 0.);
         success *= !system.set("Switch_S1", "open", {1.0, 1.0, 1.0});
         success *= system.evaluateResidual() == 0;
         success *= matches("f", component->getResidual(), {2.0, 0.0, 2.0});
         success *= matches("roots", roots(), {-0.25, 0.5});
 
+        success *= system.openings().size() == 1 && system.openings()[0].phase == 2 && system.openings()[0].time == 0.01;
+
         // The current of phase 3 crosses zero.
+        system.updateTime(0.02, 0.);
         assign(component->y(), {-0.25, 0.0, 0.0});
         system.applyRoots({false, true});
+        success *= system.openings().size() == 2 && system.openings()[1].phase == 3 && system.openings()[1].time == 0.02
+                   && system.openings()[1].label == "Switch_S1";
         success *= system.evaluateResidual() == 0;
         success *= matches("i12", component->y(), {-0.25, 0.0, 0.0});
         success *= matches("f", component->getResidual(), {2.0, 0.0, 0.0});
@@ -198,6 +204,8 @@ namespace GridKit
         success *= system.sizeRoots() == 1;
         success *= system.initialize() == 0;
         success *= system.sizeRoots() == 0;
+
+        success *= system.openings().empty();
 
         // Repeating a command leaves one root per phase. Two currents can reach zero together.
         assign(component->y(), {1.0, 1.0, -1.0});

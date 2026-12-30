@@ -118,18 +118,15 @@ namespace GridKit
      * @return The first nonzero status, or 0 on success.
      */
     template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::evaluateCooJacobians()
+    int SystemModel<scalar_type, index_type>::evaluateCooJacobians(View y, View yp)
     {
-      gather();
-      for (const auto& component : components_)
-      {
-        const int status = component->evaluateJacobian();
-        if (status != 0)
-        {
-          return status;
-        }
-      }
-      return 0;
+      gather(y, yp);
+      return evaluateComponents(
+          [&](ComponentT& device)
+          {
+            Trial trial(device, y, yp, nullptr);
+            return device.evaluateJacobian();
+          });
     }
 
     /**
@@ -143,7 +140,18 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateJacobian()
     {
-      const int status = evaluateCooJacobians();
+      const auto status = evaluateJacobianAt(y_.getData(), yp_.getData(), nullptr);
+      if (status != 0)
+      {
+        return status;
+      }
+      return csr_jac_->setUpdated(memory::HOST);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateJacobianAt(View y, View yp, ScalarT* values)
+    {
+      const int status = evaluateCooJacobians(y, yp);
       if (status != 0)
       {
         return status;
@@ -154,7 +162,10 @@ namespace GridKit
         constructCsr();
       }
 
-      auto* values = csr_jac_->getValues();
+      if (!values)
+      {
+        values = csr_jac_->getValues();
+      }
       for (IdxT entry = 0; entry < nnz(); ++entry)
       {
         RealT sum = linear_y_.empty() ? ZERO<RealT> : linear_y_[entry] + this->alpha_ * linear_yp_[entry];
@@ -165,8 +176,8 @@ namespace GridKit
         values[entry] = sum;
       }
       for (const auto& term : saturations_)
-        values[term.entry] += term.scale * term.curve.addedSlope(y_.getData()[term.variable]);
-      return csr_jac_->setUpdated(memory::HOST);
+        values[term.entry] += term.scale * term.curve.addedSlope(y[term.variable]);
+      return 0;
     }
 
     /// Resolve each local partial once and retain component order within a destination.
@@ -250,7 +261,7 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::linearResidual(const ScalarT* y, const ScalarT* yp, ScalarT* f) const
+    void SystemModel<scalar_type, index_type>::linearResidual(View y, View yp, View f) const
     {
       const auto* rows    = csr_jac_->getRowData();
       const auto* columns = csr_jac_->getColData();

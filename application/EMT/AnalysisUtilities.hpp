@@ -7,6 +7,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -44,6 +45,14 @@ namespace GridKit
       std::vector<SystemModel<double, size_t>::InputChange> changes;
     };
 
+    struct OpeningWindow
+    {
+      double earliest;
+      double latest;
+    };
+
+    using OpeningKey = std::pair<std::string, size_t>; // Device ID and one-based phase
+
     struct SolverData
     {
       fs::path                                       system_model_file;
@@ -55,6 +64,7 @@ namespace GridKit
       double                                         dt_fixed;  ///< Zero for adaptive steps
       std::size_t                                    max_steps; ///< Steps between outputs
       int                                            max_order;
+      std::optional<double>                          event_ic_tol;              ///< Weighted correction target at commanded discontinuities
       std::optional<bool>                            suppress_algebraic_errors; ///< Leave the algebraic variables out of the error test
       AnalysisManager::Sundials::IdaConsistentICType consistent_ic_type;
       std::vector<Event>                             events; ///< Signal inputs, each set at its `time`
@@ -64,6 +74,7 @@ namespace GridKit
       ::GridKit::Model::VariableMonitorLayout        output_layout;
       MonitorSelection                               monitors;
       std::map<std::string, std::string>             event_labels;
+      std::map<OpeningKey, OpeningWindow>            expected_openings;
     };
 
     inline constexpr double DEFAULT_SOLVER_REL_TOL   = 1.0e-2;
@@ -95,6 +106,15 @@ namespace GridKit
         c.suppress_algebraic_errors = j.at("suppress_algebraic_errors").get<bool>();
       }
 
+      if (j.contains("event_ic_tol"))
+      {
+        const auto tol = j.at("event_ic_tol").get<double>();
+        if (!std::isfinite(tol) || tol <= 0.0)
+        {
+          throw std::invalid_argument("event_ic_tol must be positive and finite");
+        }
+        c.event_ic_tol = tol;
+      }
       c.output_file    = j.value("output_file", fs::path{});
       c.reference_file = j.value("reference_file", fs::path{});
       c.error_tol      = j.value("error_tolerance", DEFAULT_VERIFICATION_TOL);
@@ -189,7 +209,54 @@ namespace GridKit
       {
         data.events = parseEvents(solver.at("events"), data);
       }
+      if (solver.contains("expected_openings"))
+      {
+        const auto& expected = solver.at("expected_openings");
+        if (!expected.is_array() || expected.empty())
+          throw std::invalid_argument("Expected a nonempty array of switch openings");
+        for (const auto& item : expected)
+        {
+          const auto          id    = item.at("device").get<std::string>();
+          const auto&         phase = item.at("phase");
+          const OpeningWindow window{item.at("earliest").get<double>(), item.at("latest").get<double>()};
+          if (!data.event_labels.contains(id) || !phase.is_number_unsigned() || phase == 0
+              || !(0 <= window.earliest && window.earliest <= window.latest && window.latest <= data.tmax))
+            throw std::invalid_argument("Invalid expected opening for " + id);
+          if (!data.expected_openings.emplace(OpeningKey{id, phase.get<size_t>()}, window).second)
+            throw std::invalid_argument("Repeated expected opening for " + id);
+        }
+      }
       return data;
+    }
+
+    /// Each event device has exactly one owner. Check its physical openings, not the commands.
+    inline bool checkOpenings(const SolverData& data, SystemModel<double, size_t>& system)
+    {
+      if (data.expected_openings.empty())
+        return true;
+      std::map<OpeningKey, OpeningWindow> pending;
+      for (const auto& [key, window] : data.expected_openings)
+      {
+        const auto& label = data.event_labels.at(key.first);
+        if (!label.empty())
+          pending.emplace(OpeningKey{label, key.second}, window);
+      }
+      for (const auto& opening : system.openings())
+      {
+        auto match = pending.find({opening.label, opening.phase});
+        if (match == pending.end() || !(match->second.earliest <= opening.time && opening.time <= match->second.latest))
+        {
+          Log::error() << std::format("Unexpected opening of {} phase {} at {:.17g} s\n", opening.label, opening.phase, opening.time);
+          return false;
+        }
+        pending.erase(match);
+      }
+      if (!pending.empty() || system.sizeRoots() != 0)
+      {
+        Log::error() << "Missing or pending switch opening at the final time\n";
+        return false;
+      }
+      return true;
     }
 
     inline void checkCommandLine(int argc, const std::string& appName)

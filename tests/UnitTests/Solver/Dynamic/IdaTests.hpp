@@ -822,6 +822,35 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// The event and the next ordinary restart both enforce the algebraic constraint.
+      TestOutcome eventRestart()
+      {
+        TestStatus success = true;
+        for (double step : {0., 1.e-3})
+        {
+          Model::CubicConstraintEvaluator<ScalarT, IdxT> model;
+          Ida<ScalarT, IdxT>                             ida(&model);
+          ida.setFixedStep(step);
+          ida.setTolerance(1.e-3);
+          ida.configureSimulation();
+          ida.initializeSimulation(0., false);
+
+          // The second request exercises the roundoff floor with only two states.
+          for (double tol : {1.e-7, 1.e-20})
+          {
+            model.y().getData()[1]  = 0.01;
+            success                *= ida.restartSimulation(true, tol) == 0;
+            success                *= std::abs(model.y().getData()[1]) < 1.e-9;
+          }
+          model.y().getData()[1]  = 0.01;
+          success                *= ida.restartSimulation(true) == 0;
+          success                *= std::abs(model.y().getData()[1]) < 1.e-5;
+          ida.runSimulation(0.002);
+          success *= ida.reached(0.002) && !ida.reached(0.003);
+        }
+        return success.report(__func__);
+      }
+
       TestOutcome consistentICType()
       {
         TestStatus success = true;

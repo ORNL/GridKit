@@ -9,6 +9,8 @@
   `dt_monitor`                  | Monitor output time interval (default: 0)
   `tmax`                        | Final time
   `rel_tol`                     | Relative solver tolerance (default: 1.0e-2)
+  `expected_openings`           | Optional list of required switch openings and their time windows
+  `event_ic_tol`                | Optional positive weighted L2 correction target for consistent initialization at commanded jumps
   `abs_tol`                     | Absolute solver tolerance override (default: 0, model tolerances)
   `dt_fixed`                    | Fixed solver time step size (default: 0, adaptive)
   `max_steps`                   | Maximum solver steps per output interval (default: unlimited)
@@ -29,7 +31,24 @@ An event sets signal inputs that the case leaves out, by device id.
 List events in chronological order. Events at the same time take effect
 together, in file order. Each switch phase opens at its current zero. The
 output has the values before and after the events of one time, those at each
-opening, and those after a jump arrives through a line.
+opening, and those after a jump arrives through a line. The solver logs
+applied openings separately from command times and reports how many
+openings are still pending at the final time.
+
+Use `expected_openings` to check the exact set of openings without monitor
+output. Each entry names a `device` from the events, a one-based `phase`, and
+inclusive `earliest` and `latest` times in seconds. Specify each device and
+phase once. A missing, repeated, unexpected, late or pending opening fails
+the run, as does an opening before its window.
+
+For a command affecting few states, `event_ic_tol` sets a weighted L2 target
+for the consistent initial conditions. IDA divides the target by the square
+root of the global state count. The weighted RMS coefficient has a floor of
+four times machine epsilon to the two-thirds power. With double precision
+and `event_ic_tol = 1e-7`, the floor applies from about 465,000 states.
+Fixed steps scale both the coefficient and the line search with the error
+weights. Ordinary steps, line arrivals and current-zero openings keep
+their usual tolerances.
 
    Name              | Value
  --------------------|-------------------------------------------------------
