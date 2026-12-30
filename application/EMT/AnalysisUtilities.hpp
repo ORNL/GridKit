@@ -45,14 +45,6 @@ namespace GridKit
       std::vector<SystemModel<double, size_t>::InputChange> changes;
     };
 
-    struct OpeningWindow
-    {
-      double earliest;
-      double latest;
-    };
-
-    using OpeningKey = std::pair<std::string, size_t>; // Device ID and one-based phase
-
     struct SolverData
     {
       ::GridKit::Model::VariableMonitorFormat        output_format;
@@ -80,7 +72,6 @@ namespace GridKit
       ::GridKit::Model::VariableMonitorLayout        output_layout;
       MonitorSelection                               monitors;
       std::map<std::string, std::string>             event_labels;
-      std::map<OpeningKey, OpeningWindow>            expected_openings;
     };
 
     inline constexpr double DEFAULT_SOLVER_REL_TOL   = 1.0e-2;
@@ -205,7 +196,7 @@ namespace GridKit
       return result;
     }
 
-    /// The case, state and reference paths are relative to the solver file
+    /// Input paths are relative to the solver file.
     inline SolverData parseSolverData(const fs::path& file_path)
     {
       std::ifstream stream(file_path);
@@ -241,54 +232,7 @@ namespace GridKit
       {
         data.events = parseEvents(solver.at("events"), data);
       }
-      if (solver.contains("expected_openings"))
-      {
-        const auto& expected = solver.at("expected_openings");
-        if (!expected.is_array() || expected.empty())
-          throw std::invalid_argument("Expected a nonempty array of switch openings");
-        for (const auto& item : expected)
-        {
-          const auto          id    = item.at("device").get<std::string>();
-          const auto&         phase = item.at("phase");
-          const OpeningWindow window{item.at("earliest").get<double>(), item.at("latest").get<double>()};
-          if (!data.event_labels.contains(id) || !phase.is_number_unsigned() || phase == 0
-              || !(0 <= window.earliest && window.earliest <= window.latest && window.latest <= data.tmax))
-            throw std::invalid_argument("Invalid expected opening for " + id);
-          if (!data.expected_openings.emplace(OpeningKey{id, phase.get<size_t>()}, window).second)
-            throw std::invalid_argument("Repeated expected opening for " + id);
-        }
-      }
       return data;
-    }
-
-    /// Each event device has exactly one owner. Check its physical openings, not the commands.
-    inline bool checkOpenings(const SolverData& data, SystemModel<double, size_t>& system)
-    {
-      if (data.expected_openings.empty())
-        return true;
-      std::map<OpeningKey, OpeningWindow> pending;
-      for (const auto& [key, window] : data.expected_openings)
-      {
-        const auto& label = data.event_labels.at(key.first);
-        if (!label.empty())
-          pending.emplace(OpeningKey{label, key.second}, window);
-      }
-      for (const auto& opening : system.openings())
-      {
-        auto match = pending.find({opening.label, opening.phase});
-        if (match == pending.end() || !(match->second.earliest <= opening.time && opening.time <= match->second.latest))
-        {
-          Log::error() << std::format("Unexpected opening of {} phase {} at {:.17g} s\n", opening.label, opening.phase, opening.time);
-          return false;
-        }
-        pending.erase(match);
-      }
-      if (!pending.empty() || system.sizeRoots() != 0)
-      {
-        Log::error() << "Missing or pending switch opening at the final time\n";
-        return false;
-      }
-      return true;
     }
 
     inline void checkCommandLine(int argc, const std::string& appName)

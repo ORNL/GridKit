@@ -1,48 +1,34 @@
-# Run the example solver against the small two-rank fixture in place.
-function(add_clearing_test name config)
-  set(solver "${CMAKE_CURRENT_BINARY_DIR}/${name}.solver.json")
-  file(WRITE "${solver}" "${config}")
-  add_test(
-    NAME ${name}
-    COMMAND
-      ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
-      $<TARGET_FILE:TransientSimulation> ${MPIEXEC_POSTFLAGS} "${solver}")
-  set_tests_properties(
-    ${name}
-    PROPERTIES PROCESSORS
-               2
-               TIMEOUT
-               60)
-endfunction()
+# Check the physical opening after the 1 ms command.
+execute_process(
+  COMMAND ${command}
+  OUTPUT_VARIABLE
+    output
+    ECHO_OUTPUT_VARIABLE
+    COMMAND_ERROR_IS_FATAL
+    ANY)
 
-file(READ "${PROJECT_SOURCE_DIR}/examples/EMT/TexasTD/TexasTD.solver.json" clearing)
 string(
-  JSON
-  clearing
-  SET
-  "${clearing}"
-  partition_file
-  "\"${CMAKE_CURRENT_SOURCE_DIR}/Distributed/Clearing/parts.json\"")
-add_clearing_test(EMTDistributedClearingTest "${clearing}")
-
-# A valid window before any command must fail, even if the solver reaches tmax.
-string(
-  JSON
-  early
-  SET
-  "${clearing}"
-  expected_openings
-  0
-  earliest
-  0)
-string(
-  JSON
-  early
-  SET
-  "${early}"
-  expected_openings
-  0
-  latest
-  0.0001)
-add_clearing_test(EMTDistributedClearingWindowTest "${early}")
-set_tests_properties(EMTDistributedClearingWindowTest PROPERTIES WILL_FAIL TRUE)
+  REGEX MATCHALL
+        "Opened [^\r\n]+"
+        openings
+        "${output}")
+if(NOT
+   openings
+   MATCHES
+   "^Opened Switch_fault_switch phase 1 at ([^ ]+) s$")
+  message(FATAL_ERROR "Expected one phase A opening, got '${openings}'")
+endif()
+set(time "${CMAKE_MATCH_1}")
+if(time LESS 0.001 OR time GREATER 0.009)
+  message(FATAL_ERROR "Phase A opened outside the 1–9 ms window at ${time} s")
+endif()
+if(NOT
+   output
+   MATCHES
+   "Pending openings 0[\r\n]"
+   OR NOT
+      output
+      MATCHES
+      "Reached 0[.]01 s")
+  message(FATAL_ERROR "Expected completion at 10 ms with no pending openings")
+endif()

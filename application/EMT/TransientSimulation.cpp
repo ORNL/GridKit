@@ -256,9 +256,7 @@ int runApplication(int argc, const char* argv[])
   }
 #endif
 
-  GridKit::Testing::TestStatus status = checkErrors(solver_data);
-
-  bool failed = status.get() != 0 || !checkOpenings(solver_data, sys);
+  bool failed = checkErrors(solver_data).get() != 0;
   if (!ida.reached(solver_data.tmax))
   {
     Log::error() << "IDA stopped before the requested final time\n";

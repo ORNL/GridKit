@@ -41,7 +41,34 @@ if(GRIDKIT_ENABLE_MPI AND TARGET TransientSimulation)
                reflection_csv)
 
   if(GRIDKIT_ENABLE_SUNDIALS_SPARSE)
-    include(Clearing.cmake)
+    # Run the unmodified example with a small case beside the solver file.
+    set(clearing "${CMAKE_CURRENT_BINARY_DIR}/Clearing")
+    configure_file("${PROJECT_SOURCE_DIR}/examples/EMT/TexasTD/TexasTD.solver.json"
+                   "${clearing}/TexasTD.solver.json" COPYONLY)
+    foreach(
+      input
+      parts.json
+      network.case.json
+      network.state.json
+      lines.case.json
+      lines.state.json)
+      configure_file("Distributed/Clearing/${input}" "${clearing}/${input}" COPYONLY)
+    endforeach()
+
+    set(clearing_command
+        ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
+        $<TARGET_FILE:TransientSimulation> ${MPIEXEC_POSTFLAGS} "${clearing}/TexasTD.solver.json")
+    add_test(
+      NAME EMTDistributedClearingTest
+      COMMAND
+        ${CMAKE_COMMAND} "-Dcommand=${clearing_command}" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/Clearing.cmake")
+    set_tests_properties(
+      EMTDistributedClearingTest
+      PROPERTIES PROCESSORS
+                 2
+                 TIMEOUT
+                 60)
   endif()
 
   if(TARGET ExtractMonitor)

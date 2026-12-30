@@ -6,12 +6,11 @@
  -------------------------------|-------------------------------------------------------
   `system_model_file`           | Path to the system model file[^1]
   `state_file`                  | Path to the state file[^1]
-  `partition_file`             | For MPI, a list of parts in place of the system model and state files
+  `partition_file`              | Path to the MPI partition file[^1] in place of the model and state files
   `dt_monitor`                  | Monitor output time interval (default: 0)
   `trace_steps`                 | Log IDA returns and restarts on rank zero (default: false)
   `tmax`                        | Final time
   `rel_tol`                     | Relative solver tolerance (default: 1.0e-2)
-  `expected_openings`           | Optional list of required switch openings and their time windows
   `event_ic_tol`                | Optional positive weighted L2 correction target for consistent initialization at commanded jumps
   `abs_tol`                     | Absolute solver tolerance override (default: 0, model tolerances)
   `dt_fixed`                    | Fixed solver time step size (default: 0, adaptive)
@@ -97,12 +96,6 @@ opening, and those after a jump arrives through a line. The solver logs
 applied openings separately from command times and reports how many
 openings are still pending at the final time.
 
-Use `expected_openings` to check the exact set of openings without monitor
-output. Each entry names a `device` from the events, a one-based `phase`, and
-inclusive `earliest` and `latest` times in seconds. Specify each device and
-phase once. A missing, repeated, unexpected, late or pending opening fails
-the run, as does an opening before its window.
-
 For a command affecting few states, `event_ic_tol` sets a weighted L2 target
 for the consistent initial conditions. IDA divides the target by the square
 root of the global state count. The weighted RMS coefficient has a floor of
@@ -134,28 +127,18 @@ algebraic variables out of that step, any other simulation stops.
 
 ## TexasTD
 
-[Run the 10 ms phase A fault with MPI](../../examples/EMT/TexasTD/README.md).
+[Build and run the 10 ms phase A fault](../../examples/EMT/TexasTD/README.md).
 
-Split the original one-record-per-line exports once in a shared run directory.
+Each of the 5,642 distribution networks stays with its transformer. Rank
+zero owns the transmission system and the 4,448 shared bus voltages.
 
-```sh
-PartitionTexasTD /path/to/TexasTD.case.json /path/to/TexasTD.state.json texas
-PartitionTexasTD --verify texas/parts.json
-```
-
-The export has 5,642 distribution networks connected at 4,448 transmission
-buses. The splitter keeps each network and its transformer together. Rank
-zero owns transmission and the shared voltages. Each feeder keeps its buses,
-devices and states. Set `partition_file` to `texas/parts.json` and choose
-2 to 5,643 MPI ranks at launch.
-
-For measured placement, set `partition_costs` to `cost.json` for one run.
-Use all rank files from that run and keep the profile beside the inputs.
+For measured placement, set `partition_costs` to `cost.json` and run once
+from the directory containing `parts.json`. Use only that run's cost files.
 
 ```sh
-PartitionTexasTD --profile texas/parts.json cost.rank*.json > texas/measured.json
-PartitionTexasTD --verify texas/measured.json
+PartitionTexasTD --profile parts.json cost.rank*.json > measured.json
+PartitionTexasTD --verify measured.json
 ```
 
-Set `partition_file` to `texas/measured.json` and remove `partition_costs`.
-Both manifests work across rank counts.
+Set `partition_file` to `measured.json` and remove `partition_costs`.
+Both partition files work across rank counts.
