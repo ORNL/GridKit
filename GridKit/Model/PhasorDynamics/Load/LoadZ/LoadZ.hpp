@@ -10,6 +10,12 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    enum class LoadZExternalVariables : size_t
+    {
+      VR,
+      VI,
+    };
+
     /*!
      * @brief Implementation of a constant load.
      *
@@ -26,7 +32,8 @@ namespace GridKit
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::abs_tol_;
       using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::wb_;
+      using Component<scalar_type, index_type>::ws_;
+      using Component<scalar_type, index_type>::ws_indices_;
       using Component<scalar_type, index_type>::h_;
       using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
@@ -43,6 +50,9 @@ namespace GridKit
       using BusT       = BusBase<ScalarT, IdxT>;
       using ModelDataT = LoadZData<RealT, IdxT>;
       using MonitorT   = Model::VariableMonitor<LoadZ, LoadZData>;
+
+      static constexpr auto VR = static_cast<size_t>(LoadZExternalVariables::VR);
+      static constexpr auto VI = static_cast<size_t>(LoadZExternalVariables::VI);
 
     public:
       explicit LoadZ(const ModelDataT& data);
@@ -64,6 +74,10 @@ namespace GridKit
       virtual int initialize() override final;
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT) override final;
+
+      int  setExternalVariableIndices() override final;
+      void gather() override final;
+
       virtual int evaluateResidual() override final;
       virtual int evaluateJacobian() override final;
 

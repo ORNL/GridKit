@@ -65,7 +65,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::va_component_base_;
         using Component<scalar_type, index_type>::va_system_base_;
         using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
@@ -82,6 +81,9 @@ namespace GridKit
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
 
+        static constexpr auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
+        static constexpr auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
+
       public:
         GastPti(const ModelDataT& data);
         ~GastPti();
@@ -91,11 +93,14 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+
+        void gather() override final;
+
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+        int                        setExternalVariableIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -107,7 +112,6 @@ namespace GridKit
         [[gnu::always_inline]] inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
             const ScalarT* ws,
             ScalarT*       f);
 

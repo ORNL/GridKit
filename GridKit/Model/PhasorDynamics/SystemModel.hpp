@@ -93,7 +93,7 @@ namespace GridKit
       int initialize() override;
 
       Model::ConfigurationChecks verify() const override;
-      int                        setSignalIndices() override;
+      int                        setExternalVariableIndices() override;
 
       bool hasJacobian() override;
 

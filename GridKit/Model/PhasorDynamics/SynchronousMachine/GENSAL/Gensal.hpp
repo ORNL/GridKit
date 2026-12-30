@@ -60,7 +60,6 @@ namespace GridKit
       using Component<scalar_type, index_type>::time_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
-      using Component<scalar_type, index_type>::wb_;
       using Component<scalar_type, index_type>::ws_;
       using Component<scalar_type, index_type>::ws_indices_;
       using Component<scalar_type, index_type>::h_;
@@ -83,6 +82,11 @@ namespace GridKit
       using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
       using MonitorT            = Model::VariableMonitor<Gensal, GensalData>;
 
+      static constexpr auto VR  = static_cast<size_t>(GensalExternalVariables::VR);
+      static constexpr auto VI  = static_cast<size_t>(GensalExternalVariables::VI);
+      static constexpr auto PM  = static_cast<size_t>(GensalExternalVariables::PM);
+      static constexpr auto EFD = static_cast<size_t>(GensalExternalVariables::EFD);
+
     public:
       explicit Gensal(const ModelDataT& data);
 
@@ -103,10 +107,13 @@ namespace GridKit
       int initialize() override final;
       int tagDifferentiable() override final;
       int setAbsoluteTolerance(RealT rel_tol) override final;
+
+      void gather() override final;
+
       int evaluateResidual() override final;
 
       Model::ConfigurationChecks verify() const override final;
-      int                        setSignalIndices() override final;
+      int                        setExternalVariableIndices() override final;
 
       // Still to be implemented
       int evaluateJacobian() override final;
@@ -146,7 +153,7 @@ namespace GridKit
 
     public:
       __attribute__((always_inline)) inline int evaluateInternalResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
       __attribute__((always_inline)) inline int evaluateBusResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 

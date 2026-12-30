@@ -278,15 +278,21 @@ namespace GridKit
           bus.setVariableIndex(i, i + load.size()); // Reset bus variable indices
           bus.setResidualIndex(i, i + load.size()); // Reset bus residual indices
         }
+        load.setExternalVariableIndices();
 
         bus.initialize();
         load.initialize();
 
         load.updateTime(0.0, 1.0);
 
+        // The partitioned solver can change the voltage before requesting the Jacobian.
+        bus.Vr() = 0.0;
+        bus.y().setDataUpdated();
         bus.evaluateResidual();
         load.evaluateResidual();
 
+        bus.Vr() = Vr;
+        bus.y().setDataUpdated();
         bus.evaluateJacobian();
         load.evaluateJacobian();
         load.constructCsr();

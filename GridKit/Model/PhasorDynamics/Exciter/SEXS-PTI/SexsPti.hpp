@@ -35,6 +35,8 @@ namespace GridKit
         VS,   ///< Stabilizer output signal
         VUEL, ///< Under-excitation limiter signal
         VOEL, ///< Over-excitation limiter signal
+        VR,   ///< Real bus voltage
+        VI,   ///< Imaginary bus voltage
       };
 
       template <typename scalar_type, typename index_type>
@@ -50,7 +52,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::time_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
-        using Component<scalar_type, index_type>::wb_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
@@ -69,6 +70,13 @@ namespace GridKit
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<SexsPti, SexsPtiData>;
+
+        static constexpr auto VREF = static_cast<size_t>(SexsPtiExternalVariables::VREF);
+        static constexpr auto VS   = static_cast<size_t>(SexsPtiExternalVariables::VS);
+        static constexpr auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
+        static constexpr auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
+        static constexpr auto VR   = static_cast<size_t>(SexsPtiExternalVariables::VR);
+        static constexpr auto VI   = static_cast<size_t>(SexsPtiExternalVariables::VI);
 
       public:
         explicit SexsPti(const ModelDataT& data);
@@ -90,11 +98,14 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+
+        void gather() override final;
+
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+        int                        setExternalVariableIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -104,7 +115,7 @@ namespace GridKit
         const Model::VariableMonitorBase* getMonitor() const override;
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+            const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
       private:
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;

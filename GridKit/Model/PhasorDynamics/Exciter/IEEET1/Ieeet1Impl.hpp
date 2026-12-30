@@ -88,14 +88,10 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        // Resize bus data
-        wb_.resize(2);
-
-        // Resize signal variable data
-        const auto signal_size = Utilities::enum_size<Ieeet1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
+        const auto w_size = Utilities::enum_size<Ieeet1ExternalVariables>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         // Set output signals
         if (auto efd_port = ports_.out.template get<Ieeet1SignalOutputs::efd>())
@@ -349,19 +345,12 @@ namespace GridKit
       __attribute__((always_inline)) inline int Ieeet1<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* wb,
           const ScalarT* ws,
           ScalarT*       f)
       {
-        const auto OMEGA = static_cast<size_t>(Ieeet1ExternalVariables::OMEGA);
-        const auto VREF  = static_cast<size_t>(Ieeet1ExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Ieeet1ExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Ieeet1ExternalVariables::VUEL);
-        const auto VOEL  = static_cast<size_t>(Ieeet1ExternalVariables::VOEL);
-
         // Read bus voltage components
-        ScalarT vreal = wb[0];
-        ScalarT vimag = wb[1];
+        ScalarT vreal = ws[VREAL];
+        ScalarT vimag = ws[VIMAG];
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
         // Read Internal Variables
@@ -408,19 +397,18 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of external inputs
        *
        */
       template <typename scalar_type, typename index_type>
-      int Ieeet1<scalar_type, index_type>::setSignalIndices()
+      int Ieeet1<scalar_type, index_type>::setExternalVariableIndices()
       {
-        const auto OMEGA = static_cast<size_t>(Ieeet1ExternalVariables::OMEGA);
-        const auto VREF  = static_cast<size_t>(Ieeet1ExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Ieeet1ExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Ieeet1ExternalVariables::VUEL);
-        const auto VOEL  = static_cast<size_t>(Ieeet1ExternalVariables::VOEL);
-
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const auto [vr, vi] = bus->getVoltageIndices();
+        ws_indices_[VREAL]  = vr;
+        ws_indices_[VIMAG]  = vi;
+
         if (auto speed_port = ports_.in.template get<Ieeet1SignalInputs::speed>())
         {
           ws_indices_[OMEGA] = speed_port.signalVariableIndex();
@@ -445,19 +433,9 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Residual evaluation
-       *
-       */
       template <typename scalar_type, typename index_type>
-      int Ieeet1<scalar_type, index_type>::evaluateResidual()
+      void Ieeet1<scalar_type, index_type>::gather()
       {
-        const auto OMEGA = static_cast<size_t>(Ieeet1ExternalVariables::OMEGA);
-        const auto VREF  = static_cast<size_t>(Ieeet1ExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Ieeet1ExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Ieeet1ExternalVariables::VUEL);
-        const auto VOEL  = static_cast<size_t>(Ieeet1ExternalVariables::VOEL);
-
         auto* ws = ws_.getData();
 
         // Attached signals are read live; unattached ones keep the latched value.
@@ -489,16 +467,22 @@ namespace GridKit
         }
 
         // Bus voltages
-        auto* wb  = wb_.getData();
-        auto  bus = bus_ports_.template get<ModelDataT::Buses::bus>();
-        wb[0]     = bus->Vr();
-        wb[1]     = bus->Vi();
+        auto bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+        ws[VREAL] = bus->Vr();
+        ws[VIMAG] = bus->Vi();
 
-        // Residual evaluation
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-        evaluateInternalResidual(y, yp, wb, ws, f);
+        ws_.setDataUpdated();
+      }
+
+      /**
+       * @brief Residual evaluation
+       *
+       */
+      template <typename scalar_type, typename index_type>
+      int Ieeet1<scalar_type, index_type>::evaluateResidual()
+      {
+        gather();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
 
         f_.setDataUpdated();
 

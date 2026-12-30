@@ -57,7 +57,7 @@ namespace GridKit
     }
 
     /*!
-     * @brief allocate method computes sparsity pattern of the Jacobian.
+     * @brief Allocate the terminal voltage inputs and their global indices.
      */
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::allocate()
@@ -71,8 +71,9 @@ namespace GridKit
       variable_indices_.resize(size);
       residual_indices_.resize(size);
 
-      wb_.resize(2);
-      h_.resize(2);
+      const auto w_size = Utilities::enum_size<BranchExternalVariables>();
+      ws_.resize(static_cast<IdxT>(w_size));
+      ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
       allocated_ = true;
       return 0;
@@ -131,33 +132,6 @@ namespace GridKit
       return 0;
     }
 
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::addAdmittanceContribution(
-        const RealT   G,
-        const RealT   B,
-        const ScalarT Vr,
-        const ScalarT Vi,
-        ScalarT&      Ir,
-        ScalarT&      Ii)
-    {
-      Ir += G * Vr - B * Vi;
-      Ii += B * Vr + G * Vi;
-    }
-
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::evaluateAdmittanceBlock(
-        const RealT    G,
-        const RealT    B,
-        const ScalarT* wb,
-        ScalarT*       h)
-    {
-      const ScalarT Vr = wb[0];
-      const ScalarT Vi = wb[1];
-
-      h[0] = G * Vr - B * Vi;
-      h[1] = B * Vr + G * Vi;
-    }
-
     /**
      * @brief Compute the absolute tolerance for each variable in the model
      *
@@ -176,68 +150,57 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * @brief Bus 1 residual contribution from bus 1 variables
-     *
-     */
+    /// Map terminal voltages to their source variables.
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual11(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
+    int Branch<scalar_type, index_type>::setExternalVariableIndices()
     {
-      evaluateAdmittanceBlock(g11_, b11_, wb, h);
-
+      const auto& bus1      = bus_ports_.template get<ModelDataT::Buses::bus1>();
+      const auto& bus2      = bus_ports_.template get<ModelDataT::Buses::bus2>();
+      const auto [vr1, vi1] = bus1->getVoltageIndices();
+      const auto [vr2, vi2] = bus2->getVoltageIndices();
+      ws_indices_[VR1]      = vr1;
+      ws_indices_[VI1]      = vi1;
+      ws_indices_[VR2]      = vr2;
+      ws_indices_[VI2]      = vi2;
       return 0;
     }
 
-    /**
-     * @brief Bus 1 residual contribution from bus 2 variables
-     *
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual12(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
+    void Branch<scalar_type, index_type>::gather()
     {
-      evaluateAdmittanceBlock(g12_, b12_, wb, h);
+      auto* ws = ws_.getData();
+      ws[VR1]  = Vr1();
+      ws[VI1]  = Vi1();
+      ws[VR2]  = Vr2();
+      ws[VI2]  = Vi2();
 
+      ws_.setDataUpdated();
+    }
+
+    /// Compute the current entering each bus from the four terminal voltages.
+    template <typename scalar_type, typename index_type>
+    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual(
+        const ScalarT*, const ScalarT*, const ScalarT* ws, ScalarT* h)
+    {
+      const ScalarT vr1 = ws[VR1];
+      const ScalarT vi1 = ws[VI1];
+      const ScalarT vr2 = ws[VR2];
+      const ScalarT vi2 = ws[VI2];
+
+      h[IR1] = (g11_ * vr1 - b11_ * vi1) + (g12_ * vr2 - b12_ * vi2);
+      h[II1] = (b11_ * vr1 + g11_ * vi1) + (b12_ * vr2 + g12_ * vi2);
+      h[IR2] = (g21_ * vr1 - b21_ * vi1) + (g22_ * vr2 - b22_ * vi2);
+      h[II2] = (b21_ * vr1 + g21_ * vi1) + (b22_ * vr2 + g22_ * vi2);
       return 0;
     }
 
-    /**
-     * @brief Bus 2 residual contribution from bus 1 variables
-     *
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int Branch<scalar_type, index_type>::evaluateBusResidual21(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
+    auto Branch<scalar_type, index_type>::terminalCurrents() -> CurrentsT
     {
-      evaluateAdmittanceBlock(g21_, b21_, wb, h);
-
-      return 0;
-    }
-
-    /**
-     * @brief Bus 2 residual contribution from bus 2 variables
-     *
-     */
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int Branch<scalar_type, index_type>::evaluateBusResidual22(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
-    {
-      evaluateAdmittanceBlock(g22_, b22_, wb, h);
-
-      return 0;
+      gather();
+      CurrentsT h;
+      evaluateBusResidual(nullptr, nullptr, ws_.getData(), h.data());
+      return h;
     }
 
     /**
@@ -250,18 +213,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::evaluateResidual()
     {
-      ScalarT ir1{0.0};
-      ScalarT ii1{0.0};
-      ScalarT ir2{0.0};
-      ScalarT ii2{0.0};
-
-      terminalCurrent1(ir1, ii1);
-      terminalCurrent2(ir2, ii2);
-
-      Ir1() += ir1;
-      Ii1() += ii1;
-      Ir2() += ir2;
-      Ii2() += ii2;
+      const auto h  = terminalCurrents();
+      Ir1()        += h[IR1];
+      Ii1()        += h[II1];
+      Ir2()        += h[IR2];
+      Ii2()        += h[II2];
 
       if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus1>(); bus->size() > 0)
       {
@@ -273,26 +229,6 @@ namespace GridKit
       }
 
       return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent1(ScalarT& Ir, ScalarT& Ii)
-    {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
-
-      addAdmittanceContribution(g11_, b11_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g12_, b12_, Vr2(), Vi2(), Ir, Ii);
-    }
-
-    template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent2(ScalarT& Ir, ScalarT& Ii)
-    {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
-
-      addAdmittanceContribution(g21_, b21_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g22_, b22_, Vr2(), Vi2(), Ir, Ii);
     }
 
     template <typename scalar_type, typename index_type>
@@ -336,65 +272,37 @@ namespace GridKit
     {
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::ir1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Ir; });
+                    { return terminalCurrents()[IR1]; });
       monitor_->set(Variable::ii1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Ii; });
+                    { return terminalCurrents()[II1]; });
       monitor_->set(Variable::im1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return std::sqrt(Ir * Ir + Ii * Ii); });
+                      const auto h = terminalCurrents();
+                      return std::sqrt(h[IR1] * h[IR1] + h[II1] * h[II1]); });
       monitor_->set(Variable::p1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Vr1() * Ir + Vi1() * Ii; });
+                      const auto h = terminalCurrents();
+                      return Vr1() * h[IR1] + Vi1() * h[II1]; });
       monitor_->set(Variable::q1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Vi1() * Ir - Vr1() * Ii; });
+                      const auto h = terminalCurrents();
+                      return Vi1() * h[IR1] - Vr1() * h[II1]; });
       monitor_->set(Variable::ir2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Ir; });
+                    { return terminalCurrents()[IR2]; });
       monitor_->set(Variable::ii2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Ii; });
+                    { return terminalCurrents()[II2]; });
       monitor_->set(Variable::im2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return std::sqrt(Ir * Ir + Ii * Ii); });
+                      const auto h = terminalCurrents();
+                      return std::sqrt(h[IR2] * h[IR2] + h[II2] * h[II2]); });
       monitor_->set(Variable::p2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Vr2() * Ir + Vi2() * Ii; });
+                      const auto h = terminalCurrents();
+                      return Vr2() * h[IR2] + Vi2() * h[II2]; });
       monitor_->set(Variable::q2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Vi2() * Ir - Vr2() * Ii; });
+                      const auto h = terminalCurrents();
+                      return Vi2() * h[IR2] - Vr2() * h[II2]; });
     }
 
     /**

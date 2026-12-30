@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <stdexcept>
 #include <utility>
 
@@ -97,7 +98,7 @@ namespace GridKit
 
       virtual const ScalarT& Vr() const override final
       {
-        return readVoltage<BusSignalInputs::vr>("vr");
+        return voltageInlet<BusSignalInputs::vr>("vr").readSignal();
       }
 
       /**
@@ -112,7 +113,14 @@ namespace GridKit
 
       virtual const ScalarT& Vi() const override final
       {
-        return readVoltage<BusSignalInputs::vi>("vi");
+        return voltageInlet<BusSignalInputs::vi>("vi").readSignal();
+      }
+
+      /// The voltage columns belong to the signal sources.
+      std::array<IdxT, 2> getVoltageIndices() const override final
+      {
+        return {voltageInlet<BusSignalInputs::vr>("vr").signalVariableIndex(),
+                voltageInlet<BusSignalInputs::vi>("vi").signalVariableIndex()};
       }
 
       virtual ScalarT& Ir() override final
@@ -146,9 +154,9 @@ namespace GridKit
       }
 
     private:
-      /// Read a voltage inlet, throwing if it has no linked signal.
+      /// Return the voltage inlet, throwing if it has no linked signal.
       template <BusSignalInputs input>
-      const ScalarT& readVoltage(const char* name) const
+      const auto& voltageInlet(const char* name) const
       {
         const auto& port = ports_.in.template get<input>();
         if (!port.linked())
@@ -157,7 +165,7 @@ namespace GridKit
                        << " read without a linked signal\n";
           throw std::runtime_error("BusSignalVoltageIn: voltage inlet has no linked signal");
         }
-        return port.readSignal();
+        return port;
       }
 
       ScalarT Ir_{0.0};

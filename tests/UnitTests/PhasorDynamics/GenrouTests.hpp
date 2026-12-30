@@ -394,6 +394,7 @@ namespace GridKit
           bus.setResidualIndex(i, i + gen.size()); // Reset bus residual indices
         }
 
+        gen.setExternalVariableIndices();
         bus.initialize();
         gen.initialize();
 

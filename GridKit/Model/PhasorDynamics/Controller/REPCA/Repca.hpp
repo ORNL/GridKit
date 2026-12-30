@@ -65,6 +65,8 @@ namespace GridKit
         PREF,    ///< \f$P_\mathrm{plant}^\mathrm{ref}\f$ Optional plant active-power reference on system base [p.u.]
         QREF,    ///< \f$Q^\mathrm{ref}\f$ Optional reactive-power reference on system base [p.u.]
         FREQREF, ///< \f$f^\mathrm{ref}\f$ Optional absolute frequency reference [p.u.]
+        VR,      ///< Real bus voltage
+        VI,      ///< Imaginary bus voltage
       };
 
       /**
@@ -93,7 +95,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::va_component_base_;
         using Component<scalar_type, index_type>::va_system_base_;
         using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
@@ -111,6 +112,18 @@ namespace GridKit
         using MonitorT            = Model::VariableMonitor<Repca, RepcaData>;
         using InternalVariablesT  = RepcaInternalVariables;
         using ExternalVariablesT  = RepcaExternalVariables;
+
+        static constexpr auto IR      = static_cast<size_t>(RepcaExternalVariables::IR);
+        static constexpr auto II      = static_cast<size_t>(RepcaExternalVariables::II);
+        static constexpr auto P       = static_cast<size_t>(RepcaExternalVariables::P);
+        static constexpr auto Q       = static_cast<size_t>(RepcaExternalVariables::Q);
+        static constexpr auto FREQ    = static_cast<size_t>(RepcaExternalVariables::FREQ);
+        static constexpr auto VREF    = static_cast<size_t>(RepcaExternalVariables::VREF);
+        static constexpr auto W_PREF  = static_cast<size_t>(RepcaExternalVariables::PREF);
+        static constexpr auto QREF    = static_cast<size_t>(RepcaExternalVariables::QREF);
+        static constexpr auto FREQREF = static_cast<size_t>(RepcaExternalVariables::FREQREF);
+        static constexpr auto VR      = static_cast<size_t>(RepcaExternalVariables::VR);
+        static constexpr auto VI      = static_cast<size_t>(RepcaExternalVariables::VI);
 
       public:
         static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);
@@ -134,11 +147,14 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+
+        void gather() override final;
+
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+        int                        setExternalVariableIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -150,7 +166,6 @@ namespace GridKit
         [[gnu::always_inline]] inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
             const ScalarT* ws,
             ScalarT*       f);
 

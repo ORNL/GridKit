@@ -513,6 +513,7 @@ namespace GridKit
           bus.setResidualIndex(i, i + gen.size());
         }
 
+        gen.setExternalVariableIndices();
         bus.initialize();
         gen.initialize();
 

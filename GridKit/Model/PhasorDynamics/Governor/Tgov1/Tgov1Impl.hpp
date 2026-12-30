@@ -131,10 +131,10 @@ namespace GridKit
         }
 
         // Resize signal variable data
-        const auto signal_size = Utilities::enum_size<Tgov1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
+        const auto w_size = Utilities::enum_size<Tgov1ExternalVariables>();
+        ws_.resize(static_cast<IdxT>(w_size));
         ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
 
         // Set output signals
         if (auto pmech_port = ports_.out.template get<Tgov1SignalOutputs::pmech>())
@@ -277,18 +277,14 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Tgov1<scalar_type, index_type>::evaluateInternalResidual(
-          const ScalarT*                  y,
-          const ScalarT*                  yp,
-          [[maybe_unused]] const ScalarT* wb,
-          const ScalarT*                  ws,
-          ScalarT*                        f)
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* ws,
+          ScalarT*       f)
       {
         const auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
         const auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);
         const auto PM    = static_cast<size_t>(Tgov1InternalVariables::PM);
-
-        const auto DELTAOMEGA = static_cast<size_t>(Tgov1ExternalVariables::DELTAOMEGA);
-        const auto PREF       = static_cast<size_t>(Tgov1ExternalVariables::PREF);
 
         const ScalarT xturb = y[XTURB];
         const ScalarT pv    = y[PV];
@@ -313,11 +309,8 @@ namespace GridKit
        *
        */
       template <typename scalar_type, typename index_type>
-      int Tgov1<scalar_type, index_type>::setSignalIndices()
+      int Tgov1<scalar_type, index_type>::setExternalVariableIndices()
       {
-        const auto DELTAOMEGA = static_cast<size_t>(Tgov1ExternalVariables::DELTAOMEGA);
-        const auto PREF       = static_cast<size_t>(Tgov1ExternalVariables::PREF);
-
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
 
         if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
@@ -333,16 +326,9 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Residuals of system equations
-       *
-       */
       template <typename scalar_type, typename index_type>
-      int Tgov1<scalar_type, index_type>::evaluateResidual()
+      void Tgov1<scalar_type, index_type>::gather()
       {
-        const auto DELTAOMEGA = static_cast<size_t>(Tgov1ExternalVariables::DELTAOMEGA);
-        const auto PREF       = static_cast<size_t>(Tgov1ExternalVariables::PREF);
-
         auto* ws = ws_.getData();
 
         ws[DELTAOMEGA] = ScalarT{ZERO<RealT>};
@@ -358,10 +344,18 @@ namespace GridKit
           ws[PREF] = pref_port.readSignal();
         }
 
-        const auto* y  = y_.getData();
-        const auto* yp = yp_.getData();
-        auto*       f  = f_.getData();
-        evaluateInternalResidual(y, yp, nullptr, ws, f);
+        ws_.setDataUpdated();
+      }
+
+      /**
+       * @brief Residuals of system equations
+       *
+       */
+      template <typename scalar_type, typename index_type>
+      int Tgov1<scalar_type, index_type>::evaluateResidual()
+      {
+        gather();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
 
         f_.setDataUpdated();
 

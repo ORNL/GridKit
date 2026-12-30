@@ -350,14 +350,20 @@ namespace GridKit
           bus.setResidualIndex(i, i + exciter.size()); // Reset bus residual indices
         }
 
+        exciter.setExternalVariableIndices();
         bus.initialize();
         exciter.initialize();
 
         exciter.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
+        // The partitioned solver can change the voltage before requesting the Jacobian.
+        bus.Vr() = 0.0;
+        bus.y().setDataUpdated();
         bus.evaluateResidual();
         exciter.evaluateResidual();
 
+        bus.Vr() = 3.0;
+        bus.y().setDataUpdated();
         bus.evaluateJacobian();
         exciter.evaluateJacobian();
         exciter.constructCsr();

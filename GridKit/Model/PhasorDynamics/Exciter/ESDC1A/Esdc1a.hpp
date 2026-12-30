@@ -42,13 +42,15 @@ namespace GridKit
         EFD,  ///< \f$E_{\mathrm{fd}}\f$ Algebraic field-voltage output [p.u.]
       };
 
-      /// External signal variables read or initialized by an `Esdc1a`.
+      /// External variables read or initialized by an `Esdc1a`.
       enum class Esdc1aExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Known machine speed deviation [p.u.]
         VREF,  ///< \f$V_{\mathrm{ref}}\f$ Unknown voltage-control reference [p.u.]
         VS,    ///< \f$V_S\f$ Known stabilizer input signal [p.u.]
         VUEL,  ///< \f$V_{\mathrm{UEL}}\f$ Known under-excitation limiter input [p.u.]
+        VREAL, ///< Real bus voltage
+        VIMAG, ///< Imaginary bus voltage
       };
 
       /**
@@ -73,7 +75,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::size_;
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::wb_;
         using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
@@ -91,6 +92,13 @@ namespace GridKit
         using MonitorT            = Model::VariableMonitor<Esdc1a, Esdc1aData>;
         using InternalVariablesT  = Esdc1aInternalVariables;
         using ExternalVariablesT  = Esdc1aExternalVariables;
+
+        static constexpr auto OMEGA = static_cast<size_t>(Esdc1aExternalVariables::OMEGA);
+        static constexpr auto VREF  = static_cast<size_t>(Esdc1aExternalVariables::VREF);
+        static constexpr auto VS    = static_cast<size_t>(Esdc1aExternalVariables::VS);
+        static constexpr auto VUEL  = static_cast<size_t>(Esdc1aExternalVariables::VUEL);
+        static constexpr auto VREAL = static_cast<size_t>(Esdc1aExternalVariables::VREAL);
+        static constexpr auto VIMAG = static_cast<size_t>(Esdc1aExternalVariables::VIMAG);
 
       public:
         explicit Esdc1a(const ModelDataT& data);
@@ -112,11 +120,14 @@ namespace GridKit
         int initialize() override final;
         int tagDifferentiable() override final;
         int setAbsoluteTolerance(RealT rel_tol) override final;
+
+        void gather() override final;
+
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+        int                        setExternalVariableIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -128,7 +139,6 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* wb,
             const ScalarT* ws,
             ScalarT*       f);
 

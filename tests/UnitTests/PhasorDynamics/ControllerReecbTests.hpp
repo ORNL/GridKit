@@ -2750,8 +2750,16 @@ namespace GridKit
 
         setJacobianState(fixture, capacity, epiv, ipcmd);
         fixture.reecb.updateTime(0.0, alpha);
-        success *= (fixture.reecb.evaluateResidual() == 0);
-        success *= (fixture.reecb.setSignalIndices() == 0);
+        // The partitioned solver can change both voltage and signals before the Jacobian.
+        const auto pfaref          = fixture.input(Ext::pfaref);
+        fixture.input(Ext::pfaref) = 0.15;
+        fixture.bus.Vr()           = 1.0;
+        fixture.bus.y().setDataUpdated();
+        success                    *= (fixture.reecb.evaluateResidual() == 0);
+        fixture.input(Ext::pfaref)  = pfaref;
+        fixture.bus.Vr()            = kStateVr;
+        fixture.bus.y().setDataUpdated();
+        success *= (fixture.reecb.setExternalVariableIndices() == 0);
         success *= (fixture.reecb.evaluateJacobian() == 0);
         success *= (fixture.reecb.constructCsr() == 0);
 

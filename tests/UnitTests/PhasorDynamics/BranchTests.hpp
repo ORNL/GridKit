@@ -274,6 +274,7 @@ namespace GridKit
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         branch.allocate();
+        success *= branch.setExternalVariableIndices() == 0;
         branch.evaluateJacobian();
         const IdxT nnz                     = branch.nnz();
         success                           *= nnz > 0;
@@ -364,6 +365,8 @@ namespace GridKit
         test_branch.setTap(tap);
         test_branch.setPhase(phase);
 
+        ref_branch.allocate();
+        test_branch.allocate();
         ref_branch.evaluateResidual();
         test_branch.evaluateResidual();
 
@@ -478,6 +481,8 @@ namespace GridKit
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&ref_bus1);
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&ref_bus2);
 
+        data_branch.allocate();
+        ref_branch.allocate();
         data_branch.evaluateResidual();
         ref_branch.evaluateResidual();
 

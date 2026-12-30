@@ -8,16 +8,36 @@
  */
 #pragma once
 
+#include <array>
+
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
+#include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
+    enum class BranchExternalVariables : size_t
+    {
+      VR1,
+      VI1,
+      VR2,
+      VI2,
+    };
+
+    /// Current injections into the two terminal buses.
+    enum class BranchTerminalCurrents : size_t
+    {
+      IR1,
+      II1,
+      IR2,
+      II2,
+    };
+
     /**
      * @brief Implementation of a line or off-nominal transformer branch between two buses.
      *
@@ -37,8 +57,8 @@ namespace GridKit
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::ws_;
+      using Component<scalar_type, index_type>::ws_indices_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
@@ -53,6 +73,19 @@ namespace GridKit
       using BusT       = BusBase<ScalarT, IdxT>;
       using ModelDataT = BranchData<RealT, IdxT>;
       using MonitorT   = Model::VariableMonitor<Branch, BranchData>;
+
+      static constexpr auto VR1 = static_cast<size_t>(BranchExternalVariables::VR1);
+      static constexpr auto VI1 = static_cast<size_t>(BranchExternalVariables::VI1);
+      static constexpr auto VR2 = static_cast<size_t>(BranchExternalVariables::VR2);
+      static constexpr auto VI2 = static_cast<size_t>(BranchExternalVariables::VI2);
+
+      static constexpr auto IR1 = static_cast<size_t>(BranchTerminalCurrents::IR1);
+      static constexpr auto II1 = static_cast<size_t>(BranchTerminalCurrents::II1);
+      static constexpr auto IR2 = static_cast<size_t>(BranchTerminalCurrents::IR2);
+      static constexpr auto II2 = static_cast<size_t>(BranchTerminalCurrents::II2);
+
+      static constexpr auto NUM_CURRENTS = Utilities::enum_size<BranchTerminalCurrents>();
+      using CurrentsT                    = std::array<ScalarT, NUM_CURRENTS>;
 
     public:
       explicit Branch(const ModelDataT& data);
@@ -74,10 +107,17 @@ namespace GridKit
       virtual int initialize() override final;
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT rel_tol) override final;
+
+      int  setExternalVariableIndices() override final;
+      void gather() override final;
+
       virtual int evaluateResidual() override final;
       virtual int evaluateJacobian() override final;
 
       virtual Model::ConfigurationChecks verify() const override final;
+
+      __attribute__((always_inline)) inline int evaluateBusResidual(
+          const ScalarT*, const ScalarT*, const ScalarT* ws, ScalarT* h);
 
       int setInService(bool in_service);
 
@@ -120,23 +160,10 @@ namespace GridKit
       const Model::VariableMonitorBase* getMonitor() const override;
 
     private:
-      void initializeParameters(const ModelDataT& data);
-      void initializeMonitor();
-      void setDerivedParams();
-      void terminalCurrent1(ScalarT& Ir, ScalarT& Ii);
-      void terminalCurrent2(ScalarT& Ir, ScalarT& Ii);
-
-      static __attribute__((always_inline)) inline void addAdmittanceContribution(const RealT   G,
-                                                                                  const RealT   B,
-                                                                                  const ScalarT Vr,
-                                                                                  const ScalarT Vi,
-                                                                                  ScalarT&      Ir,
-                                                                                  ScalarT&      Ii);
-
-      static __attribute__((always_inline)) inline void evaluateAdmittanceBlock(const RealT    G,
-                                                                                const RealT    B,
-                                                                                const ScalarT* wb,
-                                                                                ScalarT*       h);
+      void      initializeParameters(const ModelDataT& data);
+      void      initializeMonitor();
+      void      setDerivedParams();
+      CurrentsT terminalCurrents();
 
       ScalarT& Vr1()
       {
@@ -177,16 +204,6 @@ namespace GridKit
       {
         return bus_ports_.template get<ModelDataT::Buses::bus2>()->Ii();
       }
-
-    public:
-      __attribute__((always_inline)) inline int evaluateBusResidual11(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual12(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual21(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual22(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:
       BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
