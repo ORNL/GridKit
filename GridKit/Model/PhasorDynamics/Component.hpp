@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <numeric>
+#include <stdexcept>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -15,10 +18,13 @@ namespace GridKit
   {
     using Log = ::GridKit::Utilities::Logger;
 
+    template <typename, typename>
+    class SystemModel;
+
     /**
      * @brief Component model implementation base class.
      */
-    template <class scalar_type, typename index_type>
+    template <typename scalar_type, typename index_type>
     class Component : public Model::Evaluator<scalar_type, index_type>
     {
     public:
@@ -28,42 +34,49 @@ namespace GridKit
       using CsrMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using VectorT    = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
+      using IdxVectorT = LinearAlgebra::Vector<IdxT, IdxT>;
 
       Component() = default;
 
       virtual ~Component()
       {
-        if (J_rows_buffer_ != nullptr)
-        {
-          delete[] J_rows_buffer_;
-          delete[] J_cols_buffer_;
-          delete[] J_vals_buffer_;
-          J_rows_buffer_ = nullptr;
-          J_cols_buffer_ = nullptr;
-          J_vals_buffer_ = nullptr;
-        }
-
-        if (coo_jac_ != nullptr)
-        {
-          delete coo_jac_;
-          coo_jac_ = nullptr;
-        }
-
-        if (csr_jac_ != nullptr)
-        {
-          delete csr_jac_;
-          csr_jac_ = nullptr;
-        }
-
-        if (map_to_csr_ != nullptr)
-        {
-          delete[] map_to_csr_;
-          map_to_csr_ = nullptr;
-        }
+        resetJacobian();
       }
 
-      /// Read bus voltages and signals into this component's external inputs.
+    private:
+      friend class SystemModel<ScalarT, IdxT>;
+
+      void resetJacobian()
+      {
+        delete coo_jac_;
+        delete csr_jac_;
+        delete[] map_to_csr_;
+        delete[] J_rows_buffer_;
+        delete[] J_cols_buffer_;
+        delete[] J_vals_buffer_;
+        coo_jac_       = nullptr;
+        csr_jac_       = nullptr;
+        map_to_csr_    = nullptr;
+        J_rows_buffer_ = nullptr;
+        J_cols_buffer_ = nullptr;
+        J_vals_buffer_ = nullptr;
+        nnz_           = 0;
+      }
+
+    public:
+      int allocate() override
+      {
+        allocateVectors();
+        return 0;
+      }
+
+      /// Read connected inputs into this component's slice of w.
       virtual void gather()
+      {
+      }
+
+      /// Add the entries of h to their connected residuals in device order.
+      virtual void scatter()
       {
       }
 
@@ -71,12 +84,13 @@ namespace GridKit
       virtual Model::ConfigurationChecks verify() const = 0;
 
       /**
-       * @brief Set the system variable indices of external inputs.
+       * @brief Map external inputs and coupling terms to their assembly indices.
        *
-       * Called by SystemModel::allocate() after verify(), once all variable
-       * indices are assigned. Fixed inputs have INVALID_INDEX.
+       * Called by SystemModel::allocate() after verify(). Standalone models call
+       * this after assigning indices to their connections, before evaluating
+       * the Jacobian. Unconnected inputs keep INVALID_INDEX.
        */
-      virtual int setExternalVariableIndices()
+      virtual int setIndices()
       {
         return 0;
       }
@@ -84,6 +98,16 @@ namespace GridKit
       IdxT size() override final
       {
         return size_;
+      }
+
+      IdxT inputSize() const
+      {
+        return w_size_;
+      }
+
+      IdxT couplingSize() const
+      {
+        return h_size_;
       }
 
       IdxT nnz() override final
@@ -141,9 +165,23 @@ namespace GridKit
         return f_;
       }
 
+      /// Contributions to equations owned by other models.
+      VectorT& getCouplingResidual()
+      {
+        return h_;
+      }
+
+      const VectorT& getCouplingResidual() const
+      {
+        return h_;
+      }
+
       /**
-       * @brief Bind this component's state and residual vectors to the slice
-       * [offset, offset + size()) of the system vectors.
+       * @brief Bind this component's vectors to system storage.
+       *
+       * The state, derivative, residual and tolerance share the slice
+       * [offset, offset + size()). The inputs and coupling residuals use
+       * [w_offset, w_offset + inputSize()) and [h_offset, h_offset + couplingSize()).
        *
        * After binding, the component reads and writes system storage directly
        * and allocate() will not allocate local vector data. Rebinding is
@@ -155,48 +193,80 @@ namespace GridKit
        * the matching DEVICE pointer and keeping the HOST and DEVICE copies in
        * sync. This bind operation does neither, so DEVICE access is unsupported.
        *
-       * @param[in] y       - System state vector
-       * @param[in] yp      - System state derivative vector
-       * @param[in] f       - System residual vector
-       * @param[in] abs_tol - System absolute tolerance vector
-       * @param[in] offset  - Position of this component's slice in the system vectors
+       * @param[in] y        - System state vector
+       * @param[in] yp       - System state derivative vector
+       * @param[in] w        - System input vector
+       * @param[in] f        - System residual vector
+       * @param[in] h        - System coupling residual vector
+       * @param[in] abs_tol  - System absolute tolerance vector
+       * @param[in] offset   - First state and residual entry
+       * @param[in] w_offset - First input entry
+       * @param[in] h_offset - First coupling entry
        *
-       * @pre System vectors hold current HOST data of at least offset + size()
-       * elements. This component's vectors are unallocated or already bound.
-       * @post allocated_ is true and y_, yp_, f_, abs_tol_ alias system storage.
+       * @pre Nonempty slices have current HOST data. This component's vectors
+       * are unallocated or already bound.
+       * @post allocated_ is true and the vectors alias system storage.
        *
        * @return 0 if successful, non-zero otherwise.
        */
-      int bind(VectorT& y, VectorT& yp, VectorT& f, VectorT& abs_tol, IdxT offset)
+      int bind(VectorT& y,
+               VectorT& yp,
+               VectorT& w,
+               VectorT& f,
+               VectorT& h,
+               VectorT& abs_tol,
+               IdxT     offset,
+               IdxT     w_offset,
+               IdxT     h_offset)
       {
-        if (y.getSize() < offset + size_
-            || yp.getSize() < offset + size_
-            || f.getSize() < offset + size_
-            || abs_tol.getSize() < offset + size_)
+        const auto capacity = std::min({y.getSize(), yp.getSize(), f.getSize(), abs_tol.getSize()});
+        if (offset < 0 || size_ < 0 || offset > capacity || size_ > capacity - offset
+            || w_offset < 0 || w_size_ < 0 || w_offset > w.getSize() || w_size_ > w.getSize() - w_offset
+            || h_offset < 0 || h_size_ < 0 || h_offset > h.getSize() || h_size_ > h.getSize() - h_offset)
         {
-          Log::error() << "Component::bind - system vectors are smaller than "
-                       << "offset + size = " << offset + size_ << "\n";
+          Log::error() << "Component::bind - invalid vector dimensions\n";
           return 1;
         }
 
-        auto* y_data       = y.getData(memory::HOST);
-        auto* yp_data      = yp.getData(memory::HOST);
-        auto* f_data       = f.getData(memory::HOST);
-        auto* abs_tol_data = abs_tol.getData(memory::HOST);
+        // Check all nonempty slices before rebinding any vector.
+        const auto view = [](VectorT& global, IdxT start, IdxT count) -> ScalarT*
+        {
+          if (count == 0)
+          {
+            return nullptr;
+          }
+          auto* data = global.getData(memory::HOST);
+          if (data == nullptr)
+          {
+            return nullptr;
+          }
+          return data + start;
+        };
 
-        if (y_data == nullptr || yp_data == nullptr
-            || f_data == nullptr || abs_tol_data == nullptr)
+        auto* y_data       = view(y, offset, size_);
+        auto* yp_data      = view(yp, offset, size_);
+        auto* w_data       = view(w, w_offset, w_size_);
+        auto* f_data       = view(f, offset, size_);
+        auto* h_data       = view(h, h_offset, h_size_);
+        auto* abs_tol_data = view(abs_tol, offset, size_);
+
+        if ((size_ != 0 && (y_data == nullptr || yp_data == nullptr || f_data == nullptr || abs_tol_data == nullptr))
+            || (w_size_ != 0 && w_data == nullptr)
+            || (h_size_ != 0 && h_data == nullptr))
         {
           Log::error() << "Component::bind - system vector data is null or stale\n";
           return 1;
         }
 
-        const int y_status       = y_.setData(y_data + offset, size_, memory::HOST);
-        const int yp_status      = yp_.setData(yp_data + offset, size_, memory::HOST);
-        const int f_status       = f_.setData(f_data + offset, size_, memory::HOST);
-        const int abs_tol_status = abs_tol_.setData(abs_tol_data + offset, size_, memory::HOST);
+        const int y_status       = y_.setData(y_data, size_, memory::HOST);
+        const int yp_status      = yp_.setData(yp_data, size_, memory::HOST);
+        const int w_status       = w_.setData(w_data, w_size_, memory::HOST);
+        const int f_status       = f_.setData(f_data, size_, memory::HOST);
+        const int h_status       = h_.setData(h_data, h_size_, memory::HOST);
+        const int abs_tol_status = abs_tol_.setData(abs_tol_data, size_, memory::HOST);
 
-        if (y_status != 0 || yp_status != 0 || f_status != 0 || abs_tol_status != 0)
+        if (y_status != 0 || yp_status != 0 || w_status != 0
+            || f_status != 0 || h_status != 0 || abs_tol_status != 0)
         {
           Log::error() << "Component::bind - failed to bind vectors to system storage\n";
           return 1;
@@ -208,34 +278,34 @@ namespace GridKit
 
       int setVariableIndex(IdxT local_index, IdxT global_index)
       {
-        variable_indices_[static_cast<size_t>(local_index)] = global_index;
-        return 0;
+        y_indices_.getData()[local_index] = global_index;
+        return y_indices_.setDataUpdated();
       }
 
       IdxT& getVariableIndex(IdxT local_index)
       {
-        return variable_indices_[static_cast<size_t>(local_index)];
+        return y_indices_.getData()[local_index];
       }
 
-      const std::vector<IdxT>& getVariableIndices() const
+      const IdxVectorT& getVariableIndices() const
       {
-        return variable_indices_;
+        return y_indices_;
       }
 
       int setResidualIndex(IdxT local_index, IdxT global_index)
       {
-        residual_indices_[static_cast<size_t>(local_index)] = global_index;
-        return 0;
+        f_indices_.getData()[local_index] = global_index;
+        return f_indices_.setDataUpdated();
       }
 
       IdxT& getResidualIndex(IdxT local_index)
       {
-        return residual_indices_[static_cast<size_t>(local_index)];
+        return f_indices_.getData()[local_index];
       }
 
-      const std::vector<IdxT>& getResidualIndices() const
+      const IdxVectorT& getResidualIndices() const
       {
-        return residual_indices_;
+        return f_indices_;
       }
 
       CsrMatrixT* getCsrJacobian() const override
@@ -330,15 +400,49 @@ namespace GridKit
         return value * (va_component_base_ / va_system_base_);
       }
 
-      /**
-       * @brief Allocate this component's state and residual vectors.
-       */
-      void allocateVectors(IdxT n)
+      /// Bound components share their parent's vectors and index maps.
+      void allocateVectors()
       {
-        y_.resize(n);
-        yp_.resize(n);
-        f_.resize(n);
-        abs_tol_.resize(n);
+        if (!allocated_ || y_.getSize() != size_
+            || w_.getSize() != w_size_ || h_.getSize() != h_size_)
+        {
+          if (y_.resize(size_) != 0
+              || yp_.resize(size_) != 0
+              || w_.resize(w_size_) != 0
+              || f_.resize(size_) != 0
+              || h_.resize(h_size_) != 0
+              || abs_tol_.resize(size_) != 0)
+          {
+            throw std::runtime_error("Failed to allocate component vectors");
+          }
+        }
+
+        if (parent_ == nullptr)
+        {
+          if (y_indices_.resize(size_) != 0
+              || w_indices_.resize(w_size_) != 0
+              || f_indices_.resize(size_) != 0
+              || h_indices_.resize(h_size_) != 0)
+          {
+            throw std::runtime_error("Failed to allocate component index vectors");
+          }
+
+          if (size_ != 0)
+          {
+            auto* y_indices = y_indices_.getData();
+            auto* f_indices = f_indices_.getData();
+            std::iota(y_indices, y_indices + size_, IdxT{0});
+            std::iota(f_indices, f_indices + size_, IdxT{0});
+          }
+
+          w_indices_.setToConst(INVALID_INDEX<IdxT>);
+          h_indices_.setToConst(INVALID_INDEX<IdxT>);
+          y_indices_.setDataUpdated();
+          f_indices_.setDataUpdated();
+        }
+
+        tag_.resize(static_cast<size_t>(size_));
+        allocated_ = true;
       }
 
       /**
@@ -566,18 +670,24 @@ namespace GridKit
         return 0;
       }
 
-      IdxT              size_{0};
-      IdxT              nnz_{0};
-      /// Global (system-level) variable indices
-      std::vector<IdxT> variable_indices_;
-      /// Global (system-level) residual indices
-      std::vector<IdxT> residual_indices_;
+      IdxT size_{0};
+      IdxT w_size_{0};
+      IdxT h_size_{0};
+      IdxT nnz_{0};
 
-      VectorT           y_;
-      VectorT           yp_;
+      VectorT y_;
+      VectorT yp_;
+      VectorT w_; ///< External inputs, including bus voltages
+      VectorT f_;
+      VectorT h_; ///< Contributions to other models' equations
+      VectorT abs_tol_;
+
+      IdxVectorT y_indices_;
+      IdxVectorT w_indices_;
+      IdxVectorT f_indices_;
+      IdxVectorT h_indices_;
+
       std::vector<bool> tag_;
-      VectorT           abs_tol_;
-      VectorT           f_;
       bool              allocated_{false};
 
       std::vector<ScalarT> g_;
@@ -602,14 +712,8 @@ namespace GridKit
       std::vector<ScalarT> param_up_{};
       std::vector<ScalarT> param_lo_{};
 
-      IdxT gridkit_component_id_{0};
-
-      /// External residual equations vector
-      VectorT           h_;
-      /// External variables, including bus voltages and input signals
-      VectorT           ws_;
-      /// Global variable indices of external inputs
-      std::vector<IdxT> ws_indices_;
+      IdxT                              gridkit_component_id_{0};
+      const SystemModel<ScalarT, IdxT>* parent_{nullptr};
 
       RealT time_{0};
       RealT alpha_{0};

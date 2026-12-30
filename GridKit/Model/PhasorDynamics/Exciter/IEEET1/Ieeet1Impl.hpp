@@ -16,6 +16,8 @@
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -36,13 +38,12 @@ namespace GridKit
       Ieeet1<scalar_type, index_type>::Ieeet1(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
-        // Parse data struct into model
-        this->initModelParams(data);
+        size_   = static_cast<IdxT>(Utilities::enum_size<Ieeet1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Ieeet1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Ieeet1CouplingTerms>());
 
+        initializeParameters(data);
         initializeMonitor();
-
-        // 9 Internal Variables
-        size_ = 9;
       }
 
       /**
@@ -70,36 +71,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeet1<scalar_type, index_type>::allocate()
       {
-        if (!allocated_)
+        this->allocateVectors();
+        w_.setToZero();
+
+        auto* h         = h_.getData();
+        auto* h_indices = h_indices_.getData();
+
+        if (auto port = ports_.out.template get<Ieeet1SignalOutputs::efd>())
         {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_); // avoid compiler warnings
-
-        tag_.resize(size);
-
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        // Default variable and residual index mapping to local index
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
+          port.link(&h[EFD], &h_indices[EFD]);
         }
 
-        const auto w_size = Utilities::enum_size<Ieeet1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(w_size));
-        ws_.setToZero();
-        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
-
-        // Set output signals
-        if (auto efd_port = ports_.out.template get<Ieeet1SignalOutputs::efd>())
-        {
-          efd_port.link(&y_.getData()[7], &(this->getVariableIndex(7)));
-        }
-
-        allocated_ = true;
         return 0;
       }
 
@@ -111,7 +93,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Ieeet1");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(Ka_ > ZERO<RealT>, "Ka must be positive");
         checks.check(Vrmin_ <= Vrmax_, "Vrmin must be less than or equal to Vrmax");
@@ -186,8 +168,10 @@ namespace GridKit
 
         // External Variables
         ScalarT efd0{0};
-        auto*   y  = y_.getData();
-        auto*   yp = yp_.getData();
+
+        auto*       y  = y_.getData();
+        auto*       yp = yp_.getData();
+        const auto* h  = h_.getData();
 
         // Initial Efd set by generator
         // The exciter object has no way of knowing if the generator
@@ -197,7 +181,7 @@ namespace GridKit
         // other variables.
         if (ports_.out.template get<Ieeet1SignalOutputs::efd>())
         {
-          efd0 = y[7]; ///<- generator needs to be initialized first
+          efd0 = h[EFD]; ///<- generator needs to be initialized first
         }
 
         // Setpoint members provide the defaults for unattached signals.
@@ -228,10 +212,10 @@ namespace GridKit
         }
 
         // Terminal Voltage
-        auto    bus   = bus_ports_.template get<ModelDataT::Buses::bus>();
-        ScalarT vreal = bus->Vr();
-        ScalarT vimag = bus->Vi();
-        ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
+        const auto& bus   = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const auto& vreal = bus->Vr();
+        const auto& vimag = bus->Vi();
+        ScalarT     Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
         ScalarT efdp = efd0 / (ONE<RealT> + omega * Ispdlim_);
         ScalarT ksat = SB_ * Math::qramp(efdp - SA_);
@@ -259,15 +243,14 @@ namespace GridKit
 
         const ScalarT vref = Ec + vtr + vf - vs - uel_on_ * vuel - oel_on_ * voel;
 
-        y[0] = Ec;   // y0 - vts  - Sensed term volt
-        y[1] = vr;   // y1 - vr   - Voltage reg
-        y[2] = efdp; // y2 - efdp - Efd pre mult
-        y[3] = vfx;  // y3 - vfx  - Exciter feedback
-        y[4] = vtr;  // y4 - vtr  - Term Volt Err
-        y[5] = vf;   // y5 - vf   - Feedback volt
-        y[6] = ve;   // y6 - ve   - Excit. Cntrl Volt
-        y[7] = efd0; // y7 - efd  - Efd
-        y[8] = ksat; // y8 - ksat - Saturation
+        y[VTS]  = Ec;   // Sensed term volt
+        y[VR]   = vr;   // Voltage reg
+        y[EFDP] = efdp; // Efd pre mult
+        y[VFX]  = vfx;  // Exciter feedback
+        y[VTR]  = vtr;  // Term Volt Err
+        y[VF]   = vf;   // Feedback volt
+        y[VE]   = ve;   // Excit. Cntrl Volt
+        y[KSAT] = ksat; // Saturation
 
         for (IdxT i = 0; i < yp_.getSize(); ++i)
         {
@@ -305,15 +288,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeet1<scalar_type, index_type>::tagDifferentiable()
       {
-        tag_[0] = true;  // y0 - vts  - Sensed term volt
-        tag_[1] = true;  // y1 - vr   - Voltage reg
-        tag_[2] = true;  // y2 - efdp - Efd pre mult
-        tag_[3] = true;  // y3 - vfx  - Exciter feedback
-        tag_[4] = false; // y4 - vtr  - Term Volt Err
-        tag_[5] = false; // y5 - vf   - Feedback volt
-        tag_[6] = false; // y6 - ve   - Excit. Cntrl Volt
-        tag_[7] = false; // y7 - efd  - Efd
-        tag_[8] = false; // y8 - ksat - Saturation
+        tag_[VTS]  = true;  // Sensed term volt
+        tag_[VR]   = true;  // Voltage reg
+        tag_[EFDP] = true;  // Efd pre mult
+        tag_[VFX]  = true;  // Exciter feedback
+        tag_[VTR]  = false; // Term Volt Err
+        tag_[VF]   = false; // Feedback volt
+        tag_[VE]   = false; // Excit. Cntrl Volt
+        tag_[KSAT] = false; // Saturation
 
         return 0;
       }
@@ -345,90 +327,102 @@ namespace GridKit
       __attribute__((always_inline)) inline int Ieeet1<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
         // Read bus voltage components
-        ScalarT vreal = ws[VREAL];
-        ScalarT vimag = ws[VIMAG];
+        ScalarT vreal = w[VREAL];
+        ScalarT vimag = w[VIMAG];
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
         // Read Internal Variables
-        ScalarT vts  = y[0]; // y0 - Sensed term volt
-        ScalarT vr   = y[1]; // y1 - Voltage reg
-        ScalarT efdp = y[2]; // y2 - Efd pre mult
-        ScalarT vfx  = y[3]; // y3 - Exciter feedback
-        ScalarT vtr  = y[4]; // y4 - Term Volt Err
-        ScalarT vf   = y[5]; // y5 - Feedback volt
-        ScalarT ve   = y[6]; // y6 - Excit. Cntrl Volt
-        ScalarT efd  = y[7]; // y7 - Efd
-        ScalarT ksat = y[8]; // y8 - Saturation
+        ScalarT vts  = y[VTS];  // Sensed term volt
+        ScalarT vr   = y[VR];   // Voltage reg
+        ScalarT efdp = y[EFDP]; // Efd pre mult
+        ScalarT vfx  = y[VFX];  // Exciter feedback
+        ScalarT vtr  = y[VTR];  // Term Volt Err
+        ScalarT vf   = y[VF];   // Feedback volt
+        ScalarT ve   = y[VE];   // Excit. Cntrl Volt
+        ScalarT ksat = y[KSAT]; // Saturation
 
         // Read Internal Derivatives
-        ScalarT vts_dot  = yp[0];
-        ScalarT vr_dot   = yp[1];
-        ScalarT efdp_dot = yp[2];
-        ScalarT vfx_dot  = yp[3];
+        ScalarT vts_dot  = yp[VTS];
+        ScalarT vr_dot   = yp[VR];
+        ScalarT efdp_dot = yp[EFDP];
+        ScalarT vfx_dot  = yp[VFX];
 
         // Set signal variable aliases
-        ScalarT omega = ws[OMEGA];
-        ScalarT vref  = ws[VREF];
-        ScalarT vs    = ws[VS];
-        ScalarT vuel  = ws[VUEL];
-        ScalarT voel  = ws[VOEL];
+        ScalarT vref = w[VREF];
+        ScalarT vs   = w[VS];
+        ScalarT vuel = w[VUEL];
+        ScalarT voel = w[VOEL];
 
         // The 'pre-limit' derivative of Vr.
         ScalarT func = (-vr + Ka_ * vtr) / Ta_;
 
         // Internal Differential Equations
-        f[0] = -vts_dot + (Ec - vts) / Tr_;
-        f[1] = -vr_dot + Math::antiwindup(vr, func, Vrmin_, Vrmax_);
-        f[2] = -efdp_dot + (vr - ve - Ke_eff_ * efdp) / Te_;
-        f[3] = -vfx_dot + vf / Tf_;
+        f[VTS]  = -vts_dot + (Ec - vts) / Tr_;
+        f[VR]   = -vr_dot + Math::antiwindup(vr, func, Vrmin_, Vrmax_);
+        f[EFDP] = -efdp_dot + (vr - ve - Ke_eff_ * efdp) / Te_;
+        f[VFX]  = -vfx_dot + vf / Tf_;
 
         // Internal Algebraic Equations
-        f[4] = -vts + vref + vs + uel_on_ * vuel + oel_on_ * voel - vtr - vf;
-        f[5] = -Tf_ * (vf + vfx) + Kf_ * efdp;
-        f[6] = -ve + ksat;
-        f[7] = -efd + efdp + omega * efdp * Ispdlim_;
-        f[8] = -ksat + SB_ * Math::qramp(efdp - SA_);
+        f[VTR]  = -vts + vref + vs + uel_on_ * vuel + oel_on_ * voel - vtr - vf;
+        f[VF]   = -Tf_ * (vf + vfx) + Kf_ * efdp;
+        f[VE]   = -ve + ksat;
+        f[KSAT] = -ksat + SB_ * Math::qramp(efdp - SA_);
+
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline int Ieeet1<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT* w,
+          ScalarT*       h)
+      {
+        h[EFD] = (ONE<RealT> + Ispdlim_ * w[OMEGA]) * y[EFDP];
 
         return 0;
       }
 
       /**
-       * @brief Set the system variable indices of external inputs
+       * @brief Map external variables and coupling terms to system indices
        *
        */
       template <typename scalar_type, typename index_type>
-      int Ieeet1<scalar_type, index_type>::setExternalVariableIndices()
+      int Ieeet1<scalar_type, index_type>::setIndices()
       {
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
-        const auto [vr, vi] = bus->getVoltageIndices();
-        ws_indices_[VREAL]  = vr;
-        ws_indices_[VIMAG]  = vi;
+        w_indices_.setToConst(INVALID_INDEX<IdxT>);
+
+        auto* w_indices = w_indices_.getData();
+
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
 
         if (auto speed_port = ports_.in.template get<Ieeet1SignalInputs::speed>())
         {
-          ws_indices_[OMEGA] = speed_port.signalVariableIndex();
+          w_indices[OMEGA] = speed_port.signalVariableIndex();
         }
         if (auto vref_port = ports_.in.template get<Ieeet1SignalInputs::vref>())
         {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
+          w_indices[VREF] = vref_port.signalVariableIndex();
         }
         if (auto vs_port = ports_.in.template get<Ieeet1SignalInputs::vs>())
         {
-          ws_indices_[VS] = vs_port.signalVariableIndex();
+          w_indices[VS] = vs_port.signalVariableIndex();
         }
         if (auto vuel_port = ports_.in.template get<Ieeet1SignalInputs::vuel>())
         {
-          ws_indices_[VUEL] = vuel_port.signalVariableIndex();
+          w_indices[VUEL] = vuel_port.signalVariableIndex();
         }
         if (auto voel_port = ports_.in.template get<Ieeet1SignalInputs::voel>())
         {
-          ws_indices_[VOEL] = voel_port.signalVariableIndex();
+          w_indices[VOEL] = voel_port.signalVariableIndex();
         }
+
+        w_indices_.setDataUpdated();
 
         return 0;
       }
@@ -436,42 +430,43 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeet1<scalar_type, index_type>::gather()
       {
-        auto* ws = ws_.getData();
+        auto* w = w_.getData();
 
         // Attached signals are read live; unattached ones keep the latched value.
-        ws[OMEGA] = omega_set_;
-        ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
-        ws[VOEL]  = voel_set_;
+        w[OMEGA] = omega_set_;
+        w[VREF]  = vref_set_;
+        w[VS]    = vs_set_;
+        w[VUEL]  = vuel_set_;
+        w[VOEL]  = voel_set_;
 
         if (auto speed_port = ports_.in.template get<Ieeet1SignalInputs::speed>())
         {
-          ws[OMEGA] = speed_port.readSignal();
+          w[OMEGA] = speed_port.readSignal();
         }
         if (auto vref_port = ports_.in.template get<Ieeet1SignalInputs::vref>())
         {
-          ws[VREF] = vref_port.readSignal();
+          w[VREF] = vref_port.readSignal();
         }
         if (auto vs_port = ports_.in.template get<Ieeet1SignalInputs::vs>())
         {
-          ws[VS] = vs_port.readSignal();
+          w[VS] = vs_port.readSignal();
         }
         if (auto vuel_port = ports_.in.template get<Ieeet1SignalInputs::vuel>())
         {
-          ws[VUEL] = vuel_port.readSignal();
+          w[VUEL] = vuel_port.readSignal();
         }
         if (auto voel_port = ports_.in.template get<Ieeet1SignalInputs::voel>())
         {
-          ws[VOEL] = voel_port.readSignal();
+          w[VOEL] = voel_port.readSignal();
         }
 
         // Bus voltages
-        auto bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
-        ws[VREAL] = bus->Vr();
-        ws[VIMAG] = bus->Vi();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
 
-        ws_.setDataUpdated();
+        w[VREAL] = bus->Vr();
+        w[VIMAG] = bus->Vi();
+
+        w_.setDataUpdated();
       }
 
       /**
@@ -481,10 +476,24 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeet1<scalar_type, index_type>::evaluateResidual()
       {
-        gather();
-        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
+        const auto* y  = y_.getData();
+        const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
+        auto*       f  = f_.getData();
+        auto*       h  = h_.getData();
+
+        if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
+        {
+          return status;
+        }
+
+        if (const int status = evaluateCouplingResidual(y, yp, w, h); status != 0)
+        {
+          return status;
+        }
 
         f_.setDataUpdated();
+        h_.setDataUpdated();
 
         return 0;
       }
@@ -493,7 +502,7 @@ namespace GridKit
        * @brief Initialization Exciter Parameters from data structure
        */
       template <typename scalar_type, typename index_type>
-      void Ieeet1<scalar_type, index_type>::initModelParams(const ModelDataT& data)
+      void Ieeet1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
         using Parameter = typename ModelDataT::Parameters;
 
@@ -603,11 +612,22 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeet1<scalar_type, index_type>::initializeMonitor()
       {
-        using Variable = ModelDataT::MonitorableVariables;
-        monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[7]; });
-        monitor_->set(Variable::ksat, [this]
-                      { return SB_ * Math::qramp(y_.getData()[2] - SA_); });
+        using Variable = typename ModelDataT::MonitorableVariables;
+
+        monitor_->set(
+            Variable::efd,
+            [this]
+            {
+              const auto* h = h_.getData();
+              return h[EFD];
+            });
+        monitor_->set(
+            Variable::ksat,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return SB_ * Math::qramp(y[EFDP] - SA_);
+            });
       }
     } // namespace Exciter
   } // namespace PhasorDynamics

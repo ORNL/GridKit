@@ -110,25 +110,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::allocate()
     {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      size_t size = static_cast<size_t>(size_);
-
-      tag_.resize(size);
-
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      // Default variable and residual index mapping to local index
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      allocated_ = true;
+      this->allocateVectors();
       return 0;
     }
 
@@ -227,8 +209,7 @@ namespace GridKit
     /*!
      * @brief Reset the current balance to the fault current.
      *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
+     * Call this before scattering device currents into the bus.
      *
      */
     template <typename scalar_type, typename index_type>

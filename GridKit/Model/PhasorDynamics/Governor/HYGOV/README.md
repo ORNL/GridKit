@@ -153,7 +153,6 @@ $f_c$                  | [p.u./s] | Desired-gate derivative target              
 $r_c$                  | [p.u./s] | Rate-limited desired-gate derivative target | Limited by $\pm V_{\mathrm{elm}}$
 $P_{\mathrm{GV}}$      | [p.u.]   | Nonlinear gate-to-power curve output        | $N_{\mathrm{GV}}(g)$
 $H$                    | [p.u.]   | Turbine head                                | Implicit water-column head
-$P_\mathrm{m}$                  | [p.u.]   | Mechanical power to generator               | System base
 
 ### External Variables
 
@@ -228,17 +227,15 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
     + N_{\mathrm{GV}}(g) \\
   0 &=
     -q^2
-    + H P_{\mathrm{GV}}^2 \\
-  0 &=
-    -k_{\mathrm{base}}P_\mathrm{m}
-    + A_\mathrm{t} H(q - q_{\mathrm{NL}})
-    - D_{\mathrm{turb}}\omega g
+    + H P_{\mathrm{GV}}^2
 \end{aligned}
 ```
 
 ### External Equations
 
-None.
+```math
+P_\mathrm{m} = \dfrac{A_\mathrm{t} H(q-q_{\mathrm{NL}})-D_{\mathrm{turb}}\omega g}{k_{\mathrm{base}}}
+```
 
 ## Initialization
 
@@ -246,10 +243,10 @@ None.
 
 Symbol           | Units  | JSON    | Description             | Default
 -----------------|--------|---------|-------------------------|--------
-$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
 $\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
-$P^\mathrm{aux}$ | [p.u.] | `paux`  | Auxiliary power         | 0.0
 $P^\mathrm{ref}$ | [p.u.] | `pref`  | Active power reference  |
+$P^\mathrm{aux}$ | [p.u.] | `paux`  | Auxiliary power         | 0.0
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
 
 ### Input Initialization
 

@@ -11,8 +11,8 @@ contributions are oriented entering the adjacent buses.
 - The total line shunt $G + jB$ is split equally between the two terminals,
   while the magnetizing shunt $G_\mathrm{mag} + jB_\mathrm{mag}$ is connected at
   bus 1; both shunts are added outside the $\mathbf{M}$ transformation.
-- The branch has no solver-owned variables; it contributes current residuals
-  directly to the connected buses.
+- The branch contributes two terminal currents to the bus balances. Each
+  component of these currents can also be published as a signal.
 - Taking a branch out of service can make the system Jacobian singular, which
   the model does not detect. See
   [Appendix A](#appendix-a-out-of-service-branches) and
@@ -47,9 +47,6 @@ A valid Branch parameter set must satisfy the following conditions:
   &\tau > 0
 \end{aligned}
 ```
-
-For each attached trip input at terminal $k$, the in-service admittance must
-satisfy $Y_{kk} \ne 0$.
 
 ### Model Derived Parameters
 
@@ -125,28 +122,18 @@ service status $u$ scales the whole branch:
 \end{aligned}
 ```
 
-Write each entry as $Y_{mn} = G_{mn} + jB_{mn}$. The admittance seen at
-terminal $k$ with the opposite end open is $Y_k^\mathrm{o} = G_k^\mathrm{o} + jB_k^\mathrm{o}$.
-Compute $Y_k^\mathrm{o}$ only when the branch is in service and the opposite
-terminal has a trip input. Otherwise, use $Y_k^\mathrm{o} = 0$.
-
-```math
-\begin{aligned}
-  Y_1^\mathrm{o} &= Y_{11} - \dfrac{Y_{12} Y_{21}}{Y_{22}} \\
-  Y_2^\mathrm{o} &= Y_{22} - \dfrac{Y_{21} Y_{12}}{Y_{11}}
-\end{aligned}
-```
+Write each entry as $Y_{mn} = G_{mn} + jB_{mn}$.
 
 ## Model Ports
 
-Name    | Port  | Description
---------|-------|-----------------------------------------
-`bus1`  | Bus   | Required bus-1 terminal (tapped side)
-`bus2`  | Bus   | Required bus-2 terminal
-`trip1` | Input | Optional bus-1 breaker trip command
-`trip2` | Input | Optional bus-2 breaker trip command
-
-Trip commands range from 0 (closed) to 1 (open).
+Name   | Port   | Description
+-------|--------|-----------------------------------------
+`bus1` | Bus    | Required bus-1 terminal (tapped side)
+`bus2` | Bus    | Required bus-2 terminal
+`ir1`  | Output | Optional real current into bus 1
+`ii1`  | Output | Optional imaginary current into bus 1
+`ir2`  | Output | Optional real current into bus 2
+`ii2`  | Output | Optional imaginary current into bus 2
 
 ## Model Variables
 
@@ -174,36 +161,8 @@ $V_{r1}$ | [p.u.] | Terminal voltage, real component, bus 1      | Owned by bus 
 $V_{i1}$ | [p.u.] | Terminal voltage, imaginary component, bus 1 | Owned by bus object
 $V_{r2}$ | [p.u.] | Terminal voltage, real component, bus 2      | Owned by bus object
 $V_{i2}$ | [p.u.] | Terminal voltage, imaginary component, bus 2 | Owned by bus object
-$s_1$    | [-]    | Bus-1 breaker trip command                   | `trip1`
-$s_2$    | [-]    | Bus-2 breaker trip command                   | `trip2`
 
 ## Model Equations
-
-Smooth function: [`below`](../../../CommonMath.md#below).
-
-For readability, define the closed weights for $k \in \{1,2\}$:
-
-```math
-\begin{aligned}
-  u_k &= \text{below}(s_k; 1/2) \\
-  u_{12} &= u_1 u_2
-\end{aligned}
-```
-
-Use $u_k = 1$ for an unattached input.
-At a closed terminal, $\mathrm{c}$ and $\mathrm{o}$ indicate whether the
-opposite end is closed or open.
-
-```math
-\begin{aligned}
-  I_{r1}^\mathrm{c} &= G_{11} V_{r1} - B_{11} V_{i1} + G_{12} V_{r2} - B_{12} V_{i2} \\
-  I_{i1}^\mathrm{c} &= B_{11} V_{r1} + G_{11} V_{i1} + B_{12} V_{r2} + G_{12} V_{i2} \\
-  I_{r2}^\mathrm{c} &= G_{21} V_{r1} - B_{21} V_{i1} + G_{22} V_{r2} - B_{22} V_{i2} \\
-  I_{i2}^\mathrm{c} &= B_{21} V_{r1} + G_{21} V_{i1} + B_{22} V_{r2} + G_{22} V_{i2} \\
-  I_{rk}^\mathrm{o} &= G_k^\mathrm{o} V_{rk} - B_k^\mathrm{o} V_{ik} \\
-  I_{ik}^\mathrm{o} &= B_k^\mathrm{o} V_{rk} + G_k^\mathrm{o} V_{ik}
-\end{aligned}
-```
 
 ### Internal Equations
 
@@ -217,12 +176,15 @@ None.
 
 ### External Equations
 
+For $k \in \{1,2\}$, the branch contributes its system-base terminal current
+to the balance at bus $k$ and publishes the same values on connected outlets.
+
 ```math
 \begin{aligned}
-  \Delta I^\text{bus}_{r1} &+= u_{12} I_{r1}^\mathrm{c} + u_1 (1 - u_2) I_{r1}^\mathrm{o} \\
-  \Delta I^\text{bus}_{i1} &+= u_{12} I_{i1}^\mathrm{c} + u_1 (1 - u_2) I_{i1}^\mathrm{o} \\
-  \Delta I^\text{bus}_{r2} &+= u_{12} I_{r2}^\mathrm{c} + u_2 (1 - u_1) I_{r2}^\mathrm{o} \\
-  \Delta I^\text{bus}_{i2} &+= u_{12} I_{i2}^\mathrm{c} + u_2 (1 - u_1) I_{i2}^\mathrm{o}
+  I_{rk} &= \sum_{j=1}^2 (G_{kj}V_{rj} - B_{kj}V_{ij}) \\
+  I_{ik} &= \sum_{j=1}^2 (B_{kj}V_{rj} + G_{kj}V_{ij}) \\
+  \Delta I_{rk}^\mathrm{bus} &+= I_{rk} \\
+  \Delta I_{ik}^\mathrm{bus} &+= I_{ik}
 \end{aligned}
 ```
 
@@ -247,8 +209,8 @@ The branch uses `tap` and `phase` to compute $\mathbf{Y}$. See
 
 ### Output Initialization
 
-Terminal currents and powers follow from $\mathbf{Y}$, the bus voltages,
-and the breaker trip signals. The branch has no internal state.
+The branch computes the initial currents from $\mathbf{Y}$ and the bus
+voltages before connected devices read them.
 
 ## Monitors
 

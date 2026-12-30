@@ -153,9 +153,10 @@ namespace GridKit
         success *= scalarMatches(fixture.iqcmd, 0.5 * y[index(Vars::IQ)], "published iqcmd base conversion");
         success *= scalarMatches(pbranch_node.read(), 0.4, "pbranch signal");
 
-        // The accumulated bus injection is the system-base branch current.
-        success *= scalarMatches(fixture.bus.Ir(), 0.26, "bus real injection");
-        success *= scalarMatches(fixture.bus.Ii(), 0.32, "bus imaginary injection");
+        // The external residual is the system-base branch current.
+        const auto* h  = fixture.regca.getCouplingResidual().getData();
+        success       *= scalarMatches(h[0], 0.26, "real bus current");
+        success       *= scalarMatches(h[1], 0.32, "imaginary bus current");
 
         success *= allResidualsZero(fixture.regca);
 
@@ -786,15 +787,9 @@ namespace GridKit
           return true;
         }
 
-        /// Zeroes the bus injection, then accumulates regca into it. The
-        /// ordering the models require.
         int evaluate()
         {
-          const int bus_status = bus.evaluateResidual();
-          if (bus_status != 0)
-          {
-            return bus_status;
-          }
+          regca.gather();
           return regca.evaluateResidual();
         }
 
@@ -1068,7 +1063,7 @@ namespace GridKit
         fixture.regca.updateTime(0.0, 1.0);
 
         success *= (fixture.evaluate() == 0);
-        success *= (fixture.regca.setExternalVariableIndices() == 0);
+        success *= (fixture.regca.setIndices() == 0);
         success *= (fixture.regca.evaluateJacobian() == 0);
         success *= (fixture.regca.constructCsr() == 0);
 

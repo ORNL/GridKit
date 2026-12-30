@@ -26,8 +26,8 @@ namespace GridKit
       using BusBase<scalar_type, index_type>::f_;
       using BusBase<scalar_type, index_type>::tag_;
       using BusBase<scalar_type, index_type>::abs_tol_;
-      using BusBase<scalar_type, index_type>::variable_indices_;
-      using BusBase<scalar_type, index_type>::residual_indices_;
+      using BusBase<scalar_type, index_type>::y_indices_;
+      using BusBase<scalar_type, index_type>::f_indices_;
       using BusBase<scalar_type, index_type>::coo_jac_;
       using BusBase<scalar_type, index_type>::monitor_;
       using BusBase<scalar_type, index_type>::allocated_;

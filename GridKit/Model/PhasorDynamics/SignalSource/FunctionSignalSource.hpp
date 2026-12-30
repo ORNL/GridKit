@@ -4,7 +4,6 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSourceData.hpp>
-#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/Signals/SignalPorts.hpp>
 
 namespace GridKit
@@ -21,6 +20,10 @@ namespace GridKit
     {
     };
 
+    enum class FunctionSignalSourceCouplingTerms : size_t
+    {
+    };
+
     /**
      * @brief Function signal source component
      *
@@ -32,7 +35,8 @@ namespace GridKit
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::allocated_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
 
     private:
       using ScalarT             = scalar_type;
@@ -44,7 +48,7 @@ namespace GridKit
       using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
 
     public:
-      FunctionSignalSource(const ModelDataT& data);
+      explicit FunctionSignalSource(const ModelDataT& data);
       ~FunctionSignalSource();
 
       int setGridKitComponentID(IdxT) override final;

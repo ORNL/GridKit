@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <format>
 #include <iostream>
@@ -113,6 +114,7 @@ namespace GridKit
         auto* branch = new BranchT(branchdata);
         addComponent(branch, branchdata.label());
         branch->getBusPorts().connect(branchdata, lookup_bus);
+        branch->getPorts().connect(branchdata, signal_connectors_);
       }
 
       // Add loads
@@ -337,12 +339,12 @@ namespace GridKit
      * @pre This system is not a subsystem.
      *
      * @throws std::runtime_error if storage allocation, child binding, model
-     * verification, or initialization for sparse Jacobian discovery fails.
+     * verification, or sparse Jacobian discovery fails.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::allocate()
     {
-      if (is_subsystem_)
+      if (parent_ != nullptr)
       {
         Log::error() << "A subsystem is allocated by its top-level system\n";
         throw std::runtime_error("SystemModel allocation failed");
@@ -350,30 +352,30 @@ namespace GridKit
 
       computeSize();
 
-      // Allocate global vectors
-      if (!allocated_)
-      {
-        // Topology changes invalidate the Jacobian sparsity pattern and COO-to-CSR map.
-        delete csr_jac_;
-        csr_jac_ = nullptr;
-
-        delete[] map_to_csr_;
-        map_to_csr_ = nullptr;
-
-        nnz_ = 0;
-        this->allocateVectors(size_);
-      }
+      this->allocateVectors();
 
       if (y_.getSize() != size_
           || yp_.getSize() != size_
+          || w_.getSize() != w_size_
           || f_.getSize() != size_
+          || h_.getSize() != h_size_
           || abs_tol_.getSize() != size_)
       {
         Log::error() << "SystemModel vector sizes do not match the system size\n";
         throw std::runtime_error("SystemModel allocation failed");
       }
 
-      bindChildren(0);
+      // Computed outputs use indices beyond the solver variables. Components
+      // replace these with destination rows for terms added directly to f.
+      auto* h_indices = h_indices_.getData();
+      if (h_size_ != 0)
+      {
+        std::iota(h_indices, h_indices + h_size_, size_);
+      }
+      h_indices_.setDataUpdated();
+
+      IdxT next_signal = size_ + h_size_;
+      bindChildren(0, next_signal);
 
       // Verify component configuration
       if (!this->verifyAndLog())
@@ -381,28 +383,38 @@ namespace GridKit
         throw std::runtime_error("SystemModel allocation failed");
       }
 
-      // Map external inputs once all source variables have global indices.
-      if (this->setExternalVariableIndices() != 0)
+      // All signal sources and bus connections have been verified.
+      if (this->setIndices() != 0)
       {
         throw std::runtime_error("SystemModel allocation failed");
       }
 
-      // Sparse-pattern discovery requires an initialized operating point. A failed
-      // initialization aborts allocation before residual/Jacobian evaluation or
-      // monitor startup.
+      // Sparse-pattern discovery requires an initialized operating point.
       // @todo Replace with a sparsity analysis that sets the NNZ and allocates
       // the Jacobian without needing the Jacobian values.
       if (hasJacobian())
       {
-        const int status = initialize();
+        const char* operation = "initialization";
+        int         status    = initialize();
+
+        if (status == 0)
+        {
+          operation = "residual evaluation";
+          status    = evaluateResidual();
+        }
+
+        if (status == 0)
+        {
+          operation = "Jacobian evaluation";
+          status    = evaluateJacobian();
+        }
+
         if (status != 0)
         {
-          Log::error() << "System model initialization failed with status "
-                       << status << '\n';
+          Log::error() << "System model " << operation
+                       << " failed with status " << status << "\n";
           throw std::runtime_error("SystemModel allocation failed");
         }
-        evaluateResidual();
-        evaluateJacobian();
       }
 
       initializeMonitor();
@@ -419,7 +431,9 @@ namespace GridKit
     typename SystemModel<scalar_type, index_type>::IdxT
     SystemModel<scalar_type, index_type>::computeSize()
     {
-      size_ = 0;
+      size_   = 0;
+      w_size_ = 0;
+      h_size_ = 0;
 
       for (const auto& bus : buses_)
       {
@@ -428,12 +442,16 @@ namespace GridKit
 
       for (const auto& component : components_)
       {
-        size_ += component->size();
+        size_   += component->size();
+        w_size_ += component->inputSize();
+        h_size_ += component->couplingSize();
       }
 
       for (const auto& subsystem : subsystems_)
       {
-        size_ += subsystem->computeSize();
+        size_   += subsystem->computeSize();
+        w_size_ += subsystem->inputSize();
+        h_size_ += subsystem->couplingSize();
       }
 
       return size_;
@@ -443,35 +461,35 @@ namespace GridKit
      * @brief Bind buses, components and subsystems to this system's vectors
      *
      * @param[in] global_offset - Global index of this system's first variable
+     * @param[in,out] next_signal - Next index available for a bus current sum
      */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::bindChildren(IdxT global_offset)
+    void SystemModel<scalar_type, index_type>::bindChildren(IdxT global_offset, IdxT& next_signal)
     {
       offset_ = global_offset;
 
-      // New indices invalidate a subsystem's Jacobian.
-      if (is_subsystem_)
+      // Reconnecting a bus port can change sparsity without changing vector sizes.
+      this->resetJacobian();
+      jacobian_factors_.clear();
+      jacobian_offsets_.clear();
+      current_sums_.clear();
+
+      auto bind_indices = [](auto& indices, IdxT* data, IdxT start, IdxT count)
       {
-        delete csr_jac_;
-        csr_jac_ = nullptr;
+        if (indices.setData(count ? data + start : nullptr, count) != 0)
+        {
+          throw std::runtime_error("Failed to bind system indices");
+        }
+      };
 
-        delete[] map_to_csr_;
-        map_to_csr_ = nullptr;
+      auto* y_indices = y_indices_.getData();
+      auto* w_indices = w_indices_.getData();
+      auto* f_indices = f_indices_.getData();
+      auto* h_indices = h_indices_.getData();
 
-        nnz_ = 0;
-      }
-
-      tag_.resize(size_);
-      variable_indices_.resize(size_);
-      residual_indices_.resize(size_);
-
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, global_offset + j);
-        this->setResidualIndex(j, global_offset + j);
-      }
-
-      IdxT offset = 0;
+      IdxT offset   = 0;
+      IdxT w_offset = 0;
+      IdxT h_offset = 0;
 
       for (const auto& bus : buses_)
       {
@@ -482,16 +500,26 @@ namespace GridKit
           throw std::runtime_error("SystemModel allocation failed");
         }
 
+        bind_indices(bus->y_indices_, y_indices, offset, bus->size());
+        bind_indices(bus->f_indices_, f_indices, offset, bus->size());
+
+        bus->setIndices(next_signal);
+        if (bus->BusType() == BusT::BusTypeT::SIGNAL_VOLTAGE_IN)
+        {
+          const auto [ir, ii] = bus->getCurrentIndices();
+          if (ir != INVALID_INDEX<IdxT>)
+          {
+            current_sums_[ir].value = &bus->Ir();
+          }
+          if (ii != INVALID_INDEX<IdxT>)
+          {
+            current_sums_[ii].value = &bus->Ii();
+          }
+        }
         if (bus->allocate() != 0)
         {
           Log::error() << "Failed to allocate bus data\n";
           throw std::runtime_error("SystemModel allocation failed");
-        }
-
-        for (IdxT j = 0; j < bus->size(); ++j)
-        {
-          bus->setVariableIndex(j, global_offset + offset + j);
-          bus->setResidualIndex(j, global_offset + offset + j);
         }
 
         offset += bus->size();
@@ -499,12 +527,18 @@ namespace GridKit
 
       for (const auto& component : components_)
       {
-        const int bind_status = component->bind(y_, yp_, f_, abs_tol_, offset);
+        component->resetJacobian();
+        const int bind_status = component->bind(y_, yp_, w_, f_, h_, abs_tol_, offset, w_offset, h_offset);
         if (bind_status != 0)
         {
           Log::error() << "Failed to bind component vectors to system storage\n";
           throw std::runtime_error("SystemModel allocation failed");
         }
+
+        bind_indices(component->y_indices_, y_indices, offset, component->size());
+        bind_indices(component->w_indices_, w_indices, w_offset, component->inputSize());
+        bind_indices(component->f_indices_, f_indices, offset, component->size());
+        bind_indices(component->h_indices_, h_indices, h_offset, component->couplingSize());
 
         if (component->allocate() != 0)
         {
@@ -512,30 +546,33 @@ namespace GridKit
           throw std::runtime_error("SystemModel allocation failed");
         }
 
-        for (IdxT j = 0; j < component->size(); ++j)
-        {
-          component->setVariableIndex(j, global_offset + offset + j);
-          component->setResidualIndex(j, global_offset + offset + j);
-        }
-
-        offset += component->size();
+        offset   += component->size();
+        w_offset += component->inputSize();
+        h_offset += component->couplingSize();
       }
 
       for (const auto& subsystem : subsystems_)
       {
-        const int bind_status = subsystem->bind(y_, yp_, f_, abs_tol_, offset);
+        const int bind_status = subsystem->bind(y_, yp_, w_, f_, h_, abs_tol_, offset, w_offset, h_offset);
         if (bind_status != 0)
         {
           Log::error() << "Failed to bind subsystem vectors to system storage\n";
           throw std::runtime_error("SystemModel allocation failed");
         }
 
-        subsystem->bindChildren(global_offset + offset);
+        bind_indices(subsystem->y_indices_, y_indices, offset, subsystem->size());
+        bind_indices(subsystem->w_indices_, w_indices, w_offset, subsystem->inputSize());
+        bind_indices(subsystem->f_indices_, f_indices, offset, subsystem->size());
+        bind_indices(subsystem->h_indices_, h_indices, h_offset, subsystem->couplingSize());
+        subsystem->allocateVectors();
+        subsystem->bindChildren(global_offset + offset, next_signal);
 
-        offset += subsystem->size();
+        offset   += subsystem->size();
+        w_offset += subsystem->inputSize();
+        h_offset += subsystem->couplingSize();
       }
 
-      if (offset != size_)
+      if (offset != size_ || w_offset != w_size_ || h_offset != h_size_)
       {
         Log::error() << "Bound vector sizes do not match the system size\n";
         throw std::runtime_error("SystemModel allocation failed");
@@ -554,14 +591,31 @@ namespace GridKit
       Model::ConfigurationChecks checks;
 
       // IDs are unique across a hierarchy, so only its top system checks them.
-      if (!is_subsystem_)
+      if (parent_ == nullptr)
       {
         checkUniqueIds(checks);
+      }
+
+      for (const auto* bus : buses_)
+      {
+        if (bus->parent_ != this)
+        {
+          checks.fail("Bus already belongs to another system");
+        }
+        const auto bus_checks = bus->verify();
+        for (const auto& error : bus_checks.errors())
+        {
+          checks.fail(std::format("bus {}: {}", bus->busID(), error));
+        }
       }
 
       // Verify components
       for (const auto& component : components_)
       {
+        if (component->parent_ != this)
+        {
+          checks.fail("Component already belongs to another system");
+        }
         const auto component_checks = component->verify();
         for (const auto& error : component_checks.errors())
         {
@@ -582,36 +636,161 @@ namespace GridKit
     }
 
     /**
-     * @brief Map external inputs to system variables, including in subsystems.
+     * @brief Map external variables and coupling terms, then order device evaluations.
      *
      * @pre All variable indices are assigned and the configuration is verified.
+     *
+     * Signal connectors belong to one system, so each signal source and its
+     * inputs are in the same subsystem.
      */
     template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::setExternalVariableIndices()
+    int SystemModel<scalar_type, index_type>::setIndices()
     {
-      int status = 0;
+      // A voltage-output bus reads incoming currents before the voltage-input
+      // bus resets them for scatter. Preserve the original storage order.
+      residual_buses_ = buses_;
+      if (!current_sums_.empty())
+      {
+        std::stable_partition(residual_buses_.begin(), residual_buses_.end(), [](const auto* bus)
+                              { return bus->BusType() != BusT::BusTypeT::SIGNAL_VOLTAGE_IN; });
+      }
+      for (auto& entry : current_sums_)
+      {
+        entry.second.terms.clear();
+      }
 
       for (const auto& component : components_)
       {
-        if (component->setExternalVariableIndices() != 0)
+        const int status = component->setIndices();
+        if (status != 0)
         {
-          Log::error() << "Failed to set external variable indices of component "
+          Log::error() << "Failed to set indices of component "
                        << component->getGridKitComponentID() << '\n';
-          status = 1;
+          return status;
+        }
+      }
+
+      // Signal sources and consumers share a system. Keep initialization and
+      // storage order unchanged, and order residuals by their computed inputs.
+      levels_.clear();
+      std::set<IdxT> inputs;
+      for (const auto* component : components_)
+      {
+        const auto* w_indices = component->w_indices_.getData();
+        for (IdxT j = 0; j < component->inputSize(); ++j)
+        {
+          const auto index = w_indices[j];
+          if (index != INVALID_INDEX<IdxT> && index >= offset_ + size_)
+          {
+            inputs.insert(index);
+          }
+        }
+      }
+
+      // A branch current can have its own outlet and also enter a bus sum.
+      for (const auto& [index, sum] : current_sums_)
+      {
+        if (inputs.contains(index))
+        {
+          for (const auto& [source, term] : sum.terms)
+          {
+            inputs.insert(source);
+          }
+        }
+      }
+
+      std::multiset<IdxT> pending;
+      for (const auto* component : components_)
+      {
+        const auto* h_indices = component->h_indices_.getData();
+        for (IdxT j = 0; j < component->couplingSize(); ++j)
+        {
+          const auto index = h_indices[j];
+          if (inputs.contains(index))
+          {
+            pending.insert(index);
+          }
+        }
+      }
+
+      auto ready = [&](const ComponentT* component)
+      {
+        const auto* w_indices = component->w_indices_.getData();
+        for (IdxT j = 0; j < component->inputSize(); ++j)
+        {
+          if (auto sum = current_sums_.find(w_indices[j]); sum != current_sums_.end())
+          {
+            for (const auto& [source, term] : sum->second.terms)
+            {
+              if (pending.contains(source))
+              {
+                return false;
+              }
+            }
+          }
+          else if (pending.contains(w_indices[j]))
+          {
+            return false;
+          }
+        }
+        return true;
+      };
+
+      auto remaining = components_;
+      auto first     = remaining.begin();
+      while (first != remaining.end())
+      {
+        auto next = std::stable_partition(first, remaining.end(), ready);
+        if (next == first)
+        {
+          Log::error() << "Cyclic dependency between computed signals\n";
+          return 1;
+        }
+
+        auto& level = levels_.emplace_back();
+        level.components.assign(first, next);
+        for (; first != next; ++first)
+        {
+          const auto* w_indices = (*first)->w_indices_.getData();
+          for (IdxT j = 0; j < (*first)->inputSize(); ++j)
+          {
+            auto sum = current_sums_.find(w_indices[j]);
+            if (sum != current_sums_.end() && std::find(level.currents.begin(), level.currents.end(), &sum->second) == level.currents.end())
+            {
+              level.currents.push_back(&sum->second);
+            }
+          }
+          bool        publishes = false;
+          const auto* h_indices = (*first)->h_indices_.getData();
+          for (IdxT j = 0; j < (*first)->couplingSize(); ++j)
+          {
+            if (auto it = pending.find(h_indices[j]); it != pending.end())
+            {
+              pending.erase(it);
+              publishes = true;
+            }
+          }
+          if (publishes)
+          {
+            level.producers.push_back(*first);
+          }
         }
       }
 
       for (const auto& subsystem : subsystems_)
       {
-        if (subsystem->setExternalVariableIndices() != 0)
+        const int status = subsystem->setIndices();
+        if (status != 0)
         {
-          Log::error() << "Failed to set external variable indices in subsystem "
+          Log::error() << "Failed to set indices in subsystem "
                        << subsystem->getGridKitComponentID() << '\n';
-          status = 1;
+          return status;
         }
       }
 
-      return status;
+      w_indices_.setDataUpdated();
+      h_indices_.setDataUpdated();
+      return 0;
     }
 
     /**
@@ -635,41 +814,53 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
     {
-      int status = 0;
-
       for (const auto& bus : buses_)
       {
-        status += bus->initialize();
+        const int status = bus->initialize();
+        if (status != 0)
+        {
+          return status;
+        }
       }
 
       for (const auto& component : components_)
       {
-        status += component->initialize();
+        const int status = component->initialize();
+        if (status != 0)
+        {
+          return status;
+        }
       }
 
       // Subsystem devices need the external buses initialized above.
       for (const auto& subsystem : subsystems_)
       {
-        status += subsystem->initialize();
+        const int status = subsystem->initialize();
+        if (status != 0)
+        {
+          return status;
+        }
       }
 
       y_.setDataUpdated();
       yp_.setDataUpdated();
+      w_.setDataUpdated();
+      h_.setDataUpdated();
 
       // For DependencyTracking::Variable, set variable numbers at the top level
       if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
       {
-        if (!is_subsystem_)
+        if (parent_ == nullptr)
         {
           this->initializeDependencyTrackingVariableNumbers();
         }
       }
 
-      return status;
+      return 0;
     }
 
     /**
-     * @brief Add the monitors of the buses, components and subsystems
+     * @brief Add monitors from buses and components and start monitor
      */
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::initializeMonitor()
@@ -834,41 +1025,117 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * @brief Compute system residual vector
-     *
-     * Buses and components read and write their bound system-vector slices
-     * directly.
-     *
-     * @warning Residuals must be computed for buses, before component
-     * residuals are computed. Buses own residuals for currents
-     * Ir and Ii, but the contributions to these residuals come
-     * from components. Buses assign their residual values, while components
-     * add to those values by in-place addition. This is why (for now) bus
-     * residuals need to be computed first.
-     * For the same reason, external buses are evaluated before subsystems.
-     */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {
-      for (const auto& bus : buses_)
+      gather();
+      const int status = evaluateInternalResidual();
+      if (status != 0)
       {
-        bus->evaluateResidual();
+        return status;
       }
+      scatter();
 
-      for (const auto& component : components_)
+      w_.setDataUpdated();
+      f_.setDataUpdated();
+      h_.setDataUpdated();
+
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::gather()
+    {
+      if (!levels_.empty())
       {
-        component->evaluateResidual();
+        for (auto* sum : levels_.front().currents)
+        {
+          sum->evaluate();
+        }
+        for (auto* component : levels_.front().components)
+        {
+          component->gather();
+        }
       }
 
       for (const auto& subsystem : subsystems_)
       {
-        subsystem->evaluateResidual();
+        subsystem->gather();
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateInternalResidual()
+    {
+      for (size_t i = 0; i < levels_.size(); ++i)
+      {
+        if (i != 0)
+        {
+          for (auto* sum : levels_[i].currents)
+          {
+            sum->evaluate();
+          }
+        }
+        for (auto* component : levels_[i].components)
+        {
+          if (i != 0)
+          {
+            component->gather();
+          }
+          const int status = component->evaluateResidual();
+          if (status != 0)
+          {
+            return status;
+          }
+        }
+      }
+      for (auto* subsystem : subsystems_)
+      {
+        const int status = subsystem->evaluateInternalResidual();
+        if (status != 0)
+        {
+          return status;
+        }
       }
 
-      f_.setDataUpdated();
-
+      // Read published current sums before their buses reset for scatter.
+      for (const auto& [index, sum] : current_sums_)
+      {
+        sum.evaluate();
+      }
+      for (auto* bus : residual_buses_)
+      {
+        const int status = bus->evaluateResidual();
+        if (status != 0)
+        {
+          return status;
+        }
+      }
       return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::scatter()
+    {
+      for (const auto& component : components_)
+      {
+        component->scatter();
+      }
+
+      scattering_ = true;
+      for (const auto& subsystem : subsystems_)
+      {
+        subsystem->scatter();
+      }
+      scattering_ = false;
+
+      for (const auto& bus : buses_)
+      {
+        if (bus->size() != 0)
+        {
+          bus->getResidual().setDataUpdated();
+        }
+      }
     }
 
     /**
@@ -902,6 +1169,7 @@ namespace GridKit
     {
       IdxT gridkit_bus_id                = static_cast<IdxT>(buses_.size());
       gridkit_bus_indices_[bus->busID()] = gridkit_bus_id;
+      bus->parent_                       = this;
       buses_.push_back(bus);
       allocated_ = false;
     }
@@ -930,6 +1198,7 @@ namespace GridKit
       component->setGridKitComponentID(gridkit_component_id);
       component->setSystemBase(this->freq_system_base_,
                                this->va_system_base_);
+      component->parent_ = this;
       components_.push_back(component);
       component_labels_.push_back(label);
       if (!label.empty())
@@ -950,7 +1219,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::addSubsystem(SystemModel* subsystem)
     {
-      if (subsystem == nullptr || subsystem == this || subsystem->is_subsystem_)
+      if (subsystem == nullptr || subsystem == this || subsystem->parent_ != nullptr)
       {
         Log::error() << "Invalid subsystem or subsystem already in a system\n";
         throw std::runtime_error("SystemModel::addSubsystem failed");
@@ -969,7 +1238,7 @@ namespace GridKit
         throw std::runtime_error("SystemModel::addSubsystem failed");
       }
 
-      subsystem->is_subsystem_ = true;
+      subsystem->parent_ = this;
       subsystem->setGridKitComponentID(static_cast<IdxT>(subsystems_.size()));
       subsystems_.push_back(subsystem);
       allocated_ = false;

@@ -10,10 +10,22 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    enum class LoadZIPInternalVariables : size_t
+    {
+      IR,
+      II,
+    };
+
     enum class LoadZIPExternalVariables : size_t
     {
       VR,
       VI,
+    };
+
+    enum class LoadZIPCouplingTerms : size_t
+    {
+      IR,
+      II,
     };
 
     /*!
@@ -25,34 +37,41 @@ namespace GridKit
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
       using Component<scalar_type, index_type>::size_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
       using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::time_;
       using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::f_;
+      using Component<scalar_type, index_type>::h_;
       using Component<scalar_type, index_type>::abs_tol_;
       using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::ws_;
-      using Component<scalar_type, index_type>::ws_indices_;
-      using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::f_;
+      using Component<scalar_type, index_type>::y_indices_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::f_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::residual_indices_;
-      using Component<scalar_type, index_type>::allocated_;
 
     private:
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using BusT       = BusBase<ScalarT, IdxT>;
       using ModelDataT = LoadZIPData<RealT, IdxT>;
       using MonitorT   = Model::VariableMonitor<LoadZIP, LoadZIPData>;
 
+      static constexpr auto Y_IR = static_cast<size_t>(LoadZIPInternalVariables::IR);
+      static constexpr auto Y_II = static_cast<size_t>(LoadZIPInternalVariables::II);
+
       static constexpr auto VR = static_cast<size_t>(LoadZIPExternalVariables::VR);
       static constexpr auto VI = static_cast<size_t>(LoadZIPExternalVariables::VI);
+
+      static constexpr auto H_IR = static_cast<size_t>(LoadZIPCouplingTerms::IR);
+      static constexpr auto H_II = static_cast<size_t>(LoadZIPCouplingTerms::II);
 
     public:
       explicit LoadZIP(const ModelDataT& data);
@@ -69,22 +88,20 @@ namespace GridKit
 
       ~LoadZIP();
 
-      int setGridKitComponentID(IdxT) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-
-      int  setExternalVariableIndices() override final;
+      int  setGridKitComponentID(IdxT) override final;
+      int  setIndices() override final;
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setAbsoluteTolerance(RealT rel_tol) override final;
       void gather() override final;
-
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      int  evaluateResidual() override final;
+      void scatter() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final
       {
         Model::ConfigurationChecks checks("LoadZIP");
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
         return checks;
       }
 
@@ -106,30 +123,10 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParams();
 
-      ScalarT& Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      ScalarT& Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      ScalarT& Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      ScalarT& Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
-
       const Model::VariableMonitorBase* getMonitor() const override;
 
     public:
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);

@@ -55,11 +55,11 @@ namespace GridKit
       /// Initial values for the SEXS-PTI exciter model.
       enum class SexsPtiInitialValues : size_t
       {
-        efd,
+        vref,
         vs,
         vuel,
         voel,
-        vref,
+        efd,
       };
 
       template <typename real_type, typename index_type>
@@ -109,11 +109,11 @@ namespace GridKit
               {SexsPtiMonitorableVariables::efd, "p.u.", "Field-voltage output"},
           }},
           .initial_values = {{
-              {SexsPtiInitialValues::efd, "p.u.", "Initial field voltage"},
+              {SexsPtiInitialValues::vref, "p.u.", "Voltage-control reference"},
               {SexsPtiInitialValues::vs, "p.u.", "Stabilizer voltage"},
               {SexsPtiInitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
               {SexsPtiInitialValues::voel, "p.u.", "Overexcitation limiter voltage"},
-              {SexsPtiInitialValues::vref, "p.u.", "Voltage-control reference"},
+              {SexsPtiInitialValues::efd, "p.u.", "Initial field voltage"},
           }},
       };
 

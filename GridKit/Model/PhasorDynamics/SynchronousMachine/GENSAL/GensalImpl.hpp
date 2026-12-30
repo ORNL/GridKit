@@ -7,6 +7,8 @@
 #include <GridKit/Model/PhasorDynamics/ComponentData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/Gensal.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -23,11 +25,13 @@ namespace GridKit
     Gensal<scalar_type, index_type>::Gensal(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
-      initializeParameters(data);
-      initializeMonitor();
+      size_   = static_cast<IdxT>(Utilities::enum_size<GensalInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<GensalExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<GensalCouplingTerms>());
 
-      size_ = 14;
+      initializeParameters(data);
       setDerivedParams();
+      initializeMonitor();
     }
 
     template <typename scalar_type, typename index_type>
@@ -73,39 +77,125 @@ namespace GridKit
     void Gensal<scalar_type, index_type>::initializeMonitor()
     {
       using Variable = typename ModelDataT::MonitorableVariables;
-      // Convert monitored terminal values to system base.
-      monitor_->set(Variable::ir, [this]
-                    { return this->toSystemBase(y_.getData()[12]); });
-      monitor_->set(Variable::ii, [this]
-                    { return this->toSystemBase(y_.getData()[13]); });
-      monitor_->set(Variable::p, [this]
-                    { return this->toSystemBase(Vr() * y_.getData()[12] + Vi() * y_.getData()[13]); });
-      monitor_->set(Variable::q, [this]
-                    { return this->toSystemBase(Vi() * y_.getData()[12] - Vr() * y_.getData()[13]); });
-      monitor_->set(Variable::delta, [this]
-                    { return y_.getData()[0]; });
-      monitor_->set(Variable::omega, [this]
-                    { return y_.getData()[1]; });
-      monitor_->set(Variable::speed, [this]
-                    { return 1.0 + y_.getData()[1]; });
-      monitor_->set(Variable::Eqp, [this]
-                    { return y_.getData()[2]; });
-      monitor_->set(Variable::psidp, [this]
-                    { return y_.getData()[3]; });
-      monitor_->set(Variable::psiqpp, [this]
-                    { return y_.getData()[4]; });
-      monitor_->set(Variable::psidpp, [this]
-                    { return y_.getData()[5]; });
-      monitor_->set(Variable::vd, [this]
-                    { return y_.getData()[7]; });
-      monitor_->set(Variable::vq, [this]
-                    { return y_.getData()[8]; });
-      monitor_->set(Variable::te, [this]
-                    { return y_.getData()[9]; });
-      monitor_->set(Variable::id, [this]
-                    { return y_.getData()[10]; });
-      monitor_->set(Variable::iq, [this]
-                    { return y_.getData()[11]; });
+
+      monitor_->set(
+          Variable::ir,
+          [this]
+          {
+            const auto* h = h_.getData();
+            return h[IR];
+          });
+      monitor_->set(
+          Variable::ii,
+          [this]
+          {
+            const auto* h = h_.getData();
+            return h[II];
+          });
+      monitor_->set(
+          Variable::p,
+          [this]
+          {
+            const auto* h   = h_.getData();
+            const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+            const auto& vr  = bus->Vr();
+            const auto& vi  = bus->Vi();
+            return vr * h[IR] + vi * h[II];
+          });
+      monitor_->set(
+          Variable::q,
+          [this]
+          {
+            const auto* h   = h_.getData();
+            const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+            const auto& vr  = bus->Vr();
+            const auto& vi  = bus->Vi();
+            return vi * h[IR] - vr * h[II];
+          });
+      monitor_->set(
+          Variable::delta,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[DELTA];
+          });
+      monitor_->set(
+          Variable::omega,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[OMEGA];
+          });
+      monitor_->set(
+          Variable::speed,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return 1.0 + y[OMEGA];
+          });
+      monitor_->set(
+          Variable::Eqp,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[EPQ];
+          });
+      monitor_->set(
+          Variable::psidp,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[PSIPD];
+          });
+      monitor_->set(
+          Variable::psiqpp,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[PSIPPQ];
+          });
+      monitor_->set(
+          Variable::psidpp,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[PSIPPD];
+          });
+      monitor_->set(
+          Variable::vd,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[VD];
+          });
+      monitor_->set(
+          Variable::vq,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[VQ];
+          });
+      monitor_->set(
+          Variable::te,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[TE];
+          });
+      monitor_->set(
+          Variable::id,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[ID];
+          });
+      monitor_->set(
+          Variable::iq,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[IQ];
+          });
     }
 
     /**
@@ -124,35 +214,16 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::allocate()
     {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<size_t>(size_);
+      this->allocateVectors();
 
-      tag_.resize(size);
+      auto* y         = y_.getData();
+      auto* y_indices = y_indices_.getData();
 
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-      for (IdxT j = 0; j < size_; ++j)
+      if (auto port = ports_.out.template get<GensalSignalOutputs::speed>())
       {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
+        port.link(&y[OMEGA], &y_indices[OMEGA]);
       }
 
-      h_.resize(2);
-
-      const auto w_size = Utilities::enum_size<GensalExternalVariables>();
-      ws_.resize(static_cast<IdxT>(w_size));
-      ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
-
-      // Set output signals
-      if (auto speed_port = ports_.out.template get<GensalSignalOutputs::speed>())
-      {
-        speed_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
-      }
-
-      allocated_ = true;
       return 0;
     }
 
@@ -164,7 +235,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Gensal");
 
-      bus_ports_.verify(checks);
+      bus_ports_.verify(checks, this->parent_);
 
       auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>();
       if (pmech_port.connected() && !pmech_port.linked())
@@ -189,10 +260,11 @@ namespace GridKit
     int Gensal<scalar_type, index_type>::initialize()
     {
       // Network frame terminal values
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
-      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
-      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const auto& vr  = bus->Vr();
+      const auto& vi  = bus->Vi();
+      ScalarT     ir  = this->toComponentBase(static_cast<ScalarT>(ir_));
+      ScalarT     ii  = this->toComponentBase(static_cast<ScalarT>(ii_));
 
       ScalarT Er    = vr + Ra_ * ir - Xq_ * ii;
       ScalarT Ei    = vi + Ra_ * ii + Xq_ * ir;
@@ -212,21 +284,23 @@ namespace GridKit
 
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
+      auto* h  = h_.getData();
 
-      y[0]  = delta;
-      y[1]  = omega;
-      y[2]  = Eqp;
-      y[3]  = psidp;
-      y[4]  = psiqpp;
-      y[5]  = psidpp;
-      y[6]  = ksat;
-      y[7]  = vd;
-      y[8]  = vq;
-      y[9]  = Te;
-      y[10] = id;
-      y[11] = iq;
-      y[12] = ir;
-      y[13] = ii;
+      y[DELTA]  = delta;
+      y[OMEGA]  = omega;
+      y[EPQ]    = Eqp;
+      y[PSIPD]  = psidp;
+      y[PSIPPQ] = psiqpp;
+      y[PSIPPD] = psidpp;
+      y[KSAT]   = ksat;
+      y[VD]     = vd;
+      y[VQ]     = vq;
+      y[TE]     = Te;
+      y[ID]     = id;
+      y[IQ]     = iq;
+
+      h[IR] = this->toSystemBase(ir);
+      h[II] = this->toSystemBase(ii);
 
       // Convert Te to system base for governor PM signal.
       pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
@@ -248,6 +322,7 @@ namespace GridKit
 
       y_.setDataUpdated();
       yp_.setDataUpdated();
+      h_.setDataUpdated();
 
       // For DependencyTracking::Variable, set variable numbers
       if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
@@ -298,104 +373,115 @@ namespace GridKit
     __attribute__((always_inline)) inline int Gensal<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT* y,
         const ScalarT* yp,
-        const ScalarT* ws,
+        const ScalarT* w,
         ScalarT*       f)
     {
       /* Read variables */
-      ScalarT delta  = y[0];
-      ScalarT omega  = y[1];
-      ScalarT Eqp    = y[2];
-      ScalarT psidp  = y[3];
-      ScalarT psiqpp = y[4];
-      ScalarT psidpp = y[5];
-      ScalarT ksat   = y[6];
-      ScalarT vd     = y[7];
-      ScalarT vq     = y[8];
-      ScalarT telec  = y[9];
-      ScalarT id     = y[10];
-      ScalarT iq     = y[11];
-      ScalarT ir     = y[12];
-      ScalarT ii     = y[13];
+      ScalarT delta  = y[DELTA];
+      ScalarT omega  = y[OMEGA];
+      ScalarT Eqp    = y[EPQ];
+      ScalarT psidp  = y[PSIPD];
+      ScalarT psiqpp = y[PSIPPQ];
+      ScalarT psidpp = y[PSIPPD];
+      ScalarT ksat   = y[KSAT];
+      ScalarT vd     = y[VD];
+      ScalarT vq     = y[VQ];
+      ScalarT telec  = y[TE];
+      ScalarT id     = y[ID];
+      ScalarT iq     = y[IQ];
 
       /* Read derivatives */
-      ScalarT delta_dot  = yp[0];
-      ScalarT omega_dot  = yp[1];
-      ScalarT Eqp_dot    = yp[2];
-      ScalarT psidp_dot  = yp[3];
-      ScalarT psiqpp_dot = yp[4];
+      ScalarT delta_dot  = yp[DELTA];
+      ScalarT omega_dot  = yp[OMEGA];
+      ScalarT Eqp_dot    = yp[EPQ];
+      ScalarT psidp_dot  = yp[PSIPD];
+      ScalarT psiqpp_dot = yp[PSIPPQ];
 
-      const ScalarT vr    = ws[VR];
-      const ScalarT vi    = ws[VI];
-      const ScalarT pmech = this->toComponentBase(ws[PM]);
-      const ScalarT efd   = ws[EFD];
+      // External inputs
+      ScalarT vr    = w[VR];
+      ScalarT vi    = w[VI];
+      ScalarT pmech = this->toComponentBase(w[PM]);
+      ScalarT efd   = w[EFD];
 
       static constexpr auto pi = std::numbers::pi_v<RealT>;
 
       /* 5 Gensal differential equations */
-      f[0] = delta_dot - omega * (TWO<RealT> * pi * freq_system_base_);
-      f[1] = omega_dot - (ONE<RealT> / (TWO<RealT> * H_)) * ((pmech - D_ * omega) / (ONE<RealT> + omega) - telec);
-      f[2] = Eqp_dot - (ONE<RealT> / Tdop_) * (efd - (Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + Eqp * ksat));
-      f[3] = psidp_dot - (ONE<RealT> / Tdopp_) * (Eqp - psidp - Xd2_ * id);
-      f[4] = psiqpp_dot - (ONE<RealT> / Tqopp_) * (-psiqpp - Xq2_ * iq);
+      f[DELTA]  = delta_dot - omega * (TWO<RealT> * pi * freq_system_base_);
+      f[OMEGA]  = omega_dot - (ONE<RealT> / (TWO<RealT> * H_)) * ((pmech - D_ * omega) / (ONE<RealT> + omega) - telec);
+      f[EPQ]    = Eqp_dot - (ONE<RealT> / Tdop_) * (efd - (Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + Eqp * ksat));
+      f[PSIPD]  = psidp_dot - (ONE<RealT> / Tdopp_) * (Eqp - psidp - Xd2_ * id);
+      f[PSIPPQ] = psiqpp_dot - (ONE<RealT> / Tqopp_) * (-psiqpp - Xq2_ * iq);
 
-      /* 9 Gensal algebraic equations */
-      f[5]  = psidpp - (psidp * Xd4_ + Eqp * Xd5_);
-      f[6]  = ksat - SB_ * Math::qramp(Eqp - SA_);
-      f[7]  = vd + psiqpp * (ONE<RealT> + omega);
-      f[8]  = vq - psidpp * (ONE<RealT> + omega);
-      f[9]  = telec - ((psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id);
-      f[10] = id - (ir * std::sin(delta) - ii * std::cos(delta));
-      f[11] = iq - (ir * std::cos(delta) + ii * std::sin(delta));
-      f[12] = ir - (G_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
-      f[13] = ii - (B_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+      /* 7 Gensal algebraic equations */
+      f[PSIPPD] = psidpp - (psidp * Xd4_ + Eqp * Xd5_);
+      f[KSAT]   = ksat - SB_ * Math::qramp(Eqp - SA_);
+      f[VD]     = vd + psiqpp * (ONE<RealT> + omega);
+      f[VQ]     = vq - psidpp * (ONE<RealT> + omega);
+      f[TE]     = telec - ((psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id);
+
+      const ScalarT dv_d = vd - (vr * std::sin(delta) - vi * std::cos(delta));
+      const ScalarT dv_q = vq - (vr * std::cos(delta) + vi * std::sin(delta));
+      f[ID]              = id - (G_ * dv_d - B_ * dv_q);
+      f[IQ]              = iq - (B_ * dv_d + G_ * dv_q);
 
       return 0;
     }
 
     /**
-     * @brief Bus residual
+     * @brief Coupling residual
      *
      */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Gensal<scalar_type, index_type>::evaluateBusResidual(
+    __attribute__((always_inline)) inline int Gensal<scalar_type, index_type>::evaluateCouplingResidual(
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* ws,
+        const ScalarT*                  w,
         ScalarT*                        h)
     {
-      ScalarT ir = y[12];
-      ScalarT ii = y[13];
+      const ScalarT delta = y[DELTA];
+      const ScalarT vr    = w[VR];
+      const ScalarT vi    = w[VI];
+      const ScalarT vd    = y[VD];
+      const ScalarT vq    = y[VQ];
 
-      // Convert current injection to system base for the network.
-      h[0] = this->toSystemBase(ir);
-      h[1] = this->toSystemBase(ii);
+      const ScalarT dv_r = vd * std::sin(delta) + vq * std::cos(delta) - vr;
+      const ScalarT dv_i = -vd * std::cos(delta) + vq * std::sin(delta) - vi;
+
+      h[IR] = this->toSystemBase(G_ * dv_r - B_ * dv_i);
+      h[II] = this->toSystemBase(B_ * dv_r + G_ * dv_i);
 
       return 0;
     }
 
     /**
-     * \brief Set the system variable indices of external inputs
+     * \brief Map external variables and coupling terms to system indices
      *
      */
     template <typename scalar_type, typename index_type>
-    int Gensal<scalar_type, index_type>::setExternalVariableIndices()
+    int Gensal<scalar_type, index_type>::setIndices()
     {
-      const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
-      const auto [vr, vi] = bus->getVoltageIndices();
-      ws_indices_[VR]     = vr;
-      ws_indices_[VI]     = vi;
+      w_indices_.setToConst(INVALID_INDEX<IdxT>);
+      h_indices_.setToConst(INVALID_INDEX<IdxT>);
 
-      ws_indices_[PM] = INVALID_INDEX<IdxT>;
+      auto* w_indices = w_indices_.getData();
+      auto* h_indices = h_indices_.getData();
+
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[IR], &h_.getData()[IR]);
+
       if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
       {
-        ws_indices_[PM] = pmech_port.signalVariableIndex();
+        w_indices[PM] = pmech_port.signalVariableIndex();
       }
 
-      ws_indices_[EFD] = INVALID_INDEX<IdxT>;
       if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
       {
-        ws_indices_[EFD] = efd_port.signalVariableIndex();
+        w_indices[EFD] = efd_port.signalVariableIndex();
       }
+
+      w_indices_.setDataUpdated();
+      h_indices_.setDataUpdated();
 
       return 0;
     }
@@ -403,27 +489,28 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Gensal<scalar_type, index_type>::gather()
     {
-      auto* ws = ws_.getData();
+      auto* w = w_.getData();
+
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+      w[VR] = bus->Vr();
+      w[VI] = bus->Vi();
 
       // Mechanical Power
-      ws[PM] = pmech_set_;
+      w[PM] = pmech_set_;
       if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
       {
-        ws[PM] = pmech_port.readSignal();
+        w[PM] = pmech_port.readSignal();
       }
 
       // Exciter Efield
-      ws[EFD] = efd_set_;
+      w[EFD] = efd_set_;
       if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
       {
-        ws[EFD] = efd_port.readSignal();
+        w[EFD] = efd_port.readSignal();
       }
 
-      // Bus voltages
-      ws[VR] = Vr();
-      ws[VI] = Vi();
-
-      ws_.setDataUpdated();
+      w_.setDataUpdated();
     }
 
     /**
@@ -433,28 +520,40 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::evaluateResidual()
     {
-      gather();
-
       const auto* y  = y_.getData();
       const auto* yp = yp_.getData();
-      const auto* ws = ws_.getData();
+      const auto* w  = w_.getData();
       auto*       f  = f_.getData();
       auto*       h  = h_.getData();
 
-      evaluateInternalResidual(y, yp, ws, f);
-      evaluateBusResidual(y, yp, ws, h);
-
-      // Gensal contribution to bus algebraic equations
-      Ir() += h[0];
-      Ii() += h[1];
-
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
+      if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
       {
-        bus->getResidual().setDataUpdated();
+        return status;
       }
+
+      if (const int status = evaluateCouplingResidual(y, yp, w, h); status != 0)
+      {
+        return status;
+      }
+
       f_.setDataUpdated();
+      h_.setDataUpdated();
 
       return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Gensal<scalar_type, index_type>::scatter()
+    {
+      const auto* h = h_.getData();
+
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+      if (bus.canScatter())
+      {
+        bus->Ir() += h[IR];
+        bus->Ii() += h[II];
+      }
     }
 
     template <typename scalar_type, typename index_type>

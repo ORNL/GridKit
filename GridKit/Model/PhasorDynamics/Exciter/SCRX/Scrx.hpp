@@ -29,10 +29,9 @@ namespace GridKit
         EV,   ///< \f$e_V\f$ Voltage error [p.u.]
         VLL,  ///< \f$V_{\mathrm{LL}}\f$ Lead-lag output [p.u.]
         MSRC, ///< \f$M_{\mathrm{src}}\f$ Source multiplier [p.u.]
-        EFD,  ///< \f$E_{\mathrm{fd}}\f$ Field-voltage output [p.u.]
       };
 
-      /// External variables read or initialized by a Scrx exciter.
+      /// External signal variables read or initialized by a Scrx exciter.
       enum class ScrxExternalVariables : size_t
       {
         EC   = static_cast<size_t>(ScrxSignalInputs::ec),   ///< Compensated terminal voltage [p.u.]
@@ -45,6 +44,11 @@ namespace GridKit
         VI,                                                 ///< Imaginary bus voltage
       };
 
+      enum class ScrxCouplingTerms : size_t
+      {
+        EFD, ///< \f$E_{\mathrm{fd}}\f$ Field-voltage output [p.u.]
+      };
+
       /**
        * @brief Static excitation-system model (SCRX).
        *
@@ -54,33 +58,40 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Scrx : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::J_rows_buffer_;
+        using Component<scalar_type, index_type>::J_cols_buffer_;
+        using Component<scalar_type, index_type>::J_vals_buffer_;
 
       private:
-        using ScalarT            = scalar_type;
-        using IdxT               = index_type;
-        using RealT              = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT         = ScrxData<RealT, IdxT>;
-        using SignalPortsT       = Signals::SignalPorts<ScalarT, ModelDataT>;
-        using MonitorT           = Model::VariableMonitor<Scrx, ScrxData>;
-        using InternalVariablesT = ScrxInternalVariables;
-        using ExternalVariablesT = ScrxExternalVariables;
+        using ScalarT      = scalar_type;
+        using IdxT         = index_type;
+        using RealT        = typename Component<ScalarT, IdxT>::RealT;
+        using ModelDataT   = ScrxData<RealT, IdxT>;
+        using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
+        using MonitorT     = Model::VariableMonitor<Scrx, ScrxData>;
+
+        static constexpr auto XLL  = static_cast<size_t>(ScrxInternalVariables::XLL);
+        static constexpr auto EFDP = static_cast<size_t>(ScrxInternalVariables::EFDP);
+        static constexpr auto EV   = static_cast<size_t>(ScrxInternalVariables::EV);
+        static constexpr auto VLL  = static_cast<size_t>(ScrxInternalVariables::VLL);
+        static constexpr auto MSRC = static_cast<size_t>(ScrxInternalVariables::MSRC);
 
         static constexpr auto EC   = static_cast<size_t>(ScrxExternalVariables::EC);
         static constexpr auto ET   = static_cast<size_t>(ScrxExternalVariables::ET);
@@ -90,6 +101,8 @@ namespace GridKit
         static constexpr auto VOEL = static_cast<size_t>(ScrxExternalVariables::VOEL);
         static constexpr auto VR   = static_cast<size_t>(ScrxExternalVariables::VR);
         static constexpr auto VI   = static_cast<size_t>(ScrxExternalVariables::VI);
+
+        static constexpr auto EFD = static_cast<size_t>(ScrxCouplingTerms::EFD);
 
       public:
         explicit Scrx(const ModelDataT& data);
@@ -106,19 +119,17 @@ namespace GridKit
 
         ~Scrx();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
         void gather() override final;
-
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setExternalVariableIndices() override final;
+        int                        setIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -130,7 +141,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* ws,
+            const ScalarT* w,
+            ScalarT*       f);
+
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:

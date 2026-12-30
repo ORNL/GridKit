@@ -78,20 +78,16 @@ namespace GridKit
      * @brief Allocate (empty) bus storage and link output signals.
      *
      * Signal outlets `ir` and `ii` are linked to the current sums here, so
-     * they have to be connected before this method is called. The current
-     * sums are not system variables, so the linked indices are invalid.
+     * they have to be connected before this method is called. The
+     * system can assign indices to the sums without adding solver rows.
      */
     template <typename scalar_type, typename index_type>
     int BusSignalVoltageIn<scalar_type, index_type>::allocate()
     {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<std::size_t>(size_);
+      this->allocateVectors();
 
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
+      Ir_ = 0.0;
+      Ii_ = 0.0;
 
       if (auto ir_port = ports_.out.template get<BusSignalOutputs::ir>())
       {
@@ -101,8 +97,6 @@ namespace GridKit
       {
         ii_port.link(&Ii_, &ii_index_);
       }
-
-      allocated_ = true;
       return 0;
     }
 
@@ -196,8 +190,7 @@ namespace GridKit
      * and Ii() afterwards. The voltage needs no update here: Vr() and Vi()
      * read the input signals directly.
      *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
+     * Call this before scattering device currents into the bus.
      */
     template <typename scalar_type, typename index_type>
     int BusSignalVoltageIn<scalar_type, index_type>::evaluateResidual()

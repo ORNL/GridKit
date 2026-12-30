@@ -34,8 +34,6 @@ namespace GridKit
       TE,     ///< \f$T_e\f$ electrical torque
       ID,     ///< \f$I_d\f$ d-axis current
       IQ,     ///< \f$I_q\f$ q-axis current
-      IR,     ///< \f$I_r\f$ network real current
-      II,     ///< \f$I_i\f$ network imaginary current
     };
 
     /// External variables of a `Gensal`
@@ -47,45 +45,68 @@ namespace GridKit
       EFD, ///< \f$E_{fd}\f$ field voltage
     };
 
+    enum class GensalCouplingTerms : size_t
+    {
+      IR,
+      II,
+    };
+
     template <typename scalar_type, typename index_type>
     class Gensal : public Component<scalar_type, index_type>
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
+      using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::time_;
+      using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
-      using Component<scalar_type, index_type>::ws_;
-      using Component<scalar_type, index_type>::ws_indices_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::y_indices_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::f_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
       using Component<scalar_type, index_type>::freq_system_base_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::residual_indices_;
-      using Component<scalar_type, index_type>::allocated_;
 
     private:
       using ScalarT             = scalar_type;
       using IdxT                = index_type;
       using RealT               = typename Component<ScalarT, IdxT>::RealT;
-      using BusT                = BusBase<ScalarT, IdxT>;
       using ModelDataT          = GensalData<RealT, IdxT>;
       using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
       using SignalConnectorT    = SignalConnectorSetT::SignalConnectorT;
       using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
       using MonitorT            = Model::VariableMonitor<Gensal, GensalData>;
 
+      static constexpr auto DELTA  = static_cast<size_t>(GensalInternalVariables::DELTA);
+      static constexpr auto OMEGA  = static_cast<size_t>(GensalInternalVariables::OMEGA);
+      static constexpr auto EPQ    = static_cast<size_t>(GensalInternalVariables::EPQ);
+      static constexpr auto PSIPD  = static_cast<size_t>(GensalInternalVariables::PSIPD);
+      static constexpr auto PSIPPQ = static_cast<size_t>(GensalInternalVariables::PSIPPQ);
+      static constexpr auto PSIPPD = static_cast<size_t>(GensalInternalVariables::PSIPPD);
+      static constexpr auto KSAT   = static_cast<size_t>(GensalInternalVariables::KSAT);
+      static constexpr auto VD     = static_cast<size_t>(GensalInternalVariables::VD);
+      static constexpr auto VQ     = static_cast<size_t>(GensalInternalVariables::VQ);
+      static constexpr auto TE     = static_cast<size_t>(GensalInternalVariables::TE);
+      static constexpr auto ID     = static_cast<size_t>(GensalInternalVariables::ID);
+      static constexpr auto IQ     = static_cast<size_t>(GensalInternalVariables::IQ);
+
       static constexpr auto VR  = static_cast<size_t>(GensalExternalVariables::VR);
       static constexpr auto VI  = static_cast<size_t>(GensalExternalVariables::VI);
       static constexpr auto PM  = static_cast<size_t>(GensalExternalVariables::PM);
       static constexpr auto EFD = static_cast<size_t>(GensalExternalVariables::EFD);
+
+      static constexpr auto IR = static_cast<size_t>(GensalCouplingTerms::IR);
+      static constexpr auto II = static_cast<size_t>(GensalCouplingTerms::II);
 
     public:
       explicit Gensal(const ModelDataT& data);
@@ -102,18 +123,17 @@ namespace GridKit
 
       ~Gensal();
 
-      int setGridKitComponentID(IdxT) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-
+      int  setGridKitComponentID(IdxT) override final;
+      int  allocate() override final;
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setAbsoluteTolerance(RealT rel_tol) override final;
       void gather() override final;
-
-      int evaluateResidual() override final;
+      int  evaluateResidual() override final;
+      void scatter() override final;
 
       Model::ConfigurationChecks verify() const override final;
-      int                        setExternalVariableIndices() override final;
+      int                        setIndices() override final;
 
       // Still to be implemented
       int evaluateJacobian() override final;
@@ -131,30 +151,10 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParams();
 
-      ScalarT& Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      ScalarT& Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      ScalarT& Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      ScalarT& Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
-
     public:
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:

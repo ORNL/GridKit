@@ -77,21 +77,41 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> bus2(Vr2, Vi2);
         bus1.allocate();
         bus1.initialize();
-        bus1.evaluateResidual();
         bus2.allocate();
         bus2.initialize();
-        bus2.evaluateResidual();
 
         PhasorDynamics::Branch<ScalarT, IdxT> branch(branchData(R, X, G, B));
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         branch.allocate();
-        branch.evaluateResidual();
+        branch.gather();
+        // Local evaluation must use the voltages gathered before this change.
+        bus1.y().getData()[0]  = 0.0;
+        success               *= branch.evaluateResidual() == 0;
 
-        success *= isEqual(bus1.Ir(), Ir1);
-        success *= isEqual(bus1.Ii(), Ii1);
-        success *= isEqual(bus2.Ir(), Ir2);
-        success *= isEqual(bus2.Ii(), Ii2);
+        const auto* h  = branch.getCouplingResidual().getData();
+        success       *= isEqual(h[0], Ir1);
+        success       *= isEqual(h[1], Ii1);
+        success       *= isEqual(h[2], Ir2);
+        success       *= isEqual(h[3], Ii2);
+
+        bus1.getResidual().setToConst(1.0);
+        bus2.getResidual().setToConst(2.0);
+        branch.scatter();
+        const auto* f1  = bus1.getResidual().getData();
+        const auto* f2  = bus2.getResidual().getData();
+        success        *= isEqual(f1[0], Ir1 + 1.0);
+        success        *= isEqual(f1[1], Ii1 + 1.0);
+        success        *= isEqual(f2[0], Ir2 + 2.0);
+        success        *= isEqual(f2[1], Ii2 + 2.0);
+
+        success *= branch.setInService(false) == 0;
+        branch.gather();
+        success *= branch.evaluateResidual() == 0;
+        success *= isEqual(h[0], ScalarT{0.0});
+        success *= isEqual(h[1], ScalarT{0.0});
+        success *= isEqual(h[2], ScalarT{0.0});
+        success *= isEqual(h[3], ScalarT{0.0});
 
         return success.report(__func__);
       }
@@ -124,10 +144,8 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> bus2(Vr2, Vi2);
         bus1.allocate();
         bus1.initialize();
-        bus1.evaluateResidual();
         bus2.allocate();
         bus2.initialize();
-        bus2.evaluateResidual();
 
         using Data         = PhasorDynamics::BranchData<RealT, IdxT>;
         using Parameter    = typename Data::Parameters;
@@ -148,12 +166,14 @@ namespace GridKit
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         branch.allocate();
+        branch.gather();
         branch.evaluateResidual();
 
-        success *= isEqual(bus1.Ir(), Ir1);
-        success *= isEqual(bus1.Ii(), Ii1);
-        success *= isEqual(bus2.Ir(), Ir2);
-        success *= isEqual(bus2.Ii(), Ii2);
+        const auto* h  = branch.getCouplingResidual().getData();
+        success       *= isEqual(h[0], Ir1);
+        success       *= isEqual(h[1], Ii1);
+        success       *= isEqual(h[2], Ir2);
+        success       *= isEqual(h[3], Ii2);
 
         return success.report(__func__);
       }
@@ -177,27 +197,26 @@ namespace GridKit
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT> bus2(Vr2, Vi2);
         bus1.allocate();
         bus1.initialize();
-        bus1.evaluateResidual();
         bus2.allocate();
         bus2.initialize();
-        bus2.evaluateResidual();
-        bus1.Vr().setVariableNumber(0);
-        bus1.Vi().setVariableNumber(1);
-        bus2.Vr().setVariableNumber(2);
-        bus2.Vi().setVariableNumber(3);
+        bus1.y().getData()[0].setVariableNumber(0);
+        bus1.y().getData()[1].setVariableNumber(1);
+        bus2.y().getData()[0].setVariableNumber(2);
+        bus2.y().getData()[1].setVariableNumber(3);
 
         PhasorDynamics::Branch<DependencyTracking::Variable, IdxT> branch(branchData(R, X, G, B));
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         branch.allocate();
+        branch.gather();
         branch.evaluateResidual(); ///< Computes the residual and the Jacobian values by tracking
                                    ///< the dependencies
 
-        std::vector<DependencyTracking::Variable>                residuals{bus1.Ir(), bus1.Ii(), bus2.Ir(), bus2.Ii()};
-        std::vector<DependencyTracking::Variable::DependencyMap> ref = analyticalJacobian(R, X, G, B);
+        const auto*                                              residuals = branch.getCouplingResidual().getData();
+        std::vector<DependencyTracking::Variable::DependencyMap> ref       = analyticalJacobian(R, X, G, B);
 
         /// Compare dependencies computed automatically to the ones computed analytically
-        for (size_t i = 0; i < residuals.size(); ++i)
+        for (size_t i = 0; i < ref.size(); ++i)
         {
           DependencyTracking::Variable                       res           = residuals[i];
           const DependencyTracking::Variable::DependencyMap& dependencies  = res.getDependencies();
@@ -235,12 +254,13 @@ namespace GridKit
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         branch.allocate();
+        branch.gather();
         branch.evaluateResidual();
 
-        std::vector<DependencyTracking::Variable>                residuals{bus1.Ir(), bus1.Ii(), bus2.Ir(), bus2.Ii()};
-        std::vector<DependencyTracking::Variable::DependencyMap> ref = analyticalJacobian(R, X, G, B, tap, phase);
+        const auto*                                              residuals = branch.getCouplingResidual().getData();
+        std::vector<DependencyTracking::Variable::DependencyMap> ref       = analyticalJacobian(R, X, G, B, tap, phase);
 
-        for (size_t i = 0; i < residuals.size(); ++i)
+        for (size_t i = 0; i < ref.size(); ++i)
         {
           DependencyTracking::Variable                       res           = residuals[i];
           const DependencyTracking::Variable::DependencyMap& dependencies  = res.getDependencies();
@@ -270,27 +290,35 @@ namespace GridKit
           bus2.setResidualIndex(i, i + 2);
         }
 
-        PhasorDynamics::Branch<ScalarT, IdxT> branch(branchData(2.0, 4.0, 0.2, 1.2));
+        PhasorDynamics::Branch<ScalarT, IdxT> branch(branchData(2.0, 4.0, 0.2, 1.2, 1.25, 0.3));
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         branch.allocate();
-        success *= branch.setExternalVariableIndices() == 0;
+        branch.setIndices();
+        branch.gather();
+        branch.evaluateResidual();
         branch.evaluateJacobian();
         const IdxT nnz                     = branch.nnz();
-        success                           *= nnz > 0;
+        success                           *= nnz == 16;
         auto*                    jacobian  = branch.getCooJacobian();
         const std::vector<IdxT>  rows(jacobian->getRowData(), jacobian->getRowData() + nnz);
         const std::vector<IdxT>  cols(jacobian->getColData(), jacobian->getColData() + nnz);
         const std::vector<RealT> values(jacobian->getValues(), jacobian->getValues() + nnz);
 
+        const auto ref = analyticalJacobian(2.0, 4.0, 0.2, 1.2, 1.25, 0.3);
+        for (size_t i = 0; i < values.size(); ++i)
+        {
+          success *= isEqual(values[i], ref.at(static_cast<size_t>(rows[i])).at(static_cast<size_t>(cols[i])));
+        }
+
         success *= branch.setInService(false) == 0;
-        bus1.evaluateResidual();
-        bus2.evaluateResidual();
+        branch.gather();
         branch.evaluateResidual();
-        success *= isEqual(bus1.Ir(), ScalarT{0.0});
-        success *= isEqual(bus1.Ii(), ScalarT{0.0});
-        success *= isEqual(bus2.Ir(), ScalarT{0.0});
-        success *= isEqual(bus2.Ii(), ScalarT{0.0});
+        const auto* h  = branch.getCouplingResidual().getData();
+        success       *= isEqual(h[0], ScalarT{0.0});
+        success       *= isEqual(h[1], ScalarT{0.0});
+        success       *= isEqual(h[2], ScalarT{0.0});
+        success       *= isEqual(h[3], ScalarT{0.0});
         branch.evaluateJacobian();
         success *= branch.nnz() == nnz;
 
@@ -338,10 +366,8 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> ref_bus2(Vr2, Vi2);
         ref_bus1.allocate();
         ref_bus1.initialize();
-        ref_bus1.evaluateResidual();
         ref_bus2.allocate();
         ref_bus2.initialize();
-        ref_bus2.evaluateResidual();
         PhasorDynamics::Branch<ScalarT, IdxT> ref_branch(branchData(R, X, G, B, tap, phase));
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&ref_bus1);
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&ref_bus2);
@@ -350,10 +376,8 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> test_bus2(Vr2, Vi2);
         test_bus1.allocate();
         test_bus1.initialize();
-        test_bus1.evaluateResidual();
         test_bus2.allocate();
         test_bus2.initialize();
-        test_bus2.evaluateResidual();
         PhasorDynamics::Branch<ScalarT, IdxT> test_branch(branchData(1.0, 1.0, 0.0, 0.0));
         test_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&test_bus1);
         test_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&test_bus2);
@@ -365,15 +389,19 @@ namespace GridKit
         test_branch.setTap(tap);
         test_branch.setPhase(phase);
 
-        ref_branch.allocate();
-        test_branch.allocate();
-        ref_branch.evaluateResidual();
-        test_branch.evaluateResidual();
+        success *= ref_branch.allocate() == 0;
+        success *= test_branch.allocate() == 0;
+        ref_branch.gather();
+        success *= ref_branch.evaluateResidual() == 0;
+        test_branch.gather();
+        success *= test_branch.evaluateResidual() == 0;
 
-        success *= isEqual(test_bus1.Ir(), ref_bus1.Ir());
-        success *= isEqual(test_bus1.Ii(), ref_bus1.Ii());
-        success *= isEqual(test_bus2.Ir(), ref_bus2.Ir());
-        success *= isEqual(test_bus2.Ii(), ref_bus2.Ii());
+        const auto* reference = ref_branch.getCouplingResidual().getData();
+        const auto* actual    = test_branch.getCouplingResidual().getData();
+        for (IdxT i = 0; i < 4; ++i)
+        {
+          success *= isEqual(actual[i], reference[i]);
+        }
 
         return success.report(__func__);
       }
@@ -460,19 +488,15 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> data_bus2(Vr2, Vi2);
         data_bus1.allocate();
         data_bus1.initialize();
-        data_bus1.evaluateResidual();
         data_bus2.allocate();
         data_bus2.initialize();
-        data_bus2.evaluateResidual();
 
         PhasorDynamics::Bus<ScalarT, IdxT> ref_bus1(Vr1, Vi1);
         PhasorDynamics::Bus<ScalarT, IdxT> ref_bus2(Vr2, Vi2);
         ref_bus1.allocate();
         ref_bus1.initialize();
-        ref_bus1.evaluateResidual();
         ref_bus2.allocate();
         ref_bus2.initialize();
-        ref_bus2.evaluateResidual();
 
         PhasorDynamics::Branch<ScalarT, IdxT> data_branch(data);
         data_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&data_bus1);
@@ -481,15 +505,19 @@ namespace GridKit
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&ref_bus1);
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&ref_bus2);
 
-        data_branch.allocate();
-        ref_branch.allocate();
-        data_branch.evaluateResidual();
-        ref_branch.evaluateResidual();
+        success *= ref_branch.allocate() == 0;
+        success *= data_branch.allocate() == 0;
+        ref_branch.gather();
+        success *= ref_branch.evaluateResidual() == 0;
+        data_branch.gather();
+        success *= data_branch.evaluateResidual() == 0;
 
-        success *= isEqual(data_bus1.Ir(), ref_bus1.Ir());
-        success *= isEqual(data_bus1.Ii(), ref_bus1.Ii());
-        success *= isEqual(data_bus2.Ir(), ref_bus2.Ir());
-        success *= isEqual(data_bus2.Ii(), ref_bus2.Ii());
+        const auto* reference = ref_branch.getCouplingResidual().getData();
+        const auto* actual    = data_branch.getCouplingResidual().getData();
+        for (IdxT i = 0; i < 4; ++i)
+        {
+          success *= isEqual(actual[i], reference[i]);
+        }
 
         return success.report(__func__);
       }

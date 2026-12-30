@@ -99,8 +99,8 @@ namespace GridKit
 
         bus.initialize();
         success *= load.initialize() == 0;
-        bus.evaluateResidual();
-        load.evaluateResidual();
+        load.gather();
+        success *= load.evaluateResidual() == 0;
 
         const auto* y  = load.y().getData();
         const auto* f  = load.getResidual().getData();
@@ -111,12 +111,11 @@ namespace GridKit
 
         // Reinitializing at a different voltage anchors the same current
         // there.
-        bus.Vr() = 0.6;
-        bus.Vi() = 0.8;
-        bus.y().setDataUpdated();
-        success *= load.initialize() == 0;
-        bus.evaluateResidual();
-        load.evaluateResidual();
+        bus.Vr()  = 0.6;
+        bus.Vi()  = 0.8;
+        success  *= load.initialize() == 0;
+        load.gather();
+        success *= load.evaluateResidual() == 0;
 
         success *= isEqual(y[0], static_cast<ScalarT>(ir), tol_);
         success *= isEqual(y[1], static_cast<ScalarT>(ii), tol_);
@@ -124,10 +123,9 @@ namespace GridKit
         success *= isEqual(f[1], static_cast<ScalarT>(0.0), tol_);
 
         // A zero initialization voltage has no anchor and must fail.
-        bus.Vr() = 0.0;
-        bus.Vi() = 0.0;
-        bus.y().setDataUpdated();
-        success *= load.initialize() != 0;
+        bus.Vr()  = 0.0;
+        bus.Vi()  = 0.0;
+        success  *= load.initialize() != 0;
 
         return success.report(__func__);
       }
@@ -148,16 +146,16 @@ namespace GridKit
 
         bus.Vr() = 0.9;
         bus.Vi() = 1.2;
-        bus.y().setDataUpdated();
 
-        bus.evaluateResidual();
-        load.evaluateResidual();
+        load.gather();
+        success *= load.evaluateResidual() == 0;
 
         const auto* f  = load.getResidual().getData();
         success       *= isEqual(f[0], static_cast<ScalarT>(128.0 / 75.0), tol_);
         success       *= isEqual(f[1], static_cast<ScalarT>(104.0 / 75.0), tol_);
-        success       *= isEqual(bus.Ir(), static_cast<ScalarT>(-3.2), tol_);
-        success       *= isEqual(bus.Ii(), static_cast<ScalarT>(-2.6), tol_);
+        const auto* h  = load.getCouplingResidual().getData();
+        success       *= isEqual(h[0], static_cast<ScalarT>(-3.2), tol_);
+        success       *= isEqual(h[1], static_cast<ScalarT>(-2.6), tol_);
 
         return success.report(__func__);
       }
@@ -249,7 +247,7 @@ namespace GridKit
 
         load.updateTime(0.0, 1.0);
 
-        bus.evaluateResidual();
+        load.gather();
         load.evaluateResidual(); //< Tracks dependencies
         load.evaluateJacobian(); //< Converts dependencies to CSR
         auto* model_jacobian = load.getCsrJacobian();
@@ -278,8 +276,8 @@ namespace GridKit
           bus.setVariableIndex(i, i + load.size()); // Reset bus variable indices
           bus.setResidualIndex(i, i + load.size()); // Reset bus residual indices
         }
-        load.setExternalVariableIndices();
 
+        load.setIndices();
         bus.initialize();
         load.initialize();
 
@@ -289,6 +287,7 @@ namespace GridKit
         bus.Vr() = 0.0;
         bus.y().setDataUpdated();
         bus.evaluateResidual();
+        load.gather();
         load.evaluateResidual();
 
         bus.Vr() = Vr;

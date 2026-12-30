@@ -109,6 +109,7 @@ namespace GridKit
 
         gen.allocate();
         gen.initialize();
+        gen.gather();
         gen.evaluateResidual();
 
         // Require results to be within machine precision
@@ -151,6 +152,7 @@ namespace GridKit
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
         gen.initialize();
+        gen.gather();
         gen.evaluateResidual();
 
         RealT                                     time = 0.0;
@@ -242,10 +244,8 @@ namespace GridKit
             1.4,
             0.31,
             2.211,
-            0.85,
-            1.2,
-            -static_cast<ScalarT>(13.) / static_cast<ScalarT>(130.),
-            -static_cast<ScalarT>(143.) / static_cast<ScalarT>(52.)};
+            -1.9,
+            1.3};
 
         bus.allocate();
         bus.initialize();
@@ -277,8 +277,6 @@ namespace GridKit
         y[12] = 2.0; // telec
         y[13] = 1.1; // id
         y[14] = .3;  // iq
-        y[15] = .9;  // ir
-        y[16] = .25; // ii
 
         // Set derivative values matching the answer key
         yp[0] = 2.0 * pi * 60.0; // delta_dot
@@ -290,9 +288,13 @@ namespace GridKit
 
         gen.y().setDataUpdated();
         gen.yp().setDataUpdated();
+        gen.gather();
         gen.evaluateResidual();
-        auto&       residual      = gen.getResidual();
-        const auto* residual_data = residual.getData();
+        const auto* h              = gen.getCouplingResidual().getData();
+        success                   *= isEqual(h[0], static_cast<ScalarT>(1.0), tol_);
+        success                   *= isEqual(h[1], static_cast<ScalarT>(3.0), tol_);
+        auto&       residual       = gen.getResidual();
+        const auto* residual_data  = residual.getData();
 
         for (size_t i = 0; i < res_answer.size(); ++i)
         {
@@ -365,6 +367,7 @@ namespace GridKit
         gen.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
 
         bus.evaluateJacobian();
@@ -394,13 +397,14 @@ namespace GridKit
           bus.setResidualIndex(i, i + gen.size()); // Reset bus residual indices
         }
 
-        gen.setExternalVariableIndices();
+        gen.setIndices();
         bus.initialize();
         gen.initialize();
 
         gen.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
 
         bus.evaluateJacobian();

@@ -229,6 +229,7 @@ namespace GridKit
         floored.attachAllInputs();
         setInitializationInputs(floored);
         success *= floored.initialize(0.25, 0.45);
+        floored.repca.gather();
         success *= (floored.repca.evaluateResidual() == 0);
         success *= allResidualsWithinInitTolerance(floored.repca);
 
@@ -238,6 +239,7 @@ namespace GridKit
         y[index(Vars::PMEAS)] -= 0.003;
         y[index(Vars::PREF)]  -= 0.004;
         floored.repca.y().setDataUpdated();
+        floored.repca.gather();
         success *= (floored.repca.evaluateResidual() == 0);
         const std::array<VariableValue, 4> floored_residuals{{
             {Vars::VMEAS, 1.0},
@@ -263,6 +265,7 @@ namespace GridKit
         setInitializationInputs(fixture);
         success *= fixture.initialize(0.25, 0.45);
         success *= (fixture.repca.tagDifferentiable() == 0);
+        fixture.repca.gather();
         success *= (fixture.repca.evaluateResidual() == 0);
 
         const std::array<VariableValue, Utilities::enum_size<Vars>()> initial_state{{
@@ -282,12 +285,10 @@ namespace GridKit
             {Vars::ERQDB, 0.0},
             {Vars::ERQLIM, 0.0},
             {Vars::QPI, 0.5},
-            {Vars::QEXT, 0.25},
             {Vars::EF, 0.0},
             {Vars::EP, 0.0},
             {Vars::EPLIM, 0.0},
             {Vars::PPI, 0.9},
-            {Vars::PEXT, 0.45},
         }};
         success *= stateMatches(fixture.repca, initial_state, "initialization");
 
@@ -349,6 +350,7 @@ namespace GridKit
           success *= scalarPreserved(exact_commands.qext(), 0.25, "qext signal");
           success *= scalarPreserved(exact_commands.pext(), 0.45, "pext signal");
           success *= scalarPreserved(exact_commands.input(Ext::qref), 0.1, "qref signal");
+          exact_commands.repca.gather();
           success *= (exact_commands.repca.evaluateResidual() == 0);
           success *= allResidualsWithinInitTolerance(exact_commands.repca);
         }
@@ -363,6 +365,7 @@ namespace GridKit
         success *= fallback.initialize(0.25, 0.45);
         Log::setVerbosity(previous_verbosity);
         success *= scalarMatches(fallback.input(Ext::freqref), 1.0, "default frequency");
+        fallback.repca.gather();
         success *= (fallback.repca.evaluateResidual() == 0);
         success *= allResidualsWithinInitTolerance(fallback.repca);
 
@@ -374,14 +377,10 @@ namespace GridKit
         outputless.attachAllInputs();
         setInitializationInputs(outputless);
         success *= outputless.initialize(0.25, 0.45);
+        outputless.repca.gather();
         success *= (outputless.repca.evaluateResidual() == 0);
-        const std::array<VariableValue, 2> outputless_state{{
-            {Vars::QEXT, 0.25},
-            {Vars::PEXT, 0.45},
-        }};
-        success *= stateMatches(outputless.repca,
-                                outputless_state,
-                                "unassigned command outputs");
+        success *= scalarMatches(outputless.qext(), 0.25, "unassigned qext");
+        success *= scalarMatches(outputless.pext(), 0.45, "unassigned pext");
         success *= monitorMatches(outputless.repca,
                                   initial_monitors,
                                   "unassigned command outputs");
@@ -419,14 +418,14 @@ namespace GridKit
           scenario.attachAllInputs(99.0);
           setInitializationInputs(scenario);
           success *= scenario.initialize(0.25, 0.45);
+          scenario.repca.gather();
           success *= (scenario.repca.evaluateResidual() == 0);
 
-          const std::array<VariableValue, 5> expected_state{{
+          const std::array<VariableValue, 4> expected_state{{
               {Vars::VMEAS, test_case.voltage},
               {Vars::VCTRL, test_case.voltage},
               {Vars::PREF, test_case.pref},
               {Vars::PPI, test_case.pref},
-              {Vars::PEXT, test_case.pext},
           }};
           success *= stateMatches(scenario.repca,
                                   expected_state,
@@ -534,6 +533,7 @@ namespace GridKit
             asymmetric_reactive.attachAllInputs();
             setInitializationInputs(asymmetric_reactive);
             success *= asymmetric_reactive.initialize(0.25, 0.45);
+            asymmetric_reactive.repca.gather();
             success *= (asymmetric_reactive.repca.evaluateResidual() == 0);
             success *= stateMatches(asymmetric_reactive.repca,
                                     asymmetric_reactive_state,
@@ -550,6 +550,7 @@ namespace GridKit
           frozen_reactive_rate.attachAllInputs();
           setInitializationInputs(frozen_reactive_rate);
           success *= frozen_reactive_rate.initialize(0.25, 0.45);
+          frozen_reactive_rate.repca.gather();
           success *= (frozen_reactive_rate.repca.evaluateResidual() == 0);
           success *= allResidualsWithinInitTolerance(frozen_reactive_rate.repca);
         }
@@ -562,6 +563,7 @@ namespace GridKit
           asymmetric_active.attachAllInputs();
           setInitializationInputs(asymmetric_active);
           success *= asymmetric_active.initialize(0.25, 0.45);
+          asymmetric_active.repca.gather();
           success *= (asymmetric_active.repca.evaluateResidual() == 0);
           const std::array<VariableValue, 3> lower_active_state{{
               {Vars::EF, 0.0},
@@ -588,6 +590,7 @@ namespace GridKit
           asymmetric_active.attachAllInputs();
           setInitializationInputs(asymmetric_active);
           success *= asymmetric_active.initialize(0.25, 0.45);
+          asymmetric_active.repca.gather();
           success *= (asymmetric_active.repca.evaluateResidual() == 0);
           const std::array<VariableValue, 3> upper_active_state{{
               {Vars::EF, 0.0},
@@ -641,20 +644,21 @@ namespace GridKit
           qmax_pmin_boundary.attachAllInputs();
           setInitializationInputs(qmax_pmin_boundary);
           success *= qmax_pmin_boundary.initialize(0.75, 0.0);
+          qmax_pmin_boundary.repca.gather();
           success *= (qmax_pmin_boundary.repca.evaluateResidual() == 0);
-          const std::array<VariableValue, 8> qmax_pmin_state{{
+          const std::array<VariableValue, 6> qmax_pmin_state{{
               {Vars::QPI, 1.5},
               {Vars::XQLAG, 1.5},
               {Vars::XQPI, 1.6},
-              {Vars::QEXT, 0.75},
               {Vars::PREF, 0.0},
               {Vars::PPI, 0.0},
               {Vars::XPPI, -0.1},
-              {Vars::PEXT, 0.0},
           }};
           success *= stateMatches(qmax_pmin_boundary.repca,
                                   qmax_pmin_state,
                                   "Qmax/Pmin command boundary");
+          success *= scalarMatches(qmax_pmin_boundary.qext(), 0.75, "reactive boundary");
+          success *= scalarMatches(qmax_pmin_boundary.pext(), 0.0, "active boundary");
         }
 
         {
@@ -662,20 +666,21 @@ namespace GridKit
           qmin_pmax_boundary.attachAllInputs();
           setInitializationInputs(qmin_pmax_boundary);
           success *= qmin_pmax_boundary.initialize(-0.4, 1.0);
+          qmin_pmax_boundary.repca.gather();
           success *= (qmin_pmax_boundary.repca.evaluateResidual() == 0);
-          const std::array<VariableValue, 8> qmin_pmax_state{{
+          const std::array<VariableValue, 6> qmin_pmax_state{{
               {Vars::QPI, -0.8},
               {Vars::XQLAG, -0.8},
               {Vars::XQPI, -0.9},
-              {Vars::QEXT, -0.4},
               {Vars::PREF, 2.0},
               {Vars::PPI, 2.0},
               {Vars::XPPI, 2.1},
-              {Vars::PEXT, 1.0},
           }};
           success *= stateMatches(qmin_pmax_boundary.repca,
                                   qmin_pmax_state,
                                   "Qmin/Pmax command boundary");
+          success *= scalarMatches(qmin_pmax_boundary.qext(), -0.4, "reactive boundary");
+          success *= scalarMatches(qmin_pmax_boundary.pext(), 1.0, "active boundary");
         }
 
         {
@@ -683,20 +688,21 @@ namespace GridKit
           collapsed_limits.attachAllInputs();
           setInitializationInputs(collapsed_limits);
           success *= collapsed_limits.initialize(0.25, 0.45);
+          collapsed_limits.repca.gather();
           success *= (collapsed_limits.repca.evaluateResidual() == 0);
-          const std::array<VariableValue, 8> collapsed_state{{
+          const std::array<VariableValue, 6> collapsed_state{{
               {Vars::XQPI, 0.5},
               {Vars::XQLAG, 0.5},
               {Vars::QPI, 0.5},
-              {Vars::QEXT, 0.25},
               {Vars::XPPI, 0.9},
               {Vars::PREF, 0.9},
               {Vars::PPI, 0.9},
-              {Vars::PEXT, 0.45},
           }};
           success *= stateMatches(collapsed_limits.repca,
                                   collapsed_state,
                                   "collapsed Q/P limits");
+          success *= scalarMatches(collapsed_limits.qext(), 0.25, "reactive boundary");
+          success *= scalarMatches(collapsed_limits.pext(), 0.45, "active boundary");
           success *= allResidualsWithinInitTolerance(collapsed_limits.repca);
         }
 
@@ -742,6 +748,7 @@ namespace GridKit
         setAnswerKeyInputs(fixture);
         success *= fixture.prepare(0.0, 0.0);
         setAnswerKeyState(fixture.repca);
+        fixture.repca.gather();
         success *= (fixture.repca.evaluateResidual() == 0);
 
         const std::array<VariableValue, Utilities::enum_size<Vars>()> expected_residuals{{
@@ -761,12 +768,10 @@ namespace GridKit
             {Vars::ERQDB, 0.75},
             {Vars::ERQLIM, 0.025},
             {Vars::QPI, -0.05},
-            {Vars::QEXT, -0.538},
             {Vars::EF, -0.015},
             {Vars::EP, -0.4},
             {Vars::EPLIM, 1.1},
             {Vars::PPI, 0.1},
-            {Vars::PEXT, 0.05},
         }};
 
         success              *= (static_cast<size_t>(fixture.repca.getResidual().getSize())
@@ -785,6 +790,8 @@ namespace GridKit
                                    expected_residuals[row].value,
                                    variableName(variable));
         }
+        success *= scalarMatches(fixture.qext(), -0.019, "reactive command");
+        success *= scalarMatches(fixture.pext(), 0.175, "active command");
 
         return success.report(__func__);
       }
@@ -829,6 +836,7 @@ namespace GridKit
                     {Vars::VDROOP, 1.08},
                     {Vars::VCTRL, 1.0},
                     {Vars::ERQ, 0.0}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
 
           const std::array<VariableValue, 2> expected_residuals{{
@@ -863,6 +871,7 @@ namespace GridKit
           for (const auto& test_case : freeze_cases)
           {
             setState(freeze.repca, {{Vars::V, test_case.input}, {Vars::SFRZ, 0.0}});
+            freeze.repca.gather();
             success *= (freeze.repca.evaluateResidual() == 0);
             success *= residualsMatch(freeze.repca,
                                       {{Vars::SFRZ, test_case.expected}},
@@ -880,6 +889,7 @@ namespace GridKit
         for (const auto& test_case : deadband_cases)
         {
           setState(fixture.repca, {{Vars::ERQ, test_case.input}, {Vars::ERQDB, 0.0}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
           success *= residualsMatch(fixture.repca,
                                     {{Vars::ERQDB, test_case.expected}},
@@ -894,6 +904,7 @@ namespace GridKit
         for (const auto& test_case : error_limit_cases)
         {
           setState(fixture.repca, {{Vars::ERQDB, test_case.input}, {Vars::ERQLIM, 0.0}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
           success *= residualsMatch(fixture.repca,
                                     {{Vars::ERQLIM, test_case.expected}},
@@ -911,6 +922,7 @@ namespace GridKit
                    {{Vars::XQPI, test_case.input},
                     {Vars::ERQLIM, 0.0},
                     {Vars::QPI, 0.0}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
           success *= residualsMatch(fixture.repca,
                                     {{Vars::QPI, test_case.expected}},
@@ -935,6 +947,7 @@ namespace GridKit
                     {Vars::XQPI, test_case.state},
                     {Vars::SFRZ, 1.0}});
           setDerivative(fixture.repca, {{Vars::XQPI, 0.0}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
           success *= residualsMatch(fixture.repca,
                                     {{Vars::XQPI, test_case.expected}, {Vars::QPI, 0.0}},
@@ -943,17 +956,12 @@ namespace GridKit
 
         setState(fixture.repca,
                  {{Vars::XQLAG, 0.14},
-                  {Vars::QPI, 0.27},
-                  {Vars::QEXT, 0.20}});
+                  {Vars::QPI, 0.27}});
         setDerivative(fixture.repca, {{Vars::XQLAG, -0.04}});
+        fixture.repca.gather();
         success *= (fixture.repca.evaluateResidual() == 0);
-        const std::array<VariableValue, 2> lead_lag_residuals{{
-            {Vars::XQLAG, 0.092},
-            {Vars::QEXT, -0.2496},
-        }};
-        success *= residualsMatch(fixture.repca,
-                                  lead_lag_residuals,
-                                  "reactive-command lead-lag");
+        success *= residualsMatch(fixture.repca, {{Vars::XQLAG, 0.092}}, "reactive-command lead-lag");
+        success *= scalarMatches(fixture.qext(), 0.0752, "reactive command");
 
         // A state beyond the upper limit holds under outward error, so the
         // row depends on the limited command but not on the state.
@@ -967,6 +975,7 @@ namespace GridKit
           setDerivative(blocked.repca, {{Vars::XQPI, 0.0}});
           numberVariables(blocked);
           blocked.repca.updateTime(0.0, 1.0);
+          blocked.repca.gather();
           success *= (blocked.repca.evaluateResidual() == 0);
 
           const DependencyTracking::Variable::DependencyMap expected{
@@ -1001,8 +1010,8 @@ namespace GridKit
         };
 
         const std::array<FlagCase, 2> flag_cases{{
-            {"disabled frequency control", false, -0.6},
-            {"enabled frequency control", true, 0.2},
+            {"disabled frequency control", false, 0.0},
+            {"enabled frequency control", true, 0.4},
         }};
         for (const auto& test_case : flag_cases)
         {
@@ -1012,11 +1021,10 @@ namespace GridKit
           fixture.attachAllInputs();
           setAnswerKeyInputs(fixture);
           success *= fixture.prepare(0.0, 0.0);
-          setState(fixture.repca, {{Vars::PREF, 0.8}, {Vars::PEXT, 0.3}});
+          setState(fixture.repca, {{Vars::PREF, 0.8}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
-          success *= residualsMatch(fixture.repca,
-                                    {{Vars::PEXT, test_case.pext}},
-                                    test_case.label);
+          success *= scalarMatches(fixture.pext(), test_case.pext, test_case.label);
         }
 
         Fixture<ScalarT> fixture(makeResidualData());
@@ -1036,6 +1044,7 @@ namespace GridKit
           fixture.input(Ext::freq)    = 1.0;
           fixture.input(Ext::freqref) = 1.0 + test_case.input;
           setState(fixture.repca, {{Vars::EF, 0.0}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
           success *= residualsMatch(fixture.repca,
                                     {{Vars::EF, test_case.expected}},
@@ -1054,6 +1063,7 @@ namespace GridKit
                    {{Vars::EF, test_case.input},
                     {Vars::EP, 0.0},
                     {Vars::PMEAS, 0.4}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
           success *= residualsMatch(fixture.repca,
                                     {{Vars::EP, test_case.expected}},
@@ -1068,6 +1078,7 @@ namespace GridKit
         for (const auto& test_case : error_limit_cases)
         {
           setState(fixture.repca, {{Vars::EP, test_case.input}, {Vars::EPLIM, 0.0}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
           success *= residualsMatch(fixture.repca,
                                     {{Vars::EPLIM, test_case.expected}},
@@ -1085,6 +1096,7 @@ namespace GridKit
                    {{Vars::XPPI, test_case.input},
                     {Vars::EPLIM, 0.0},
                     {Vars::PPI, 0.0}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
           success *= residualsMatch(fixture.repca,
                                     {{Vars::PPI, test_case.expected}},
@@ -1108,6 +1120,7 @@ namespace GridKit
                     {Vars::XPPI, test_case.state},
                     {Vars::EPLIM, test_case.error}});
           setDerivative(fixture.repca, {{Vars::XPPI, 0.0}});
+          fixture.repca.gather();
           success *= (fixture.repca.evaluateResidual() == 0);
           success *= residualsMatch(fixture.repca,
                                     {{Vars::XPPI, test_case.expected}, {Vars::PPI, 0.0}},
@@ -1116,6 +1129,7 @@ namespace GridKit
 
         setState(fixture.repca, {{Vars::PPI, 0.66}, {Vars::PREF, 0.60}});
         setDerivative(fixture.repca, {{Vars::PREF, 0.05}});
+        fixture.repca.gather();
         success *= (fixture.repca.evaluateResidual() == 0);
         success *= residualsMatch(fixture.repca,
                                   {{Vars::PREF, 0.07}},
@@ -1142,6 +1156,7 @@ namespace GridKit
                        {Vars::PMEAS, 0.6},
                        {Vars::XPPI, -0.5},
                        {Vars::PREF, 0.8}});
+        fixture.repca.gather();
         success *= (fixture.repca.evaluateResidual() == 0);
         const std::array<VariableValue, 7> expected_residuals{{
             {Vars::VMEAS, 0.3},
@@ -1232,6 +1247,7 @@ namespace GridKit
     private:
       using Params = PhasorDynamics::Controller::RepcaParameters;
       using Vars   = PhasorDynamics::Controller::RepcaInternalVariables;
+      using Terms  = PhasorDynamics::Controller::RepcaCouplingTerms;
       using Mon    = PhasorDynamics::Controller::RepcaMonitorableVariables;
       using Data   = PhasorDynamics::Controller::RepcaData<RealT, IdxT>;
       using Ext    = typename Data::SignalInputs;
@@ -1343,10 +1359,10 @@ namespace GridKit
 
         void setCommands(RealT qext, RealT pext)
         {
-          auto* y              = repca.y().getData();
-          y[index(Vars::QEXT)] = static_cast<T>(qext);
-          y[index(Vars::PEXT)] = static_cast<T>(pext);
-          repca.y().setDataUpdated();
+          auto* h                             = repca.getCouplingResidual().getData();
+          h[static_cast<size_t>(Terms::QEXT)] = static_cast<T>(qext);
+          h[static_cast<size_t>(Terms::PEXT)] = static_cast<T>(pext);
+          repca.getCouplingResidual().setDataUpdated();
         }
 
         /// Arrange the allocation, verification, bus, and command prerequisites.
@@ -1379,12 +1395,12 @@ namespace GridKit
 
         T qext() const
         {
-          return repca.y().getData()[index(Vars::QEXT)];
+          return repca.getCouplingResidual().getData()[static_cast<size_t>(Terms::QEXT)];
         }
 
         T pext() const
         {
-          return repca.y().getData()[index(Vars::PEXT)];
+          return repca.getCouplingResidual().getData()[static_cast<size_t>(Terms::PEXT)];
         }
 
         T& input(Ext port)
@@ -1570,12 +1586,10 @@ namespace GridKit
                   {Vars::ERQDB, 0.05},
                   {Vars::ERQLIM, 0.025},
                   {Vars::QPI, 0.1},
-                  {Vars::QEXT, 0.25},
                   {Vars::EF, 0.8},
                   {Vars::EP, 2.0},
                   {Vars::EPLIM, -0.5},
-                  {Vars::PPI, 0.9},
-                  {Vars::PEXT, 0.15}});
+                  {Vars::PPI, 0.9}});
         setDerivative(repca,
                       {{Vars::VMEAS, 0.1},
                        {Vars::QMEAS, -0.2},
@@ -1608,10 +1622,12 @@ namespace GridKit
           return false;
         }
 
+        implicit_defaults.repca.gather();
         if (implicit_defaults.repca.evaluateResidual() != 0)
         {
           success = false;
         }
+        explicit_defaults.repca.gather();
         if (explicit_defaults.repca.evaluateResidual() != 0)
         {
           success = false;
@@ -1652,10 +1668,12 @@ namespace GridKit
         setAnswerKeyInputs(explicit_defaults);
         setAnswerKeyState(implicit_defaults.repca);
         setAnswerKeyState(explicit_defaults.repca);
+        implicit_defaults.repca.gather();
         if (implicit_defaults.repca.evaluateResidual() != 0)
         {
           success = false;
         }
+        explicit_defaults.repca.gather();
         if (explicit_defaults.repca.evaluateResidual() != 0)
         {
           success = false;
@@ -1733,7 +1751,7 @@ namespace GridKit
         }
         if (target == NonfiniteTarget::BUS_VOLTAGE)
         {
-          fixture.bus.Vr() = poison_value;
+          fixture.bus.y().getData()[0] = poison_value;
           fixture.bus.y().setDataUpdated();
         }
 
@@ -1833,12 +1851,10 @@ namespace GridKit
             "ERQDB",
             "ERQLIM",
             "QPI",
-            "QEXT",
             "EF",
             "EP",
             "EPLIM",
             "PPI",
-            "PEXT",
         }};
         return names[index(variable)];
       }
@@ -2154,7 +2170,6 @@ namespace GridKit
             {{index(Vars::ERQ), 1.0}, {index(Vars::ERQDB), -1.0}},
             {{index(Vars::ERQDB), 1.0}, {index(Vars::ERQLIM), -1.0}},
             {{index(Vars::XQPI), 1.0}, {index(Vars::ERQLIM), 2.0}, {index(Vars::QPI), -1.0}},
-            {{index(Vars::XQLAG), 0.92}, {index(Vars::QPI), 0.08}, {index(Vars::QEXT), -2.0}},
             {{index(Vars::EF), -1.0},
              {externalColumn(index(Ext::freq)), -1.0},
              {externalColumn(index(Ext::freqref)), 1.0}},
@@ -2164,7 +2179,6 @@ namespace GridKit
              {externalColumn(index(Ext::pref)), 2.0}},
             {{index(Vars::EP), 0.0}, {index(Vars::EPLIM), -1.0}},
             {{index(Vars::XPPI), 1.0}, {index(Vars::EPLIM), 1.7}, {index(Vars::PPI), -1.0}},
-            {{index(Vars::PREF), 1.0}, {index(Vars::PEXT), -2.0}},
         };
       }
 
@@ -2188,10 +2202,6 @@ namespace GridKit
             {index(Vars::EF), 0.0},
             {index(Vars::EP), -1.0},
             {externalColumn(index(Ext::pref)), 0.0},
-        };
-        expected[index(Vars::PEXT)] = {
-            {index(Vars::PREF), 0.0},
-            {index(Vars::PEXT), -2.0},
         };
         return expected;
       }
@@ -2289,6 +2299,7 @@ namespace GridKit
         setAnswerKeyState(fixture.repca);
         numberVariables(fixture);
         fixture.repca.updateTime(0.0, alpha);
+        fixture.repca.gather();
         success *= (fixture.repca.evaluateResidual() == 0);
         success *= (fixture.repca.evaluateJacobian() == 0);
 
@@ -2313,8 +2324,9 @@ namespace GridKit
 
         setAnswerKeyState(fixture.repca);
         fixture.repca.updateTime(0.0, alpha);
+        fixture.repca.gather();
         success *= (fixture.repca.evaluateResidual() == 0);
-        success *= (fixture.repca.setExternalVariableIndices() == 0);
+        success *= (fixture.repca.setIndices() == 0);
         success *= (fixture.repca.evaluateJacobian() == 0);
         success *= (fixture.repca.constructCsr() == 0);
 

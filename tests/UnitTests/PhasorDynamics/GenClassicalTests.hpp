@@ -104,8 +104,6 @@ namespace GridKit
             3.0 * std::numbers::pi_v<RealT> / 4.0, // delta
             0.0,                                   // omega
             3.5,                                   // Te
-            1.0,                                   // Ir
-            2.0,                                   // Ii
         };
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
@@ -117,8 +115,11 @@ namespace GridKit
         gen.allocate();
         gen.initialize();
 
-        const auto* y  = gen.y().getData();
-        const auto* yp = gen.yp().getData();
+        const auto* y   = gen.y().getData();
+        const auto* yp  = gen.yp().getData();
+        const auto* h   = gen.getCouplingResidual().getData();
+        success        *= isEqual(h[0], static_cast<ScalarT>(1.0), tol_);
+        success        *= isEqual(h[1], static_cast<ScalarT>(2.0), tol_);
         for (size_t i = 0; i < var_answer.size(); ++i)
         {
           if (!isEqual(y[i], var_answer[i], tol_))
@@ -159,6 +160,7 @@ namespace GridKit
 
         gen.allocate();
         gen.initialize();
+        gen.gather();
         gen.evaluateResidual();
 
         const auto& f      = gen.getResidual();
@@ -204,6 +206,7 @@ namespace GridKit
 
         gen.allocate();
         gen.initialize();
+        gen.gather();
         gen.evaluateResidual();
 
         const auto& f      = gen.getResidual();
@@ -245,6 +248,7 @@ namespace GridKit
 
         gen.y().setDataUpdated();
         gen.yp().setDataUpdated();
+        gen.gather();
         gen.evaluateResidual();
 
         const auto* f  = gen.getResidual().getData();
@@ -279,6 +283,7 @@ namespace GridKit
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
         gen.initialize();
+        gen.gather();
         gen.evaluateResidual();
 
         RealT                                     time = 0.0;
@@ -344,6 +349,7 @@ namespace GridKit
         success *= speed.linked();
 
         gen.initialize();
+        gen.gather();
         gen.evaluateResidual();
 
         // With Ra = 0 the seeded system-base mechanical power equals the terminal power.
@@ -395,8 +401,6 @@ namespace GridKit
         const std::vector<ScalarT> res_answer = {
             0.0,
             -0.5,
-            -6.0,
-            2.0,
             -6.0};
 
         bus.allocate();
@@ -409,20 +413,22 @@ namespace GridKit
 
         static constexpr auto pi = std::numbers::pi_v<RealT>;
 
-        y[0] = pi;   // delta
-        y[1] = 1.0;  // omega
-        y[2] = 2.0;  // telec
-        y[3] = -2.0; // ir
-        y[4] = -4.0; // ii
+        y[0] = pi;  // delta
+        y[1] = 1.0; // omega
+        y[2] = 2.0; // telec
 
         yp[0] = 2.0 * pi * 60.0; // delta_dot
         yp[1] = -1.5;            // omega_dot
 
         gen.y().setDataUpdated();
         gen.yp().setDataUpdated();
+        gen.gather();
         gen.evaluateResidual();
-        auto&       residual      = gen.getResidual();
-        const auto* residual_data = residual.getData();
+        const auto* h              = gen.getCouplingResidual().getData();
+        success                   *= isEqual(h[0], static_cast<ScalarT>(-4.0), tol_);
+        success                   *= isEqual(h[1], static_cast<ScalarT>(2.0), tol_);
+        auto&       residual       = gen.getResidual();
+        const auto* residual_data  = residual.getData();
 
         for (size_t i = 0; i < res_answer.size(); ++i)
         {
@@ -484,6 +490,7 @@ namespace GridKit
         gen.updateTime(0.0, 1.0);
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
 
         gen.evaluateJacobian();
@@ -513,13 +520,14 @@ namespace GridKit
           bus.setResidualIndex(i, i + gen.size());
         }
 
-        gen.setExternalVariableIndices();
+        gen.setIndices();
         bus.initialize();
         gen.initialize();
 
         gen.updateTime(0.0, 1.0);
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
 
         bus.evaluateJacobian();

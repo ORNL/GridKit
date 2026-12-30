@@ -214,11 +214,11 @@ The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values
 
 Symbol             | Units     | JSON         | Description                    | Default
 -------------------|-----------|--------------|--------------------------------|--------
-$I_r$              | [p.u.]    | `ir`         | Real current into the bus      | 0.0
-$I_i$              | [p.u.]    | `ii`         | Imaginary current into the bus | 0.0
 —                  | [boolean] | `in_service` | Service status                 | `true`
 $I_p^\mathrm{cmd}$ | [p.u.]    | `ipcmd`      | Active current command         |
 $I_q^\mathrm{cmd}$ | [p.u.]    | `iqcmd`      | Reactive current command       |
+$I_r$              | [p.u.]    | `ir`         | Real current into the bus      | 0.0
+$I_i$              | [p.u.]    | `ii`         | Imaginary current into the bus | 0.0
 $P^\mathrm{br}$    | [p.u.]    | `pbranch`    | Branch active power            |
 $Q^\mathrm{br}$    | [p.u.]    | `qbranch`    | Branch reactive power          |
 

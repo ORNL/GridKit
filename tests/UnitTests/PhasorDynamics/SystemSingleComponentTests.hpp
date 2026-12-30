@@ -3,7 +3,6 @@
 #include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
-#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -154,7 +153,7 @@ namespace GridKit
 
         auto* efd  = system.getSignalConnector(efd_id);
         success   *= efd->linked();
-        success   *= efd->getVariableIndex() == static_cast<IdxT>(Vars::EFD);
+        success   *= &efd->read() == system.getCouplingResidual().getData();
 
         auto missing_bus_data = data;
         missing_bus_data.esdc1a[0].buses.clear();
@@ -226,7 +225,7 @@ namespace GridKit
 
         auto* efd  = system.getSignalConnector(efd_id);
         success   *= efd->linked();
-        success   *= efd->getVariableIndex() == static_cast<IdxT>(Vars::EFD);
+        success   *= &efd->read() == system.getCouplingResidual().getData();
 
         data.scrx[0].buses.clear();
         PhasorDynamics::SystemModel<ScalarT, IdxT> missing_bus_system(data);
@@ -549,7 +548,7 @@ namespace GridKit
 
         auto* pmech  = system.getSignalConnector(pmech_id);
         success     *= pmech->linked();
-        success     *= pmech->getVariableIndex() == static_cast<IdxT>(Vars::PMECH);
+        success     *= &pmech->read() == system.getCouplingResidual().getData();
 
         auto missing_output_data = data;
         missing_output_data.hygov[0].signal_outputs.clear();

@@ -95,7 +95,6 @@ $v_4$             | [p.u.] | Notch filter output                      |
 $v_5$             | [p.u.] | Lead–lag 1 output                        |
 $v_6$             | [p.u.] | Lead–lag 2 output                        |
 $v_7$             | [p.u.] | Unlimited stabilizer signal              |
-$V_{\mathrm{ss}}$ | [p.u.] | Limited stabilizer signal (model output) |
 
 ### External Variables
 
@@ -153,14 +152,15 @@ u & n=0
 0 &= \begin{cases}
 -T_6v_7+K_\mathrm{s}T_5(v_6-x_7) & T_6\ne0 \\
 -v_7+K_\mathrm{s}v_6 & T_6=0
-\end{cases} \\
-0 &= -V_{\mathrm{ss}}+\text{clamp}(v_7;L_\mathrm{s}^{\min},L_\mathrm{s}^{\max})
+\end{cases}
 \end{aligned}
 ```
 
 ### External Equations
 
-None.
+```math
+V_{\mathrm{ss}}=\text{clamp}(v_7;L_\mathrm{s}^{\min},L_\mathrm{s}^{\max})
+```
 
 ## Initialization
 

@@ -110,7 +110,7 @@ namespace GridKit
         gov.getPorts().in.template get<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
 
         // Test answer keys
-        const std::vector<ScalarT> res_answer = {-0.15, -2.0, 0.25};
+        const std::vector<ScalarT> res_answer = {-0.15, -2.0};
 
         bus.allocate();
         gen.allocate();
@@ -121,7 +121,9 @@ namespace GridKit
         gov.initialize();
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
+        gov.gather();
         gov.evaluateResidual();
 
         // Set variable values matching the answer key
@@ -130,7 +132,6 @@ namespace GridKit
 
         y[0] = 0.25; // xturb
         y[1] = 1.0;  // pv
-        y[2] = 0.25; // pmech
 
         // Set derivative values matching the answer key
         yp[0] = 0.25; // xturb_dot
@@ -138,9 +139,11 @@ namespace GridKit
 
         gov.y().setDataUpdated();
         gov.yp().setDataUpdated();
+        gov.gather();
         gov.evaluateResidual();
-        auto&       residual      = gov.getResidual();
-        const auto* residual_data = residual.getData();
+        success                   *= isEqual(pmech.read(), static_cast<ScalarT>(0.5), tol_);
+        auto&       residual       = gov.getResidual();
+        const auto* residual_data  = residual.getData();
 
         for (size_t i = 0; i < res_answer.size(); ++i)
         {
@@ -229,7 +232,9 @@ namespace GridKit
         gov.initialize();
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
+        gov.gather();
         gov.evaluateResidual();
 
         // Require results to be within machine precision
@@ -344,7 +349,9 @@ namespace GridKit
         gov.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
+        gov.gather();
         gov.evaluateResidual();
 
         gov.evaluateJacobian();
@@ -385,10 +392,12 @@ namespace GridKit
         gov.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
         bus.evaluateResidual();
+        gen.gather();
         gen.evaluateResidual();
+        gov.gather();
         gov.evaluateResidual();
 
-        gov.setExternalVariableIndices();
+        gov.setIndices();
         gov.evaluateJacobian();
         gov.constructCsr();
         auto* model_jacobian = gov.getCsrJacobian();

@@ -13,6 +13,8 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPtiData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -28,9 +30,12 @@ namespace GridKit
       SexsPti<scalar_type, index_type>::SexsPti(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
-        initModelParams(data);
+        size_   = static_cast<IdxT>(Utilities::enum_size<SexsPtiInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<SexsPtiExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<SexsPtiCouplingTerms>());
+
+        initializeParameters(data);
         initializeMonitor();
-        size_ = 3;
       }
 
       template <typename scalar_type, typename index_type>
@@ -48,35 +53,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::allocate()
       {
-        if (!allocated_)
+        this->allocateVectors();
+        w_.setToZero();
+
+        auto* y         = y_.getData();
+        auto* y_indices = y_indices_.getData();
+
+        if (auto port = ports_.out.template get<SexsPtiSignalOutputs::efd>())
         {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.resize(size);
-
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        // Default variable and residual index mapping to local index
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
+          port.link(&y[EFD], &y_indices[EFD]);
         }
 
-        const auto w_size = Utilities::enum_size<SexsPtiExternalVariables>();
-        ws_.resize(static_cast<IdxT>(w_size));
-        ws_.setToZero();
-        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
-
-        if (auto efd_port = ports_.out.template get<SexsPtiSignalOutputs::efd>())
-        {
-          efd_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
-        }
-
-        allocated_ = true;
         return 0;
       }
 
@@ -85,7 +72,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("SexsPti");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         if (Ta_ < 0.0)
         {
@@ -136,12 +123,13 @@ namespace GridKit
       int SexsPti<scalar_type, index_type>::initialize()
       {
         ScalarT efd0{0.0};
-        auto*   y  = y_.getData();
-        auto*   yp = yp_.getData();
+
+        auto* y  = y_.getData();
+        auto* yp = yp_.getData();
 
         if (ports_.out.template get<SexsPtiSignalOutputs::efd>())
         {
-          efd0 = y[1];
+          efd0 = y[EFD];
         }
 
         // Setpoint members provide the defaults for unattached signals.
@@ -170,16 +158,16 @@ namespace GridKit
           oel_on_ = ONE<RealT>;
         }
 
-        auto    bus   = bus_ports_.template get<ModelDataT::Buses::bus>();
-        ScalarT vreal = bus->Vr();
-        ScalarT vimag = bus->Vi();
-        ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
-        ScalarT vtr   = efd0 / K_;
-        ScalarT vref  = Ec + vtr - vs - uel_on_ * vuel - oel_on_ * voel;
+        const auto& bus   = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const auto& vreal = bus->Vr();
+        const auto& vimag = bus->Vi();
+        ScalarT     Ec    = std::sqrt(vreal * vreal + vimag * vimag);
+        ScalarT     vtr   = efd0 / K_;
+        ScalarT     vref  = Ec + vtr - vs - uel_on_ * vuel - oel_on_ * voel;
 
-        y[0] = vtr;
-        y[1] = efd0;
-        y[2] = vtr;
+        y[XLL] = vtr;
+        y[EFD] = efd0;
+        y[VTR] = vtr;
 
         for (IdxT i = 0; i < size_; ++i)
         {
@@ -211,9 +199,9 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::tagDifferentiable()
       {
-        tag_[0] = true;
-        tag_[1] = true;
-        tag_[2] = false;
+        tag_[XLL] = true;
+        tag_[EFD] = true;
+        tag_[VTR] = false;
 
         return 0;
       }
@@ -241,60 +229,65 @@ namespace GridKit
       __attribute__((always_inline)) inline int SexsPti<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        ScalarT xll     = y[0];
-        ScalarT efd     = y[1];
-        ScalarT vtr     = y[2];
-        ScalarT xll_dot = yp[0];
-        ScalarT efd_dot = yp[1];
+        ScalarT xll     = y[XLL];
+        ScalarT efd     = y[EFD];
+        ScalarT vtr     = y[VTR];
+        ScalarT xll_dot = yp[XLL];
+        ScalarT efd_dot = yp[EFD];
 
-        ScalarT Ec   = std::sqrt(ws[VR] * ws[VR] + ws[VI] * ws[VI]);
-        ScalarT vref = ws[VREF];
-        ScalarT vs   = ws[VS];
-        ScalarT vuel = ws[VUEL];
-        ScalarT voel = ws[VOEL];
+        const ScalarT vr   = w[VR];
+        const ScalarT vi   = w[VI];
+        ScalarT       Ec   = std::sqrt(vr * vr + vi * vi);
+        ScalarT       vref = w[VREF];
+        ScalarT       vs   = w[VS];
+        ScalarT       vuel = w[VUEL];
+        ScalarT       voel = w[VOEL];
 
         const ScalarT vll      = Math::leadlag(vtr, xll, Ta_, Tb_);
         const ScalarT efd_rate = (K_ * vll - efd) / Te_;
 
-        f[0] = -xll_dot + (vtr - xll) / Tb_;
-        f[1] = -efd_dot + Math::antiwindup(efd, efd_rate, Efdmin_, Efdmax_);
-        f[2] = -vtr - Ec + vref + vs + uel_on_ * vuel + oel_on_ * voel;
+        f[XLL] = -xll_dot + (vtr - xll) / Tb_;
+        f[EFD] = -efd_dot + Math::antiwindup(efd, efd_rate, Efdmin_, Efdmax_);
+        f[VTR] = -vtr - Ec + vref + vs + uel_on_ * vuel + oel_on_ * voel;
 
         return 0;
       }
 
       /**
-       * @brief Set the system variable indices of external inputs
+       * @brief Map external variables and coupling terms to system indices
        *
        */
       template <typename scalar_type, typename index_type>
-      int SexsPti<scalar_type, index_type>::setExternalVariableIndices()
+      int SexsPti<scalar_type, index_type>::setIndices()
       {
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
-        const auto [vr, vi] = bus->getVoltageIndices();
-        ws_indices_[VR]     = vr;
-        ws_indices_[VI]     = vi;
+        w_indices_.setToConst(INVALID_INDEX<IdxT>);
+
+        auto* w_indices = w_indices_.getData();
+
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VR]);
 
         if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
         {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
+          w_indices[VREF] = vref_port.signalVariableIndex();
         }
         if (auto vs_port = ports_.in.template get<SexsPtiSignalInputs::vs>())
         {
-          ws_indices_[VS] = vs_port.signalVariableIndex();
+          w_indices[VS] = vs_port.signalVariableIndex();
         }
         if (auto vuel_port = ports_.in.template get<SexsPtiSignalInputs::vuel>())
         {
-          ws_indices_[VUEL] = vuel_port.signalVariableIndex();
+          w_indices[VUEL] = vuel_port.signalVariableIndex();
         }
         if (auto voel_port = ports_.in.template get<SexsPtiSignalInputs::voel>())
         {
-          ws_indices_[VOEL] = voel_port.signalVariableIndex();
+          w_indices[VOEL] = voel_port.signalVariableIndex();
         }
+
+        w_indices_.setDataUpdated();
 
         return 0;
       }
@@ -302,44 +295,51 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void SexsPti<scalar_type, index_type>::gather()
       {
-        auto* ws = ws_.getData();
+        auto* w = w_.getData();
 
         // Attached signals are read live; unattached ones keep the latched value.
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
+        w[VREF] = vref_set_;
+        w[VS]   = vs_set_;
+        w[VUEL] = vuel_set_;
+        w[VOEL] = voel_set_;
 
         if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
         {
-          ws[VREF] = vref_port.readSignal();
+          w[VREF] = vref_port.readSignal();
         }
         if (auto vs_port = ports_.in.template get<SexsPtiSignalInputs::vs>())
         {
-          ws[VS] = vs_port.readSignal();
+          w[VS] = vs_port.readSignal();
         }
         if (auto vuel_port = ports_.in.template get<SexsPtiSignalInputs::vuel>())
         {
-          ws[VUEL] = vuel_port.readSignal();
+          w[VUEL] = vuel_port.readSignal();
         }
         if (auto voel_port = ports_.in.template get<SexsPtiSignalInputs::voel>())
         {
-          ws[VOEL] = voel_port.readSignal();
+          w[VOEL] = voel_port.readSignal();
         }
 
-        auto bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
 
-        ws[VR] = bus->Vr();
-        ws[VI] = bus->Vi();
+        w[VR] = bus->Vr();
+        w[VI] = bus->Vi();
 
-        ws_.setDataUpdated();
+        w_.setDataUpdated();
       }
 
       template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::evaluateResidual()
       {
-        gather();
-        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
+        const auto* y  = y_.getData();
+        const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
+        auto*       f  = f_.getData();
+
+        if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
+        {
+          return status;
+        }
 
         f_.setDataUpdated();
 
@@ -347,7 +347,7 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
-      void SexsPti<scalar_type, index_type>::initModelParams(const ModelDataT& data)
+      void SexsPti<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
         using Params = typename ModelDataT::Parameters;
 
@@ -371,8 +371,14 @@ namespace GridKit
       void SexsPti<scalar_type, index_type>::initializeMonitor()
       {
         using Variable = typename ModelDataT::MonitorableVariables;
-        monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[1]; });
+
+        monitor_->set(
+            Variable::efd,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[EFD];
+            });
       }
 
     } // namespace Exciter

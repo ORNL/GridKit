@@ -81,11 +81,12 @@ namespace GridKit
         bus.initialize();
         load.initialize();
 
-        bus.evaluateResidual();
-        load.evaluateResidual();
+        load.gather();
+        success *= load.evaluateResidual() == 0;
 
-        success *= isEqual(bus.Ir(), Ir);
-        success *= isEqual(bus.Ii(), Ii);
+        const auto* h  = load.getCouplingResidual().getData();
+        success       *= isEqual(h[0], Ir);
+        success       *= isEqual(h[1], Ii);
 
         return success.report(__func__);
       }
@@ -116,9 +117,9 @@ namespace GridKit
         bus.initialize();
         load.initialize();
 
-        bus.evaluateResidual();
-        load.evaluateResidual(); //< Tracks dependencies
-        load.evaluateJacobian(); //< Converts dependencies to CSR
+        load.gather();
+        success *= load.evaluateResidual() == 0; //< Tracks dependencies
+        load.evaluateJacobian();                 //< Converts dependencies to CSR
         auto* model_jacobian = load.getCsrJacobian();
         auto& output_stream  = Log::misc();
         output_stream << "Sparse Csr Matrix: Load DependencyTracking Jacobian\n";
@@ -196,13 +197,13 @@ namespace GridKit
           bus.setVariableIndex(i, i + load.size()); // Reset bus variable indices
           bus.setResidualIndex(i, i + load.size()); // Reset bus residual indices
         }
-        success *= load.setExternalVariableIndices() == 0;
 
+        load.setIndices();
         bus.initialize();
         load.initialize();
 
-        bus.evaluateResidual();
-        load.evaluateResidual();
+        load.gather();
+        success *= load.evaluateResidual() == 0;
 
         bus.evaluateJacobian();
         load.evaluateJacobian();

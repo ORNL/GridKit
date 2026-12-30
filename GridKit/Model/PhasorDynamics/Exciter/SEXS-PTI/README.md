@@ -125,11 +125,11 @@ None.
 
 Symbol             | Units  | JSON   | Description                      | Default
 -------------------|--------|--------|----------------------------------|--------
-$E_{\mathrm{fd}}$  | [p.u.] | `efd`  | Field voltage (machine base)     |
+$V_{\mathrm{ref}}$ | [p.u.] | `vref` | Voltage reference                |
 $V_S$              | [p.u.] | `vs`   | Stabilizer voltage               | 0.0
 $V_{\mathrm{uel}}$ | [p.u.] | `vuel` | Under-excitation limiter voltage | 0.0
 $V_{\mathrm{oel}}$ | [p.u.] | `voel` | Over-excitation limiter voltage  | 0.0
-$V_{\mathrm{ref}}$ | [p.u.] | `vref` | Voltage reference                |
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`  | Field voltage (machine base)     |
 
 ### Internal Initialization
 

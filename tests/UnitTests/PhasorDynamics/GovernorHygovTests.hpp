@@ -571,7 +571,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// A fixed numerical answer key for all 12 HYGOV residual rows. The
+      /// A fixed numerical answer key for all HYGOV residuals and the output. The
       /// expected values are literals, not a second implementation of HYGOV.
       TestOutcome residualEquations()
       {
@@ -596,11 +596,11 @@ namespace GridKit
             {Internal::RC, 0.029996890386450745},
             {Internal::PGV, -0.04600000003160343},
             {Internal::H, -0.033299999999999885},
-            {Internal::PMECH, -0.012679999999999934},
         }};
 
         success *= (static_cast<size_t>(fixture.hygov.getResidual().getSize()) == expected.size());
         success *= residualsMatch(fixture.hygov, expected, "answer key");
+        success *= scalarMatches(fixture.pmech(), 0.32366, "mechanical power");
 
         return success.report(__func__);
       }
@@ -739,22 +739,22 @@ namespace GridKit
 
         // A head away from the dam head drives the flow and head rows, and
         // turbine damping scales with speed deviation and gate.
-        const std::array<ResidualCase, 2> turbine_cases{{
+        const std::array<ResidualCase, 1> turbine_cases{{
             {"water column",
              {},
              {{Internal::Q, 0.61}, {Internal::H, 0.9}, {Internal::PGV, 0.55}},
              {{Internal::Q, 0.05}},
              {{Internal::Q, 0.18076923076923068}, {Internal::H, -0.09984999999999994}}},
-            {"turbine damping",
-             {{External::speed, 0.05}},
-             {{Internal::G, 0.6},
-              {Internal::Q, 0.7},
-              {Internal::H, 1.1},
-              {Internal::PMECH, 0.5}},
-             {},
-             {{Internal::PMECH, -0.2677999999999999}}},
         }};
         success *= runResidualCases(data, 0.4, turbine_cases);
+
+        Fixture<ScalarT> turbine(data);
+        turbine.attachAllInputs();
+        success                        *= turbine.initialize(0.4);
+        turbine.input(External::speed)  = 0.05;
+        setState(turbine.hygov, {{Internal::G, 0.6}, {Internal::Q, 0.7}, {Internal::H, 1.1}});
+        success *= turbine.evaluate() == 0;
+        success *= scalarMatches(turbine.pmech(), 0.3661, "turbine damping");
 
         Fixture<ScalarT> curve_fixture(data);
         curve_fixture.attachAllInputs();
@@ -850,7 +850,7 @@ namespace GridKit
 
       /// Failure-report names for the internal rows, ordered as `Internal`.
       static constexpr std::array<const char*, Utilities::enum_size<Internal>()> kRowNames{
-          {"XN", "XF", "C", "G", "Q", "OMEGADB", "EF", "FC", "RC", "PGV", "H", "PMECH"}};
+          {"XN", "XF", "C", "G", "Q", "OMEGADB", "EF", "FC", "RC", "PGV", "H"}};
 
       struct ResidualCase
       {
@@ -874,7 +874,7 @@ namespace GridKit
       /// Owns the HYGOV model, the assigned mechanical-power node, and the
       /// attached input nodes. Signal storage is declared before the model so
       /// every referenced node outlives HYGOV. Copying would invalidate the
-      /// model and signal-connector pointers.
+      /// model and signal-node pointers.
       template <typename T>
       class Fixture
       {
@@ -956,6 +956,7 @@ namespace GridKit
 
         int evaluate()
         {
+          hygov.gather();
           return hygov.evaluateResidual();
         }
 
@@ -1115,8 +1116,7 @@ namespace GridKit
                   {Internal::FC, 0.12},
                   {Internal::RC, 0.09},
                   {Internal::PGV, 0.55},
-                  {Internal::H, 1.12},
-                  {Internal::PMECH, 0.33}});
+                  {Internal::H, 1.12}});
         setDerivative(hygov,
                       {{Internal::XN, 0.01},
                        {Internal::XF, -0.02},
@@ -1551,7 +1551,7 @@ namespace GridKit
         setState(fixture.hygov, {{Internal::G, gate}});
         fixture.hygov.updateTime(0.0, 1.0);
         success *= (fixture.evaluate() == 0);
-        success *= (fixture.hygov.setExternalVariableIndices() == 0);
+        success *= (fixture.hygov.setIndices() == 0);
         success *= (fixture.hygov.evaluateJacobian() == 0);
         success *= (fixture.hygov.constructCsr() == 0);
 

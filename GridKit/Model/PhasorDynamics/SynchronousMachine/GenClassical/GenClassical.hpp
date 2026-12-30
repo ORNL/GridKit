@@ -25,8 +25,6 @@ namespace GridKit
       DELTA, ///< \f$\delta\f$ rotor angle
       OMEGA, ///< \f$\omega\f$ speed deviation
       TE,    ///< \f$T_e\f$ electrical torque
-      IR,    ///< \f$I_r\f$ network real current
-      II,    ///< \f$I_i\f$ network imaginary current
     };
 
     /// External variables of a `GenClassical`
@@ -38,43 +36,57 @@ namespace GridKit
       EFD, ///< \f$E_{fd}\f$ field voltage
     };
 
+    enum class GenClassicalCouplingTerms : size_t
+    {
+      IR,
+      II,
+    };
+
     template <typename scalar_type, typename index_type>
     class GenClassical : public Component<scalar_type, index_type>
     {
       using Component<scalar_type, index_type>::gridkit_component_id_;
-      using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::size_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
+      using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::time_;
+      using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
-      using Component<scalar_type, index_type>::ws_;
-      using Component<scalar_type, index_type>::ws_indices_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::y_indices_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::f_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
       using Component<scalar_type, index_type>::freq_system_base_;
-      using Component<scalar_type, index_type>::variable_indices_;
-      using Component<scalar_type, index_type>::residual_indices_;
-      using Component<scalar_type, index_type>::allocated_;
 
     private:
       using ScalarT      = scalar_type;
       using IdxT         = index_type;
       using RealT        = typename Component<ScalarT, IdxT>::RealT;
-      using BusT         = BusBase<ScalarT, IdxT>;
       using ModelDataT   = GenClassicalData<RealT, IdxT>;
       using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
       using MonitorT     = Model::VariableMonitor<GenClassical, GenClassicalData>;
+
+      static constexpr auto DELTA = static_cast<size_t>(GenClassicalInternalVariables::DELTA);
+      static constexpr auto OMEGA = static_cast<size_t>(GenClassicalInternalVariables::OMEGA);
+      static constexpr auto TE    = static_cast<size_t>(GenClassicalInternalVariables::TE);
 
       static constexpr auto VR  = static_cast<size_t>(GenClassicalExternalVariables::VR);
       static constexpr auto VI  = static_cast<size_t>(GenClassicalExternalVariables::VI);
       static constexpr auto PM  = static_cast<size_t>(GenClassicalExternalVariables::PM);
       static constexpr auto EFD = static_cast<size_t>(GenClassicalExternalVariables::EFD);
+
+      static constexpr auto IR = static_cast<size_t>(GenClassicalCouplingTerms::IR);
+      static constexpr auto II = static_cast<size_t>(GenClassicalCouplingTerms::II);
 
     public:
       explicit GenClassical(const ModelDataT& data);
@@ -91,18 +103,17 @@ namespace GridKit
 
       ~GenClassical();
 
-      int setGridKitComponentID(IdxT) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-
+      int  setGridKitComponentID(IdxT) override final;
+      int  allocate() override final;
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setAbsoluteTolerance(RealT rel_tol) override final;
       void gather() override final;
-
-      int evaluateResidual() override final;
+      int  evaluateResidual() override final;
+      void scatter() override final;
 
       Model::ConfigurationChecks verify() const override final;
-      int                        setExternalVariableIndices() override final;
+      int                        setIndices() override final;
 
       // Still to be implemented
       int evaluateJacobian() override final;
@@ -120,30 +131,10 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParams();
 
-      ScalarT& Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      ScalarT& Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      ScalarT& Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      ScalarT& Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
-      }
-
     public:
       __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual(
+      __attribute__((always_inline)) inline int evaluateCouplingResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:

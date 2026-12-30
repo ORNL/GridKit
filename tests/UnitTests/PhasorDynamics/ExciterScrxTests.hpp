@@ -109,15 +109,16 @@ namespace GridKit
         Fixture<ScalarT> bus_fed(makeData());
         success *= (bus_fed.initialize(2.5) == 0);
         success *= (bus_fed.scrx.tagDifferentiable() == 0);
+        bus_fed.scrx.gather();
         success *= (bus_fed.scrx.evaluateResidual() == 0);
         success *= rowsMatch(bus_fed.scrx.y(),
                              {{Internal::XLL, 0.25},
                               {Internal::EFDP, 2.0},
                               {Internal::EV, 0.25},
                               {Internal::VLL, 0.25},
-                              {Internal::MSRC, 1.25},
-                              {Internal::EFD, 2.5}},
+                              {Internal::MSRC, 1.25}},
                              "bus-fed state");
+        success *= isEqual(bus_fed.scrx.getCouplingResidual().getData()[0], 2.5, kTol);
         success *= atRest(bus_fed.scrx, "bus-fed");
         success *= monitorsMatch(bus_fed.scrx, {2.5, 2.0, 0.25, 1.25});
 
@@ -140,6 +141,7 @@ namespace GridKit
         solid_fed.input(External::voel) = -0.5;
 
         success *= (solid_fed.initialize(2.0) == 0);
+        solid_fed.scrx.gather();
         success *= (solid_fed.scrx.evaluateResidual() == 0);
         success *= rowsMatch(solid_fed.scrx.y(),
                              {{Internal::EFDP, 2.0}, {Internal::MSRC, 1.0}},
@@ -185,15 +187,16 @@ namespace GridKit
 
         success *= (fixture.initialize(2.0) == 0);
         setOffEquilibrium(fixture);
+        fixture.scrx.gather();
         success *= (fixture.scrx.evaluateResidual() == 0);
         success *= rowsMatch(fixture.scrx.getResidual(),
                              {{Internal::XLL, -0.25},
                               {Internal::EFDP, 0.875},
                               {Internal::EV, -0.125},
                               {Internal::VLL, 0.5},
-                              {Internal::MSRC, 0.75},
-                              {Internal::EFD, -0.5}},
+                              {Internal::MSRC, 0.75}},
                              "off-equilibrium residual");
+        success *= isEqual(fixture.scrx.getCouplingResidual().getData()[0], 0.5, kTol);
 
         return success.report(__func__);
       }
@@ -223,6 +226,7 @@ namespace GridKit
         for (const auto& limit_case : limit_cases)
         {
           setRows(fixture.scrx.y(), {{Internal::EFDP, limit_case.efdp}, {Internal::VLL, limit_case.vll}});
+          fixture.scrx.gather();
           success *= (fixture.scrx.evaluateResidual() == 0);
           success *= rowsMatch(fixture.scrx.getResidual(), {{Internal::EFDP, limit_case.rate}}, limit_case.label);
         }
@@ -246,6 +250,7 @@ namespace GridKit
           Fixture<ScalarT> fixture(data);
           success *= (fixture.initialize(efd) == 0);
           success *= (fixture.scrx.tagDifferentiable() == 0);
+          fixture.scrx.gather();
           success *= (fixture.scrx.evaluateResidual() == 0);
           success *= atRest(fixture.scrx, "zero time constants");
           for (const bool differential : fixture.scrx.tag())
@@ -259,6 +264,7 @@ namespace GridKit
         for (const auto& [vll, output] : {std::pair{-1.0, -4.0}, std::pair{0.25, 2.0}, std::pair{1.0, 4.0}})
         {
           setRows(fixture.scrx.y(), {{Internal::EFDP, 0.0}, {Internal::VLL, vll}});
+          fixture.scrx.gather();
           success *= (fixture.scrx.evaluateResidual() == 0);
           success *= rowsMatch(fixture.scrx.getResidual(), {{Internal::EFDP, output}}, "limited gain");
         }
@@ -316,7 +322,7 @@ namespace GridKit
 
         std::array<T, INPUTS>                                 input_values_{};
         std::array<IdxT, INPUTS>                              input_indices_{};
-        std::array<Signals::SignalConnector<T, IdxT>, INPUTS> input_connectors_{};
+        std::array<Signals::SignalConnector<T, IdxT>, INPUTS> input_nodes_{};
         Signals::SignalConnector<T, IdxT>                     efd_node_;
 
       public:
@@ -341,8 +347,8 @@ namespace GridKit
           {
             const auto i      = static_cast<size_t>(port);
             input_indices_[i] = scrx.size() + bus.size() + static_cast<IdxT>(i);
-            input_connectors_[i].link(&input_values_[i], &input_indices_[i]);
-            scrx.getPorts().in[port].connect(&input_connectors_[i]);
+            input_nodes_[i].link(&input_values_[i], &input_indices_[i]);
+            scrx.getPorts().in[port].connect(&input_nodes_[i]);
           }
         }
 
@@ -411,8 +417,7 @@ namespace GridKit
                  {Internal::EFDP, 1.0},
                  {Internal::EV, 0.75},
                  {Internal::VLL, 0.25},
-                 {Internal::MSRC, 0.5},
-                 {Internal::EFD, 1.0}});
+                 {Internal::MSRC, 0.5}});
         setRows(fixture.scrx.yp(), {{Internal::XLL, 1.0}, {Internal::EFDP, 0.25}});
       }
 
@@ -511,6 +516,7 @@ namespace GridKit
           }
         }
 
+        fixture.scrx.gather();
         success *= (fixture.scrx.evaluateResidual() == 0);
         success *= (fixture.scrx.evaluateJacobian() == 0);
         return MapFromCsr(fixture.scrx.getCsrJacobian());
@@ -527,7 +533,8 @@ namespace GridKit
         {
           fixture.bus.setVariableIndex(i, fixture.scrx.size() + i);
         }
-        success *= (fixture.scrx.setExternalVariableIndices() == 0);
+        success *= (fixture.scrx.setIndices() == 0);
+        fixture.scrx.gather();
         success *= (fixture.scrx.evaluateResidual() == 0);
         success *= (fixture.scrx.evaluateJacobian() == 0);
         success *= (fixture.scrx.constructCsr() == 0);

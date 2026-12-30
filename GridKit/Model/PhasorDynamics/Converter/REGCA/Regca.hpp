@@ -13,7 +13,6 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
-#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -25,6 +24,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class BusBase;
 
+    template <typename scalar_type, typename index_type>
+    class SignalConnector;
   } // namespace PhasorDynamics
 } // namespace GridKit
 
@@ -58,6 +59,12 @@ namespace GridKit
         VI,    ///< Imaginary bus voltage
       };
 
+      enum class RegcaCouplingTerms : size_t
+      {
+        IR,
+        II,
+      };
+
       /**
        * @brief First-generation WECC renewable generator/converter model (REGCA).
        *
@@ -68,41 +75,54 @@ namespace GridKit
       class Regca : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::h_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::J_rows_buffer_;
+        using Component<scalar_type, index_type>::J_cols_buffer_;
+        using Component<scalar_type, index_type>::J_vals_buffer_;
 
       private:
         using ScalarT             = scalar_type;
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
-        using BusT                = BusBase<ScalarT, IdxT>;
         using SignalT             = Signals::SignalConnector<ScalarT, IdxT>;
         using ModelDataT          = RegcaData<RealT, IdxT>;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Regca, RegcaData>;
-        using InternalVariablesT  = RegcaInternalVariables;
-        using ExternalVariablesT  = RegcaExternalVariables;
+
+        static constexpr auto VM      = static_cast<size_t>(RegcaInternalVariables::VM);
+        static constexpr auto IQ      = static_cast<size_t>(RegcaInternalVariables::IQ);
+        static constexpr auto IP      = static_cast<size_t>(RegcaInternalVariables::IP);
+        static constexpr auto VT      = static_cast<size_t>(RegcaInternalVariables::VT);
+        static constexpr auto Y_IR    = static_cast<size_t>(RegcaInternalVariables::IR);
+        static constexpr auto Y_II    = static_cast<size_t>(RegcaInternalVariables::II);
+        static constexpr auto IQEXTRA = static_cast<size_t>(RegcaInternalVariables::IQEXTRA);
+        static constexpr auto IL      = static_cast<size_t>(RegcaInternalVariables::IL);
+        static constexpr auto PBR     = static_cast<size_t>(RegcaInternalVariables::PBR);
+        static constexpr auto QBR     = static_cast<size_t>(RegcaInternalVariables::QBR);
 
         static constexpr auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
         static constexpr auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
         static constexpr auto VR    = static_cast<size_t>(RegcaExternalVariables::VR);
         static constexpr auto VI    = static_cast<size_t>(RegcaExternalVariables::VI);
+
+        static constexpr auto H_IR = static_cast<size_t>(RegcaCouplingTerms::IR);
+        static constexpr auto H_II = static_cast<size_t>(RegcaCouplingTerms::II);
 
       public:
         explicit Regca(const ModelDataT& data);
@@ -119,19 +139,18 @@ namespace GridKit
 
         ~Regca();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
         void gather() override final;
-
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  evaluateResidual() override final;
+        void scatter() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setExternalVariableIndices() override final;
+        int                        setIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -141,10 +160,10 @@ namespace GridKit
         const Model::VariableMonitorBase* getMonitor() const override;
 
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT* y, const ScalarT* yp, const ScalarT* ws, ScalarT* f);
+            const ScalarT* y, const ScalarT* yp, const ScalarT* w, ScalarT* f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
-            const ScalarT* y, const ScalarT* yp, const ScalarT* ws, ScalarT* h);
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
+            const ScalarT* y, const ScalarT* yp, const ScalarT* w, ScalarT* h);
 
       private:
         void initializeParameters(const ModelDataT& data);
@@ -210,11 +229,6 @@ namespace GridKit
                  + (below + (ONE<RealT> - below) * Math::sigmoid(-gap_rate))
                        * gap_rate;
         }
-
-        ScalarT& Vr();
-        ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
 
         static RealT iramp(RealT value);
 

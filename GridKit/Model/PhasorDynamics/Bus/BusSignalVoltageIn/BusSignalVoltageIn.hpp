@@ -46,8 +46,8 @@ namespace GridKit
       using BusBase<scalar_type, index_type>::bus_id_;
       using BusBase<scalar_type, index_type>::size_;
       using BusBase<scalar_type, index_type>::nnz_;
-      using BusBase<scalar_type, index_type>::variable_indices_;
-      using BusBase<scalar_type, index_type>::residual_indices_;
+      using BusBase<scalar_type, index_type>::y_indices_;
+      using BusBase<scalar_type, index_type>::f_indices_;
       using BusBase<scalar_type, index_type>::coo_jac_;
       using BusBase<scalar_type, index_type>::monitor_;
       using BusBase<scalar_type, index_type>::allocated_;
@@ -123,6 +123,11 @@ namespace GridKit
                 voltageInlet<BusSignalInputs::vi>("vi").signalVariableIndex()};
       }
 
+      std::array<IdxT, 2> getCurrentIndices() const override final
+      {
+        return {ir_index_, ii_index_};
+      }
+
       virtual ScalarT& Ir() override final
       {
         return Ir_;
@@ -171,7 +176,13 @@ namespace GridKit
       ScalarT Ir_{0.0};
       ScalarT Ii_{0.0};
 
-      /// Current sums are not system variables; the output signals carry no valid index.
+      void setIndices(IdxT& next) override final
+      {
+        ir_index_ = ports_.out.template get<BusSignalOutputs::ir>() ? next++ : INVALID_INDEX<IdxT>;
+        ii_index_ = ports_.out.template get<BusSignalOutputs::ii>() ? next++ : INVALID_INDEX<IdxT>;
+      }
+
+      /// A standalone bus has no system-assigned current indices.
       IdxT ir_index_{INVALID_INDEX<IdxT>};
       IdxT ii_index_{INVALID_INDEX<IdxT>};
 

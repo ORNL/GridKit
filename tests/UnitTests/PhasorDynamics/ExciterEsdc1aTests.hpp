@@ -524,11 +524,11 @@ namespace GridKit
             {Internal::VHV, 0.3},
             {Internal::SE, 0.16},
             {Internal::VFE, 0.14},
-            {Internal::EFD, 1.32},
         }};
 
         success *= (static_cast<size_t>(fixture.esdc1a.getResidual().getSize()) == expected.size());
         success *= residualsMatch(fixture.esdc1a, expected);
+        success *= scalarMatches(fixture.efd(), 2.52, "field voltage");
 
         return success.report(__func__);
       }
@@ -825,8 +825,8 @@ namespace GridKit
         // The speed multiplier scales the published field voltage only when
         // enabled.
         for (const auto& [enabled, expected] : std::array<std::pair<bool, RealT>, 2>{{
-                 {false, 0.0},
-                 {true, 0.06},
+                 {false, 1.2},
+                 {true, 1.26},
              }})
         {
           auto data                       = makeData();
@@ -835,12 +835,9 @@ namespace GridKit
           speed.attachAllInputs();
           success                      *= speed.initialize(1.2);
           speed.input(External::speed)  = 0.05;
-          setState(speed.esdc1a, {{Internal::EFDP, 1.2}, {Internal::EFD, 1.2}});
+          setState(speed.esdc1a, {{Internal::EFDP, 1.2}});
           success *= (speed.evaluate() == 0);
-          success *= residualsMatch(speed.esdc1a,
-                                    {{Internal::EFD, expected}},
-                                    enabled ? "speed multiplier enabled"
-                                            : "speed multiplier disabled");
+          success *= scalarMatches(speed.efd(), expected, enabled ? "speed multiplier enabled" : "speed multiplier disabled");
         }
 
         return success.report(__func__);
@@ -891,7 +888,7 @@ namespace GridKit
       /// Owns the terminal bus, ESDC1A, the assigned field-voltage node, and
       /// the attached input nodes. Signal storage is declared before the
       /// model so every referenced node outlives ESDC1A. Copying would
-      /// invalidate the model and signal-connector pointers.
+      /// invalidate the model and signal-node pointers.
       template <typename T>
       class Fixture
       {
@@ -979,6 +976,7 @@ namespace GridKit
 
         int evaluate()
         {
+          esdc1a.gather();
           return esdc1a.evaluateResidual();
         }
 
@@ -1124,8 +1122,7 @@ namespace GridKit
                   {Internal::VLL, 0.33},
                   {Internal::VHV, 0.03},
                   {Internal::SE, 0.08},
-                  {Internal::VFE, 0.42},
-                  {Internal::EFD, 1.2}});
+                  {Internal::VFE, 0.42}});
         setDerivative(esdc1a,
                       {{Internal::EFDP, 0.01},
                        {Internal::VC, -0.02},
@@ -1520,7 +1517,7 @@ namespace GridKit
         setAnswerKeyState(fixture.esdc1a);
         fixture.esdc1a.updateTime(0.0, 1.0);
         success *= (fixture.evaluate() == 0);
-        success *= (fixture.esdc1a.setExternalVariableIndices() == 0);
+        success *= (fixture.esdc1a.setIndices() == 0);
         success *= (fixture.esdc1a.evaluateJacobian() == 0);
         success *= (fixture.esdc1a.constructCsr() == 0);
 

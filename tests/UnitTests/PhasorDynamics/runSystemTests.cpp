@@ -10,12 +10,19 @@ int main()
 
   result += test.constructor();
   result += test.composer();
+  result += test.signalBusAssembly();
+  result += test.cyclicSignals();
+  result += test.sharedBusAssembly();
+  result += test.componentEvaluation();
+  result += test.subsystemCouplings();
   result += test.reallocateAfterTopologyChange();
+  result += test.inputStorage();
   result += test.modelVectorsAliasSystemStorage();
 #ifdef GRIDKIT_ENABLE_ENZYME
+  result += test.sparsePatternErrors();
   result += test.jacobian();
-  result += test.signalVoltageJacobian();
   result += test.isolatedBusJacobian();
+  result += test.signalVoltageJacobian();
 #endif
 
   result += test.allocationError();

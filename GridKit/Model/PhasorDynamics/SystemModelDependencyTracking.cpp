@@ -27,18 +27,18 @@ namespace GridKit
     {
       // The top-level system builds the Jacobian from its whole residual.
       // @todo Subsystem Jacobian from the subsystem's own residual.
-      if (is_subsystem_)
+      if (parent_ != nullptr)
       {
         Log::error() << "Subsystem Jacobians are only available with Enzyme\n";
         return -1;
       }
 
-      this->constructCsr();
-
-      // Log::misc() << "System DependencyTracking Jacobian\n";
-      // csr_jac_->print(Log::misc());
-
-      return 0;
+      const int status = evaluateResidual();
+      if (status != 0)
+      {
+        return status;
+      }
+      return this->constructCsr();
     }
 
     // Available template instantiations

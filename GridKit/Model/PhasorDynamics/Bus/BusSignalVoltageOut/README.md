@@ -3,8 +3,8 @@
 `BusSignalVoltageOut` is a bus with signal ports. It owns the same voltage variables
 and current-balance residuals as `Bus`, publishes the voltage components on
 output signals, and adds current injections received on input signals to its
-residuals. Devices attached directly to the bus still add their currents after
-the bus residual is evaluated.
+residuals. The balance includes both the received currents and the currents
+injected directly by attached devices.
 
 ## Notes
 

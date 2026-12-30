@@ -12,7 +12,6 @@
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
-#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -23,6 +22,9 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     class BusBase;
+
+    template <typename scalar_type, typename index_type>
+    class SignalConnector;
 
     namespace Controller
     {
@@ -45,12 +47,10 @@ namespace GridKit
         ERQDB,  ///< \f$e_\mathrm{RQ}^\mathrm{db}\f$ Algebraic deadbanded reactive-loop error [p.u.]
         ERQLIM, ///< \f$e_\mathrm{RQ}^\mathrm{lim}\f$ Algebraic limited reactive-loop error [p.u.]
         QPI,    ///< \f$Q^\mathrm{PI}\f$ Algebraic reactive-power PI output on component base [p.u.]
-        QEXT,   ///< \f$Q^\mathrm{ext}\f$ Algebraic reactive-power command on system base [p.u.]
         EF,     ///< \f$e_f\f$ Algebraic frequency error after deadband [p.u.]
         EP,     ///< \f$e_P\f$ Algebraic active-power control error on component base [p.u.]
         EPLIM,  ///< \f$e_P^\mathrm{lim}\f$ Algebraic limited active-power control error on component base [p.u.]
         PPI,    ///< \f$P^\mathrm{PI}\f$ Algebraic active-power PI output on component base [p.u.]
-        PEXT,   ///< \f$P^\mathrm{ext}\f$ Algebraic active-power command on system base [p.u.]
       };
 
       /// External variables of `Repca`.
@@ -69,6 +69,12 @@ namespace GridKit
         VI,      ///< Imaginary bus voltage
       };
 
+      enum class RepcaCouplingTerms : size_t
+      {
+        QEXT, ///< \f$Q^\mathrm{ext}\f$ Algebraic reactive-power command on system base [p.u.]
+        PEXT, ///< \f$P^\mathrm{ext}\f$ Algebraic active-power command on system base [p.u.]
+      };
+
       /**
        * @class Repca
        * @brief WECC renewable plant controller with reactive-power and
@@ -80,38 +86,60 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Repca : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::va_system_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::J_rows_buffer_;
+        using Component<scalar_type, index_type>::J_cols_buffer_;
+        using Component<scalar_type, index_type>::J_vals_buffer_;
+        using Component<scalar_type, index_type>::allocated_;
+        using Component<scalar_type, index_type>::va_component_base_;
+        using Component<scalar_type, index_type>::va_system_base_;
 
       private:
         using ScalarT             = scalar_type;
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
-        using BusT                = BusBase<ScalarT, IdxT>;
         using SignalT             = Signals::SignalConnector<ScalarT, IdxT>;
         using ModelDataT          = RepcaData<RealT, IdxT>;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Repca, RepcaData>;
-        using InternalVariablesT  = RepcaInternalVariables;
-        using ExternalVariablesT  = RepcaExternalVariables;
+
+        static constexpr auto VMEAS  = static_cast<size_t>(RepcaInternalVariables::VMEAS);
+        static constexpr auto QMEAS  = static_cast<size_t>(RepcaInternalVariables::QMEAS);
+        static constexpr auto XQPI   = static_cast<size_t>(RepcaInternalVariables::XQPI);
+        static constexpr auto XQLAG  = static_cast<size_t>(RepcaInternalVariables::XQLAG);
+        static constexpr auto PMEAS  = static_cast<size_t>(RepcaInternalVariables::PMEAS);
+        static constexpr auto XPPI   = static_cast<size_t>(RepcaInternalVariables::XPPI);
+        static constexpr auto Y_PREF = static_cast<size_t>(RepcaInternalVariables::PREF);
+        static constexpr auto V      = static_cast<size_t>(RepcaInternalVariables::V);
+        static constexpr auto VLDC   = static_cast<size_t>(RepcaInternalVariables::VLDC);
+        static constexpr auto VDROOP = static_cast<size_t>(RepcaInternalVariables::VDROOP);
+        static constexpr auto VCTRL  = static_cast<size_t>(RepcaInternalVariables::VCTRL);
+        static constexpr auto SFRZ   = static_cast<size_t>(RepcaInternalVariables::SFRZ);
+        static constexpr auto ERQ    = static_cast<size_t>(RepcaInternalVariables::ERQ);
+        static constexpr auto ERQDB  = static_cast<size_t>(RepcaInternalVariables::ERQDB);
+        static constexpr auto ERQLIM = static_cast<size_t>(RepcaInternalVariables::ERQLIM);
+        static constexpr auto QPI    = static_cast<size_t>(RepcaInternalVariables::QPI);
+        static constexpr auto EF     = static_cast<size_t>(RepcaInternalVariables::EF);
+        static constexpr auto EP     = static_cast<size_t>(RepcaInternalVariables::EP);
+        static constexpr auto EPLIM  = static_cast<size_t>(RepcaInternalVariables::EPLIM);
+        static constexpr auto PPI    = static_cast<size_t>(RepcaInternalVariables::PPI);
 
         static constexpr auto IR      = static_cast<size_t>(RepcaExternalVariables::IR);
         static constexpr auto II      = static_cast<size_t>(RepcaExternalVariables::II);
@@ -124,6 +152,9 @@ namespace GridKit
         static constexpr auto FREQREF = static_cast<size_t>(RepcaExternalVariables::FREQREF);
         static constexpr auto VR      = static_cast<size_t>(RepcaExternalVariables::VR);
         static constexpr auto VI      = static_cast<size_t>(RepcaExternalVariables::VI);
+
+        static constexpr auto QEXT = static_cast<size_t>(RepcaCouplingTerms::QEXT);
+        static constexpr auto PEXT = static_cast<size_t>(RepcaCouplingTerms::PEXT);
 
       public:
         static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);
@@ -142,19 +173,17 @@ namespace GridKit
 
         ~Repca();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
         void gather() override final;
-
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setExternalVariableIndices() override final;
+        int                        setIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -166,7 +195,13 @@ namespace GridKit
         [[gnu::always_inline]] inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* ws,
+            const ScalarT* w,
+            ScalarT*       f);
+
+        [[gnu::always_inline]] inline int evaluateCouplingResidual(
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -182,9 +217,6 @@ namespace GridKit
         bool invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
 
         static RealT logOneMinusExp(RealT x);
-
-        ScalarT& Vr();
-        ScalarT& Vi();
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();

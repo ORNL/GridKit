@@ -12,7 +12,6 @@
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
-#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -21,6 +20,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    template <typename scalar_type, typename index_type>
+    class SignalConnector;
 
     namespace Governor
     {
@@ -38,7 +39,6 @@ namespace GridKit
         RC,      ///< \f$r_c\f$ Rate-limited desired-gate derivative target
         PGV,     ///< \f$P_{\mathrm{GV}}\f$ Gate-to-power curve output on component base
         H,       ///< \f$H\f$ Turbine head on component base
-        PMECH,   ///< \f$P_{\mathrm{m}}\f$ Mechanical-power output on system base
       };
 
       /// External variables of a `Hygov`.
@@ -47,6 +47,11 @@ namespace GridKit
         OMEGA, ///< \f$\omega\f$ Machine speed deviation
         PREF,  ///< \f$P^{\mathrm{ref}}\f$ Active-power/load reference on system base
         PAUX,  ///< \f$P^{\mathrm{aux}}\f$ Auxiliary power input on system base
+      };
+
+      enum class HygovCouplingTerms : size_t
+      {
+        PMECH, ///< \f$P_{\mathrm{m}}\f$ Mechanical-power output on system base
       };
 
       /**
@@ -59,25 +64,28 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class Hygov : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::va_system_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::J_rows_buffer_;
+        using Component<scalar_type, index_type>::J_cols_buffer_;
+        using Component<scalar_type, index_type>::J_vals_buffer_;
+        using Component<scalar_type, index_type>::va_component_base_;
+        using Component<scalar_type, index_type>::va_system_base_;
 
       private:
         using ScalarT             = scalar_type;
@@ -88,30 +96,40 @@ namespace GridKit
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Hygov, HygovData>;
-        using InternalVariablesT  = HygovInternalVariables;
-        using ExternalVariablesT  = HygovExternalVariables;
+
+        static constexpr auto XN      = static_cast<size_t>(HygovInternalVariables::XN);
+        static constexpr auto XF      = static_cast<size_t>(HygovInternalVariables::XF);
+        static constexpr auto C       = static_cast<size_t>(HygovInternalVariables::C);
+        static constexpr auto G       = static_cast<size_t>(HygovInternalVariables::G);
+        static constexpr auto Q       = static_cast<size_t>(HygovInternalVariables::Q);
+        static constexpr auto OMEGADB = static_cast<size_t>(HygovInternalVariables::OMEGADB);
+        static constexpr auto EF      = static_cast<size_t>(HygovInternalVariables::EF);
+        static constexpr auto FC      = static_cast<size_t>(HygovInternalVariables::FC);
+        static constexpr auto RC      = static_cast<size_t>(HygovInternalVariables::RC);
+        static constexpr auto PGV     = static_cast<size_t>(HygovInternalVariables::PGV);
+        static constexpr auto H       = static_cast<size_t>(HygovInternalVariables::H);
 
         static constexpr auto OMEGA = static_cast<size_t>(HygovExternalVariables::OMEGA);
         static constexpr auto PREF  = static_cast<size_t>(HygovExternalVariables::PREF);
         static constexpr auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);
 
+        static constexpr auto PMECH = static_cast<size_t>(HygovCouplingTerms::PMECH);
+
       public:
-        Hygov(const ModelDataT& data);
+        explicit Hygov(const ModelDataT& data);
         ~Hygov();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
         void gather() override final;
-
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setExternalVariableIndices() override final;
+        int                        setIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -123,7 +141,13 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* ws,
+            const ScalarT* w,
+            ScalarT*       f);
+
+        __attribute__((always_inline)) inline int evaluateCouplingResidual(
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:

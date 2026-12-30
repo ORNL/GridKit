@@ -4,9 +4,6 @@
  *
  */
 
-#include <algorithm>
-#include <array>
-
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
 
 #include "BranchImpl.hpp"
@@ -15,44 +12,77 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    /// Differentiate both terminal injections with respect to the gathered voltages.
+    /**
+     * @brief Jacobian evaluation experimental
+     *
+     * @return int - error code, 0 = success
+     */
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::evaluateJacobian()
     {
-      using namespace GridKit::Enzyme::Sparse;
+      using ModelT = Branch<ScalarT, IdxT>;
+      using Fn     = GridKit::Enzyme::Sparse::MemberFunctions;
 
-      const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
-      const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
-
-      // A signal-driven terminal has source columns but no local current rows.
-      std::array<IdxT, NUM_CURRENTS> rows;
-      rows.fill(INVALID_INDEX<IdxT>);
-      std::ranges::copy(bus1->getResidualIndices(), rows.begin() + IR1);
-      std::ranges::copy(bus2->getResidualIndices(), rows.begin() + IR2);
+      const auto w_size = static_cast<size_t>(w_size_);
+      const auto h_size = static_cast<size_t>(h_size_);
 
       if (J_rows_buffer_ == nullptr)
       {
-        const auto buffer_size = rows.size() * ws_indices_.size();
-        J_rows_buffer_         = new IdxT[buffer_size];
-        J_cols_buffer_         = new IdxT[buffer_size];
-        J_vals_buffer_         = new RealT[buffer_size];
+        const auto buffer_size = (w_size + 1) * h_size;
+
+        J_rows_buffer_ = new IdxT[buffer_size];
+        J_cols_buffer_ = new IdxT[buffer_size];
+        J_vals_buffer_ = new RealT[buffer_size];
+
+        // A published current also enters the connected balance with unit weight.
+        const auto* h_indices = h_indices_.getData();
+        const auto& bus1      = bus_ports_.template get<ModelDataT::Buses::bus1>();
+        const auto& bus2      = bus_ports_.template get<ModelDataT::Buses::bus2>();
+        num_current_entries_  = 0;
+        for (auto output : Utilities::enum_values<BranchSignalOutputs>())
+        {
+          if (!ports_.out[output] || this->parent_ == nullptr)
+          {
+            continue;
+          }
+          const auto  i   = static_cast<size_t>(output);
+          const auto& bus = i < IR2 ? bus1 : bus2;
+          const auto  row = bus->getCurrentIndices()[i % 2];
+          if (row != INVALID_INDEX<IdxT>)
+          {
+            J_rows_buffer_[num_current_entries_] = row;
+            J_cols_buffer_[num_current_entries_] = h_indices[i];
+            J_vals_buffer_[num_current_entries_] = ONE<RealT>;
+            ++num_current_entries_;
+          }
+        }
       }
 
       gather();
-      nnz_ = 0;
-      DfDw<Branch, MemberFunctions::BusResidual>::eval(
+
+      const auto* y  = y_.getData();
+      const auto* yp = yp_.getData();
+      const auto* w  = w_.getData();
+
+      const auto* w_indices = w_indices_.getData();
+      const auto* h_indices = h_indices_.getData();
+
+      nnz_ = num_current_entries_;
+
+      GridKit::Enzyme::Sparse::DhDw<ModelT, Fn::CouplingResidual>::eval(
           this,
-          rows.size(),
-          ws_indices_.size(),
-          rows.data(),
-          ws_indices_.data(),
-          nullptr,
-          nullptr,
-          ws_.getData(),
+          h_size,
+          w_size,
+          h_indices,
+          w_indices,
+          y,
+          yp,
+          w,
           J_rows_buffer_,
           J_cols_buffer_,
           J_vals_buffer_,
           nnz_);
+
       return this->constructCoo();
     }
 

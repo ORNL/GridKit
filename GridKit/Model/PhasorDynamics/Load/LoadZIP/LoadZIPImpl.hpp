@@ -21,9 +21,13 @@ namespace GridKit
     LoadZIP<scalar_type, index_type>::LoadZIP(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      size_   = static_cast<IdxT>(Utilities::enum_size<LoadZIPInternalVariables>());
+      w_size_ = static_cast<IdxT>(Utilities::enum_size<LoadZIPExternalVariables>());
+      h_size_ = static_cast<IdxT>(Utilities::enum_size<LoadZIPCouplingTerms>());
+
       initializeParameters(data);
+      setDerivedParams();
       initializeMonitor();
-      size_ = 2;
     }
 
     template <typename scalar_type, typename index_type>
@@ -44,8 +48,6 @@ namespace GridKit
       ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
       alphaI_ = parameters.readReal(Parameter::alphaI).value_or(alphaI_);
       alphaP_ = parameters.readReal(Parameter::alphaP).value_or(alphaP_);
-
-      setDerivedParams();
     }
 
     /**
@@ -58,41 +60,6 @@ namespace GridKit
       return 0;
     }
 
-    /*!
-     * @brief allocate method computes sparsity pattern of the Jacobian.
-     */
-    template <typename scalar_type, typename index_type>
-    int LoadZIP<scalar_type, index_type>::allocate()
-    {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-
-      auto size = static_cast<size_t>(size_); // avoid compiler warnings
-
-      tag_.resize(size);
-
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      // Default variable and residual index mapping to local index
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      // Resize coupling data
-      const auto w_size = Utilities::enum_size<LoadZIPExternalVariables>();
-      ws_.resize(static_cast<IdxT>(w_size));
-      ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
-      h_.resize(2);
-
-      allocated_ = true;
-      return 0;
-    }
-
     /**
      * Initialization of the load model
      *
@@ -100,8 +67,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZIP<scalar_type, index_type>::initialize()
     {
-      const ScalarT vr = Vr();
-      const ScalarT vi = Vi();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const auto& vr  = bus->Vr();
+      const auto& vi  = bus->Vi();
 
       const RealT vm0 = static_cast<RealT>(std::sqrt(vr * vr + vi * vi));
       if (!(vm0 > RealT{0}) || !std::isfinite(vm0))
@@ -116,10 +84,11 @@ namespace GridKit
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
 
-      y[0]  = ir_;
-      y[1]  = ii_;
-      yp[0] = 0.0;
-      yp[1] = 0.0;
+      y[Y_IR]  = ir_;
+      y[Y_II]  = ii_;
+      yp[Y_IR] = 0.0;
+      yp[Y_II] = 0.0;
+
       y_.setDataUpdated();
       yp_.setDataUpdated();
 
@@ -138,8 +107,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZIP<scalar_type, index_type>::tagDifferentiable()
     {
-      tag_[0] = false;
-      tag_[1] = false;
+      tag_[Y_IR] = false;
+      tag_[Y_II] = false;
       return 0;
     }
 
@@ -163,70 +132,94 @@ namespace GridKit
     }
 
     /**
-     * @brief Bus residual
+     * @brief Coupling residual
      *
      */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int LoadZIP<scalar_type, index_type>::evaluateBusResidual(
+    __attribute__((always_inline)) int LoadZIP<scalar_type, index_type>::evaluateCouplingResidual(
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* ws,
+        [[maybe_unused]] const ScalarT* w,
         ScalarT*                        h)
     {
-      const ScalarT Ir = y[0];
-      const ScalarT Ii = y[1];
-      h[0]             = Ir;
-      h[1]             = Ii;
+      h[H_IR] = y[Y_IR];
+      h[H_II] = y[Y_II];
 
       return 0;
     }
 
-    /// Map terminal voltages to their source variables.
     template <typename scalar_type, typename index_type>
-    int LoadZIP<scalar_type, index_type>::setExternalVariableIndices()
+    int LoadZIP<scalar_type, index_type>::setIndices()
     {
-      const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
-      const auto [vr, vi] = bus->getVoltageIndices();
-      ws_indices_[VR]     = vr;
-      ws_indices_[VI]     = vi;
+      h_indices_.setToConst(INVALID_INDEX<IdxT>);
+
+      auto* w_indices = w_indices_.getData();
+      auto* h_indices = h_indices_.getData();
+
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      bus.setVoltageIndices(&w_indices[VR]);
+      bus.setCurrentIndices(&h_indices[H_IR], &h_.getData()[H_IR]);
+
+      w_indices_.setDataUpdated();
+      h_indices_.setDataUpdated();
+
       return 0;
     }
 
     template <typename scalar_type, typename index_type>
     void LoadZIP<scalar_type, index_type>::gather()
     {
-      auto* ws = ws_.getData();
-      ws[VR]   = Vr();
-      ws[VI]   = Vi();
+      auto* w = w_.getData();
 
-      ws_.setDataUpdated();
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+      w[VR] = bus->Vr();
+      w[VI] = bus->Vi();
+
+      w_.setDataUpdated();
     }
 
     /**
-     * @brief Residual contribution of the load is pushed to the bus.
+     * @brief Evaluate the load equations and the bus current.
      *
      */
     template <typename scalar_type, typename index_type>
     int LoadZIP<scalar_type, index_type>::evaluateResidual()
     {
-      gather();
-
       const auto* y  = y_.getData();
       const auto* yp = yp_.getData();
-      const auto* ws = ws_.getData();
+      const auto* w  = w_.getData();
       auto*       f  = f_.getData();
       auto*       h  = h_.getData();
-      evaluateInternalResidual(y, yp, ws, f);
-      evaluateBusResidual(y, yp, ws, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
+
+      if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
       {
-        bus->getResidual().setDataUpdated();
+        return status;
       }
+
+      if (const int status = evaluateCouplingResidual(y, yp, w, h); status != 0)
+      {
+        return status;
+      }
+
       f_.setDataUpdated();
+      h_.setDataUpdated();
 
       return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void LoadZIP<scalar_type, index_type>::scatter()
+    {
+      const auto* h = h_.getData();
+
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+      if (bus.canScatter())
+      {
+        bus->Ir() += h[H_IR];
+        bus->Ii() += h[H_II];
+      }
     }
 
     /**
@@ -237,20 +230,20 @@ namespace GridKit
     __attribute__((always_inline)) int LoadZIP<scalar_type, index_type>::evaluateInternalResidual(
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  ws,
+        const ScalarT*                  w,
         ScalarT*                        f)
     {
-      const ScalarT Vr    = ws[VR];
-      const ScalarT Vi    = ws[VI];
-      const ScalarT Ir    = y[0];
-      const ScalarT Ii    = y[1];
+      const ScalarT Vr    = w[VR];
+      const ScalarT Vi    = w[VI];
+      const ScalarT Ir    = y[Y_IR];
+      const ScalarT Ii    = y[Y_II];
       const RealT   Vnom2 = Vnom_ * Vnom_;
       const ScalarT V2    = Vr * Vr + Vi * Vi;
       const ScalarT V     = std::sqrt(V2);
       const ScalarT zip   = alphaZ_ + alphaI_ * Vnom_ / V + alphaP_ * Vnom2 / V2;
 
-      f[0] = Ir + (G_ * Vr - B_ * Vi) * zip;
-      f[1] = Ii + (G_ * Vi + B_ * Vr) * zip;
+      f[Y_IR] = Ir + (G_ * Vr - B_ * Vi) * zip;
+      f[Y_II] = Ii + (G_ * Vi + B_ * Vr) * zip;
 
       return 0;
     }
@@ -276,16 +269,47 @@ namespace GridKit
     {
       using Variable = typename ModelDataT::MonitorableVariables;
 
-      monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[0]; });
-      monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[1]; });
-      monitor_->set(Variable::im, [this]
-                    { return std::sqrt(y_.getData()[0] * y_.getData()[0] + y_.getData()[1] * y_.getData()[1]); });
-      monitor_->set(Variable::p, [this]
-                    { return Vr() * y_.getData()[0] + Vi() * y_.getData()[1]; });
-      monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[0] - Vr() * y_.getData()[1]; });
+      monitor_->set(
+          Variable::ir,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[Y_IR];
+          });
+      monitor_->set(
+          Variable::ii,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return y[Y_II];
+          });
+      monitor_->set(
+          Variable::im,
+          [this]
+          {
+            const auto* y = y_.getData();
+            return std::sqrt(y[Y_IR] * y[Y_IR] + y[Y_II] * y[Y_II]);
+          });
+      monitor_->set(
+          Variable::p,
+          [this]
+          {
+            const auto* y   = y_.getData();
+            const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+            const auto& vr  = bus->Vr();
+            const auto& vi  = bus->Vi();
+            return vr * y[Y_IR] + vi * y[Y_II];
+          });
+      monitor_->set(
+          Variable::q,
+          [this]
+          {
+            const auto* y   = y_.getData();
+            const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+            const auto& vr  = bus->Vr();
+            const auto& vi  = bus->Vi();
+            return vi * y[Y_IR] - vr * y[Y_II];
+          });
     }
 
   } // namespace PhasorDynamics

@@ -97,7 +97,6 @@ Symbol           | Units  | Description                   | Note
 $V_D$            | [p.u.] | Speed/load fuel demand        | Component base
 $V_T$            | [p.u.] | Temperature-limit fuel demand | Component base
 $V$              | [p.u.] | Low-value selector output     | Component base
-$P_\mathrm{m}$   | [p.u.] | Mechanical power output       | System base
 
 ### External Variables
 
@@ -147,14 +146,15 @@ The initialized constant $s^{\mathrm{valve}}$ is defined under
 \begin{aligned}
   0 &= - \omega + R(k_{\mathrm{base}}P^\mathrm{ref}-V_D) \\
   0 &= -V_T + A_T+K_T(A_T-x_T) \\
-  0 &= -V + \text{min}(V_D,V_T) \\
-  0 &= -k_{\mathrm{base}}P_\mathrm{m} + x_F-D^\mathrm{turb}\omega
+  0 &= -V + \text{min}(V_D,V_T)
 \end{aligned}
 ```
 
 ### External Equations
 
-None.
+```math
+P_\mathrm{m} = \dfrac{x_F-D^\mathrm{turb}\omega}{k_{\mathrm{base}}}
+```
 
 ## Initialization
 
@@ -162,9 +162,9 @@ None.
 
 Symbol           | Units  | JSON    | Description             | Default
 -----------------|--------|---------|-------------------------|--------
-$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
 $\omega$         | [p.u.] | `speed` | Machine speed deviation | 0.0
 $P^\mathrm{ref}$ | [p.u.] | `pref`  | Load reference          |
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical power        |
 
 ### Input Initialization
 

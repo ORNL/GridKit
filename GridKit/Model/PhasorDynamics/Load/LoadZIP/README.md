@@ -1,8 +1,8 @@
 # LoadZIP
 
 Static ZIP load model with constant impedance, constant current, and constant
-power fractions. `LoadZIP` owns terminal current states and adds their current
-contribution to the connected bus residual.
+power fractions. `LoadZIP` owns current states and writes their values
+to its external residual for the bus to sum.
 
 ## Model Parameters
 

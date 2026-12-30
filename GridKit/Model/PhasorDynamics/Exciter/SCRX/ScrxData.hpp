@@ -62,13 +62,13 @@ namespace GridKit
       /// Initial values for the SCRX exciter model.
       enum class ScrxInitialValues : size_t
       {
-        efd,
         ec,
         et,
-        vs,
-        vuel,
-        voel,
         vref,
+        vuel,
+        vs,
+        voel,
+        efd,
       };
 
       template <typename real_type, typename index_type>
@@ -125,13 +125,13 @@ namespace GridKit
               {ScrxMonitorableVariables::msrc, "p.u.", "Source multiplier"},
           }},
           .initial_values = {{
-              {ScrxInitialValues::efd, "p.u.", "Initial field voltage"},
               {ScrxInitialValues::ec, "p.u.", "Compensated terminal voltage"},
               {ScrxInitialValues::et, "p.u.", "Terminal voltage for the bus-fed source"},
-              {ScrxInitialValues::vs, "p.u.", "Stabilizer voltage"},
-              {ScrxInitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
-              {ScrxInitialValues::voel, "p.u.", "Overexcitation limiter voltage"},
               {ScrxInitialValues::vref, "p.u.", "Voltage-control reference"},
+              {ScrxInitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
+              {ScrxInitialValues::vs, "p.u.", "Stabilizer voltage"},
+              {ScrxInitialValues::voel, "p.u.", "Overexcitation limiter voltage"},
+              {ScrxInitialValues::efd, "p.u.", "Initial field voltage"},
           }},
       };
 

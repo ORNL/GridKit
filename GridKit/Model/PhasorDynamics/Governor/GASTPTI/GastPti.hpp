@@ -30,7 +30,6 @@ namespace GridKit
         VLOAD,  ///< \f$V_D\f$ Algebraic speed/load fuel demand on component base [p.u.]
         VTEMP,  ///< \f$V_T\f$ Algebraic temperature-limit demand on component base [p.u.]
         VLV,    ///< \f$V\f$ Algebraic smooth low-value selector output on component base [p.u.]
-        PMECH,  ///< \f$P_{\text{m}}\f$ Algebraic mechanical-power output on system base [p.u.]
       };
 
       /// External signal variables read or initialized by a `GastPti`.
@@ -38,6 +37,11 @@ namespace GridKit
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation [p.u.]
         PREF,  ///< \f$P^\mathrm{ref}\f$ Active-power/load reference on system base [p.u.]
+      };
+
+      enum class GastPtiCouplingTerms : size_t
+      {
+        PMECH, ///< \f$P_{\text{m}}\f$ Algebraic mechanical-power output on system base [p.u.]
       };
 
       /**
@@ -50,25 +54,29 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       class GastPti : public Component<scalar_type, index_type>
       {
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::va_system_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::J_rows_buffer_;
+        using Component<scalar_type, index_type>::J_cols_buffer_;
+        using Component<scalar_type, index_type>::J_vals_buffer_;
+        using Component<scalar_type, index_type>::allocated_;
+        using Component<scalar_type, index_type>::va_component_base_;
+        using Component<scalar_type, index_type>::va_system_base_;
 
       private:
         using ScalarT             = scalar_type;
@@ -76,31 +84,36 @@ namespace GridKit
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
         using ModelDataT          = GastPtiData<RealT, IdxT>;
         using MonitorT            = Model::VariableMonitor<GastPti, GastPtiData>;
-        using InternalVariablesT  = GastPtiInternalVariables;
-        using ExternalVariablesT  = GastPtiExternalVariables;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+
+        static constexpr auto XVALVE = static_cast<size_t>(GastPtiInternalVariables::XVALVE);
+        static constexpr auto XFLOW  = static_cast<size_t>(GastPtiInternalVariables::XFLOW);
+        static constexpr auto XTEMP  = static_cast<size_t>(GastPtiInternalVariables::XTEMP);
+        static constexpr auto VLOAD  = static_cast<size_t>(GastPtiInternalVariables::VLOAD);
+        static constexpr auto VTEMP  = static_cast<size_t>(GastPtiInternalVariables::VTEMP);
+        static constexpr auto VLV    = static_cast<size_t>(GastPtiInternalVariables::VLV);
 
         static constexpr auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
         static constexpr auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
 
+        static constexpr auto PMECH = static_cast<size_t>(GastPtiCouplingTerms::PMECH);
+
       public:
-        GastPti(const ModelDataT& data);
+        explicit GastPti(const ModelDataT& data);
         ~GastPti();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
         void gather() override final;
-
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setExternalVariableIndices() override final;
+        int                        setIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -112,7 +125,13 @@ namespace GridKit
         [[gnu::always_inline]] inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* ws,
+            const ScalarT* w,
+            ScalarT*       f);
+
+        [[gnu::always_inline]] inline int evaluateCouplingResidual(
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:

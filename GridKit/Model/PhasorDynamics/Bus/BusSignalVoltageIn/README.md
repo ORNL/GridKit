@@ -15,7 +15,8 @@ The bus stores no voltage of its own and has no unknowns and no equations.
   throws. No default voltage is ever used.
 - The current sums are complete only after all attached components have
   evaluated their residuals. Consumers of `ir` and `ii` must be evaluated
-  after them.
+  after them. Within one system the Jacobian includes the derivatives of
+  all contributions to the published sums.
 - Current entering the bus has positive sign.
 
 ## Model Parameters

@@ -49,11 +49,9 @@ namespace GridKit
         IPMAX,  ///< \f$I_p^\max\f$ Algebraic active-current limit on component base [p.u.]
         IQBASE, ///< \f$I_q^\mathrm{base}\f$ Algebraic voltage-controller current on component base [p.u.]
         IQRAW,  ///< \f$I_q^\mathrm{raw}\f$ Algebraic pre-limit reactive-current command on component base [p.u.]
-        IQCMD,  ///< \f$I_q^\mathrm{cmd}\f$ Algebraic reactive-current command output on system base [p.u.]
-        IPCMD,  ///< \f$I_p^\mathrm{cmd}\f$ Algebraic active-current command output on system base [p.u.]
       };
 
-      /// External variables read or initialized by a `Reecb`.
+      /// External signal variables read or initialized by a `Reecb`.
       enum class ReecbExternalVariables : size_t
       {
         PE,     ///< \f$P_e\f$ Optional Known active-power feedback input on system base [p.u.]
@@ -63,6 +61,12 @@ namespace GridKit
         PREF,   ///< \f$P^\mathrm{ref}\f$ Optional Unknown active-power reference input on system base [p.u.]
         VR,     ///< Real bus voltage
         VI,     ///< Imaginary bus voltage
+      };
+
+      enum class ReecbCouplingTerms : size_t
+      {
+        IPCMD, ///< \f$I_p^\mathrm{cmd}\f$ Algebraic active-current command output on system base [p.u.]
+        IQCMD, ///< \f$I_q^\mathrm{cmd}\f$ Algebraic reactive-current command output on system base [p.u.]
       };
 
       /**
@@ -76,36 +80,58 @@ namespace GridKit
       class Reecb : public Component<scalar_type, index_type>
       {
         using Component<scalar_type, index_type>::gridkit_component_id_;
-        using Component<scalar_type, index_type>::alpha_;
-        using Component<scalar_type, index_type>::allocated_;
-        using Component<scalar_type, index_type>::abs_tol_;
-        using Component<scalar_type, index_type>::f_;
-        using Component<scalar_type, index_type>::J_cols_buffer_;
-        using Component<scalar_type, index_type>::J_rows_buffer_;
-        using Component<scalar_type, index_type>::J_vals_buffer_;
-        using Component<scalar_type, index_type>::nnz_;
-        using Component<scalar_type, index_type>::residual_indices_;
         using Component<scalar_type, index_type>::size_;
-        using Component<scalar_type, index_type>::tag_;
-        using Component<scalar_type, index_type>::va_component_base_;
-        using Component<scalar_type, index_type>::va_system_base_;
-        using Component<scalar_type, index_type>::variable_indices_;
-        using Component<scalar_type, index_type>::ws_;
-        using Component<scalar_type, index_type>::ws_indices_;
+        using Component<scalar_type, index_type>::w_size_;
+        using Component<scalar_type, index_type>::h_size_;
+        using Component<scalar_type, index_type>::nnz_;
+        using Component<scalar_type, index_type>::alpha_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
+        using Component<scalar_type, index_type>::w_;
+        using Component<scalar_type, index_type>::f_;
+        using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::abs_tol_;
+        using Component<scalar_type, index_type>::tag_;
+        using Component<scalar_type, index_type>::y_indices_;
+        using Component<scalar_type, index_type>::w_indices_;
+        using Component<scalar_type, index_type>::f_indices_;
+        using Component<scalar_type, index_type>::h_indices_;
+        using Component<scalar_type, index_type>::J_rows_buffer_;
+        using Component<scalar_type, index_type>::J_cols_buffer_;
+        using Component<scalar_type, index_type>::J_vals_buffer_;
+        using Component<scalar_type, index_type>::allocated_;
+        using Component<scalar_type, index_type>::va_component_base_;
+        using Component<scalar_type, index_type>::va_system_base_;
 
       private:
         using ScalarT             = scalar_type;
         using IdxT                = index_type;
         using RealT               = typename Component<ScalarT, IdxT>::RealT;
-        using BusT                = BusBase<ScalarT, IdxT>;
         using ModelDataT          = ReecbData<RealT, IdxT>;
         using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
         using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
         using MonitorT            = Model::VariableMonitor<Reecb, ReecbData>;
-        using InternalVariablesT  = ReecbInternalVariables;
-        using ExternalVariablesT  = ReecbExternalVariables;
+
+        static constexpr auto VMEAS  = static_cast<size_t>(ReecbInternalVariables::VMEAS);
+        static constexpr auto PMEAS  = static_cast<size_t>(ReecbInternalVariables::PMEAS);
+        static constexpr auto XPIQ   = static_cast<size_t>(ReecbInternalVariables::XPIQ);
+        static constexpr auto XPIV   = static_cast<size_t>(ReecbInternalVariables::XPIV);
+        static constexpr auto QV     = static_cast<size_t>(ReecbInternalVariables::QV);
+        static constexpr auto PORD   = static_cast<size_t>(ReecbInternalVariables::PORD);
+        static constexpr auto VT     = static_cast<size_t>(ReecbInternalVariables::VT);
+        static constexpr auto VSAFE  = static_cast<size_t>(ReecbInternalVariables::VSAFE);
+        static constexpr auto SDIP   = static_cast<size_t>(ReecbInternalVariables::SDIP);
+        static constexpr auto IQV    = static_cast<size_t>(ReecbInternalVariables::IQV);
+        static constexpr auto QREF   = static_cast<size_t>(ReecbInternalVariables::QREF);
+        static constexpr auto EQ     = static_cast<size_t>(ReecbInternalVariables::EQ);
+        static constexpr auto VPIQ   = static_cast<size_t>(ReecbInternalVariables::VPIQ);
+        static constexpr auto EPIV   = static_cast<size_t>(ReecbInternalVariables::EPIV);
+        static constexpr auto RPORD  = static_cast<size_t>(ReecbInternalVariables::RPORD);
+        static constexpr auto ILCAP  = static_cast<size_t>(ReecbInternalVariables::ILCAP);
+        static constexpr auto IQMAX  = static_cast<size_t>(ReecbInternalVariables::IQMAX);
+        static constexpr auto IPMAX  = static_cast<size_t>(ReecbInternalVariables::IPMAX);
+        static constexpr auto IQBASE = static_cast<size_t>(ReecbInternalVariables::IQBASE);
+        static constexpr auto IQRAW  = static_cast<size_t>(ReecbInternalVariables::IQRAW);
 
         static constexpr auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
         static constexpr auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
@@ -114,6 +140,9 @@ namespace GridKit
         static constexpr auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
         static constexpr auto VR     = static_cast<size_t>(ReecbExternalVariables::VR);
         static constexpr auto VI     = static_cast<size_t>(ReecbExternalVariables::VI);
+
+        static constexpr auto IPCMD = static_cast<size_t>(ReecbCouplingTerms::IPCMD);
+        static constexpr auto IQCMD = static_cast<size_t>(ReecbCouplingTerms::IQCMD);
 
       public:
         /// Initialization reconstruction tolerance.
@@ -134,19 +163,17 @@ namespace GridKit
 
         ~Reecb();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
         void gather() override final;
-
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setExternalVariableIndices() override final;
+        int                        setIndices() override final;
 
         SignalPortsT& getPorts()
         {
@@ -158,7 +185,13 @@ namespace GridKit
         [[gnu::always_inline]] inline int evaluateInternalResidual(
             const ScalarT* y,
             const ScalarT* yp,
-            const ScalarT* ws,
+            const ScalarT* w,
+            ScalarT*       f);
+
+        [[gnu::always_inline]] inline int evaluateCouplingResidual(
+            const ScalarT* y,
+            const ScalarT* yp,
+            const ScalarT* w,
             ScalarT*       f);
 
       private:
@@ -193,9 +226,6 @@ namespace GridKit
 
         static RealT logOneMinusExp(RealT x);
         bool         iclamp(RealT output, RealT lower, RealT upper, RealT& input) const;
-
-        ScalarT& Vr();
-        ScalarT& Vi();
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();

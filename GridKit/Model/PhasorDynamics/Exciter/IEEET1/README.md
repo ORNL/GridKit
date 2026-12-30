@@ -171,7 +171,6 @@ Symbol            | Units  | Description                              | Note
 $V_{\mathrm{tr}}$ | [p.u.] | Terminal Voltage Error                   |
 $V_\mathrm{f}$             | [p.u.] | Feedback Voltage                         |
 $V_E$             | [p.u.] | Excitation control voltage               |
-$E_{\mathrm{fd}}$ | [p.u.] | Field winding voltage                    |
 $k_\mathrm{sat}$  | [p.u.] | Scaled-quadratic saturation contribution | $E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')$
 
 ### External Variables
@@ -229,14 +228,15 @@ The IEEET1 differential equations, as derived from the model diagram, are:
    0 &= -V_\mathrm{ts} + V_\mathrm{ref} + V_{\mathrm{uel}} + V_{\mathrm{oel}} + V_S - V_{\mathrm{tr}} - V_\mathrm{f} \\
    0 &= -T_F(V_\mathrm{f} + V_\mathrm{fx}) + K_F E_{\mathrm{fd}}' \\
    0 &= -V_E + k_\mathrm{sat} \\
-   0 &= -E_{\mathrm{fd}} + (1 + \omega I_{\mathrm{spdlim}})E_{\mathrm{fd}}' \\
    0 &= -k_\mathrm{sat} + S_B\, q(E_{\mathrm{fd}}' - S_A)
 \end{aligned}
 ```
 
 ### External Equations
 
-None.
+```math
+E_{\mathrm{fd}}=(1+\omega I_{\mathrm{spdlim}})E_{\mathrm{fd}}'
+```
 
 ## Initialization
 
@@ -244,12 +244,12 @@ None.
 
 Symbol             | Units  | JSON    | Description                      | Default
 -------------------|--------|---------|----------------------------------|--------
-$E_{\mathrm{fd}}$  | [p.u.] | `efd`   | Field voltage (machine base)     |
 $\omega$           | [p.u.] | `speed` | Machine speed deviation          | 0.0
+$V_\mathrm{ref}$   | [p.u.] | `vref`  | Voltage reference                |
 $V_S$              | [p.u.] | `vs`    | Stabilizer voltage               | 0.0
 $V_{\mathrm{uel}}$ | [p.u.] | `vuel`  | Under-excitation limiter voltage | 0.0
 $V_{\mathrm{oel}}$ | [p.u.] | `voel`  | Over-excitation limiter voltage  | 0.0
-$V_\mathrm{ref}$   | [p.u.] | `vref`  | Voltage reference                |
+$E_{\mathrm{fd}}$  | [p.u.] | `efd`   | Field voltage (machine base)     |
 
 ### Internal Initialization
 

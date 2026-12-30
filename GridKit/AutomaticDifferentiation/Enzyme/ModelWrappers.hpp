@@ -25,7 +25,7 @@ namespace GridKit
       enum class MemberFunctions
       {
         InternalResidual,
-        BusResidual,
+        CouplingResidual,
         Objective,  //< Optimization objective
         Constraints //< Optimization internal constraints and contributions at the ports
       };
@@ -69,11 +69,11 @@ namespace GridKit
       };
 
       /**
-       * @brief Residual wrapper partial template specialization for BusResidual
+       * @brief Residual wrapper partial template specialization for CouplingResidual
        *
        */
       template <typename ModelT>
-      struct ModelWrapper<ModelT, MemberFunctions::BusResidual>
+      struct ModelWrapper<ModelT, MemberFunctions::CouplingResidual>
       {
         using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
 
@@ -82,7 +82,7 @@ namespace GridKit
          * @param[in] y - Internal variables
          * @param[in] yp - Internal variable derivatives
          * @param[in] w - External inputs
-         * @param[out] h - Bus residual
+         * @param[out] h - Coupling terms
          */
         static void eval(ModelT*        model,
                          const ScalarT* y,
@@ -90,7 +90,7 @@ namespace GridKit
                          const ScalarT* w,
                          ScalarT*       h)
         {
-          model->evaluateBusResidual(y, yp, w, h);
+          model->evaluateCouplingResidual(y, yp, w, h);
         }
       };
 

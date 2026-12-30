@@ -66,7 +66,9 @@ namespace GridKit
         // inspect index maps until allocate() has sized them.
         typename GastPtiT::VectorT bound_y;
         typename GastPtiT::VectorT bound_yp;
+        typename GastPtiT::VectorT bound_w;
         typename GastPtiT::VectorT bound_f;
+        typename GastPtiT::VectorT bound_h;
         typename GastPtiT::VectorT bound_abs_tol;
         const auto                 bound_size = static_cast<IdxT>(Utilities::enum_size<Internal>());
         bound_y.resize(bound_size);
@@ -76,7 +78,10 @@ namespace GridKit
         Signals::SignalConnector<ScalarT, IdxT> bound_pmech;
         GastPtiT                                bound(makeData());
         bound.getPorts().out.template get<SignalOutputs::pmech>().connect(&bound_pmech);
-        success *= (bound.bind(bound_y, bound_yp, bound_f, bound_abs_tol, 0) == 0);
+        success *= bound.couplingSize() == 1;
+        success *= bound_w.resize(bound.inputSize()) == 0;
+        success *= bound_h.resize(bound.couplingSize()) == 0;
+        success *= (bound.bind(bound_y, bound_yp, bound_w, bound_f, bound_h, bound_abs_tol, 0, 0, 0) == 0);
         success *= (bound.verify().passed());
 
         PhasorDynamics::Governor::GastPti<ScalarT, IdxT> minimal(makeMinimalData());
@@ -485,10 +490,10 @@ namespace GridKit
                                    {Internal::XFLOW, 0.8},
                                    {Internal::XTEMP, 0.8},
                                    {Internal::VLOAD, 0.8},
-                                   {Internal::VTEMP, test_case.vtemp},
-                                   {Internal::PMECH, 0.4}},
+                                   {Internal::VTEMP, test_case.vtemp}},
                                   test_case.label);
           success *= (equal_limits.evaluate() == 0);
+          success *= scalarMatches(equal_limits.pmech(), 0.4, test_case.label);
           success *= allResidualsZero(equal_limits.gastpti);
         }
 
@@ -521,10 +526,10 @@ namespace GridKit
         success *= negative_seed.initialize(-0.1);
         success *= stateMatches(negative_seed.gastpti,
                                 {{Internal::XFLOW, -0.2},
-                                 {Internal::VLOAD, -0.2},
-                                 {Internal::PMECH, -0.1}},
+                                 {Internal::VLOAD, -0.2}},
                                 "negative finite dispatch");
         success *= (negative_seed.evaluate() == 0);
+        success *= scalarMatches(negative_seed.pmech(), -0.1, "negative finite dispatch");
         success *= allResidualsZero(negative_seed.gastpti);
 
         Log::setVerbosity(previous_verbosity);
@@ -532,7 +537,7 @@ namespace GridKit
       }
 
       /// A fixed near-closed temperature-gate case proves that initialization
-      /// uses the inverse smooth ramp and rests all seven residuals exactly
+      /// uses the inverse smooth ramp and rests all six residuals exactly
       /// within the documented behavior tolerance.
       TestOutcome initializationExactness()
       {
@@ -587,7 +592,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// A fixed numerical answer key for all seven GASTPTI equations. The
+      /// A fixed numerical answer key for all GASTPTI equations and the output. The
       /// expected values are literals, not a second implementation of GASTPTI.
       TestOutcome residualEquations()
       {
@@ -609,11 +614,11 @@ namespace GridKit
             {Internal::VLOAD, -0.0326},
             {Internal::VTEMP, 1.0},
             {Internal::VLV, 0.15},
-            {Internal::PMECH, -0.1424},
         }};
 
         success *= (static_cast<size_t>(fixture.gastpti.getResidual().getSize()) == expected.size());
         success *= residualsMatch(fixture.gastpti, expected);
+        success *= scalarMatches(fixture.pmech(), 0.2588, "mechanical power");
 
         return success.report(__func__);
       }
@@ -652,16 +657,16 @@ namespace GridKit
                                     test_case.label);
         }
 
-        // A speed deviation enters the droop and turbine-damping rows.
+        // Speed affects both the droop equation and turbine power.
         Fixture<ScalarT> speed_step(makeResidualData());
         speed_step.attachAllInputs();
         success                                  *= speed_step.initialize(0.4);
         speed_step.input(index(External::speed))  = 0.05;
         success                                  *= (speed_step.evaluate() == 0);
         success                                  *= residualsMatch(speed_step.gastpti,
-                                                                   {{Internal::VLOAD, -0.05},
-                                                                    {Internal::PMECH, -0.006}},
-                                  "speed deviation in the droop and damping rows");
+                                                                   {{Internal::VLOAD, -0.05}},
+                                  "speed deviation in droop");
+        success                                  *= scalarMatches(speed_step.pmech(), 0.397, "turbine damping");
 
         return success.report(__func__);
       }
@@ -831,7 +836,7 @@ namespace GridKit
       /// Owns the GASTPTI model, the assigned mechanical-power node, and the
       /// attached input nodes. Signal storage is declared before the model so
       /// every referenced node outlives GASTPTI. Copying would invalidate the
-      /// model and signal-connector pointers.
+      /// model and signal-node pointers.
       template <typename T>
       class Fixture
       {
@@ -910,6 +915,7 @@ namespace GridKit
 
         int evaluate()
         {
+          gastpti.gather();
           return gastpti.evaluateResidual();
         }
 
@@ -1021,8 +1027,7 @@ namespace GridKit
                   {Internal::XTEMP, 0.3},
                   {Internal::VLOAD, 0.83},
                   {Internal::VTEMP, 1.4},
-                  {Internal::VLV, 0.68},
-                  {Internal::PMECH, 0.33}});
+                  {Internal::VLV, 0.68}});
         setDerivative(gastpti,
                       {{Internal::XVALVE, 0.01},
                        {Internal::XFLOW, -0.02},
@@ -1535,7 +1540,7 @@ namespace GridKit
         setState(fixture.gastpti, overrides);
         fixture.gastpti.updateTime(0.0, 1.0);
         success *= (fixture.evaluate() == 0);
-        success *= (fixture.gastpti.setExternalVariableIndices() == 0);
+        success *= (fixture.gastpti.setIndices() == 0);
         success *= (fixture.gastpti.evaluateJacobian() == 0);
         success *= (fixture.gastpti.constructCsr() == 0);
 

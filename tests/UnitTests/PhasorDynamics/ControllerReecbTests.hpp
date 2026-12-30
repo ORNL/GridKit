@@ -82,8 +82,6 @@ namespace GridKit
             Vars::IPMAX,
             Vars::IQBASE,
             Vars::IQRAW,
-            Vars::IQCMD,
-            Vars::IPCMD,
         }};
         for (size_t row = 0; row < row_order.size(); ++row)
         {
@@ -292,6 +290,8 @@ namespace GridKit
         fixture.input(Ext::pe)    = kInitialIpcmd;
         fixture.input(Ext::qgen)  = kInitialIqcmd;
         success                  *= fixture.initialize(kInitialIqcmd, kInitialIpcmd);
+        success                  *= scalarPreserved(fixture.ipcmd(), kInitialIpcmd, "ipcmd seed");
+        success                  *= scalarPreserved(fixture.iqcmd(), kInitialIqcmd, "iqcmd seed");
         success                  *= (fixture.evaluate() == 0);
 
         success *= stateMatches(fixture.reecb,
@@ -312,9 +312,7 @@ namespace GridKit
                                  {Vars::RPORD, 0.0},
                                  {Vars::IPMAX, 2.5},
                                  {Vars::IQBASE, 0.0},
-                                 {Vars::IQRAW, 1.5},
-                                 {Vars::IQCMD, 0.75},
-                                 {Vars::IPCMD, 0.75}},
+                                 {Vars::IQRAW, 1.5}},
                                 "initialization");
         success *= stateMatches(fixture.reecb,
                                 {{Vars::ILCAP, 2.0}},
@@ -326,8 +324,8 @@ namespace GridKit
                                  initial_values[index(Vars::ILCAP)],
                                  "initial reactive-current limit");
 
-        success *= scalarPreserved(fixture.iqcmd(), kInitialIqcmd, "preserved iqcmd");
-        success *= scalarPreserved(fixture.ipcmd(), kInitialIpcmd, "preserved ipcmd");
+        success *= scalarMatches(fixture.iqcmd(), kInitialIqcmd, "preserved iqcmd");
+        success *= scalarMatches(fixture.ipcmd(), kInitialIpcmd, "preserved ipcmd");
         success *= scalarPreserved(fixture.input(Ext::pe), kInitialIpcmd, "preserved pe");
         success *= scalarPreserved(fixture.input(Ext::qgen), kInitialIqcmd, "preserved qgen");
         success *= scalarMatches(fixture.input(Ext::qext), 0.75, "published qext");
@@ -336,7 +334,7 @@ namespace GridKit
         success *= allResidualsWithinInitTolerance(fixture.reecb);
 
         success *= monitorMatches(fixture.reecb,
-                                  {{kInitialIqcmd, kInitialIpcmd, 1.0, 1.5}},
+                                  {{kInitialIpcmd, kInitialIqcmd, 1.0, 1.5}},
                                   "initialization");
 
         constexpr RealT absolute_tolerance  = 2.5e-7;
@@ -351,8 +349,8 @@ namespace GridKit
         Fixture<ScalarT> latched(makeData(), 1.0, 0.0, kSystemBaseVa, false);
         success *= latched.initialize(kInitialIqcmd, kInitialIpcmd);
         success *= (latched.evaluate() == 0);
-        success *= scalarPreserved(latched.iqcmd(), kInitialIqcmd, "unassigned iqcmd");
-        success *= scalarPreserved(latched.ipcmd(), kInitialIpcmd, "unassigned ipcmd");
+        success *= scalarMatches(latched.iqcmd(), kInitialIqcmd, "unassigned iqcmd");
+        success *= scalarMatches(latched.ipcmd(), kInitialIpcmd, "unassigned ipcmd");
         success *= allResidualsWithinInitTolerance(latched.reecb);
 
         return success.report(__func__);
@@ -554,7 +552,7 @@ namespace GridKit
           Fixture<ScalarT> fixture(exactness_data);
           success *= fixture.initialize(0.0, test_case.ipcmd);
           success *= (fixture.evaluate() == 0);
-          success *= scalarPreserved(fixture.ipcmd(), test_case.ipcmd, test_case.label);
+          success *= scalarMatches(fixture.ipcmd(), test_case.ipcmd, test_case.label);
           success *= allResidualsWithinInitTolerance(fixture.reecb);
         }
 
@@ -618,7 +616,7 @@ namespace GridKit
           Fixture<ScalarT> reactive(exactness_data);
           success *= reactive.initialize(iqcmd, 0.75);
           success *= (reactive.evaluate() == 0);
-          success *= scalarPreserved(reactive.iqcmd(), iqcmd, "near-limit reactive command");
+          success *= scalarMatches(reactive.iqcmd(), iqcmd, "near-limit reactive command");
           success *= allResidualsWithinInitTolerance(reactive.reecb);
         }
 
@@ -643,8 +641,8 @@ namespace GridKit
           Fixture<ScalarT> boundary(boundary_data);
           success *= boundary.initialize(test_case.iqcmd, test_case.ipcmd);
           success *= (boundary.evaluate() == 0);
-          success *= scalarPreserved(boundary.iqcmd(), test_case.iqcmd, test_case.label);
-          success *= scalarPreserved(boundary.ipcmd(), test_case.ipcmd, test_case.label);
+          success *= scalarMatches(boundary.iqcmd(), test_case.iqcmd, test_case.label);
+          success *= scalarMatches(boundary.ipcmd(), test_case.ipcmd, test_case.label);
           success *= stateMatches(boundary.reecb,
                                   {{Vars::ILCAP, test_case.capacity}},
                                   test_case.label,
@@ -664,8 +662,8 @@ namespace GridKit
         nested.input(Ext::qgen)  = 0.8;
         success                 *= nested.initialize(0.75, 0.6);
         success                 *= (nested.evaluate() == 0);
-        success                 *= scalarPreserved(nested.iqcmd(), 0.75, "nested-clamp reactive command");
-        success                 *= scalarPreserved(nested.ipcmd(), 0.6, "nested-clamp active command");
+        success                 *= scalarMatches(nested.iqcmd(), 0.75, "nested-clamp reactive command");
+        success                 *= scalarMatches(nested.ipcmd(), 0.6, "nested-clamp active command");
         success                 *= allResidualsWithinInitTolerance(nested.reecb);
 
         auto exhausted_data                      = exactness_data;
@@ -679,7 +677,7 @@ namespace GridKit
         exhausted.input(Ext::pe)  = 1.25;
         success                  *= exhausted.initialize(0.0, 1.25);
         success                  *= (exhausted.evaluate() == 0);
-        success                  *= scalarPreserved(exhausted.iqcmd(), 0.0, "exhausted reactive-current capacity");
+        success                  *= scalarMatches(exhausted.iqcmd(), 0.0, "exhausted reactive-current capacity");
 
         success *= stateMatches(exhausted.reecb,
                                 {{Vars::ILCAP, 0.0}},
@@ -702,7 +700,7 @@ namespace GridKit
         setResidualState(fixture.reecb);
         success *= (fixture.evaluate() == 0);
 
-        const RealT                                                   ideal_circle_leg = circleLeg(1.76);
+        const RealT                                                   ideal_circle_leg = circleLeg(1.6875);
         const std::array<VariableValue, Utilities::enum_size<Vars>()> expected_residuals{{
             {Vars::VMEAS, 0.99},
             {Vars::PMEAS, 0.145},
@@ -724,8 +722,6 @@ namespace GridKit
             {Vars::IPMAX, 0.0},
             {Vars::IQBASE, 0.0},
             {Vars::IQRAW, 0.0},
-            {Vars::IQCMD, 0.19},
-            {Vars::IPCMD, 0.05},
         }};
 
         success *= (static_cast<size_t>(fixture.reecb.getResidual().getSize())
@@ -755,6 +751,8 @@ namespace GridKit
                                      "hand-computable state",
                                      tolerance);
         }
+        success *= scalarMatches(fixture.ipcmd(), 0.375, "active command");
+        success *= scalarMatches(fixture.iqcmd(), 0.345, "reactive command");
 
         return success.report(__func__);
       }
@@ -808,8 +806,8 @@ namespace GridKit
                   success *= fixture.initialize(0.75, 0.75);
                   success *= (fixture.evaluate() == 0);
                   success *= allResidualsWithinInitTolerance(fixture.reecb);
-                  success *= scalarPreserved(fixture.iqcmd(), 0.75, "selector iqcmd");
-                  success *= scalarPreserved(fixture.ipcmd(), 0.75, "selector ipcmd");
+                  success *= scalarMatches(fixture.iqcmd(), 0.75, "selector iqcmd");
+                  success *= scalarMatches(fixture.ipcmd(), 0.75, "selector ipcmd");
                   success *= stateMatches(fixture.reecb,
                                           {{Vars::ILCAP, 2.0}},
                                           "selector ILCAP",
@@ -1131,7 +1129,7 @@ namespace GridKit
           data.parameters[Params::Kvp]   = 0.0;
           data.parameters[Params::Kvi]   = 1.0;
 
-          const RealT                         ipcmd_system = std::sqrt(static_cast<RealT>(2.0)) / 2.0;
+          const RealT                         pord = std::sqrt(static_cast<RealT>(2.0));
           const std::array<AntiWindupCase, 5> antiwindup_cases{{
               {1.0, 1.6, 0.0},
               {1.0, 0.4, -0.6},
@@ -1146,7 +1144,7 @@ namespace GridKit
             fixture.input(Ext::qext)  = test_case.reference;
             success                  *= fixture.prepare(0.0, 0.2);
             setControlState(fixture.reecb);
-            setState(fixture.reecb, {{Vars::IPCMD, ipcmd_system}, {Vars::ILCAP, 0.0}});
+            setState(fixture.reecb, {{Vars::PORD, pord}, {Vars::ILCAP, 0.0}});
             success              *= (fixture.evaluate() == 0);
             const RealT capacity  = fixture.reecb.getResidual().getData()[index(Vars::ILCAP)];
             success              *= scalarMatches(capacity, 0.5, "voltage-control reactive capacity", kCircleTol);
@@ -1191,8 +1189,7 @@ namespace GridKit
             setState(fixture.reecb,
                      {{Vars::VMEAS, test_case.input},
                       {Vars::IQV, 0.0},
-                      {Vars::IQRAW, 0.0},
-                      {Vars::IQCMD, 0.0}});
+                      {Vars::IQRAW, 0.0}});
             success *= (fixture.evaluate() == 0);
             success *= residualsMatch(fixture.reecb,
                                       {{Vars::IQV, test_case.expected}},
@@ -1206,9 +1203,7 @@ namespace GridKit
 
             setState(fixture.reecb, {{Vars::IQRAW, test_case.expected}});
             success *= (fixture.evaluate() == 0);
-            success *= residualsMatch(fixture.reecb,
-                                      {{Vars::IQCMD, test_case.expected}},
-                                      "reactive-current injection command");
+            success *= scalarMatches(fixture.iqcmd(), test_case.expected / 2.0, "reactive-current injection command");
           }
         }
 
@@ -1389,16 +1384,12 @@ namespace GridKit
             success *= fixture.prepare(0.0, 0.2);
             setControlState(fixture.reecb);
             setState(fixture.reecb,
-                     {{Vars::IPCMD, 0.75},
+                     {{Vars::PORD, 1.5},
                       {Vars::IQMAX, -1.0},
                       {Vars::IQRAW, test_case.input},
-                      {Vars::IQCMD, 0.0},
                       {Vars::QV, test_case.input}});
             success *= (fixture.evaluate() == 0);
-            success *= residualsMatch(fixture.reecb,
-                                      {{Vars::IQCMD, test_case.expected}},
-                                      "reactive-command limit",
-                                      kCircleTol);
+            success *= scalarMatches(fixture.iqcmd(), test_case.expected / 2.0, "reactive-command limit", kCircleTol);
           }
         }
 
@@ -1418,15 +1409,11 @@ namespace GridKit
             success *= fixture.prepare(0.2, 0.0);
             setControlState(fixture.reecb);
             setState(fixture.reecb,
-                     {{Vars::IQCMD, 0.75},
+                     {{Vars::IQRAW, 1.5},
                       {Vars::IPMAX, -1.0},
-                      {Vars::IPCMD, 0.0},
                       {Vars::PORD, test_case.input}});
             success *= (fixture.evaluate() == 0);
-            success *= residualsMatch(fixture.reecb,
-                                      {{Vars::IPCMD, test_case.expected}},
-                                      "active-command limit",
-                                      kCircleTol);
+            success *= scalarMatches(fixture.ipcmd(), test_case.expected / 2.0, "active-command limit", kCircleTol);
           }
         }
 
@@ -1434,8 +1421,8 @@ namespace GridKit
           // The priority selector chooses which command consumes the circle.
           const RealT                                 capacity_state = 1.20;
           const std::array<std::pair<bool, RealT>, 2> priority_cases{{
-              {true, 1.76},
-              {false, 2.00},
+              {true, 1.6875},
+              {false, 1.7739},
           }};
           for (const auto& [p_priority, square] : priority_cases)
           {
@@ -1463,7 +1450,10 @@ namespace GridKit
           // Selecting the priority command before forming the circle keeps an
           // overflowing inactive-command factor from producing NaN.
           const RealT               maximum = std::numeric_limits<RealT>::max();
-          const RealT               limit   = maximum / 1024.0;
+          // Keep raw requests finite through the slew and smooth-clamp calculations.
+          // Squaring either request still overflows.
+          const RealT               request = std::ldexp(ONE<RealT>, 600);
+          const RealT               limit   = request / 2.0;
           const std::array<bool, 2> priorities{{false, true}};
           for (const bool p_priority : priorities)
           {
@@ -1476,16 +1466,16 @@ namespace GridKit
             success *= fixture.prepare(0.0, 0.0);
             setControlState(fixture.reecb);
             RealT iqcmd = limit;
-            RealT ipcmd = maximum;
+            RealT ipcmd = request;
             if (p_priority)
             {
-              iqcmd = maximum;
+              iqcmd = request;
               ipcmd = limit;
             }
             setState(fixture.reecb,
                      {{Vars::ILCAP, 0.0},
-                      {Vars::IQCMD, iqcmd},
-                      {Vars::IPCMD, ipcmd}});
+                      {Vars::IQRAW, iqcmd},
+                      {Vars::PORD, ipcmd}});
             success *= (fixture.evaluate() == 0);
             success *= residualsMatch(fixture.reecb,
                                       {{Vars::ILCAP, 0.0}},
@@ -1501,7 +1491,7 @@ namespace GridKit
           Fixture<ScalarT> open(open_data);
           success *= open.prepare(0.0, 0.0);
           setControlState(open.reecb);
-          setState(open.reecb, {{Vars::ILCAP, 0.0}, {Vars::IPCMD, 0.0}});
+          setState(open.reecb, {{Vars::ILCAP, 0.0}, {Vars::PORD, 0.0}});
           success *= (open.evaluate() == 0);
           success *= residualsMatch(open.reecb,
                                     {{Vars::ILCAP, open_limit}},
@@ -1522,14 +1512,17 @@ namespace GridKit
             RealT square;
           };
 
+          // At the knee the smooth clamp lies log(2)/MU below the ideal limit.
+          const RealT                     knee = ONE<RealT> - std::log(TWO<RealT>) / Math::MU<RealT>;
           const std::array<CircleCase, 3> circle_cases{{
               {0.25, 0.75},
-              {0.5, 0.0},
-              {0.75, -1.25},
+              {0.5, 1.0 - knee * knee},
+              {0.75, 0.0},
           }};
           for (const auto& test_case : circle_cases)
           {
-            const RealT ideal_capacity = circleLeg(test_case.square);
+            const RealT width             = ONE<RealT> / Math::MU<RealT>;
+            const RealT expected_capacity = test_case.square / std::sqrt(test_case.square + width * width);
 
             Fixture<ScalarT> fixture(data);
             success *= fixture.prepare(0.0, test_case.ipcmd);
@@ -1538,12 +1531,11 @@ namespace GridKit
                      {{Vars::ILCAP, 0.0},
                       {Vars::IQMAX, 0.0},
                       {Vars::IQRAW, 0.0},
-                      {Vars::IPCMD, test_case.ipcmd},
-                      {Vars::IQCMD, 0.0},
+                      {Vars::PORD, 2.0 * test_case.ipcmd},
                       {Vars::QV, 1.0}});
             success *= (fixture.evaluate() == 0);
             success *= residualsMatch(fixture.reecb,
-                                      {{Vars::ILCAP, ideal_capacity}},
+                                      {{Vars::ILCAP, expected_capacity}},
                                       "off-axis capacity",
                                       kCircleTol);
 
@@ -1563,9 +1555,7 @@ namespace GridKit
             setState(fixture.reecb,
                      {{Vars::IQMAX, capacity}, {Vars::IQRAW, 1.0}});
             success *= (fixture.evaluate() == 0);
-            success *= residualsMatch(fixture.reecb,
-                                      {{Vars::IQCMD, capacity}},
-                                      "capacity magnitude bound");
+            success *= scalarMatches(fixture.iqcmd(), capacity / 2.0, "capacity magnitude bound", kCircleTol);
             success *= allResidualsFinite(fixture.reecb);
           }
         }
@@ -1708,6 +1698,7 @@ namespace GridKit
     private:
       using Params = PhasorDynamics::Controller::ReecbParameters;
       using Vars   = PhasorDynamics::Controller::ReecbInternalVariables;
+      using Terms  = PhasorDynamics::Controller::ReecbCouplingTerms;
       using Mon    = PhasorDynamics::Controller::ReecbMonitorableVariables;
       using Data   = PhasorDynamics::Controller::ReecbData<RealT, IdxT>;
       using Ext    = typename Data::SignalInputs;
@@ -1806,10 +1797,10 @@ namespace GridKit
             ipcmd_node_.init(static_cast<T>(ipcmd));
             return;
           }
-          auto* y               = reecb.y().getData();
-          y[index(Vars::IQCMD)] = static_cast<T>(iqcmd);
-          y[index(Vars::IPCMD)] = static_cast<T>(ipcmd);
-          reecb.y().setDataUpdated();
+          auto* h                              = reecb.getCouplingResidual().getData();
+          h[static_cast<size_t>(Terms::IPCMD)] = static_cast<T>(ipcmd);
+          h[static_cast<size_t>(Terms::IQCMD)] = static_cast<T>(iqcmd);
+          reecb.getCouplingResidual().setDataUpdated();
         }
 
         /// Arrange the allocation, verification, bus, and command prerequisites.
@@ -1842,17 +1833,18 @@ namespace GridKit
 
         int evaluate()
         {
+          reecb.gather();
           return reecb.evaluateResidual();
         }
 
         T iqcmd() const
         {
-          return reecb.y().getData()[index(Vars::IQCMD)];
+          return reecb.getCouplingResidual().getData()[static_cast<size_t>(Terms::IQCMD)];
         }
 
         T ipcmd() const
         {
-          return reecb.y().getData()[index(Vars::IPCMD)];
+          return reecb.getCouplingResidual().getData()[static_cast<size_t>(Terms::IPCMD)];
         }
 
         T& input(Ext port)
@@ -1899,8 +1891,8 @@ namespace GridKit
         data.device_class            = "Reecb";
         data.disambiguation_string   = "reecb_test";
         data.parameters[Params::mva] = 100.0;
-        data.monitored_variables.insert(Mon::iqcmd);
         data.monitored_variables.insert(Mon::ipcmd);
+        data.monitored_variables.insert(Mon::iqcmd);
         data.monitored_variables.insert(Mon::vmeas);
         data.monitored_variables.insert(Mon::pmeas);
         return data;
@@ -2076,9 +2068,7 @@ namespace GridKit
                   {Vars::IQMAX, 1.20},
                   {Vars::IPMAX, 1.50},
                   {Vars::IQBASE, 0.19},
-                  {Vars::IQRAW, 0.69},
-                  {Vars::IQCMD, 0.25},
-                  {Vars::IPCMD, 0.35}});
+                  {Vars::IQRAW, 0.69}});
         setDerivative(reecb,
                       {{Vars::VMEAS, 0.01},
                        {Vars::PMEAS, -0.02},
@@ -2114,9 +2104,7 @@ namespace GridKit
                   {Vars::IQMAX, 1.4},
                   {Vars::IPMAX, 1.5},
                   {Vars::IQBASE, 0.0},
-                  {Vars::IQRAW, 0.0},
-                  {Vars::IQCMD, 0.1},
-                  {Vars::IPCMD, 0.2}});
+                  {Vars::IQRAW, 0.0}});
         reecb.yp().setDataUpdated();
       }
 
@@ -2141,7 +2129,7 @@ namespace GridKit
                   {Vars::XPIQ, 1.6},
                   {Vars::XPIV, 0.0},
                   {Vars::QV, 0.0},
-                  {Vars::PORD, 0.5},
+                  {Vars::PORD, 2.0 * ipcmd},
                   {Vars::VT, 1.0},
                   {Vars::VSAFE, 1.0},
                   {Vars::SDIP, 1.0},
@@ -2155,9 +2143,7 @@ namespace GridKit
                   {Vars::IQMAX, capacity},
                   {Vars::IPMAX, capacity},
                   {Vars::IQBASE, 0.2},
-                  {Vars::IQRAW, 0.2},
-                  {Vars::IQCMD, 0.1},
-                  {Vars::IPCMD, ipcmd}});
+                  {Vars::IQRAW, 0.2}});
         fixture.reecb.yp().setDataUpdated();
       }
 
@@ -2385,8 +2371,6 @@ namespace GridKit
             "IPMAX",
             "IQBASE",
             "IQRAW",
-            "IQCMD",
-            "IPCMD",
         }};
         return names[index(variable)];
       }
@@ -2605,7 +2589,7 @@ namespace GridKit
         std::getline(output, header);
         std::getline(output, values_line);
 
-        bool success = header == "t,Reecb_reecb_test_iqcmd,Reecb_reecb_test_ipcmd,"
+        bool success = header == "t,Reecb_reecb_test_ipcmd,Reecb_reecb_test_iqcmd,"
                                  "Reecb_reecb_test_vmeas,Reecb_reecb_test_pmeas";
 
         const auto values = Tokenizer<RealT>(values_line, ',')();
@@ -2724,6 +2708,7 @@ namespace GridKit
         setJacobianState(fixture, capacity, epiv, ipcmd);
         numberVariables(fixture);
         fixture.reecb.updateTime(0.0, alpha);
+        fixture.reecb.gather();
         success *= (fixture.reecb.evaluateResidual() == 0);
         success *= (fixture.reecb.evaluateJacobian() == 0);
 
@@ -2755,11 +2740,12 @@ namespace GridKit
         fixture.input(Ext::pfaref) = 0.15;
         fixture.bus.Vr()           = 1.0;
         fixture.bus.y().setDataUpdated();
+        fixture.reecb.gather();
         success                    *= (fixture.reecb.evaluateResidual() == 0);
         fixture.input(Ext::pfaref)  = pfaref;
         fixture.bus.Vr()            = kStateVr;
         fixture.bus.y().setDataUpdated();
-        success *= (fixture.reecb.setExternalVariableIndices() == 0);
+        success *= (fixture.reecb.setIndices() == 0);
         success *= (fixture.reecb.evaluateJacobian() == 0);
         success *= (fixture.reecb.constructCsr() == 0);
 

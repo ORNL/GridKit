@@ -109,16 +109,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int BusInfinite<scalar_type, index_type>::allocate()
     {
-      if (!allocated_)
-      {
-        this->allocateVectors(size_);
-      }
-      auto size = static_cast<std::size_t>(size_);
+      this->allocateVectors();
 
-      variable_indices_.resize(size);
-      residual_indices_.resize(size);
-
-      allocated_ = true;
+      Ir_ = 0.0;
+      Ii_ = 0.0;
       return 0;
     }
 
@@ -166,8 +160,7 @@ namespace GridKit
      * will add their currents to Ir_ and Ii_. The resultant will be slack
      * current that the infinite bus has to pick up.
      *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
+     * Call this before scattering device currents into the bus.
      *
      */
     template <typename scalar_type, typename index_type>

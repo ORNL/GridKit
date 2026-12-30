@@ -28,16 +28,23 @@ namespace GridKit
         J_cols_buffer_ = new IdxT[4];
         J_vals_buffer_ = new RealT[4];
 
-        J_rows_buffer_[0] = residual_indices_.at(0);
-        J_rows_buffer_[1] = residual_indices_.at(0);
-        J_rows_buffer_[2] = residual_indices_.at(1);
-        J_rows_buffer_[3] = residual_indices_.at(1);
-        J_cols_buffer_[0] = variable_indices_.at(0);
-        J_cols_buffer_[1] = variable_indices_.at(1);
-        J_cols_buffer_[2] = variable_indices_.at(0);
-        J_cols_buffer_[3] = variable_indices_.at(1);
-
         nnz_ = 4;
+      }
+
+      if (coo_jac_ == nullptr)
+      {
+        const auto* y_indices = y_indices_.getData();
+        const auto* f_indices = f_indices_.getData();
+
+        J_rows_buffer_[0] = f_indices[0];
+        J_rows_buffer_[1] = f_indices[0];
+        J_rows_buffer_[2] = f_indices[1];
+        J_rows_buffer_[3] = f_indices[1];
+        J_cols_buffer_[0] = y_indices[0];
+        J_cols_buffer_[1] = y_indices[1];
+        J_cols_buffer_[2] = y_indices[0];
+        J_cols_buffer_[3] = y_indices[1];
+
         this->constructCoo();
       }
 

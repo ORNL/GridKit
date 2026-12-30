@@ -15,6 +15,7 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1aData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -37,9 +38,12 @@ namespace GridKit
       Esdc1a<scalar_type, index_type>::Esdc1a(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        size_   = static_cast<IdxT>(Utilities::enum_size<Esdc1aInternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Esdc1aExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Esdc1aCouplingTerms>());
+
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<Esdc1aInternalVariables>());
       }
 
       /**
@@ -66,9 +70,9 @@ namespace GridKit
       /**
        * @brief Allocate the model vectors and wire the field-voltage output
        *
-       * Sizes the state, residual, and external input buffers,
-       * seeds the identity index maps, and points an assigned `efd`
-       * node at the internal field-voltage state. That node aliases ESDC1A
+       * Sizes the state, residual, and input vectors, seeds the identity
+       * index maps, and points an assigned `efd`
+       * node at the field-voltage coupling term. That node aliases ESDC1A
        * storage from here on, which is how initialize() reads the seed a
        * machine model wrote. Repeated calls reuse the allocated vectors.
        *
@@ -77,37 +81,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Esdc1a<scalar_type, index_type>::allocate()
       {
-        const auto EFD = static_cast<size_t>(Esdc1aInternalVariables::EFD);
+        this->allocateVectors();
+        w_.setToZero();
 
-        if (!allocated_)
-        {
-          this->allocateVectors(size_);
-        }
-        auto size = static_cast<size_t>(size_);
-
-        tag_.assign(size, false);
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        const auto w_size = Utilities::enum_size<Esdc1aExternalVariables>();
-        ws_.resize(static_cast<IdxT>(w_size));
-        ws_.setToZero();
-        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
-
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
-        }
-
-        auto* y = y_.getData();
+        auto* h         = h_.getData();
+        auto* h_indices = h_indices_.getData();
 
         if (auto port = ports_.out.template get<Esdc1aSignalOutputs::efd>())
         {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
+          port.link(&h[EFD], &h_indices[EFD]);
         }
 
-        allocated_ = true;
         return 0;
       }
 
@@ -126,7 +110,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Esdc1a");
 
-        bus_ports_.verify(checks);
+        bus_ports_.verify(checks, this->parent_);
 
         checks.check(Ka_ > ZERO<RealT>, "Ka must be positive");
         checks.check(Vrmin_ <= Vrmax_, "Vrmin must be less than or equal to Vrmax");
@@ -201,18 +185,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Esdc1a<scalar_type, index_type>::initialize()
       {
-        const auto EFDP = static_cast<size_t>(Esdc1aInternalVariables::EFDP);
-        const auto VC   = static_cast<size_t>(Esdc1aInternalVariables::VC);
-        const auto VR   = static_cast<size_t>(Esdc1aInternalVariables::VR);
-        const auto VF   = static_cast<size_t>(Esdc1aInternalVariables::VF);
-        const auto XLL  = static_cast<size_t>(Esdc1aInternalVariables::XLL);
-        const auto EV   = static_cast<size_t>(Esdc1aInternalVariables::EV);
-        const auto VLL  = static_cast<size_t>(Esdc1aInternalVariables::VLL);
-        const auto VHV  = static_cast<size_t>(Esdc1aInternalVariables::VHV);
-        const auto SE   = static_cast<size_t>(Esdc1aInternalVariables::SE);
-        const auto VFE  = static_cast<size_t>(Esdc1aInternalVariables::VFE);
-        const auto EFD  = static_cast<size_t>(Esdc1aInternalVariables::EFD);
-
         bool ret = this->verifyAndLog();
         if (!ret)
         {
@@ -221,10 +193,11 @@ namespace GridKit
         }
 
         auto* y = y_.getData();
+        auto* h = h_.getData();
 
         // The assigned efd node aliases this entry after allocate(). Its
         // seeded value remains untouched throughout initialization.
-        const ScalarT efd0 = y[EFD];
+        const ScalarT efd0 = h[EFD];
 
         ScalarT omega0{ZERO<RealT>};
         if (auto omega_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
@@ -244,7 +217,10 @@ namespace GridKit
           vuel0 = vuel_port.readSignal();
         }
 
-        const ScalarT vc0 = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const auto&   bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const auto&   vr  = bus->Vr();
+        const auto&   vi  = bus->Vi();
+        const ScalarT vc0 = std::sqrt(vr * vr + vi * vi);
 
         ret = std::isfinite(static_cast<RealT>(efd0))
               && std::isfinite(static_cast<RealT>(vc0))
@@ -339,7 +315,8 @@ namespace GridKit
         y[VHV]  = vhv0;
         y[SE]   = se0;
         y[VFE]  = vfe0;
-        y[EFD]  = efd0;
+
+        h[EFD] = efd0;
 
         omega_set_ = static_cast<RealT>(omega0);
         vref_set_  = static_cast<RealT>(vref0);
@@ -352,6 +329,7 @@ namespace GridKit
         }
 
         y_.setDataUpdated();
+        h_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
 
         // For DependencyTracking::Variable, set variable numbers
@@ -375,12 +353,6 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Esdc1a<scalar_type, index_type>::tagDifferentiable()
       {
-        const auto EFDP = static_cast<size_t>(Esdc1aInternalVariables::EFDP);
-        const auto VC   = static_cast<size_t>(Esdc1aInternalVariables::VC);
-        const auto VR   = static_cast<size_t>(Esdc1aInternalVariables::VR);
-        const auto VF   = static_cast<size_t>(Esdc1aInternalVariables::VF);
-        const auto XLL  = static_cast<size_t>(Esdc1aInternalVariables::XLL);
-
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[EFDP] = true;
         tag_[VC]   = true;
@@ -407,86 +379,104 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of external inputs
+       * @brief Map external variables and coupling terms to system indices
        *
        */
       template <typename scalar_type, typename index_type>
-      int Esdc1a<scalar_type, index_type>::setExternalVariableIndices()
+      int Esdc1a<scalar_type, index_type>::setIndices()
       {
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
-        const auto [vr, vi] = bus->getVoltageIndices();
-        ws_indices_[VREAL]  = vr;
-        ws_indices_[VIMAG]  = vi;
+        w_indices_.setToConst(INVALID_INDEX<IdxT>);
+
+        auto* w_indices = w_indices_.getData();
+
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        bus.setVoltageIndices(&w_indices[VREAL]);
 
         if (auto speed_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
         {
-          ws_indices_[OMEGA] = speed_port.signalVariableIndex();
+          w_indices[OMEGA] = speed_port.signalVariableIndex();
         }
         if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
         {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
+          w_indices[VREF] = vref_port.signalVariableIndex();
         }
         if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
         {
-          ws_indices_[VS] = vs_port.signalVariableIndex();
+          w_indices[VS] = vs_port.signalVariableIndex();
         }
         if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
         {
-          ws_indices_[VUEL] = vuel_port.signalVariableIndex();
+          w_indices[VUEL] = vuel_port.signalVariableIndex();
         }
+
+        w_indices_.setDataUpdated();
 
         return 0;
       }
 
+      /// Unconnected inputs retain the values set during initialization.
       template <typename scalar_type, typename index_type>
       void Esdc1a<scalar_type, index_type>::gather()
       {
-        auto* ws = ws_.getData();
+        auto* w = w_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
+        const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+        w[OMEGA] = omega_set_;
+        w[VREF]  = vref_set_;
+        w[VS]    = vs_set_;
+        w[VUEL]  = vuel_set_;
 
         if (auto omega_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
         {
-          ws[OMEGA] = omega_port.readSignal();
+          w[OMEGA] = omega_port.readSignal();
         }
         if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
         {
-          ws[VREF] = vref_port.readSignal();
+          w[VREF] = vref_port.readSignal();
         }
         if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
         {
-          ws[VS] = vs_port.readSignal();
+          w[VS] = vs_port.readSignal();
         }
         if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
         {
-          ws[VUEL] = vuel_port.readSignal();
+          w[VUEL] = vuel_port.readSignal();
         }
 
-        ws[VREAL] = Vr();
-        ws[VIMAG] = Vi();
+        w[VREAL] = bus->Vr();
+        w[VIMAG] = bus->Vi();
 
-        ws_.setDataUpdated();
+        w_.setDataUpdated();
       }
 
       /**
        * @brief Residuals of system equations
-       *
-       * Refreshes external inputs and evaluates the internal residual.
-       * ESDC1A injects no current, so there is no bus residual.
-       * An unattached input port uses the value latched by initialize().
        *
        * @return Zero on success.
        */
       template <typename scalar_type, typename index_type>
       int Esdc1a<scalar_type, index_type>::evaluateResidual()
       {
-        gather();
-        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
+        const auto* y  = y_.getData();
+        const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
+        auto*       f  = f_.getData();
+        auto*       h  = h_.getData();
+
+        if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
+        {
+          return status;
+        }
+
+        if (const int status = evaluateCouplingResidual(y, yp, w, h); status != 0)
+        {
+          return status;
+        }
+
         f_.setDataUpdated();
+        h_.setDataUpdated();
+
         return 0;
       }
 
@@ -505,7 +495,7 @@ namespace GridKit
       /**
        * @brief Evaluate the ESDC1A internal residual.
        *
-       * Evaluates the five exciter states and the six algebraic equations
+       * Evaluates the five exciter states and the five algebraic equations
        * documented in the model README. The body is kept free of branches
        * and loops so sparse automatic differentiation resolves a fixed
        * structure; the three selector decisions enter as multiplicative
@@ -513,7 +503,7 @@ namespace GridKit
        *
        * @param[in] y Internal variables in Esdc1aInternalVariables order.
        * @param[in] yp Internal derivatives in the same enum order.
-       * @param[in] ws External variables in Esdc1aExternalVariables order.
+       * @param[in] w Signal values in Esdc1aExternalVariables order.
        * @param[out] f Residuals in Esdc1aInternalVariables order.
        * @return Zero on success.
        */
@@ -522,21 +512,9 @@ namespace GridKit
       Esdc1a<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto EFDP = static_cast<size_t>(Esdc1aInternalVariables::EFDP);
-        const auto VC   = static_cast<size_t>(Esdc1aInternalVariables::VC);
-        const auto VR   = static_cast<size_t>(Esdc1aInternalVariables::VR);
-        const auto VF   = static_cast<size_t>(Esdc1aInternalVariables::VF);
-        const auto XLL  = static_cast<size_t>(Esdc1aInternalVariables::XLL);
-        const auto EV   = static_cast<size_t>(Esdc1aInternalVariables::EV);
-        const auto VLL  = static_cast<size_t>(Esdc1aInternalVariables::VLL);
-        const auto VHV  = static_cast<size_t>(Esdc1aInternalVariables::VHV);
-        const auto SE   = static_cast<size_t>(Esdc1aInternalVariables::SE);
-        const auto VFE  = static_cast<size_t>(Esdc1aInternalVariables::VFE);
-        const auto EFD  = static_cast<size_t>(Esdc1aInternalVariables::EFD);
-
         const ScalarT efdp = y[EFDP];
         const ScalarT vc   = y[VC];
         const ScalarT vr   = y[VR];
@@ -547,7 +525,6 @@ namespace GridKit
         const ScalarT vhv  = y[VHV];
         const ScalarT se   = y[SE];
         const ScalarT vfe  = y[VFE];
-        const ScalarT efd  = y[EFD];
 
         const ScalarT efdp_dot = yp[EFDP];
         const ScalarT vc_dot   = yp[VC];
@@ -555,12 +532,13 @@ namespace GridKit
         const ScalarT vf_dot   = yp[VF];
         const ScalarT xll_dot  = yp[XLL];
 
-        const ScalarT omega = ws[OMEGA];
-        const ScalarT vref  = ws[VREF];
-        const ScalarT vs    = ws[VS];
-        const ScalarT vuel  = ws[VUEL];
+        const ScalarT vref = w[VREF];
+        const ScalarT vs   = w[VS];
+        const ScalarT vuel = w[VUEL];
 
-        const ScalarT ec                = std::sqrt(ws[VREAL] * ws[VREAL] + ws[VIMAG] * ws[VIMAG]);
+        const ScalarT vreal             = w[VREAL];
+        const ScalarT vimag             = w[VIMAG];
+        const ScalarT ec                = std::sqrt(vreal * vreal + vimag * vimag);
         const ScalarT ev_target         = vref + vs + uel_on_ * vuel - vc - vf;
         const ScalarT vfe_target        = Ke_eff_ * efdp + se;
         const ScalarT efdp_rate         = (vr - vfe) / Te_;
@@ -578,7 +556,18 @@ namespace GridKit
                  + (ONE<RealT> - uel_on_) * Math::max(vll, vuel);
         f[SE]  = -se + SB_ * Math::qramp(efdp - SA_);
         f[VFE] = -vfe + vfe_target;
-        f[EFD] = -efd + (ONE<RealT> + spd_on_ * omega) * efdp;
+
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline int Esdc1a<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT* w,
+          ScalarT*       h)
+      {
+        h[EFD] = (ONE<RealT> + spd_on_ * w[OMEGA]) * y[EFDP];
 
         return 0;
       }
@@ -650,7 +639,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bind the monitorable variables to their internal states
+       * @brief Bind the monitorable variables
        *
        * Binds configured monitor keys to their corresponding internal
        * variables.
@@ -660,18 +649,48 @@ namespace GridKit
       {
         using Variable = typename ModelDataT::MonitorableVariables;
 
-        monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[static_cast<size_t>(Esdc1aInternalVariables::EFD)]; });
-        monitor_->set(Variable::vc, [this]
-                      { return y_.getData()[static_cast<size_t>(Esdc1aInternalVariables::VC)]; });
-        monitor_->set(Variable::vr, [this]
-                      { return y_.getData()[static_cast<size_t>(Esdc1aInternalVariables::VR)]; });
-        monitor_->set(Variable::vf, [this]
-                      { return y_.getData()[static_cast<size_t>(Esdc1aInternalVariables::VF)]; });
-        monitor_->set(Variable::se, [this]
-                      { return y_.getData()[static_cast<size_t>(Esdc1aInternalVariables::SE)]; });
-        monitor_->set(Variable::vfe, [this]
-                      { return y_.getData()[static_cast<size_t>(Esdc1aInternalVariables::VFE)]; });
+        monitor_->set(
+            Variable::efd,
+            [this]
+            {
+              const auto* h = h_.getData();
+              return h[EFD];
+            });
+        monitor_->set(
+            Variable::vc,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[VC];
+            });
+        monitor_->set(
+            Variable::vr,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[VR];
+            });
+        monitor_->set(
+            Variable::vf,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[VF];
+            });
+        monitor_->set(
+            Variable::se,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[SE];
+            });
+        monitor_->set(
+            Variable::vfe,
+            [this]
+            {
+              const auto* y = y_.getData();
+              return y[VFE];
+            });
       }
 
       /**
@@ -792,28 +811,6 @@ namespace GridKit
       {
         const RealT mu = Math::MU<RealT>;
         return ramp_output + std::log(-std::expm1(-mu * ramp_output)) / mu;
-      }
-
-      /**
-       * @brief Access the terminal-bus real voltage component.
-       *
-       * @return Reference to the bus variable.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Esdc1a<scalar_type, index_type>::Vr()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
-      }
-
-      /**
-       * @brief Access the terminal-bus imaginary voltage component.
-       *
-       * @return Reference to the bus variable.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Esdc1a<scalar_type, index_type>::Vi()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
       }
 
     } // namespace Exciter

@@ -56,7 +56,7 @@ namespace GridKit
         Signals::SignalConnector<ScalarT, IdxT> u_node;
         Signals::SignalConnector<ScalarT, IdxT> vss_node;
         ScalarT                                 u_value{0.0};
-        IdxT                                    u_index = 12; // beyond internal variables
+        IdxT                                    u_index = 11; // beyond internal variables
         ScalarT                                 vss_value{0.0};
         IdxT                                    vss_index = INVALID_INDEX<IdxT>;
 
@@ -76,6 +76,7 @@ namespace GridKit
         stab.allocate();
         success *= (stab.verify().passed());
         stab.initialize();
+        stab.gather();
         stab.evaluateResidual();
 
         auto        tol    = 10 * std::numeric_limits<RealT>::epsilon();
@@ -92,7 +93,7 @@ namespace GridKit
 
         // Verify output signal is linked and reads the correct value
         success *= vss_node.linked();
-        success *= (vss_node.getVariableIndex() == 11);
+        success *= &vss_node.read() == stab.getCouplingResidual().getData();
         success *= isEqual(vss_node.read(), static_cast<ScalarT>(0.0), tol);
 
         return success.report(__func__);
@@ -111,7 +112,7 @@ namespace GridKit
         Signals::SignalConnector<ScalarT, IdxT> u_node;
         Signals::SignalConnector<ScalarT, IdxT> vss_node;
         ScalarT                                 u_value{0.5};
-        IdxT                                    u_index = 12;
+        IdxT                                    u_index = 11;
         ScalarT                                 vss_value{0.0};
         IdxT                                    vss_index = INVALID_INDEX<IdxT>;
 
@@ -131,6 +132,7 @@ namespace GridKit
         stab.allocate();
         stab.initialize();
         setStatePoint(stab);
+        stab.gather();
         stab.evaluateResidual();
 
         // Hand-computed answer key (see plan for full derivation)
@@ -146,17 +148,16 @@ namespace GridKit
             -0.325, // f[8]:  -v5 + leadlag(v4, x5, T1, T2)
             -0.22,  // f[9]:  -v6 + leadlag(v5, x6, T3, T4)
             5.75,   // f[10]: -T6*v7 + Ks*T5*(v6 - x7)
-            0.0,    // f[11]: limiter (v7=0.05 within [-0.1, 0.1])
         };
 
-        // Looser tolerance for f[11] — Math::clamp is a smooth ramp approximation.
+        // Math::clamp is a smooth ramp approximation.
         const auto  loose_tol     = static_cast<RealT>(1.0e-4);
         auto&       residual      = stab.getResidual();
         const auto* residual_data = residual.getData();
 
         for (size_t i = 0; i < res_answer.size(); ++i)
         {
-          auto test_tol = (i == 11) ? loose_tol : static_cast<RealT>(10 * std::numeric_limits<ScalarT>::epsilon());
+          auto test_tol = static_cast<RealT>(10 * std::numeric_limits<ScalarT>::epsilon());
           if (!isEqual(residual_data[i], res_answer[i], test_tol))
           {
             std::cout << "Incorrect result for residual " << i << ": "
@@ -177,6 +178,7 @@ namespace GridKit
         success *= (bypass.initialize() == 0);
         bypass.tagDifferentiable();
         setStatePoint(bypass);
+        bypass.gather();
         success *= (bypass.evaluateResidual() == 0);
 
         const auto* f  = bypass.getResidual().getData();
@@ -226,7 +228,7 @@ namespace GridKit
         Signals::SignalConnector<DepVar, IdxT> u_node;
         Signals::SignalConnector<DepVar, IdxT> vss_node;
         DepVar                                 u_value{0.5};
-        IdxT                                   u_index = 12;
+        IdxT                                   u_index = 11;
         DepVar                                 vss_value{0.0};
         IdxT                                   vss_index = INVALID_INDEX<IdxT>;
 
@@ -248,6 +250,7 @@ namespace GridKit
 
         stab.updateTime(0.0, 1.0); // alpha = 1.0 to verify d/dy' term
 
+        stab.gather();
         stab.evaluateResidual();
         stab.evaluateJacobian();
         auto  model_jacobian = stab.getCsrJacobian();
@@ -264,7 +267,7 @@ namespace GridKit
         Signals::SignalConnector<ScalarT, IdxT> u_node;
         Signals::SignalConnector<ScalarT, IdxT> vss_node;
         ScalarT                                 u_value{0.5};
-        IdxT                                    u_index = 12;
+        IdxT                                    u_index = 11;
         ScalarT                                 vss_value{0.0};
         IdxT                                    vss_index = INVALID_INDEX<IdxT>;
 
@@ -283,8 +286,9 @@ namespace GridKit
 
         stab.updateTime(0.0, 1.0); // alpha = 1.0 to verify d/dy' term
 
+        stab.gather();
         stab.evaluateResidual();
-        stab.setExternalVariableIndices();
+        stab.setIndices();
         stab.evaluateJacobian();
         stab.constructCsr();
         auto  model_jacobian = stab.getCsrJacobian();
@@ -354,7 +358,6 @@ namespace GridKit
         y[8]  = 0.9;  // v5
         y[9]  = 1.0;  // v6
         y[10] = 0.05; // v7  (within limiter range)
-        y[11] = 0.05; // Vss (model output)
 
         yp[0] = 0.01; // x1_dot
         yp[1] = 0.02; // x2_dot
@@ -388,7 +391,6 @@ namespace GridKit
         y[8].setValue(0.9);
         y[9].setValue(1.0);
         y[10].setValue(0.05);
-        y[11].setValue(0.05);
 
         yp[0].setValue(0.01);
         yp[1].setValue(0.02);

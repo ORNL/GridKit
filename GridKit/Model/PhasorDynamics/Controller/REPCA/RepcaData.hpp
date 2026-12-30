@@ -90,8 +90,6 @@ namespace GridKit
       /// Initial values for `Repca`.
       enum class RepcaInitialValues : size_t
       {
-        qext,
-        pext,
         ir,
         ii,
         p,
@@ -101,6 +99,8 @@ namespace GridKit
         pref,
         qref,
         freqref,
+        qext,
+        pext,
       };
 
       /**
@@ -193,8 +193,6 @@ namespace GridKit
               {RepcaMonitorableVariables::pmeas, "p.u.", "Filtered active-power signal, component base"},
           }},
           .initial_values = {{
-              {RepcaInitialValues::qext, "p.u.", "Initial reactive-power command on system base"},
-              {RepcaInitialValues::pext, "p.u.", "Initial active-power command on system base"},
               {RepcaInitialValues::ir, "p.u.", "Real current on system base"},
               {RepcaInitialValues::ii, "p.u.", "Imaginary current on system base"},
               {RepcaInitialValues::p, "p.u.", "Active power on system base"},
@@ -204,6 +202,8 @@ namespace GridKit
               {RepcaInitialValues::pref, "p.u.", "Plant active-power reference on system base"},
               {RepcaInitialValues::qref, "p.u.", "Reactive-power reference on system base"},
               {RepcaInitialValues::freqref, "p.u.", "Absolute frequency reference"},
+              {RepcaInitialValues::qext, "p.u.", "Initial reactive-power command on system base"},
+              {RepcaInitialValues::pext, "p.u.", "Initial active-power command on system base"},
           }},
       };
 

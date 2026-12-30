@@ -213,6 +213,10 @@ int main()
   }
   out << "\n";
 
+  using Variable         = GenClassicalInternalVariables;
+  const auto omega_index = static_cast<index_type>(Variable::OMEGA);
+  const auto delta_index = static_cast<index_type>(Variable::DELTA);
+
   auto output_cb = [&](real_type t)
   {
     const auto* yval = sys.y().getData();
@@ -231,19 +235,13 @@ int main()
     // Output generator frequencies
     for (size_t i = 0; i < 9; ++i)
     {
-      // 18 is offset for variables of 9 buses.
-      // Each generator has 5 variables.
-      // We are outputting second variables of each generator.
-      out << yval[18 + 5 * i + 1] << ",";
+      out << yval[gen2.getVariableIndex(omega_index) + gen2.size() * i] << ",";
     }
 
     // Output generator angles
     for (size_t i = 0; i < 9; ++i)
     {
-      // 18 is offset for variables of 9 buses.
-      // Each generator has 5 variables.
-      // We are outputting first variables of each generator.
-      out << yval[18 + 5 * i] << ",";
+      out << yval[gen2.getVariableIndex(delta_index) + gen2.size() * i] << ",";
     }
     out << "\n";
   };
@@ -273,11 +271,9 @@ int main()
   ida.runSimulation(1.1, dt, output_cb);
 
   // Pm = 0.5 pu, H = 3 s; neglect electrical output and damping during the fault.
-  using Variable               = GenClassicalInternalVariables;
-  const auto      omega_index  = static_cast<index_type>(Variable::OMEGA);
-  const real_type omega_ref    = std::sqrt(1.0 + 0.5 * 0.1 / 3.0) - 1.0;
-  success                     *= std::hypot(bus10.Vr(), bus10.Vi()) < 1e-3;
-  success                     *= isEqual(gen10.y().getData()[omega_index], omega_ref, 5e-5);
+  const real_type omega_ref  = std::sqrt(1.0 + 0.5 * 0.1 / 3.0) - 1.0;
+  success                   *= std::hypot(bus10.Vr(), bus10.Vi()) < 1e-3;
+  success                   *= isEqual(gen10.y().getData()[omega_index], omega_ref, 5e-5);
 
   // Clear fault and run until t = 10s.
   bus10.clearFault();

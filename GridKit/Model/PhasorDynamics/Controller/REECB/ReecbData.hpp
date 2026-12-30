@@ -68,15 +68,15 @@ namespace GridKit
       /// Signal outputs for the REECB electrical-control model.
       enum class ReecbSignalOutputs : size_t
       {
-        iqcmd, ///< \f$I_q^\mathrm{cmd}\f$ Optional Known reactive-current command output on system base [p.u.]
         ipcmd, ///< \f$I_p^\mathrm{cmd}\f$ Optional Known active-current command output on system base [p.u.]
+        iqcmd, ///< \f$I_q^\mathrm{cmd}\f$ Optional Known reactive-current command output on system base [p.u.]
       };
 
       /// Variables available through the monitor interface.
       enum class ReecbMonitorableVariables : size_t
       {
-        iqcmd, ///< \f$I_q^\mathrm{cmd}\f$ Reactive-current command output on system base [p.u.]
         ipcmd, ///< \f$I_p^\mathrm{cmd}\f$ Active-current command output on system base [p.u.]
+        iqcmd, ///< \f$I_q^\mathrm{cmd}\f$ Reactive-current command output on system base [p.u.]
         vmeas, ///< \f$V^\mathrm{meas}\f$ Filtered terminal voltage [p.u.]
         pmeas, ///< \f$P^\mathrm{meas}\f$ Filtered electrical power on component base [p.u.]
       };
@@ -84,13 +84,13 @@ namespace GridKit
       /// Initial values for the REECB electrical-control model.
       enum class ReecbInitialValues : size_t
       {
-        iqcmd,
-        ipcmd,
         pe,
         qgen,
         qext,
         pfaref,
         pref,
+        ipcmd,
+        iqcmd,
       };
 
       /**
@@ -167,23 +167,23 @@ namespace GridKit
               {ReecbSignalInputs::pref, "Active-power reference, system base"},
           }},
           .outputs        = {{
-              {ReecbSignalOutputs::iqcmd, "Reactive-current command, system base"},
               {ReecbSignalOutputs::ipcmd, "Active-current command, system base"},
+              {ReecbSignalOutputs::iqcmd, "Reactive-current command, system base"},
           }},
           .monitors       = {{
-              {ReecbMonitorableVariables::iqcmd, "p.u.", "Reactive-current command output, system base"},
               {ReecbMonitorableVariables::ipcmd, "p.u.", "Active-current command output, system base"},
+              {ReecbMonitorableVariables::iqcmd, "p.u.", "Reactive-current command output, system base"},
               {ReecbMonitorableVariables::vmeas, "p.u.", "Filtered terminal voltage"},
               {ReecbMonitorableVariables::pmeas, "p.u.", "Filtered electrical power, component base"},
           }},
           .initial_values = {{
-              {ReecbInitialValues::iqcmd, "p.u.", "Initial reactive-current command on system base"},
-              {ReecbInitialValues::ipcmd, "p.u.", "Initial active-current command on system base"},
               {ReecbInitialValues::pe, "p.u.", "Electrical active power on system base"},
               {ReecbInitialValues::qgen, "p.u.", "Electrical reactive power on system base"},
               {ReecbInitialValues::qext, "p.u.", "System-base reactive-power reference or terminal-voltage reference in direct-voltage mode"},
               {ReecbInitialValues::pfaref, "rad", "Power-factor angle reference"},
               {ReecbInitialValues::pref, "p.u.", "Active-power reference on system base"},
+              {ReecbInitialValues::ipcmd, "p.u.", "Initial active-current command on system base"},
+              {ReecbInitialValues::iqcmd, "p.u.", "Initial reactive-current command on system base"},
           }},
       };
 

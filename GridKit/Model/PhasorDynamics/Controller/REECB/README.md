@@ -114,8 +114,8 @@ Name     | Port   | Description
 `qext`   | Input  | Volt/VAr reference
 `pfaref` | Input  | Power-factor angle reference
 `pref`   | Input  | Active-power reference
-`iqcmd`  | Output | Reactive-current command
 `ipcmd`  | Output | Active-current command
+`iqcmd`  | Output | Reactive-current command
 
 The bus is required. Signal ports are optional. Link all assigned ports.
 
@@ -152,8 +152,6 @@ $I_q^{\max}$                | [p.u.]   | Reactive-current limit                 
 $I_p^{\max}$                | [p.u.]   | Active-current limit                          | Component base
 $I_q^\mathrm{base}$         | [p.u.]   | Voltage-controller current                    | Component base
 $I_q^\mathrm{raw}$          | [p.u.]   | Pre-limit reactive-current command            | Component base
-$I_q^\mathrm{cmd}$          | [p.u.]   | Reactive-current command output               | System base
-$I_p^\mathrm{cmd}$          | [p.u.]   | Active-current command output                 | System base
 
 ### External Variables
 
@@ -209,15 +207,17 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`
   0 &= -I_q^{\max}+s_\mathrm{pq}I_L^\mathrm{cap}+s_\mathrm{pq}^\mathrm{off}I^{\max} \\
   0 &= -I_p^{\max}+s_\mathrm{pq}I^{\max}+s_\mathrm{pq}^\mathrm{off}I_L^\mathrm{cap} \\
   0 &= -I_q^\mathrm{base}+\text{clamp}(K_\mathrm{vp}e_V^\mathrm{PI}+x_V^\mathrm{PI};\,-I_q^{\max},I_q^{\max}) \\
-  0 &= -I_q^\mathrm{raw}+s_QI_q^\mathrm{base}+s_Q^\mathrm{off}Q_V+I_q^\mathrm{inj} \\
-  0 &= -k_\mathrm{base}I_q^\mathrm{cmd}+\text{clamp}(I_q^\mathrm{raw};\,-I_q^{\max},I_q^{\max}) \\
-  0 &= -k_\mathrm{base}I_p^\mathrm{cmd}+\text{clamp}\left(\dfrac{P^\mathrm{ord}}{V_\mathrm{safe}^\mathrm{meas}};\,0,I_p^{\max}\right)
+  0 &= -I_q^\mathrm{raw}+s_QI_q^\mathrm{base}+s_Q^\mathrm{off}Q_V+I_q^\mathrm{inj}
 \end{aligned}
 ```
 
-Here
-$I^\mathrm{high}=s_\mathrm{pq}k_\mathrm{base}I_p^\mathrm{cmd}
-+s_\mathrm{pq}^\mathrm{off}k_\mathrm{base}I_q^\mathrm{cmd}$ and
+The priority current is limited by $I^{\max}$ before computing the remaining capacity.
+
+```math
+I^\mathrm{high}=\text{clamp}\left(s_\mathrm{pq}\dfrac{P^\mathrm{ord}}{V_\mathrm{safe}^\mathrm{meas}}+s_\mathrm{pq}^\mathrm{off} I_q^\mathrm{raw};\,-s_\mathrm{pq}^\mathrm{off} I^{\max}, I^{\max}\right)
+```
+
+The initialization tolerance is
 $\epsilon_\mathrm{init}=100\epsilon_\mathrm{machine}$.
 [Appendix B](#appendix-b-sqrtramp) defines `sqrtramp`.
 
@@ -225,7 +225,12 @@ $\epsilon_\mathrm{init}=100\epsilon_\mathrm{machine}$.
 
 ### External Equations
 
-None.
+```math
+\begin{aligned}
+ I_p^\mathrm{cmd}&=\dfrac{1}{k_\mathrm{base}}\text{clamp}\left(\dfrac{P^\mathrm{ord}}{V_\mathrm{safe}^\mathrm{meas}};\,0,I_p^{\max}\right) \\
+ I_q^\mathrm{cmd}&=\dfrac{1}{k_\mathrm{base}}\text{clamp}(I_q^\mathrm{raw};\,-I_q^{\max},I_q^{\max})
+\end{aligned}
+```
 
 ## Initialization
 
@@ -233,13 +238,13 @@ None.
 
 Symbol              | Units  | JSON     | Description                        | Default
 --------------------|--------|----------|------------------------------------|--------
-$I_q^\mathrm{cmd}$  | [p.u.] | `iqcmd`  | Reactive current command           |
-$I_p^\mathrm{cmd}$  | [p.u.] | `ipcmd`  | Active current command             |
 $P_\mathrm{e}$      | [p.u.] | `pe`     | Electrical active power            |
 $Q^\mathrm{gen}$    | [p.u.] | `qgen`   | Electrical reactive power          |
 $Q^\mathrm{ext}$    | [p.u.] | `qext`   | Reactive power or terminal voltage |
 $\phi^\mathrm{ref}$ | [rad]  | `pfaref` | Power factor angle reference       |
 $P^\mathrm{ref}$    | [p.u.] | `pref`   | Active power reference             |
+$I_p^\mathrm{cmd}$  | [p.u.] | `ipcmd`  | Active current command             |
+$I_q^\mathrm{cmd}$  | [p.u.] | `iqcmd`  | Reactive current command           |
 
 REECB reconstructs a steady operating point. Arbitrary-state restart is unsupported.
 
@@ -248,7 +253,7 @@ REECB reconstructs a steady operating point. Arbitrary-state restart is unsuppor
 ```math
 \begin{aligned}
   V_r,V_i &\leftarrow \text{terminal-bus voltage} \\
-  I_q^\mathrm{cmd},I_p^\mathrm{cmd} &\leftarrow \text{owned current-command variables} \\
+ I_p^\mathrm{cmd},I_q^\mathrm{cmd} &\leftarrow \text{initial current commands on system base} \\
   P_\mathrm{e} &\leftarrow \text{attached active-power feedback},\quad \text{if attached} \\
   Q^\mathrm{gen} &\leftarrow \text{attached reactive-power feedback},\quad \text{if attached}
 \end{aligned}
@@ -262,8 +267,9 @@ $I_q\leftarrow k_\mathrm{base}I_q^\mathrm{cmd}$.
 REECB's `iclamp` helper inverts the smooth CommonMath
 [clamp](../../../../CommonMath.md#clamp) during initialization.
 At a bound, REECB uses an outward offset
-$\delta=-\ln(\text{expm1}(\mu\epsilon_\mathrm{init}/2))/\mu$ to keep the clamp error
-within $\epsilon_\mathrm{init}$. Collapsed bounds return the bound.
+$\delta=-\ln(\epsilon_\mathrm{machine})/\mu$ so rounding the priority
+command at the current limit does not open the current circle. Collapsed
+bounds return the bound.
 
 ```math
 \begin{aligned}
@@ -370,8 +376,8 @@ latch, or signal is changed.
 
 Monitor | Units  | Description                     | Note
 --------|--------|---------------------------------|-----
-`iqcmd` | [p.u.] | Reactive-current command output | $I_q^\mathrm{cmd}$ (system base)
 `ipcmd` | [p.u.] | Active-current command output   | $I_p^\mathrm{cmd}$ (system base)
+`iqcmd` | [p.u.] | Reactive-current command output | $I_q^\mathrm{cmd}$ (system base)
 `vmeas` | [p.u.] | Filtered terminal voltage       | $V^\mathrm{meas}$
 `pmeas` | [p.u.] | Filtered electrical power       | $P^\mathrm{meas}$ (component base)
 

@@ -67,8 +67,6 @@ $\omega$ | [p.u.] | Speed deviation     | Exported through `speed` when assigned
 Symbol         | Units  | Description                           | Note
 ---------------|--------|---------------------------------------|------
 $T_\mathrm{e}$ | [p.u.] | Electrical torque                     | Component base
-$I_\mathrm{r}$ | [p.u.] | Terminal current, real component      | Component base
-$I_\mathrm{i}$ | [p.u.] | Terminal current, imaginary component | Component base
 
 ### External Variables
 
@@ -102,9 +100,7 @@ $E_\mathrm{fd}$ | [p.u.] | Field voltage                         | Optional sign
 
 ```math
 \begin{aligned}
-  0 &= -T_\mathrm{e} + GE_\mathrm{fd}^2 - E_\mathrm{fd}[(GV_\mathrm{r}-BV_\mathrm{i})\cos(\delta)+(BV_\mathrm{r}+GV_\mathrm{i})\sin(\delta)] \\
-  0 &= -I_\mathrm{r} + E_\mathrm{fd}(G\cos(\delta)-B\sin(\delta)) - GV_\mathrm{r} + BV_\mathrm{i} \\
-  0 &= -I_\mathrm{i} + E_\mathrm{fd}(B\cos(\delta)+G\sin(\delta)) - BV_\mathrm{r} - GV_\mathrm{i}
+  0 &= -T_\mathrm{e} + GE_\mathrm{fd}^2 - E_\mathrm{fd}[(GV_\mathrm{r}-BV_\mathrm{i})\cos(\delta)+(BV_\mathrm{r}+GV_\mathrm{i})\sin(\delta)]
 \end{aligned}
 ```
 
@@ -112,6 +108,8 @@ $E_\mathrm{fd}$ | [p.u.] | Field voltage                         | Optional sign
 
 ```math
 \begin{aligned}
+ I_\mathrm{r} &= E_\mathrm{fd}(G\cos(\delta)-B\sin(\delta)) - GV_\mathrm{r} + BV_\mathrm{i} \\
+ I_\mathrm{i} &= E_\mathrm{fd}(B\cos(\delta)+G\sin(\delta)) - BV_\mathrm{r} - GV_\mathrm{i} \\
   \Delta I^\mathrm{bus}_\mathrm{r} &\mathrel{+}= \dfrac{I_\mathrm{r}}{k_\mathrm{base}} \\
   \Delta I^\mathrm{bus}_\mathrm{i} &\mathrel{+}= \dfrac{I_\mathrm{i}}{k_\mathrm{base}}
 \end{aligned}

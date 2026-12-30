@@ -22,6 +22,7 @@
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/Testing.hpp>
+#include <GridKit/Utilities/MapFromCsr.hpp>
 
 namespace GridKit
 {
@@ -77,6 +78,10 @@ namespace GridKit
         system.addComponent(&exciter);
 
         success *= system.allocate() == 0;
+        success *= machine.couplingSize() == 2;
+        success *= exciter.couplingSize() == 1;
+        success *= &efd.read() == exciter.getCouplingResidual().getData();
+        success *= system.couplingSize() == 3;
         success *= efd.linked();
         success *= system.initialize() == 0;
         success *= system.evaluateResidual() == 0;
@@ -405,16 +410,13 @@ namespace GridKit
         system.addComponent(&converter);
         system.addComponent(&controller);
 
-        success *= system.allocate() == 0;
-        success *= ipcmd.linked() && iqcmd.linked() && pe.linked() && qgen.linked();
-        success *= ipcmd.getVariableIndex()
-                   == controller.getVariableIndex(
-                       static_cast<IdxT>(PhasorDynamics::Controller::ReecbInternalVariables::IPCMD));
-        success *= iqcmd.getVariableIndex()
-                   == controller.getVariableIndex(
-                       static_cast<IdxT>(PhasorDynamics::Controller::ReecbInternalVariables::IQCMD));
-        success *= system.initialize() == 0;
-        success *= system.evaluateResidual() == 0;
+        success       *= system.allocate() == 0;
+        success       *= ipcmd.linked() && iqcmd.linked() && pe.linked() && qgen.linked();
+        const auto* h  = controller.getCouplingResidual().getData();
+        success       *= &ipcmd.read() == h;
+        success       *= &iqcmd.read() == h + 1;
+        success       *= system.initialize() == 0;
+        success       *= system.evaluateResidual() == 0;
 
         // At unit terminal voltage the shared nodes carry the scheduled powers.
         success *= isEqual(ipcmd.read(), static_cast<ScalarT>(0.375), kTol);
@@ -559,12 +561,35 @@ namespace GridKit
         success *= pmech_index
                    == machine_ports.in.template get<pmech_port_variable>()
                           .signalVariableIndex();
-        success *= pmech_index
-                   == governor->getVariableIndex(
-                       static_cast<IdxT>(GastPtiInternalVariables::PMECH));
+        success *= pmech_index >= system.size();
+        success *= pmech_index != INVALID_INDEX<IdxT>;
+        success *= &pmech->read() == governor->getCouplingResidual().getData();
+        success *= pref_index == INVALID_INDEX<IdxT>;
         success *= pref_index
                    == governor_ports.in.template get<GastPtiSignalInputs::pref>()
                           .signalVariableIndex();
+
+        // The machine was added first. It must see the new turbine power
+        // in the same residual evaluation, including its Jacobian column.
+        success                       *= system.initialize() == 0;
+        success                       *= system.evaluateResidual() == 0;
+        const auto flow                = static_cast<IdxT>(GastPtiInternalVariables::XFLOW);
+        const auto omega               = static_cast<IdxT>(speed_state_variable);
+        const auto power               = pmech->read();
+        const auto initial             = machine->getResidual().getData()[omega];
+        governor->y().getData()[flow] += 0.125;
+        governor->y().setDataUpdated();
+        success          *= system.evaluateResidual() == 0;
+        success          *= isEqual(pmech->read(), power + 0.125);
+        const auto delta  = machine->getResidual().getData()[omega] - initial;
+        success          *= delta < 0.0;
+#ifdef GRIDKIT_ENABLE_ENZYME
+        success         *= system.evaluateJacobian() == 0;
+        const auto  jac  = MapFromCsr(system.getCsrJacobian());
+        const auto& row  = jac.at(machine->getResidualIndex(omega));
+        const auto  col  = governor->getVariableIndex(flow);
+        success         *= row.contains(col) && isEqual(row.at(col), delta / 0.125);
+#endif
 
         return success.report(test_name);
       }

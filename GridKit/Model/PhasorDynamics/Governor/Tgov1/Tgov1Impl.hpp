@@ -14,6 +14,8 @@
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
@@ -30,12 +32,13 @@ namespace GridKit
        * @param data Data to initialize the model from.
        */
       template <typename scalar_type, typename index_type>
-      Tgov1<scalar_type, index_type>::Tgov1(
-          const ModelDataT& data)
+      Tgov1<scalar_type, index_type>::Tgov1(const ModelDataT& data)
       {
-        initializeParameters(data);
+        size_   = static_cast<IdxT>(Utilities::enum_size<Tgov1InternalVariables>());
+        w_size_ = static_cast<IdxT>(Utilities::enum_size<Tgov1ExternalVariables>());
+        h_size_ = static_cast<IdxT>(Utilities::enum_size<Tgov1CouplingTerms>());
 
-        size_ = 3;
+        initializeParameters(data);
         setDerivedParams();
       }
 
@@ -111,41 +114,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::allocate()
       {
-        if (!allocated_)
+        this->allocateVectors();
+        w_.setToZero();
+
+        auto* h         = h_.getData();
+        auto* h_indices = h_indices_.getData();
+
+        if (auto port = ports_.out.template get<Tgov1SignalOutputs::pmech>())
         {
-          this->allocateVectors(size_);
-        }
-        // Allocate local component data
-        auto size = static_cast<size_t>(size_); // avoid compiler warnings
-
-        tag_.resize(size);
-
-        variable_indices_.resize(size);
-        residual_indices_.resize(size);
-
-        // Default variable and residual index mapping to local index
-        for (IdxT j = 0; j < size_; ++j)
-        {
-          this->setVariableIndex(j, j);
-          this->setResidualIndex(j, j);
+          port.link(&h[PMECH], &h_indices[PMECH]);
         }
 
-        // Resize signal variable data
-        const auto w_size = Utilities::enum_size<Tgov1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(w_size));
-        ws_.setToZero();
-        ws_indices_.assign(w_size, INVALID_INDEX<IdxT>);
-
-        // Set output signals
-        if (auto pmech_port = ports_.out.template get<Tgov1SignalOutputs::pmech>())
-        {
-          auto*      y  = y_.getData();
-          const auto PM = static_cast<IdxT>(Tgov1InternalVariables::PM);
-          pmech_port.link(
-              &y[static_cast<size_t>(PM)], &(this->getVariableIndex(PM)));
-        }
-
-        allocated_ = true;
         return 0;
       }
 
@@ -192,11 +171,8 @@ namespace GridKit
           return 1;
         }
 
-        const auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
-        const auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);
-        const auto PM    = static_cast<size_t>(Tgov1InternalVariables::PM);
-
-        auto* y = y_.getData();
+        auto*       y = y_.getData();
+        const auto* h = h_.getData();
 
         ScalarT omega0{ZERO<RealT>};
         if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
@@ -204,7 +180,7 @@ namespace GridKit
           omega0 = speed_port.readSignal();
         }
 
-        const ScalarT pmech0 = y[PM];
+        const ScalarT pmech0 = h[PMECH];
         const ScalarT pm0    = this->toComponentBase(pmech0);
         const ScalarT pv0    = pm0 + Dt_ * omega0;
         const ScalarT pref   = this->toSystemBase(omega0 + R_ * pv0);
@@ -245,9 +221,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::tagDifferentiable()
       {
-        tag_[0] = true;  // xturb
-        tag_[1] = true;  // Pv
-        tag_[2] = false; // Pmech
+        tag_[XTURB] = true;
+        tag_[PV]    = true;
 
         return 0;
       }
@@ -279,49 +254,58 @@ namespace GridKit
       __attribute__((always_inline)) inline int Tgov1<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
           const ScalarT* yp,
-          const ScalarT* ws,
+          const ScalarT* w,
           ScalarT*       f)
       {
-        const auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
-        const auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);
-        const auto PM    = static_cast<size_t>(Tgov1InternalVariables::PM);
-
         const ScalarT xturb = y[XTURB];
         const ScalarT pv    = y[PV];
-        const ScalarT pmech = y[PM];
 
         const ScalarT xturb_dot = yp[XTURB];
         const ScalarT pv_dot    = yp[PV];
 
-        const ScalarT omega = ws[DELTAOMEGA];
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
-        const ScalarT pturb = Math::leadlag(pv, xturb, T2_, T3_);
+        const ScalarT omega = w[DELTAOMEGA];
+        const ScalarT pref  = this->toComponentBase(w[PREF]);
 
         f[XTURB] = -xturb_dot + (pv - xturb) / T3_;
         f[PV]    = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R_, Pvmin_, Pvmax_) / T1_;
-        f[PM]    = -this->toComponentBase(pmech) + pturb - Dt_ * omega;
+
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      __attribute__((always_inline)) inline int Tgov1<scalar_type, index_type>::evaluateCouplingResidual(
+          const ScalarT* y,
+          const ScalarT*,
+          const ScalarT* w,
+          ScalarT*       h)
+      {
+        h[PMECH] = this->toSystemBase(Math::leadlag(y[PV], y[XTURB], T2_, T3_) - Dt_ * w[DELTAOMEGA]);
 
         return 0;
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Map external variables and coupling terms to system indices
        *
        */
       template <typename scalar_type, typename index_type>
-      int Tgov1<scalar_type, index_type>::setExternalVariableIndices()
+      int Tgov1<scalar_type, index_type>::setIndices()
       {
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        w_indices_.setToConst(INVALID_INDEX<IdxT>);
+
+        auto* w_indices = w_indices_.getData();
 
         if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
         {
-          ws_indices_[DELTAOMEGA] = speed_port.signalVariableIndex();
+          w_indices[DELTAOMEGA] = speed_port.signalVariableIndex();
         }
 
         if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
         {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
+          w_indices[PREF] = pref_port.signalVariableIndex();
         }
+
+        w_indices_.setDataUpdated();
 
         return 0;
       }
@@ -329,22 +313,22 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Tgov1<scalar_type, index_type>::gather()
       {
-        auto* ws = ws_.getData();
+        auto* w = w_.getData();
 
-        ws[DELTAOMEGA] = ScalarT{ZERO<RealT>};
-        ws[PREF]       = pref_set_;
+        w[DELTAOMEGA] = ScalarT{ZERO<RealT>};
+        w[PREF]       = pref_set_;
 
         if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
         {
-          ws[DELTAOMEGA] = speed_port.readSignal();
+          w[DELTAOMEGA] = speed_port.readSignal();
         }
 
         if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
         {
-          ws[PREF] = pref_port.readSignal();
+          w[PREF] = pref_port.readSignal();
         }
 
-        ws_.setDataUpdated();
+        w_.setDataUpdated();
       }
 
       /**
@@ -354,10 +338,24 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::evaluateResidual()
       {
-        gather();
-        evaluateInternalResidual(y_.getData(), yp_.getData(), ws_.getData(), f_.getData());
+        const auto* y  = y_.getData();
+        const auto* yp = yp_.getData();
+        const auto* w  = w_.getData();
+        auto*       f  = f_.getData();
+        auto*       h  = h_.getData();
+
+        if (const int status = evaluateInternalResidual(y, yp, w, f); status != 0)
+        {
+          return status;
+        }
+
+        if (const int status = evaluateCouplingResidual(y, yp, w, h); status != 0)
+        {
+          return status;
+        }
 
         f_.setDataUpdated();
+        h_.setDataUpdated();
 
         return 0;
       }
