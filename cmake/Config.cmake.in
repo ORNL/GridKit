@@ -8,6 +8,12 @@
 include ( "${CMAKE_CURRENT_LIST_DIR}/GridKitTargets.cmake" )
 
 include(CMakeFindDependencyMacro)
+set(GridKit_ENABLE_MPI @GRIDKIT_ENABLE_MPI@)
+if(GridKit_ENABLE_MPI)
+  enable_language(C)
+  find_dependency(MPI COMPONENTS C CXX)
+endif()
+
 set(GridKit_ENABLE_OPENMP @GRIDKIT_ENABLE_OPENMP@)
 if(GridKit_ENABLE_OPENMP)
   find_dependency(OpenMP COMPONENTS CXX)

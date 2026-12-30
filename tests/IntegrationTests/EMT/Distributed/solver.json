@@ -1,0 +1,10 @@
+{
+  "partition_file": "parts.json",
+  "tmax": 0.003,
+  "dt_monitor": 0.001,
+  "suppress_algebraic_errors": false,
+  "monitors": {"LoadZ": {"LD": ["i"]}, "Bus": {"1": ["v"]}},
+  "output_file": "distributed.csv",
+  "reference_file": "exact.csv",
+  "error_tolerance": 0.01
+}

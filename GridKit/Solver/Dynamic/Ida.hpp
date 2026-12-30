@@ -23,7 +23,14 @@
 #include <GridKit/Solver/Dynamic/BlockKlu.hpp>
 #endif
 
+#include <GridKit/Model/EvaluationView.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+
+namespace GridKit::Parallel
+{
+  class Exchange;
+}
+
 #include <GridKit/Solver/Dynamic/DynamicSolver.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -63,7 +70,7 @@ namespace AnalysisManager
       using StepCallback = std::function<void(RealT)>;
 
     public:
-      Ida(GridKit::Model::Evaluator<ScalarT, IdxT>* model);
+      Ida(GridKit::Model::Evaluator<ScalarT, IdxT>* model, GridKit::Parallel::Exchange* exchange = nullptr);
       ~Ida();
 
       int configureSimulation();
@@ -197,6 +204,16 @@ namespace AnalysisManager
       bool                      measure_parts_{false};
       std::vector<sunindextype> interface_;
 #endif
+#ifdef GRIDKIT_ENABLE_MPI
+      GridKit::Parallel::Exchange*             exchange_{};
+      GridKit::Model::EvaluationView<ScalarT>* view_{};
+      N_Vector                                 local_y_{}, local_yp_{};
+      static int                               distributedResidual(RealT, N_Vector, N_Vector, N_Vector, void*);
+      static int                               distributedJacobian(RealT, N_Vector, N_Vector, N_Vector, RealT, void*);
+      static int                               distributedProduct(RealT, N_Vector, N_Vector, N_Vector, N_Vector, N_Vector, RealT, void*, N_Vector, N_Vector);
+      static int                               distributedRoots(RealT, N_Vector, N_Vector, RealT*, void*);
+#endif
+
       static int Roots(RealT t, N_Vector yy, N_Vector yp, RealT* roots, void* user_data);
 
       static int Residual(RealT    t,

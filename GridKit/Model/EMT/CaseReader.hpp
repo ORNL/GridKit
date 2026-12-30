@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <set>
 
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 
@@ -21,9 +22,11 @@ namespace GridKit::EMT
     CaseReader(const std::filesystem::path& case_file, const std::filesystem::path& state_file);
     ~CaseReader();
 
-    DataT header() const;
-    bool  readBuses(DataT& group);
-    bool  read(DataT& group);
+    DataT                        header() const;
+    /// Inspect selected buses before streaming, without consuming their states.
+    std::vector<DataT::BusDataT> selectBuses(const std::set<size_t>& ids);
+    bool                         readBuses(DataT& group);
+    bool                         read(DataT& group);
 
   private:
     struct Input;

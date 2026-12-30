@@ -1,0 +1,7 @@
+{
+  "params": {"freq_base": 60.0, "va_base": 1.0},
+  "buses": [{"class": "Bus", "number": 1, "params": {"num_phases": 1, "base_voltage_kv": 0.001}}],
+  "devices": [
+    {"class": "LoadZ", "id": "LD", "ports": {"bus": 1}, "params": {"num_phases": 1, "Z": {"D": [[1.0]]}}}
+  ]
+}

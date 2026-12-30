@@ -44,6 +44,7 @@ option(GridKit_ENABLE_UBSAN "Enable the undefined behavior sanitizer" OFF)
 
 # Enable OpenMP
 option(GridKit_ENABLE_OPENMP "Enable OpenMP" OFF)
+option(GridKit_ENABLE_MPI "Enable distributed EMT with SUNDIALS MPI+X" OFF)
 
 # Enable Threads
 option(GridKit_ENABLE_THREADS "Enable Threads" OFF)
@@ -65,6 +66,7 @@ list(
   ASAN
   UBSAN
   OPENMP
+  MPI
   THREADS
   ZMQ
   DEVELOPER_MODE)
@@ -130,6 +132,14 @@ if(GRIDKIT_ENABLE_IPOPT)
   enable_language(Fortran) # Needed for linking to HSL
 endif()
 
+if(GRIDKIT_ENABLE_MPI)
+  if(NOT GRIDKIT_ENABLE_SUNDIALS)
+    message(FATAL_ERROR "GridKit_ENABLE_MPI requires GridKit_ENABLE_SUNDIALS")
+  endif()
+  enable_language(C)
+  find_package(MPI REQUIRED COMPONENTS C CXX)
+endif()
+
 if(GRIDKIT_ENABLE_SUNDIALS)
   enable_language(C)
   find_package(
@@ -141,6 +151,9 @@ if(GRIDKIT_ENABLE_SUNDIALS)
     ${SUNDIALS_DIR}
     ${SUNDIALS_DIR}/lib/cmake/sundials)
   message(STATUS "SUNDIALS configuration found: ${SUNDIALS_CONFIG}")
+  if(GRIDKIT_ENABLE_MPI AND NOT TARGET SUNDIALS::nvecmpiplusx)
+    message(FATAL_ERROR "Distributed EMT requires SUNDIALS built with MPI+X")
+  endif()
   if(TARGET SUNDIALS::sunlinsolklu)
     set(GRIDKIT_ENABLE_SUNDIALS_SPARSE
         ON

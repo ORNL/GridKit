@@ -16,6 +16,9 @@
 #include <vector>
 
 #include <GridKit/Model/ContributionMap.hpp>
+#ifdef GRIDKIT_ENABLE_MPI
+#include <GridKit/Parallel/Exchange.hpp>
+#endif
 #include <GridKit/Model/EMT/BusBase.hpp>
 #include <GridKit/Model/EMT/Component.hpp>
 #include <GridKit/Model/EMT/Saturation.hpp>
@@ -80,6 +83,9 @@ namespace GridKit
       };
       explicit SystemModel(const ModelDataT& data, Network network = Network::explicit_devices);
       ~SystemModel() override;
+#ifdef GRIDKIT_ENABLE_MPI
+      void setExchange(Parallel::Exchange& exchange);
+#endif
 
       /// Append a reader group, then release private buses after the last group in a partition.
       void append(const ModelDataT& group);
@@ -108,7 +114,7 @@ namespace GridKit
       int  evaluateResidual() override;
       int  evaluateJacobian() override;
       int  evaluateRootsAt(Model::TrialVector<const ScalarT> y, ScalarT* roots) override;
-      int  evaluateResidualAt(View y, View yp, View f) override;
+      int  evaluateResidualAt(View y, View yp, View f, const std::function<void()>& wait = {}) override;
       int  evaluateJacobianAt(View y, View yp, ScalarT* values) override;
 
       IdxT nnz() override
@@ -166,7 +172,7 @@ namespace GridKit
       size_t         partition_begin_{};
       std::set<IdxT> retained_buses_;
       void           stamp(ComponentT& device, const std::string& label);
-      void           linearResidual(View y, View yp, View f) const;
+      void           linearResidual(View y, View yp, View f, const std::function<void()>& wait) const;
       void           gather(View y, View yp);
       void           scatter(View f);
       template <typename Visit>
@@ -227,9 +233,18 @@ namespace GridKit
       std::map<IdxT, PendingOpening> pending_openings_;
       std::vector<Opening>           openings_;
 
-      std::vector<IdxT> row_blocks_;
-      std::vector<int>  status_;
+      struct RowBlock
+      {
+        IdxT first, last;
+      };
 
+      std::vector<RowBlock> row_blocks_;
+      size_t                interior_blocks_{};
+      std::vector<int>      status_;
+
+#ifdef GRIDKIT_ENABLE_MPI
+      Parallel::Exchange* exchange_{};
+#endif
       struct Partial
       {
         const ComponentT* component;

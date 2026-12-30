@@ -1,5 +1,13 @@
 
 #include "Ida.hpp"
+
+#include <utility>
+#ifdef GRIDKIT_ENABLE_MPI
+#include <nvector/nvector_mpiplusx.h>
+#include <sunlinsol/sunlinsol_spgmr.h>
+
+#include <GridKit/Parallel/Exchange.hpp>
+#endif
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
 #include "BlockKlu.hpp"
 #endif
@@ -30,13 +38,23 @@ namespace AnalysisManager
   {
 
     template <class ScalarT, typename IdxT>
-    Ida<ScalarT, IdxT>::Ida(GridKit::Model::Evaluator<ScalarT, IdxT>* model)
+    Ida<ScalarT, IdxT>::Ida(GridKit::Model::Evaluator<ScalarT, IdxT>* model, GridKit::Parallel::Exchange* exchange)
       : DynamicSolver<ScalarT, IdxT>(model)
     {
       int retval = 0;
 
       // Create the SUNDIALS context that all SUNDIALS objects require
+#ifdef GRIDKIT_ENABLE_MPI
+      exchange_ = exchange;
+      view_     = dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model);
+      if (exchange && !view_)
+        throw std::invalid_argument("Distributed IDA requires a model with evaluation views");
+      retval = SUNContext_Create(exchange ? exchange->comm() : SUN_COMM_NULL, &context_);
+#else
+      if (exchange)
+        throw std::invalid_argument("MPI support was not enabled");
       retval = SUNContext_Create(SUN_COMM_NULL, &context_);
+#endif
       checkOutput(retval, "SUNContext");
       solver_ = IDACreate(context_);
     }
@@ -138,8 +156,29 @@ namespace AnalysisManager
       int retval = 0;
 
       // Allocate solution vectors
+      if (!std::in_range<sunindextype>(model_->size()) || model_->size() <= 0)
+        throw std::overflow_error("IDA dimension outside SUNDIALS index range");
       const auto n = static_cast<sunindextype>(model_->size());
-      if (dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model_))
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+      {
+        const auto ghosts = exchange_->ghosts();
+        if (static_cast<size_t>(n) <= ghosts)
+          throw std::invalid_argument("Every rank must own variables");
+        uint64_t global = static_cast<uint64_t>(n) - ghosts;
+        MPI_Allreduce(MPI_IN_PLACE, &global, 1, MPI_UINT64_T, MPI_SUM, exchange_->comm());
+        GridKit::Parallel::checkedIndex<sunindextype>(global);
+        const auto owned = n - static_cast<sunindextype>(ghosts);
+        local_y_         = makeParallelVector(owned, model_->y().getData() + ghosts, context_);
+        local_yp_        = makeParallelVector(owned, model_->yp().getData() + ghosts, context_);
+        checkAllocation(local_y_, "MPI+X state");
+        checkAllocation(local_yp_, "MPI+X derivative");
+        yy_ = N_VMake_MPIPlusX(exchange_->comm(), local_y_, context_);
+        yp_ = N_VMake_MPIPlusX(exchange_->comm(), local_yp_, context_);
+      }
+      else
+#endif
+          if (dynamic_cast<GridKit::Model::EvaluationView<ScalarT>*>(model_))
       {
         yy_ = makeParallelVector(n, model_->y().getData(), context_);
         yp_ = makeParallelVector(n, model_->yp().getData(), context_);
@@ -166,11 +205,18 @@ namespace AnalysisManager
       const RealT t0 = 0.0;
 
       // Allocate and initialize IDA workspace
-      retval = IDAInit(solver_, this->Residual, t0, yy_, yp_);
+      auto  residual = this->Residual;
+      void* data     = model_;
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+      {
+        residual = distributedResidual;
+        data     = this;
+      }
+#endif
+      retval = IDAInit(solver_, residual, t0, yy_, yp_);
       checkOutput(retval, "IDAInit");
-
-      // Set pointer to model data
-      retval = IDASetUserData(solver_, model_);
+      retval = IDASetUserData(solver_, data);
       checkOutput(retval, "IDASetUserData");
 
       // Tag differential variables
@@ -214,6 +260,17 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::configureLinearSolver()
     {
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+      {
+        linearSolver_ = SUNLinSol_SPGMR(yy_, SUN_PREC_NONE, 0, context_);
+        checkAllocation(linearSolver_, "SUNLinSol_SPGMR");
+        checkOutput(IDASetLinearSolver(solver_, linearSolver_, nullptr), "IDASetLinearSolver");
+        checkOutput(IDASetJacTimes(solver_, distributedJacobian, distributedProduct), "IDASetJacTimes");
+        return 0;
+      }
+#endif
+
       int retval = 0;
 
 /// Todo - Implement a cleaner way to handle the Sparse versus Dense solvers
@@ -253,6 +310,8 @@ namespace AnalysisManager
     {
       int retval = 0;
 
+      if (!std::in_range<sunindextype>(model_->getCsrJacobian()->getNnz()))
+        throw std::overflow_error("Jacobian exceeds SUNDIALS index range");
       sunindextype n   = static_cast<sunindextype>(model_->size());
       sunindextype nnz = static_cast<sunindextype>(model_->getCsrJacobian()->getNnz());
 
@@ -399,7 +458,12 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     bool Ida<ScalarT, IdxT>::applyArrivals()
     {
-      return model_->nextArrival() <= time_ + timeTolerance(time_) && model_->applyArrival(time_);
+      const bool jump = model_->nextArrival() <= time_ + timeTolerance(time_) && model_->applyArrival(time_);
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+        return exchange_->any(jump);
+#endif
+      return jump;
     }
 
     /**
@@ -456,7 +520,18 @@ namespace AnalysisManager
       }
 
       // The roots of the model may change between restarts
-      retval = IDARootInit(solver_, static_cast<int>(model_->sizeRoots()), Roots);
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+      {
+        retval = IDARootInit(solver_, exchange_->setRoots(static_cast<size_t>(model_->sizeRoots())), distributedRoots);
+      }
+      else
+#endif
+      {
+        if (!std::in_range<int>(model_->sizeRoots()))
+          throw std::overflow_error("IDA root count exceeds integer range");
+        retval = IDARootInit(solver_, static_cast<int>(model_->sizeRoots()), Roots);
+      }
       checkOutput(retval, "IDARootInit");
 
       // Find a consistent set of initial conditions for DAE
@@ -478,7 +553,12 @@ namespace AnalysisManager
         checkOutput(retval, "IDAGetConsistentIC");
       }
 
-      if (findConsistent || model_->monitoring() || model_->hasHistory())
+      bool update = findConsistent || model_->monitoring() || model_->hasHistory();
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+        update = exchange_->any(update);
+#endif
+      if (update)
       {
         updateModelState(time_);
       }
@@ -568,6 +648,10 @@ namespace AnalysisManager
     {
       copyVec(yy_, model_->y());
       copyVec(yp_, model_->yp());
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+        exchange_->update(model_->y().getData(), model_->yp().getData());
+#endif
       model_->updateTime(t, 0.0);
     }
 
@@ -607,9 +691,13 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::runSimulation(RealT tf, RealT dt_monitor, const std::optional<StepCallback> step_callback)
     {
-      const bool history = model_->hasHistory();
-      const int  task    = history ? IDA_ONE_STEP : IDA_NORMAL;
-      const int  nsteps  = getStepCount(tf, dt_monitor);
+      bool history = model_->hasHistory();
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+        history = exchange_->any(history);
+#endif
+      const int nsteps = getStepCount(tf, dt_monitor);
+      const int task   = history ? IDA_ONE_STEP : IDA_NORMAL;
 
       // In one-step mode, count the steps between outputs here. Zero selects IDA's default.
       constexpr IdxT DEFAULT_MAX_STEPS = 500;
@@ -630,7 +718,12 @@ namespace AnalysisManager
         const RealT target = history ? tf : getMonitorTime(tf, dt_monitor, output, nsteps);
         if (history)
         {
-          setStopTime(historyStop(model_->nextArrival(), tf));
+          RealT arrival = model_->nextArrival();
+#ifdef GRIDKIT_ENABLE_MPI
+          if (exchange_)
+            arrival = exchange_->minimum(arrival);
+#endif
+          setStopTime(historyStop(arrival, tf));
           if (steps++ == max_steps)
           {
             checkOutput(IDA_TOO_MUCH_WORK, "IDASolve");
@@ -691,9 +784,19 @@ namespace AnalysisManager
         }
         if (root_)
         {
-          std::vector<int> crossed(static_cast<size_t>(model_->sizeRoots()));
+          const auto local = static_cast<size_t>(model_->sizeRoots());
+          size_t     count = local, first = 0;
+#ifdef GRIDKIT_ENABLE_MPI
+          if (exchange_)
+          {
+            count = static_cast<size_t>(exchange_->numRoots());
+            first = static_cast<size_t>(exchange_->firstRoot());
+          }
+#endif
+          std::vector<int> crossed(count);
           checkOutput(IDAGetRootInfo(solver_, crossed.data()), "IDAGetRootInfo");
-          model_->applyRoots({crossed.begin(), crossed.end()});
+          const auto start = crossed.begin() + static_cast<std::ptrdiff_t>(first);
+          model_->applyRoots({start, start + static_cast<std::ptrdiff_t>(local)});
         }
       }
 
@@ -760,6 +863,11 @@ namespace AnalysisManager
     {
       N_VDestroy(yy_);
       N_VDestroy(yp_);
+#ifdef GRIDKIT_ENABLE_MPI
+      N_VDestroy(local_y_);
+      N_VDestroy(local_yp_);
+      local_y_ = local_yp_ = nullptr;
+#endif
       N_VDestroy(tag_);
       N_VDestroy(yy0_);
       N_VDestroy(yp0_);
@@ -1113,6 +1221,80 @@ namespace AnalysisManager
       return 0;
     }
 
+#ifdef GRIDKIT_ENABLE_MPI
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::distributedResidual(RealT t, N_Vector yy, N_Vector yp, N_Vector rr, void* data)
+    {
+      auto& solver   = *static_cast<Ida*>(data);
+      auto& exchange = *solver.exchange_;
+      auto* y        = N_VGetArrayPointer(yy);
+      auto* rate     = N_VGetArrayPointer(yp);
+      auto* f        = N_VGetArrayPointer(rr);
+      exchange.beginGather(y, rate);
+      solver.model_->updateTime(t, 0.);
+      const auto count  = exchange.ghosts();
+      const int  status = exchange.status(solver.view_->evaluateResidualAt({y, exchange.y_ghost.data(), count}, {rate, exchange.yp_ghost.data(), count}, {f, exchange.f_ghost.data(), count}, [&exchange]
+                                                                          { exchange.finishGather(); }));
+      if (!status)
+        exchange.sum(f);
+      return status;
+    }
+
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::distributedJacobian(RealT t, N_Vector yy, N_Vector yp, N_Vector, RealT cj, void* data)
+    {
+      auto& solver   = *static_cast<Ida*>(data);
+      auto& exchange = *solver.exchange_;
+      auto* y        = N_VGetArrayPointer(yy);
+      auto* rate     = N_VGetArrayPointer(yp);
+      exchange.gather(y, rate);
+      solver.model_->updateTime(t, cj);
+      const auto count  = exchange.ghosts();
+      auto*      values = solver.model_->getCsrJacobian()->getValues();
+      return exchange.status(solver.view_->evaluateJacobianAt({y, exchange.y_ghost.data(), count}, {rate, exchange.yp_ghost.data(), count}, values));
+    }
+
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::distributedProduct(RealT, N_Vector, N_Vector, N_Vector, N_Vector v, N_Vector jv, RealT, void* data, N_Vector, N_Vector)
+    {
+      auto& solver   = *static_cast<Ida*>(data);
+      auto& exchange = *solver.exchange_;
+      auto* matrix   = solver.model_->getCsrJacobian();
+      auto* input    = N_VGetArrayPointer(v);
+      auto* output   = N_VGetArrayPointer(jv);
+      exchange.gather(input);
+      const GridKit::Model::TrialVector<ScalarT> x{input, exchange.y_ghost.data(), exchange.ghosts()};
+      const GridKit::Model::TrialVector<ScalarT> y{output, exchange.f_ghost.data(), exchange.ghosts()};
+      const auto*                                rows   = matrix->getRowData();
+      const auto*                                cols   = matrix->getColData();
+      const auto*                                values = matrix->getValues();
+      for (IdxT i = 0; i < matrix->getNumRows(); ++i)
+      {
+        RealT sum = 0;
+        for (IdxT j = rows[i]; j < rows[i + 1]; ++j)
+          sum += values[j] * x[static_cast<size_t>(cols[j])];
+        y[static_cast<size_t>(i)] = sum;
+      }
+      exchange.sum(output);
+      return 0;
+    }
+
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::distributedRoots(RealT, N_Vector yy, N_Vector, RealT* roots, void* data)
+    {
+      auto&       solver   = *static_cast<Ida*>(data);
+      auto&       exchange = *solver.exchange_;
+      const auto* y        = N_VGetArrayPointer(yy);
+      if (exchange.rootsNeedGhosts())
+      {
+        exchange.gather(y);
+      }
+      const int status = solver.view_->evaluateRootsAt({y, exchange.y_ghost.data(), exchange.ghosts()}, roots + exchange.firstRoot());
+      exchange.collectRoots(roots);
+      return exchange.status(status);
+    }
+#endif
+
     /// The values of the model that stop the integration when they cross zero
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::Roots(RealT, N_Vector yy, N_Vector, RealT* roots, void* user_data)
@@ -1312,18 +1494,19 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     void Ida<ScalarT, IdxT>::copyVec(const N_Vector x, VectorT& y)
     {
-      const auto xsize = static_cast<size_t>(N_VGetLength(x));
-      const auto ysize = static_cast<size_t>(y.getSize());
-      if (xsize != ysize)
+      const auto xsize  = static_cast<size_t>(N_VGetLocalLength(x));
+      const auto ysize  = static_cast<size_t>(y.getSize());
+      const auto offset = N_VGetVectorID(x) == SUNDIALS_NVEC_MPIPLUSX && ysize >= xsize ? ysize - xsize : 0;
+      if (xsize + offset != ysize)
       {
         GridKit::Utilities::Logger::error() << "N_Vector size (" << xsize << ") does not match vector size (" << y.getSize() << ").\n";
         throw SundialsException();
       }
 
       const ScalarT* xdata = N_VGetArrayPointer(x);
-      if (xdata != y.getData())
+      if (xdata != y.getData() + offset)
       {
-        std::copy_n(xdata, ysize, y.getData());
+        std::copy_n(xdata, xsize, y.getData() + offset);
       }
       y.setDataUpdated();
     }
@@ -1337,19 +1520,20 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     void Ida<ScalarT, IdxT>::copyVec(const VectorT& x, N_Vector y)
     {
-      const auto ysize = static_cast<size_t>(N_VGetLength(y));
-      const auto xsize = static_cast<size_t>(x.getSize());
-      if (xsize != ysize)
+      const auto ysize  = static_cast<size_t>(N_VGetLocalLength(y));
+      const auto xsize  = static_cast<size_t>(x.getSize());
+      const auto offset = N_VGetVectorID(y) == SUNDIALS_NVEC_MPIPLUSX && xsize >= ysize ? xsize - ysize : 0;
+      if (xsize != ysize + offset)
       {
         GridKit::Utilities::Logger::error() << "vector size (" << x.getSize() << ") does not match N_Vector size (" << ysize << ").\n";
         throw SundialsException();
       }
 
-      const auto* xdata = x.getData();
+      const auto* xdata = x.getData() + offset;
       auto*       ydata = N_VGetArrayPointer(y);
       if (xdata != ydata)
       {
-        std::copy_n(xdata, xsize, ydata);
+        std::copy_n(xdata, ysize, ydata);
       }
     }
 
@@ -1362,8 +1546,9 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     void Ida<ScalarT, IdxT>::copyVec(const std::vector<bool>& x, N_Vector y)
     {
-      const auto ysize = static_cast<size_t>(N_VGetLength(y));
-      if (x.size() != ysize)
+      const auto ysize  = static_cast<size_t>(N_VGetLocalLength(y));
+      const auto offset = N_VGetVectorID(y) == SUNDIALS_NVEC_MPIPLUSX && x.size() >= ysize ? x.size() - ysize : 0;
+      if (x.size() != ysize + offset)
       {
         GridKit::Utilities::Logger::error() << "std::vector size (" << x.size() << ") does not match N_Vector size ("
                                             << ysize << ").\n";
@@ -1371,7 +1556,7 @@ namespace AnalysisManager
       }
 
       ScalarT* ydata = N_VGetArrayPointer(y);
-      std::copy(x.cbegin(), x.cend(), ydata);
+      std::copy(x.cbegin() + static_cast<std::ptrdiff_t>(offset), x.cend(), ydata);
     }
 
     /**
@@ -1387,11 +1572,11 @@ namespace AnalysisManager
       RealT* ypval = N_VGetArrayPointer(yp_);
 
       std::cout << std::setprecision(5) << std::setw(7) << t << " ";
-      for (IdxT i = 0; i < model_->size(); ++i)
+      for (IdxT i = 0; i < static_cast<IdxT>(N_VGetLocalLength(yy_)); ++i)
       {
         std::cout << yval[i] << " ";
       }
-      for (IdxT i = 0; i < model_->size(); ++i)
+      for (IdxT i = 0; i < static_cast<IdxT>(N_VGetLocalLength(yy_)); ++i)
       {
         std::cout << ypval[i] << " ";
       }
@@ -1408,7 +1593,7 @@ namespace AnalysisManager
     void Ida<ScalarT, IdxT>::printSpecial(RealT t, N_Vector y) const
     {
       RealT* yval = N_VGetArrayPointer(y);
-      IdxT   N    = static_cast<IdxT>(N_VGetLength(y));
+      IdxT   N    = static_cast<IdxT>(N_VGetLocalLength(y));
       std::cout << "{";
       std::cout << std::setprecision(5) << std::setw(7) << t;
       for (IdxT i = 0; i < N; ++i)

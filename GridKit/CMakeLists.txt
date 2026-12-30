@@ -24,6 +24,9 @@ install(FILES ${GRIDKIT_THIRD_PARTY_DIR}/magic-enum/LICENSE
 
 # General Utilities and File IO
 add_subdirectory(Utilities)
+if(GRIDKIT_ENABLE_MPI)
+  add_subdirectory(Parallel)
+endif()
 
 # Memory management utilities
 add_subdirectory(MemoryUtilities)

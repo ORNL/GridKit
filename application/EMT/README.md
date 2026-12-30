@@ -6,6 +6,7 @@
  -------------------------------|-------------------------------------------------------
   `system_model_file`           | Path to the system model file[^1]
   `state_file`                  | Path to the state file[^1]
+  `partition_file`             | For MPI, a list of parts in place of the system model and state files
   `dt_monitor`                  | Monitor output time interval (default: 0)
   `tmax`                        | Final time
   `rel_tol`                     | Relative solver tolerance (default: 1.0e-2)
@@ -38,6 +39,23 @@ voltages. A singular part joins the interface.
 `partition_costs` also selects block KLU. For each independent part it records
 its first variable index, nonzeros in L and U, peak KLU bytes and cumulative
 local solve time in seconds. Indices start at zero.
+
+## Distributed cases
+
+Build with `GridKit_ENABLE_MPI=ON` and SUNDIALS MPI+X. Set
+`GridKit_ENABLE_OPENMP=ON` independently to use threads within a rank.
+Run `mpiexec -n 2 TransientSimulation solver.json` with a
+[partition file](../../tests/IntegrationTests/EMT/Distributed/parts.json).
+
+Each part supplies a case and state relative to the partition file. Keep
+devices and their signal connections together. Repeat shared buses with
+the same initial voltages and list them in each part's `interface_buses`.
+The first part listing a bus owns its voltage and output. Output and
+reference names include the rank, e.g. `mon.rank0.csv`.
+
+Pin a part with `rank` (from zero), or supply its measured `fill`, `bytes`
+and `solve_seconds` under `cost` for automatic assignment. Each rank reads
+only its assigned cases.
 
 ## Events
 

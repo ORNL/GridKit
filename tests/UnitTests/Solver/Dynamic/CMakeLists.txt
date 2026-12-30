@@ -38,3 +38,19 @@ if(GRIDKIT_ENABLE_RESOLVE)
 
   install(TARGETS test_rosenbrock RUNTIME DESTINATION bin)
 endif()
+
+if(GRIDKIT_ENABLE_MPI)
+  add_executable(test_exchange runExchangeTests.cpp)
+  target_link_libraries(test_exchange PRIVATE GridKit::parallel)
+  add_test(
+    NAME ExchangeTest
+    COMMAND
+      ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
+      $<TARGET_FILE:test_exchange> ${MPIEXEC_POSTFLAGS})
+  set_tests_properties(
+    ExchangeTest
+    PROPERTIES PROCESSORS
+               2
+               TIMEOUT
+               30)
+endif()

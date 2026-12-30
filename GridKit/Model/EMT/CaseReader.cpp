@@ -240,7 +240,7 @@ namespace GridKit::EMT
         write(i, {hash, offset});
       }
 
-      json lookup(Scanner& state, const std::string& id)
+      json lookup(Scanner& state, const std::string& id, bool consume = true)
       {
         const size_t hash = std::hash<std::string>{}(id);
         for (size_t i = hash % capacity_;; i = (i + 1) % capacity_)
@@ -263,8 +263,11 @@ namespace GridKit::EMT
           {
             throw std::invalid_argument("Repeated id " + id);
           }
-          slot.offset = -slot.offset;
-          write(i, slot);
+          if (consume)
+          {
+            slot.offset = -slot.offset;
+            write(i, slot);
+          }
           return state.value();
         }
       }
@@ -431,6 +434,32 @@ namespace GridKit::EMT
   CaseReader::DataT CaseReader::header() const
   {
     return input_->bases;
+  }
+
+  std::vector<CaseReader::DataT::BusDataT> CaseReader::selectBuses(const std::set<size_t>& ids)
+  {
+    auto& input   = *input_;
+    auto& section = input.buses;
+    if (section.used || input.devices.used)
+      throw std::logic_error("Select interface buses before reading the case");
+
+    std::vector<DataT::BusDataT> result;
+    input.model.seek(section.position);
+    for (size_t i = 0; i < section.count && result.size() < ids.size(); ++i)
+    {
+      if (i)
+        input.model.expect(',');
+      const auto value = input.model.value();
+      const auto id    = readIndex<size_t>(value.at("number"), "bus");
+      if (ids.contains(id))
+      {
+        auto& bus = result.emplace_back(value.get<DataT::BusDataT>());
+        applyBusState(section.index.lookup(input.state, std::to_string(id), false), input.omega, bus);
+      }
+    }
+    if (result.size() != ids.size())
+      throw std::invalid_argument("Missing interface bus");
+    return result;
   }
 
   bool CaseReader::readBuses(DataT& group)

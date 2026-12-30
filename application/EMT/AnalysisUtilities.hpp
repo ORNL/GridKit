@@ -55,6 +55,7 @@ namespace GridKit
 
     struct SolverData
     {
+      fs::path                                       partition_file;
       bool                                           block_klu{false};
       fs::path                                       partition_costs;
       std::vector<size_t>                            interface_buses;
@@ -94,8 +95,19 @@ namespace GridKit
     {
       using namespace magic_enum;
 
-      j.at("system_model_file").get_to(c.system_model_file);
-      j.at("state_file").get_to(c.state_file);
+      if (j.contains("partition_file"))
+      {
+        j.at("partition_file").get_to(c.partition_file);
+        if (c.partition_file.empty() || j.contains("system_model_file") || j.contains("state_file"))
+        {
+          throw std::invalid_argument("Use a partition file or a case and state pair");
+        }
+      }
+      else
+      {
+        j.at("system_model_file").get_to(c.system_model_file);
+        j.at("state_file").get_to(c.state_file);
+      }
       c.interface_buses = j.value("interface_buses", std::vector<size_t>{});
       c.partition_costs = j.value("partition_costs", fs::path{});
       c.block_klu       = j.value("block_klu", false) || !c.interface_buses.empty() || !c.partition_costs.empty();
@@ -195,12 +207,16 @@ namespace GridKit
       auto       data   = solver.get<SolverData>();
 
       const auto loc = file_path.parent_path();
-      if (!data.system_model_file.is_absolute())
+      if (!data.partition_file.empty() && !data.partition_file.is_absolute())
+      {
+        data.partition_file = loc / data.partition_file;
+      }
+      if (!data.system_model_file.empty() && !data.system_model_file.is_absolute())
       {
         data.system_model_file = loc / data.system_model_file;
       }
 
-      if (!data.state_file.is_absolute())
+      if (!data.state_file.empty() && !data.state_file.is_absolute())
       {
         data.state_file = loc / data.state_file;
       }

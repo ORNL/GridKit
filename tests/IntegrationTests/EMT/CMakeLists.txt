@@ -9,3 +9,18 @@ if(TARGET SUNDIALS::idas)
 
   install(TARGETS test_emt_integration)
 endif()
+
+if(GRIDKIT_ENABLE_MPI AND TARGET TransientSimulation)
+  add_test(
+    NAME EMTDistributedTest
+    COMMAND
+      ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
+      $<TARGET_FILE:TransientSimulation> ${MPIEXEC_POSTFLAGS}
+      ${CMAKE_CURRENT_SOURCE_DIR}/Distributed/solver.json)
+  set_tests_properties(
+    EMTDistributedTest
+    PROPERTIES PROCESSORS
+               2
+               TIMEOUT
+               30)
+endif()

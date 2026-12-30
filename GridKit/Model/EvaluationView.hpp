@@ -4,6 +4,7 @@
  */
 #pragma once
 #include <cstddef>
+#include <functional>
 
 namespace GridKit::Model
 {
@@ -31,9 +32,10 @@ namespace GridKit::Model
   template <typename ScalarT>
   struct EvaluationView
   {
-    virtual int evaluateRootsAt(TrialVector<const ScalarT> y, ScalarT* roots)                               = 0;
-    virtual ~EvaluationView()                                                                               = default;
-    virtual int evaluateResidualAt(TrialVector<ScalarT> y, TrialVector<ScalarT> yp, TrialVector<ScalarT> f) = 0;
-    virtual int evaluateJacobianAt(TrialVector<ScalarT> y, TrialVector<ScalarT> yp, ScalarT* values)        = 0;
+    virtual int evaluateRootsAt(TrialVector<const ScalarT> y, ScalarT* roots)                                                                       = 0;
+    virtual ~EvaluationView()                                                                                                                       = default;
+    /// Complete any pending input exchange before the first read of a remote entry.
+    virtual int evaluateResidualAt(TrialVector<ScalarT> y, TrialVector<ScalarT> yp, TrialVector<ScalarT> f, const std::function<void()>& wait = {}) = 0;
+    virtual int evaluateJacobianAt(TrialVector<ScalarT> y, TrialVector<ScalarT> yp, ScalarT* values)                                                = 0;
   };
 } // namespace GridKit::Model

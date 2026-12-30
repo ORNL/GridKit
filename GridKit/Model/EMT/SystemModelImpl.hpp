@@ -380,28 +380,42 @@ namespace GridKit
       openings_.clear();
       updateTime(ZERO<RealT>, ZERO<RealT>);
 
-      for (const auto& bus : buses_)
+      int status = [&]()
       {
-        if (const int status = bus->initialize())
+        for (const auto& bus : buses_)
         {
-          Log::error() << "Failed to initialize Bus_" << bus->busID() << '\n';
-          return status;
+          if (const int status = bus->initialize())
+          {
+            Log::error() << "Failed to initialize Bus_" << bus->busID() << '\n';
+            return status;
+          }
         }
-      }
-      for (size_t i = 0; i < components_.size(); ++i)
-      {
-        if (const int status = components_[i]->initialize())
+        for (size_t i = 0; i < components_.size(); ++i)
         {
-          Log::error() << "Failed to initialize " << component_labels_[i] << '\n';
-          return status;
+          if (const int status = components_[i]->initialize())
+          {
+            Log::error() << "Failed to initialize " << component_labels_[i] << '\n';
+            return status;
+          }
         }
-      }
 
+        return 0;
+      }();
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+        status = exchange_->status(status);
+#endif
+      if (status)
+        return status;
       y_.setDataUpdated();
       yp_.setDataUpdated();
       w_.setDataUpdated();
 
-      const int status = checkInitialResidual();
+      status = checkInitialResidual();
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+        status = exchange_->status(status);
+#endif
       if (!status && network_ == Network::compact)
       {
         initialized_ = true;
@@ -425,19 +439,17 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::checkInitialResidual()
     {
-      if (const int status = evaluateResidual())
-      {
+      int status = evaluateResidual();
+      if (!status)
+        status = evaluateCooJacobians(y_.getData(), yp_.getData());
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+        status = exchange_->status(status);
+#endif
+      if (status)
         return status;
-      }
-      if (const int status = evaluateCooJacobians(y_.getData(), yp_.getData()))
-      {
-        return status;
-      }
-
-      if (const int status = tagDifferentiable())
-      {
-        return status;
-      }
+      if (const int tag_status = tagDifferentiable())
+        return tag_status;
 
       const auto*        f     = f_.getData();
       const auto*        y     = y_.getData();
@@ -468,6 +480,10 @@ namespace GridKit
         }
       }
 
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+        exchange_->initial(y, yp, f_.getData(), scale.data(), rate.data(), constrains_rate);
+#endif
       const auto negligible = [](RealT value, RealT terms)
       {
         return std::isfinite(terms)
@@ -590,6 +606,10 @@ namespace GridKit
         }
       }
 
+#ifdef GRIDKIT_ENABLE_MPI
+      if (exchange_)
+        exchange_->tags(tag_);
+#endif
       return 0;
     }
 
@@ -760,15 +780,17 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::evaluateResidualAt(View y, View yp, View f)
+    int SystemModel<scalar_type, index_type>::evaluateResidualAt(View y, View yp, View f, const std::function<void()>& wait)
     {
       if (linear_y_.empty())
       {
         Utilities::forEachBlock(size_, [&](IdxT first, IdxT last)
                                 { for (IdxT row=first;row<last;++row) f[row]=ZERO<ScalarT>; });
+        if (wait)
+          wait();
       }
       else
-        linearResidual(y, yp, f);
+        linearResidual(y, yp, f, wait);
       gather(y, yp);
       const int status = evaluateComponents(
           [&](ComponentT& device)

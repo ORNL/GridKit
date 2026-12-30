@@ -211,15 +211,18 @@ namespace GridKit
       for (const auto& stamp:stamps_) add(IdxT{stamp.row},IdxT{stamp.column}); });
       // Keep rows together, with roughly one block of coefficients per job.
       const auto* rows = csr_jac_->getRowData();
-      row_blocks_      = {0};
+      row_blocks_.clear();
+      interior_blocks_ = 0;
+      IdxT first       = 0;
       for (IdxT i = 1; i < size_; ++i)
       {
-        if (rows[i] - rows[row_blocks_.back()] >= Utilities::BLOCK_SIZE)
+        if (rows[i] - rows[first] >= Utilities::BLOCK_SIZE)
         {
-          row_blocks_.push_back(i);
+          row_blocks_.push_back({first, i});
+          first = i;
         }
       }
-      row_blocks_.push_back(size_);
+      row_blocks_.push_back({first, size_});
       if (!stamps_.empty())
       {
         linear_y_.assign(nnz(), ZERO<RealT>);
@@ -282,25 +285,59 @@ namespace GridKit
 #endif
     }
 
+#ifdef GRIDKIT_ENABLE_MPI
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::linearResidual(View y, View yp, View f) const
+    void SystemModel<scalar_type, index_type>::setExchange(Parallel::Exchange& exchange)
     {
-      const auto* rows    = csr_jac_->getRowData();
-      const auto* columns = csr_jac_->getColData();
-      Utilities::staticFor(row_blocks_.size() - 1,
-                           [&](size_t block)
-                           {
-                             for (IdxT row = row_blocks_[block]; row < row_blocks_[block + 1]; ++row)
-                             {
-                               RealT sum = ZERO<RealT>;
-                               for (IdxT entry = rows[row]; entry < rows[row + 1]; ++entry)
-                               {
-                                 const auto col  = columns[entry];
-                                 sum            += linear_y_[entry] * y[col] + linear_yp_[entry] * yp[col];
-                               }
-                               f[row] = sum;
-                             }
-                           });
+      exchange_ = &exchange;
+      if (linear_y_.empty())
+        return;
+
+      // The sparsity pattern is fixed. Only the blocks reading a ghost need to wait.
+      const auto* rows        = csr_jac_->getRowData();
+      const auto* columns     = csr_jac_->getColData();
+      const auto  ghosts      = exchange.ghosts();
+      const auto  independent = [&](const RowBlock& block)
+      {
+        return !ghosts || std::none_of(columns + rows[block.first], columns + rows[block.last], [ghosts](IdxT col)
+                                       { return col < ghosts; });
+      };
+      const auto boundary = std::stable_partition(row_blocks_.begin(), row_blocks_.end(), independent);
+      interior_blocks_    = static_cast<size_t>(boundary - row_blocks_.begin());
+    }
+#endif
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::linearResidual(View y, View yp, View f, const std::function<void()>& wait) const
+    {
+      const auto* rows     = csr_jac_->getRowData();
+      const auto* columns  = csr_jac_->getColData();
+      const auto  evaluate = [&](size_t first, size_t last)
+      {
+        if (first == last)
+          return;
+        const auto blockResidual = [&](size_t i)
+        {
+          const auto block = row_blocks_[first + i];
+          for (IdxT row = block.first; row < block.last; ++row)
+          {
+            RealT sum = ZERO<RealT>;
+            for (IdxT entry = rows[row]; entry < rows[row + 1]; ++entry)
+            {
+              const auto col  = columns[entry];
+              sum            += linear_y_[entry] * y[col] + linear_yp_[entry] * yp[col];
+            }
+            f[row] = sum;
+          }
+        };
+        Utilities::staticFor(last - first, blockResidual);
+      };
+      if (wait)
+      {
+        evaluate(0, interior_blocks_);
+        wait();
+      }
+      evaluate(wait ? interior_blocks_ : 0, row_blocks_.size());
       Utilities::forEachBlock(saturations_.size(),
                               [&](size_t first, size_t last)
                               {

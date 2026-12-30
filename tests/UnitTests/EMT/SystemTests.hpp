@@ -770,7 +770,10 @@ namespace GridKit
         {
           std::ofstream("reader.state.json") << state;
           EMT::CaseReader reader("reader.case.json", "reader.state.json");
-          SystemDataT     group;
+          const auto      selected = reader.selectBuses({1});
+          if (selected.size() != 1 || selected.front().bus_id != 1)
+            return false;
+          SystemDataT group;
           if (!reader.readBuses(group) || group.bus.size() != 1 || !group.bus.front().initial_values.at(EMT::BusInitialValues::v).matches(constant({1., 2.})))
             return false;
           if (!reader.read(group) || group.device.size() != 1 || !group.device.front().initial_values.at("i").matches({.omega = std::numbers::pi, .values = {{3., 4.}}}))

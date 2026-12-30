@@ -36,6 +36,11 @@ gridkit_add_library(
   HEADERS ${_dynamic_solver_headers}
   LINK_LIBRARIES ${_dynamic_solver_libraries})
 
+if(GRIDKIT_ENABLE_MPI)
+  target_link_libraries(solvers_dyn PUBLIC GridKit::parallel SUNDIALS::nvecmpiplusx
+                                           SUNDIALS::sunlinsolspgmr)
+endif()
+
 if(GRIDKIT_ENABLE_OPENMP)
   target_link_libraries(solvers_dyn PRIVATE OpenMP::OpenMP_CXX)
 endif()
