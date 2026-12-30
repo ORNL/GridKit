@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "SystemModelImpl.hpp"
 
 namespace GridKit
@@ -73,9 +75,10 @@ namespace GridKit
      * - If already constructed, reset Jacobian values to zero and accumulate contributions.
      *
      * A subsystem assembles its Jacobian in global indices. Its external buses
-     * precede its own variables, so the Jacobian size is offset() + size().
-     * Entries on external buses come from its devices only, not from the
-     * external buses.
+     * are bound after (or before) its own variables, so the Jacobian size is
+     * large enough to hold both its own variables, offset() + size(), and its
+     * external buses. Entries on external buses come from its devices only,
+     * not from the external buses.
      *
      * @pre The top-level system is allocated.
      *
@@ -189,7 +192,14 @@ namespace GridKit
         }
 
         // Build the system COO Jacobian
-        const IdxT n = offset_ + size_;
+        IdxT n = offset_ + size_;
+        for (auto* bus : ordered_external_buses_)
+        {
+          for (IdxT j = 0; j < bus->size(); ++j)
+          {
+            n = std::max(n, bus->getVariableIndex(j) + 1);
+          }
+        }
         CooMatrixT jac(n, n, nnz_dup, &rows_dup, &cols_dup, &vals_dup);
 
         // Populate CSR data with sort and deduplicate

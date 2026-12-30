@@ -40,7 +40,8 @@ namespace GridKit
      *
      * evaluateJacobian() on the top-level system assembles the system Jacobian.
      * On a subsystem, it assembles the contributions of the subsystem's buses
-     * and devices in global indices, of size offset() + size().
+     * and devices in global indices, of size large enough to include its own
+     * and its external buses residuals and variables.
      *
      * @todo Address thread safety for the system model methods.
      *

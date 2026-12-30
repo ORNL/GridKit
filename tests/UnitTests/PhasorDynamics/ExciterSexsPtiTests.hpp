@@ -387,8 +387,9 @@ namespace GridKit
         success *= (system.allocate() == 0);
         success *= (system.initialize() == 0);
 
-        constexpr IdxT consumer_vtr_residual = 4;
-        constexpr IdxT source_efd_variable   = 6;
+        // Layout: consumer (0-2), source (3-5), bus (6-7).
+        constexpr IdxT consumer_vtr_residual = 2;
+        constexpr IdxT source_efd_variable   = 4;
         auto*          y                     = system.y().getData();
         y[source_efd_variable]               = 0.75;
         system.y().setDataUpdated();

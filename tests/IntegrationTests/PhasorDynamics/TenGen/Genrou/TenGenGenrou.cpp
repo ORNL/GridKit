@@ -210,20 +210,22 @@ int main()
     // Output time
     out << t << ",";
 
+    // Bus variables come after the 9 generators.
+    const size_t bus_offset = 9 * static_cast<size_t>(gen2.size());
+
     // Output voltage magnitudes on buses
     for (size_t i = 0; i < 9; ++i)
     {
-      out << std::sqrt(yval[2 * i] * yval[2 * i]
-                       + yval[2 * i + 1] * yval[2 * i + 1])
-          << ",";
+      const double vr = yval[bus_offset + 2 * i];
+      const double vi = yval[bus_offset + 2 * i + 1];
+      out << std::sqrt(vr * vr + vi * vi) << ",";
     }
 
     // Output generator frequencies
     for (size_t i = 0; i < 9; ++i)
     {
-      // 18 is offset for variables of 9 buses.
       // We are outputting second equation of each generator.
-      out << yval[18 + gen2.size() * i + 1] << ",";
+      out << yval[gen2.size() * i + 1] << ",";
     }
     out << "\n";
   };

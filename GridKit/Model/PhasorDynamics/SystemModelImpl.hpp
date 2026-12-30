@@ -473,30 +473,6 @@ namespace GridKit
 
       IdxT offset = 0;
 
-      for (const auto& bus : buses_)
-      {
-        const int bind_status = bus->bind(y_, yp_, f_, abs_tol_, offset);
-        if (bind_status != 0)
-        {
-          Log::error() << "Failed to bind bus vectors to system storage\n";
-          throw std::runtime_error("SystemModel allocation failed");
-        }
-
-        if (bus->allocate() != 0)
-        {
-          Log::error() << "Failed to allocate bus data\n";
-          throw std::runtime_error("SystemModel allocation failed");
-        }
-
-        for (IdxT j = 0; j < bus->size(); ++j)
-        {
-          bus->setVariableIndex(j, global_offset + offset + j);
-          bus->setResidualIndex(j, global_offset + offset + j);
-        }
-
-        offset += bus->size();
-      }
-
       for (const auto& component : components_)
       {
         const int bind_status = component->bind(y_, yp_, f_, abs_tol_, offset);
@@ -533,6 +509,30 @@ namespace GridKit
         subsystem->bindChildren(global_offset + offset);
 
         offset += subsystem->size();
+      }
+
+      for (const auto& bus : buses_)
+      {
+        const int bind_status = bus->bind(y_, yp_, f_, abs_tol_, offset);
+        if (bind_status != 0)
+        {
+          Log::error() << "Failed to bind bus vectors to system storage\n";
+          throw std::runtime_error("SystemModel allocation failed");
+        }
+
+        if (bus->allocate() != 0)
+        {
+          Log::error() << "Failed to allocate bus data\n";
+          throw std::runtime_error("SystemModel allocation failed");
+        }
+
+        for (IdxT j = 0; j < bus->size(); ++j)
+        {
+          bus->setVariableIndex(j, global_offset + offset + j);
+          bus->setResidualIndex(j, global_offset + offset + j);
+        }
+
+        offset += bus->size();
       }
 
       if (offset != size_)
