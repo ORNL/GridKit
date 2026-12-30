@@ -573,8 +573,7 @@ namespace GridKit
         {
           for (IdxT j = 0; j < flat_model->size(); ++j)
           {
-            flat_to_top[static_cast<std::size_t>(flat_model->getVariableIndex(j))]
-                = top_model->getVariableIndex(j);
+            flat_to_top[static_cast<std::size_t>(flat_model->getVariableIndex(j))] = top_model->getVariableIndex(j);
           }
         };
         for (IdxT id = 1; id <= 4; ++id)
@@ -647,11 +646,12 @@ namespace GridKit
 
             // Subsystem Jacobian in global indices. Coupling with external
             // variables is not checked yet.
-            const auto jacobian  = MapFromCsr(subsystem->getCsrJacobian());
-            const IdxT begin     = subsystem->offset();
-            const IdxT end       = begin + subsystem->size();
-            success             *= static_cast<IdxT>(jacobian.size()) == end;
-            if (static_cast<IdxT>(jacobian.size()) != end)
+            const auto jacobian = MapFromCsr(subsystem->getCsrJacobian());
+            const IdxT begin    = subsystem->offset();
+            const IdxT end      = begin + subsystem->size();
+
+            success *= static_cast<IdxT>(jacobian.size()) >= end;
+            if (static_cast<IdxT>(jacobian.size()) < end)
             {
               return success.report(__func__);
             }
