@@ -31,7 +31,8 @@ $\Delta x^{\max}$ | [m]    | `dxmax`  | Maximum segment length              | 10
 
 ```math
 \begin{aligned}
-  L, D, \lambda, a, b_1, \Delta x^{\max}, b_2 &\in (0, \infty) \\
+  L, D, \lambda, a, b_1, \Delta x^{\max} &\in (0, \infty) \\
+  b_2 &\in [0, \infty)
 \end{aligned}
 ```
 
@@ -94,6 +95,7 @@ the CNGA pressure potential $\Pi'(p)=\rho(p)$ in
 \begin{aligned}
   \rho(p) &= p (b_1 + \beta p) \\
   \rho'(p) &= b_1 + 2 \beta p \\
+  \Pi(p) &= \dfrac{b_1}{2} p^2 + \dfrac{\beta}{3} p^3 \\
   \bar\rho_k &= \dfrac{1}{2} b_1 (p_{k-1} + p_k) + \dfrac{1}{3} \beta (p_{k-1}^2 + p_{k-1} p_k + p_k^2)
 \end{aligned}
 ```
@@ -128,6 +130,18 @@ Terminal | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p)$ [s]
 ### Initial Values
 
 None.
+
+### Internal Initialization
+
+Use the initial pressures $p_0$ and $p_N$ of the connected nodes. At zero
+derivatives the pressure potential varies linearly and the flow is uniform.
+
+```math
+\begin{aligned}
+  p_j &\leftarrow \Pi^{-1}\left(\Pi(p_0) + \dfrac{j}{N}\left[\Pi(p_N)-\Pi(p_0)\right]\right) \\
+  m_k &\leftarrow \operatorname{sgn}(p_0-p_N)\sqrt{\dfrac{|\Pi(p_0)-\Pi(p_N)|}{N K_f T_m}}
+\end{aligned}
+```
 
 ## Monitors
 
