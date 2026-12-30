@@ -227,6 +227,10 @@ namespace GridKit
 
         transformer  = makeTransformerData();
         success     *= initializes(makeTransformerSystem(dead, dead, transformer));
+        SystemT compact(makeTransformerSystem(dead, dead, transformer), SystemT::Network::compact);
+        success *= compact.allocate() == 0;
+        success *= compact.initialize() == 0;
+        success *= jacobianMatchesResidual(compact);
         transformer.initial_values.clear();
         success *= !initializes(makeTransformerSystem(dead, dead, transformer));
 

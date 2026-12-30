@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <span>
@@ -15,6 +17,7 @@
 #include <GridKit/Model/ContributionMap.hpp>
 #include <GridKit/Model/EMT/BusBase.hpp>
 #include <GridKit/Model/EMT/Component.hpp>
+#include <GridKit/Model/EMT/Saturation.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -67,7 +70,12 @@ namespace GridKit
       using MonitorT   = Model::VariableMonitorController<ScalarT>;
 
     public:
-      explicit SystemModel(const ModelDataT& data);
+      enum class Network
+      {
+        explicit_devices,
+        compact
+      };
+      explicit SystemModel(const ModelDataT& data, Network network = Network::explicit_devices);
       ~SystemModel() override;
 
       int allocate() override;
@@ -131,10 +139,33 @@ namespace GridKit
 
     private:
       void computeSize();
-      int  bindChildren();
-      int  checkInitialResidual();
-      int  evaluateCooJacobians();
-      void constructCsr();
+      void stamp(ComponentT& device, const std::string& label);
+      void linearResidual(const ScalarT* y, const ScalarT* yp, ScalarT* f) const;
+
+      struct Stamp
+      {
+        uint32_t row, column;
+        RealT    value, rate;
+      };
+
+      struct State
+      {
+        IdxT  index;
+        RealT value, rate, tolerance;
+      };
+
+      Network                              network_;
+      std::vector<IdxT>                    offsets_, bus_offsets_;
+      std::deque<Stamp>                    stamps_;
+      std::deque<State>                    initial_;
+      std::vector<RealT>                   linear_y_, linear_yp_;
+      std::vector<Saturation<RealT, IdxT>> saturations_;
+      RealT                                tolerance_{ONE<RealT>};
+      bool                                 initialized_{false};
+      int                                  bindChildren();
+      int                                  checkInitialResidual();
+      int                                  evaluateCooJacobians();
+      void                                 constructCsr();
 
       std::vector<std::unique_ptr<BusT>>       buses_;
       std::vector<std::unique_ptr<ComponentT>> components_;

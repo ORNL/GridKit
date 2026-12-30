@@ -63,8 +63,8 @@ namespace GridKit
 
           y_.setToZero();
           yp_.setToZero();
-          std::iota(y_indices_.getData(), y_indices_.getData() + size_, IdxT{0});
-          std::iota(f_indices_.getData(), f_indices_.getData() + size_, IdxT{0});
+          std::iota(y_indices_.getData(), y_indices_.getData() + size_, offset_);
+          std::iota(f_indices_.getData(), f_indices_.getData() + size_, offset_);
           y_indices_.setDataUpdated();
           f_indices_.setDataUpdated();
           allocated_ = true;
@@ -75,6 +75,12 @@ namespace GridKit
 
       /// Report configuration problems.
       virtual Model::ConfigurationChecks verify() const = 0;
+
+      /// Private buses need only their starting index during network assembly.
+      void setIndexOffset(IdxT offset)
+      {
+        offset_ = offset;
+      }
 
       /// No-op, since the system tags the variables from the Jacobian
       int tagDifferentiable() override
@@ -145,7 +151,12 @@ namespace GridKit
 
       IdxT getVariableIndex(IdxT local_index) const
       {
-        return y_indices_.getData()[local_index];
+        return allocated_ ? y_indices_.getData()[local_index] : offset_ + local_index;
+      }
+
+      IdxT getResidualIndex(IdxT local_index) const
+      {
+        return allocated_ ? f_indices_.getData()[local_index] : offset_ + local_index;
       }
 
       const IdxVectorT& getVariableIndices() const
@@ -209,6 +220,7 @@ namespace GridKit
       }
 
     protected:
+      IdxT    offset_{0};
       IdxT    size_{0};
       VectorT y_;
       VectorT yp_;

@@ -100,10 +100,7 @@ namespace GridKit
           y_.setToZero();
           yp_.setToZero();
           w_.setToZero();
-          std::iota(y_indices_.getData(), y_indices_.getData() + size_, IdxT{0});
-          y_indices_.setDataUpdated();
-          std::iota(f_indices_.getData(), f_indices_.getData() + size_, IdxT{0});
-          f_indices_.setDataUpdated();
+          setIndexOffset(0);
         }
         w_indices_.setToConst(INVALID_INDEX<IdxT>);
         h_indices_.setToConst(INVALID_INDEX<IdxT>);
@@ -117,6 +114,17 @@ namespace GridKit
 
       /// Report configuration problems.
       virtual Model::ConfigurationChecks verify() const = 0;
+
+      /// Give standalone storage its final coordinates before system assembly.
+      void setIndexOffset(IdxT offset)
+      {
+        if (size_ == 0)
+          return;
+        std::iota(y_indices_.getData(), y_indices_.getData() + size_, offset);
+        std::iota(f_indices_.getData(), f_indices_.getData() + size_, offset);
+        y_indices_.setDataUpdated();
+        f_indices_.setDataUpdated();
+      }
 
       /**
        * @brief Map external inputs and coupling terms to their assembly indices.

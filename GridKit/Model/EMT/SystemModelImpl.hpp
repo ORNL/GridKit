@@ -30,15 +30,26 @@ namespace GridKit
      * @throws std::invalid_argument for invalid names or connections.
      */
     template <typename scalar_type, typename index_type>
-    SystemModel<scalar_type, index_type>::SystemModel(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(time_))
+    SystemModel<scalar_type, index_type>::SystemModel(const ModelDataT& data, Network network)
+      : network_(network), monitor_(std::make_unique<MonitorT>(time_))
     {
       data.checkConnections();
+      ComponentT::setSystemBase(data.freq_base, data.va_base);
+      size_ = 0;
 
       for (const auto& busdata : data.bus)
       {
         auto bus = std::make_unique<Bus<ScalarT, IdxT>>(busdata);
-        buses_by_id_.emplace(busdata.bus_id, bus.get());
+        if (!buses_by_id_.emplace(busdata.bus_id, bus.get()).second)
+          throw std::invalid_argument(std::format("Duplicate bus {}", busdata.bus_id));
+        if (network_ == Network::compact)
+        {
+          if (!bus->verify().errors().empty())
+            throw std::invalid_argument(std::format("Invalid bus {}", busdata.bus_id));
+          bus->setIndexOffset(size_);
+          bus_offsets_.push_back(size_);
+          size_ += bus->size();
+        }
         buses_.push_back(std::move(bus));
       }
 
@@ -70,6 +81,16 @@ namespace GridKit
         const auto& entry     = registry.at(device.device_class);
         auto        component = entry.create(device, find_bus, signals_);
         const auto  label     = device.label();
+        component->setSystemBase(this->freq_system_base_, this->va_system_base_);
+        if (network_ == Network::compact && entry.storage == ComponentRegistry<ScalarT, IdxT>::Storage::network
+            && device.monitored_variables.empty() && device.signal_inputs.empty() && device.signal_outputs.empty())
+        {
+          stamp(*component, label);
+          size_ += component->size();
+          continue;
+        }
+        offsets_.push_back(size_);
+        size_ += component->size();
         if (!devices_.emplace(label, component.get()).second)
         {
           throw std::invalid_argument(std::format("Duplicate device label '{}'", label));
@@ -81,7 +102,14 @@ namespace GridKit
         component_labels_.push_back(label);
         components_.push_back(std::move(component));
       }
-      setSystemBase(data.freq_base, data.va_base);
+      if (network_ == Network::explicit_devices)
+      {
+        for (const auto& bus : buses_)
+        {
+          bus_offsets_.push_back(size_);
+          size_ += bus->size();
+        }
+      }
     }
 
     template <typename scalar_type, typename index_type>
@@ -95,6 +123,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::setSystemBase(RealT freq, RealT va)
     {
+      if (network_ == Network::compact && (freq != this->freq_system_base_ || va != this->va_system_base_))
+        throw std::logic_error("Cannot rescale an assembled network");
       ComponentT::setSystemBase(freq, va);
       for (const auto& component : components_)
       {
@@ -113,6 +143,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::allocate()
     {
+      if (initialized_)
+        throw std::logic_error("Cannot reallocate a compact network");
       computeSize();
       if (const int status = ComponentT::allocate())
       {
@@ -150,17 +182,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::computeSize()
     {
-      size_   = 0;
-      w_size_ = 0;
-      h_size_ = 0;
-
-      for (const auto& bus : buses_)
-      {
-        size_ += bus->size();
-      }
+      w_size_ = h_size_ = 0;
       for (const auto& component : components_)
       {
-        size_   += component->size();
         w_size_ += component->inputSize();
         h_size_ += component->couplingSize();
       }
@@ -175,19 +199,19 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::bindChildren()
     {
       csr_jac_.reset();
-      IdxT offset   = 0;
-      IdxT w_offset = 0;
-      IdxT h_offset = 0;
+      size_t index    = 0;
+      IdxT   w_offset = 0;
+      IdxT   h_offset = 0;
       for (const auto& component : components_)
       {
-        if (const int status = component->bind(*this, offset, w_offset, h_offset))
+        if (const int status = component->bind(*this, offsets_[index++], w_offset, h_offset))
         {
           return status;
         }
-        offset   += component->size();
         w_offset += component->inputSize();
         h_offset += component->couplingSize();
       }
+      index = 0;
       for (const auto& bus : buses_)
       {
         if (const int status = bus->bind(y_,
@@ -196,11 +220,10 @@ namespace GridKit
                                          abs_tol_,
                                          y_indices_,
                                          f_indices_,
-                                         offset))
+                                         bus_offsets_[index++]))
         {
           return status;
         }
-        offset += bus->size();
       }
       return 0;
     }
@@ -287,6 +310,14 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
     {
+      if (initialized_)
+        throw std::logic_error("Cannot reinitialize a compact network");
+      for (const auto& state : initial_)
+      {
+        y_.getData()[state.index]       = state.value;
+        yp_.getData()[state.index]      = state.rate;
+        abs_tol_.getData()[state.index] = tolerance_ * state.tolerance;
+      }
       pending_openings_.clear();
       updateTime(ZERO<RealT>, ZERO<RealT>);
 
@@ -311,7 +342,14 @@ namespace GridKit
       yp_.setDataUpdated();
       w_.setDataUpdated();
 
-      return checkInitialResidual();
+      const int status = checkInitialResidual();
+      if (!status && network_ == Network::compact)
+      {
+        initialized_ = true;
+        std::deque<State>().swap(initial_);
+        std::deque<Stamp>().swap(stamps_);
+      }
+      return status;
     }
 
     /**
@@ -349,22 +387,25 @@ namespace GridKit
       std::vector<RealT> scale(size_);
       std::vector<RealT> rate(size_);
       std::vector<bool>  constrains_rate(size_, true);
+      const auto         account = [&](IdxT row, IdxT column, RealT dfdy, RealT dfdyp)
+      {
+        scale[row] += std::abs(dfdy) * std::hypot(y[column], yp[column] / omega) + std::abs(dfdyp * yp[column]);
+        rate[row]  += dfdy * yp[column];
+        if (dfdyp != ZERO<RealT> || (dfdy != ZERO<RealT> && !tag_[column]))
+        {
+          constrains_rate[row] = false;
+        }
+      };
+      for (const auto& stamp : stamps_)
+      {
+        account(stamp.row, stamp.column, stamp.value, stamp.rate);
+      }
       for (const auto& component : components_)
       {
         const auto& coo = component->coo();
         for (IdxT i = 0; i < component->nnz(); ++i)
         {
-          const IdxT  row     = coo.rows[i];
-          const IdxT  column  = coo.columns[i];
-          const RealT dfdy    = coo.dfdy[i];
-          const RealT dfdyp   = coo.dfdyp[i];
-          scale[row]         += std::abs(dfdy) * std::hypot(y[column], yp[column] / omega)
-                        + std::abs(dfdyp * yp[column]);
-          rate[row] += dfdy * yp[column];
-          if (dfdyp != ZERO<RealT> || (dfdy != ZERO<RealT> && !tag_[column]))
-          {
-            constrains_rate[row] = false;
-          }
+          account(coo.rows[i], coo.columns[i], coo.dfdy[i], coo.dfdyp[i]);
         }
       }
 
@@ -373,45 +414,25 @@ namespace GridKit
         return std::isfinite(terms)
                && std::abs(value) <= INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, terms);
       };
-      const auto check_rows = [&](const auto& indices, const std::string& label)
+      size_t component = 0;
+      for (IdxT row = 0; row < size_; ++row)
       {
-        const auto* rows = indices.getData();
-        for (IdxT equation = 0; equation < indices.getSize(); ++equation)
+        const bool state = negligible(f[row], scale[row]);
+        if (!state || (constrains_rate[row] && !negligible(rate[row] / omega, scale[row])))
         {
-          const IdxT row = rows[equation];
-          if (!negligible(f[row], scale[row]))
+          while (component < components_.size() && offsets_[component] + components_[component]->size() <= row)
           {
-            Log::error() << label << ": inconsistent initial state in equation "
-                         << equation + 1 << ", residual " << f[row] << '\n';
-            return false;
+            ++component;
           }
-          if (constrains_rate[row] && !negligible(rate[row] / omega, scale[row]))
-          {
-            Log::error() << label << ": inconsistent initial derivatives in equation "
-                         << equation + 1 << ", residual " << rate[row] << '\n';
-            return false;
-          }
-        }
-        return true;
-      };
-      for (const auto& bus : buses_)
-      {
-        if (!check_rows(bus->getResidualIndices(), std::format("Bus_{}", bus->busID())))
-        {
-          return -1;
-        }
-      }
-      for (size_t i = 0; i < components_.size(); ++i)
-      {
-        if (!check_rows(components_[i]->getResidualIndices(), component_labels_[i]))
-        {
+          const bool live = component < components_.size() && offsets_[component] <= row;
+          Log::error() << (live ? component_labels_[component] : "Network") << ": inconsistent initial " << (state ? "derivatives" : "state") << " in equation "
+                       << (row + 1 - (live ? offsets_[component] : 0)) << ", residual " << (state ? rate[row] : f[row]) << '\n';
           return -1;
         }
       }
       return 0;
     }
 
-    /// Return the selected monitors in case order, buses first.
     template <typename scalar_type, typename index_type>
     const Model::VariableMonitorBase* SystemModel<scalar_type, index_type>::getMonitor() const
     {
@@ -474,7 +495,12 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::tagDifferentiable()
     {
+      if (initialized_)
+        return 0;
       std::fill(tag_.begin(), tag_.end(), false);
+      for (const auto& stamp : stamps_)
+        if (stamp.rate != ZERO<RealT>)
+          tag_[stamp.column] = true;
       for (const auto& component : components_)
       {
         const auto& coo = component->coo();
@@ -498,6 +524,14 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
+      if (initialized_)
+      {
+        for (IdxT i = 0; i < size_; ++i)
+          abs_tol_.getData()[i] *= rel_tol / tolerance_;
+      }
+      for (const auto& state : initial_)
+        abs_tol_.getData()[state.index] = rel_tol * state.tolerance;
+      tolerance_ = rel_tol;
       for (const auto& bus : buses_)
       {
         const int status = bus->setAbsoluteTolerance(rel_tol);
@@ -564,14 +598,10 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {
       gather();
-      for (const auto& bus : buses_)
-      {
-        const int status = bus->evaluateResidual();
-        if (status != 0)
-        {
-          return status;
-        }
-      }
+      if (linear_y_.empty())
+        f_.setToZero();
+      else
+        linearResidual(y_.getData(), yp_.getData(), f_.getData());
       for (const auto& component : components_)
       {
         const int status = component->evaluateResidual();

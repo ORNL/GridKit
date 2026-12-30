@@ -50,6 +50,12 @@ namespace GridKit
 
     public:
       /// Manifest names of a device class and the function creating its model
+      enum class Storage
+      {
+        device,
+        network
+      };
+
       struct Entry
       {
         std::set<std::string_view> parameters;
@@ -59,6 +65,7 @@ namespace GridKit
         std::set<std::string_view> monitors;
         std::set<std::string_view> initial_values;
         std::set<std::string_view> required;
+        Storage                    storage{Storage::device};
         CreateT                    create{nullptr};
       };
 
@@ -72,7 +79,7 @@ namespace GridKit
        * @throws std::invalid_argument if the class name is already registered.
        */
       template <typename model_type>
-      void add()
+      void add(Storage storage = Storage::device)
       {
         constexpr const auto& manifest = model_type::MANIFEST;
         static_assert(manifest.complete() && manifest.signalsComplete());
@@ -87,6 +94,7 @@ namespace GridKit
         };
 
         Entry entry;
+        entry.storage        = storage;
         entry.parameters     = names(manifest.parameters);
         entry.buses          = names(manifest.buses);
         entry.inputs         = names(manifest.inputs);

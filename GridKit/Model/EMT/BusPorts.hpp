@@ -88,13 +88,19 @@ namespace GridKit
       /// Map a validated local phase block to the voltage columns.
       void setVoltageIndices(IdxT* indices, std::span<const IdxT> phases = {}) const
       {
-        select(bus_->getVariableIndices().getData(), indices, phases);
+        select([this](IdxT i)
+               { return bus_->getVariableIndex(i); },
+               indices,
+               phases);
       }
 
       /// Map a validated local phase block to the current balance rows.
       void setResidualIndices(IdxT* indices, std::span<const IdxT> phases = {}) const
       {
-        select(bus_->getResidualIndices().getData(), indices, phases);
+        select([this](IdxT i)
+               { return bus_->getResidualIndex(i); },
+               indices,
+               phases);
       }
 
       /// Live voltage for a monitor, indexed from zero in terminal order.
@@ -125,7 +131,10 @@ namespace GridKit
         }
         InitialValue<RealT> result{v.omega, {}};
         result.values.resize(size(phases));
-        select(v.values.data(), result.values.data(), phases);
+        select([&v](IdxT i)
+               { return v.values[i]; },
+               result.values.data(),
+               phases);
         return result;
       }
 
@@ -138,13 +147,13 @@ namespace GridKit
       }
 
       /// Compose the device's local phase map with the terminal selection.
-      template <typename value_type>
-      void select(const value_type* source, value_type* target, std::span<const IdxT> phases) const
+      template <typename Source, typename value_type>
+      void select(Source source, value_type* target, std::span<const IdxT> phases) const
       {
         const IdxT count = size(phases);
         for (IdxT i = 0; i < count; ++i)
         {
-          target[i] = source[busPhase(phases.empty() ? i : phases[i] - 1)];
+          target[i] = source(busPhase(phases.empty() ? i : phases[i] - 1));
         }
       }
 

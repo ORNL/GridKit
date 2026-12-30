@@ -63,9 +63,9 @@ namespace GridKit
     ComponentRegistry<scalar_type, index_type>::ComponentRegistry()
     {
       add<LineDistributed<ScalarT, IdxT>>();
-      add<LineLumped<ScalarT, IdxT>>();
-      add<LoadRLC<ScalarT, IdxT>>();
-      add<LoadZ<ScalarT, IdxT>>();
+      add<LineLumped<ScalarT, IdxT>>(Storage::network);
+      add<LoadRLC<ScalarT, IdxT>>(Storage::network);
+      add<LoadZ<ScalarT, IdxT>>(Storage::network);
       add<Mmc<ScalarT, IdxT>>();
       add<Switch<ScalarT, IdxT>>();
       add<VoltageSource<ScalarT, IdxT>>();
@@ -100,7 +100,7 @@ namespace GridKit
       add<Repca<ScalarT, IdxT>>();
       add<SexsPti<ScalarT, IdxT>>();
       add<Tgov1<ScalarT, IdxT>>();
-      add<Transformer<ScalarT, IdxT>>();
+      add<Transformer<ScalarT, IdxT>>(Storage::network);
 #endif
     }
 
@@ -157,13 +157,15 @@ namespace GridKit
       auto* values = csr_jac_->getValues();
       for (IdxT entry = 0; entry < nnz(); ++entry)
       {
-        RealT sum = ZERO<RealT>;
+        RealT sum = linear_y_.empty() ? ZERO<RealT> : linear_y_[entry] + this->alpha_ * linear_yp_[entry];
         for (const auto& [component, local] : partials_[entry])
         {
           sum += component->coo().values[local];
         }
         values[entry] = sum;
       }
+      for (const auto& term : saturations_)
+        values[term.entry] += term.scale * term.curve.addedSlope(y_.getData()[term.variable]);
       return csr_jac_->setUpdated(memory::HOST);
     }
 
@@ -183,16 +185,87 @@ namespace GridKit
       };
       csr_jac_ = Model::assembleSparse<RealT>(size_, size_, [&](const auto& add)
                                               { visit([&](IdxT row, IdxT column, Partial)
-                                                      { add(row, column); }); });
-      partials_.build(nnz(), [&](const auto& add)
+                                                      { add(row, column); });
+      for (const auto& stamp:stamps_) add(IdxT{stamp.row},IdxT{stamp.column}); });
+      if (!stamps_.empty())
+      {
+        linear_y_.assign(nnz(), ZERO<RealT>);
+        linear_yp_.assign(nnz(), ZERO<RealT>);
+        for (const auto& stamp : stamps_)
+        {
+          const auto entry   = Model::findEntry(*csr_jac_, IdxT{stamp.row}, IdxT{stamp.column});
+          linear_y_[entry]  += stamp.value;
+          linear_yp_[entry] += stamp.rate;
+        }
+        for (auto& term : saturations_)
+        {
+          term.entry            = Model::findEntry(*csr_jac_, term.row, term.variable);
+          linear_y_[term.entry] = term.scale;
+        }
+      }
+
+      partials_.build(components_.empty() ? 0 : nnz(), [&](const auto& add)
                       { visit([&](IdxT row, IdxT column, Partial source)
                               { add(Model::findEntry(*csr_jac_, row, column), source); }); });
-      coupling_.build(size_, [&](const auto& add)
+      coupling_.build(h_size_ ? size_ : 0, [&](const auto& add)
                       {
         for (IdxT i=0; i<h_size_; ++i)
         {
           add(h_indices_.getData()[i],i);
         } });
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::stamp(ComponentT& device, const std::string& label)
+    {
+      if (device.allocate() != 0 || !device.verify().errors().empty())
+      {
+        throw std::invalid_argument("Invalid network device " + label);
+      }
+      const auto offset = size_;
+      device.setIndexOffset(offset);
+      if (device.setIndices() != 0 || device.initialize() != 0 || device.setAbsoluteTolerance(ONE<RealT>) != 0 || device.evaluateJacobian() != 0)
+      {
+        throw std::invalid_argument("Cannot initialize " + label);
+      }
+      for (IdxT j = 0; j < device.size(); ++j)
+      {
+        initial_.push_back({offset + j, device.y().getData()[j], device.yp().getData()[j], device.absoluteTolerance().getData()[j]});
+      }
+      for (IdxT j = 0; j < device.nnz(); ++j)
+      {
+        const auto row = device.coo().rows[j], col = device.coo().columns[j];
+        if (!std::in_range<uint32_t>(row) || !std::in_range<uint32_t>(col))
+        {
+          throw std::overflow_error("Local EMT stamp index exceeds 32 bits");
+        }
+        stamps_.push_back({static_cast<uint32_t>(row), static_cast<uint32_t>(col), device.coo().dfdy[j], device.coo().dfdyp[j]});
+      }
+#ifdef GRIDKIT_ENABLE_ENZYME
+      if (auto* transformer = dynamic_cast<Transformer<ScalarT, IdxT>*>(&device))
+      {
+        transformer->appendSaturations(saturations_);
+      }
+#endif
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::linearResidual(const ScalarT* y, const ScalarT* yp, ScalarT* f) const
+    {
+      const auto* rows    = csr_jac_->getRowData();
+      const auto* columns = csr_jac_->getColData();
+      for (IdxT row = 0; row < size_; ++row)
+      {
+        RealT sum = ZERO<RealT>;
+        for (IdxT j = rows[row]; j < rows[row + 1]; ++j)
+          sum += linear_y_[j] * y[columns[j]] + linear_yp_[j] * yp[columns[j]];
+        f[row] = sum;
+      }
+      for (const auto& term : saturations_)
+      {
+        const auto psi  = y[term.variable];
+        f[term.row]    += term.scale * (term.curve.value(psi) - psi);
+      }
     }
 
     // Available template instantiations
