@@ -1,0 +1,626 @@
+/**
+ * @file SystemModelImpl.hpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief Definition of the EMT system model.
+ */
+
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <numbers>
+#include <stdexcept>
+#include <utility>
+
+#include <GridKit/Model/EMT/Bus/Bus.hpp>
+#include <GridKit/Model/EMT/ComponentRegistry.hpp>
+#include <GridKit/Model/EMT/SystemModel.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
+
+namespace GridKit
+{
+  namespace EMT
+  {
+    /**
+     * @brief Build the buses and connect devices by port name.
+     * @param[in] data System parameters, models and signal connections.
+     * @throws std::invalid_argument for invalid names or connections.
+     */
+    template <typename scalar_type, typename index_type>
+    SystemModel<scalar_type, index_type>::SystemModel(const ModelDataT& data)
+      : monitor_(std::make_unique<MonitorT>(time_))
+    {
+      data.checkConnections();
+
+      for (const auto& busdata : data.bus)
+      {
+        auto bus = std::make_unique<Bus<ScalarT, IdxT>>(busdata);
+        buses_by_id_.emplace(busdata.bus_id, bus.get());
+        buses_.push_back(std::move(bus));
+      }
+
+      // A case can name connectors explicitly or supply just the port IDs.
+      for (const auto& signal : data.signals)
+      {
+        if (signals_.find(signal.signal_id))
+        {
+          throw std::invalid_argument(std::format("Duplicate signal {}", signal.signal_id));
+        }
+        signals_.add(signal);
+      }
+      for (const auto& device : data.device)
+      {
+        for (const auto& [port, id] : device.signal_outputs)
+        {
+          if (!signals_.find(id))
+          {
+            signals_.add({std::to_string(id), id});
+          }
+        }
+      }
+
+      const auto& registry = ComponentRegistry<ScalarT, IdxT>::instance();
+      const auto  find_bus = [this](IdxT id)
+      { return getBus(id); };
+      for (const auto& device : data.device)
+      {
+        const auto& entry     = registry.at(device.device_class);
+        auto        component = entry.create(device, find_bus, signals_);
+        const auto  label     = device.label();
+        if (!devices_.emplace(label, component.get()).second)
+        {
+          throw std::invalid_argument(std::format("Duplicate device label '{}'", label));
+        }
+        component_labels_.push_back(label);
+        components_.push_back(std::move(component));
+      }
+      setSystemBase(data.freq_base, data.va_base);
+    }
+
+    template <typename scalar_type, typename index_type>
+    SystemModel<scalar_type, index_type>::~SystemModel() = default;
+
+    /**
+     * @brief Set the system bases for all devices.
+     * @param[in] freq Base frequency in Hz.
+     * @param[in] va Base apparent power in VA.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::setSystemBase(RealT freq, RealT va)
+    {
+      ComponentT::setSystemBase(freq, va);
+      for (const auto& component : components_)
+      {
+        component->setSystemBase(freq, va);
+      }
+    }
+
+    /**
+     * @brief Allocate system storage and bind buses and devices to it.
+     *
+     * @return 0 on success or the first failing model status.
+     * @throws std::runtime_error if the model configuration is invalid.
+     * @throws std::invalid_argument if a signal does not have exactly one
+     * source, of the size of its readers.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::allocate()
+    {
+      computeSize();
+      if (const int status = ComponentT::allocate())
+      {
+        return status;
+      }
+      if (const int status = bindChildren())
+      {
+        return status;
+      }
+      if (!this->verifyAndLog())
+      {
+        throw std::runtime_error("SystemModel allocation failed");
+      }
+
+      // Every source must have global indices before readers are mapped.
+      if (const int status = setIndices())
+      {
+        return status;
+      }
+      if (const int status = evaluateJacobian())
+      {
+        return status;
+      }
+
+      if (!monitoring())
+      {
+        initializeMonitor();
+        startMonitor();
+      }
+
+      return 0;
+    }
+
+    /// Count internal variables, external inputs and current contributions.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::computeSize()
+    {
+      size_   = 0;
+      w_size_ = 0;
+      h_size_ = 0;
+
+      for (const auto& bus : buses_)
+      {
+        size_ += bus->size();
+      }
+      for (const auto& component : components_)
+      {
+        size_   += component->size();
+        w_size_ += component->inputSize();
+        h_size_ += component->couplingSize();
+      }
+    }
+
+    /**
+     * @brief Bind device storage and signal outputs, then bus storage.
+     * @return 0 on success or the first failing model status.
+     * @post All internal variable and residual indices are available.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::bindChildren()
+    {
+      csr_jac_.reset();
+      IdxT offset   = 0;
+      IdxT w_offset = 0;
+      IdxT h_offset = 0;
+      for (const auto& component : components_)
+      {
+        if (const int status = component->bind(*this, offset, w_offset, h_offset))
+        {
+          return status;
+        }
+        offset   += component->size();
+        w_offset += component->inputSize();
+        h_offset += component->couplingSize();
+      }
+      for (const auto& bus : buses_)
+      {
+        if (const int status = bus->bind(y_,
+                                         yp_,
+                                         f_,
+                                         abs_tol_,
+                                         y_indices_,
+                                         f_indices_,
+                                         offset))
+        {
+          return status;
+        }
+        offset += bus->size();
+      }
+      return 0;
+    }
+
+    /**
+     * @brief Verify all components are configured correctly
+     *
+     * Collects every problem reported by the components, each prefixed with
+     * the component label.
+     */
+    template <typename scalar_type, typename index_type>
+    Model::ConfigurationChecks SystemModel<scalar_type, index_type>::verify() const
+    {
+      Model::ConfigurationChecks checks;
+      checks.check(std::isfinite(this->freq_system_base_)
+                       && this->freq_system_base_ > ZERO<RealT>,
+                   "freq_base must be finite and positive");
+      checks.check(std::isfinite(this->va_system_base_)
+                       && this->va_system_base_ > ZERO<RealT>,
+                   "va_base must be finite and positive");
+
+      for (const auto& bus : buses_)
+      {
+        const auto bus_checks = bus->verify();
+        for (const auto& error : bus_checks.errors())
+        {
+          checks.fail(std::format("Bus_{}: {}", bus->busID(), error));
+        }
+      }
+      for (size_t i = 0; i < components_.size(); ++i)
+      {
+        const auto component_checks = components_[i]->verify();
+        for (const auto& error : component_checks.errors())
+        {
+          checks.fail(std::format("{}: {}", component_labels_[i], error));
+        }
+      }
+      return checks;
+    }
+
+    /// Resolve the connected input columns and bus rows after binding all models.
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::setIndices()
+    {
+      auto input = w_tag_.begin();
+      for (const auto& component : components_)
+      {
+        const int status = component->setIndices();
+        if (status != 0)
+        {
+          return status;
+        }
+        const auto& derivatives = component->inputDerivatives();
+        input                   = std::copy(derivatives.begin(), derivatives.end(), input);
+      }
+      w_indices_.setDataUpdated();
+      h_indices_.setDataUpdated();
+      const auto* w = w_indices_.getData();
+      const auto* h = h_indices_.getData();
+      for (IdxT i = 0; i < w_size_; ++i)
+      {
+        if (w[i] != INVALID_INDEX<IdxT> && w[i] >= size_)
+        {
+          Log::error() << "Invalid input index " << w[i] << '\n';
+          return -1;
+        }
+      }
+      for (IdxT i = 0; i < h_size_; ++i)
+      {
+        if (h[i] >= size_)
+        {
+          Log::error() << "Invalid current balance for contribution " << i << '\n';
+          return -1;
+        }
+      }
+      return 0;
+    }
+
+    /**
+     * @brief Initialize the buses, then the devices, and check that the state is consistent.
+     *
+     * @return 0 if successful, non-zero if the state is missing or inconsistent.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::initialize()
+    {
+      updateTime(ZERO<RealT>, ZERO<RealT>);
+
+      for (const auto& bus : buses_)
+      {
+        if (const int status = bus->initialize())
+        {
+          Log::error() << "Failed to initialize Bus_" << bus->busID() << '\n';
+          return status;
+        }
+      }
+      for (size_t i = 0; i < components_.size(); ++i)
+      {
+        if (const int status = components_[i]->initialize())
+        {
+          Log::error() << "Failed to initialize " << component_labels_[i] << '\n';
+          return status;
+        }
+      }
+
+      y_.setDataUpdated();
+      yp_.setDataUpdated();
+      w_.setDataUpdated();
+
+      return checkInitialResidual();
+    }
+
+    /**
+     * @brief Check that each residual is zero relative to the magnitudes of its terms.
+     *
+     * A sinusoid counts by its amplitude, so a residual whose terms cross zero
+     * keeps its scale. An equation with neither a derivative nor its own
+     * variable, such as the current balance of a bus without a capacitor, also
+     * constrains the derivatives, so its derivative must be zero too.
+     *
+     * @pre All buses and devices have initialized their own variables.
+     * @return 0 on success, negative for inconsistent data, or a model error.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::checkInitialResidual()
+    {
+      if (const int status = evaluateResidual())
+      {
+        return status;
+      }
+      if (const int status = evaluateCooJacobians())
+      {
+        return status;
+      }
+
+      const auto*        f     = f_.getData();
+      const auto*        y     = y_.getData();
+      const auto*        yp    = yp_.getData();
+      const RealT        omega = TWO<RealT> * std::numbers::pi_v<RealT> * this->freq_system_base_;
+      std::vector<RealT> scale(size_);
+      std::vector<RealT> rate(size_);
+      std::vector<bool>  constrains_rate(size_, true);
+      for (const auto& component : components_)
+      {
+        const auto& coo = component->coo();
+        for (IdxT i = 0; i < component->nnz(); ++i)
+        {
+          const IdxT  row     = coo.rows[i];
+          const IdxT  column  = coo.columns[i];
+          const RealT dfdy    = coo.dfdy[i];
+          const RealT dfdyp   = coo.dfdyp[i];
+          scale[row]         += std::abs(dfdy) * std::hypot(y[column], yp[column] / omega)
+                        + std::abs(dfdyp * yp[column]);
+          rate[row] += dfdy * yp[column];
+          if (dfdyp != ZERO<RealT> || (dfdy != ZERO<RealT> && row == column))
+          {
+            constrains_rate[row] = false;
+          }
+        }
+      }
+
+      const auto negligible = [](RealT value, RealT terms)
+      {
+        return std::isfinite(terms)
+               && std::abs(value) <= INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, terms);
+      };
+      const auto check_rows = [&](const auto& indices, const std::string& label)
+      {
+        const auto* rows = indices.getData();
+        for (IdxT equation = 0; equation < indices.getSize(); ++equation)
+        {
+          const IdxT row = rows[equation];
+          if (!negligible(f[row], scale[row]))
+          {
+            Log::error() << label << ": inconsistent initial state in equation "
+                         << equation + 1 << ", residual " << f[row] << '\n';
+            return false;
+          }
+          if (constrains_rate[row] && !negligible(rate[row] / omega, scale[row]))
+          {
+            Log::error() << label << ": inconsistent initial derivatives in equation "
+                         << equation + 1 << ", residual " << rate[row] << '\n';
+            return false;
+          }
+        }
+        return true;
+      };
+      for (const auto& bus : buses_)
+      {
+        if (!check_rows(bus->getResidualIndices(), std::format("Bus_{}", bus->busID())))
+        {
+          return -1;
+        }
+      }
+      for (size_t i = 0; i < components_.size(); ++i)
+      {
+        if (!check_rows(components_[i]->getResidualIndices(), component_labels_[i]))
+        {
+          return -1;
+        }
+      }
+      return 0;
+    }
+
+    /// Return the selected monitors in case order, buses first.
+    template <typename scalar_type, typename index_type>
+    const Model::VariableMonitorBase* SystemModel<scalar_type, index_type>::getMonitor() const
+    {
+      return monitor_.get();
+    }
+
+    /// Register each model once. Its getters follow the bound vectors.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::initializeMonitor()
+    {
+      for (const auto& bus : buses_)
+      {
+        monitor_->addMonitor(bus->getMonitor());
+      }
+      for (const auto& component : components_)
+      {
+        monitor_->addMonitor(component->getMonitor());
+      }
+    }
+
+    /// Configure output before allocation starts the monitors.
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::addMonitorSink(
+        const Model::VariableMonitorBase::SinkSpec& spec)
+    {
+      if (this->allocated_)
+      {
+        Log::error() << "Monitor sinks must be added before allocate()\n";
+        return -1;
+      }
+      monitor_->addSink(spec);
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::startMonitor()
+    {
+      monitor_->start();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::stopMonitor()
+    {
+      monitor_->stop();
+    }
+
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::monitoring() const
+    {
+      return !monitor_->empty();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::printMonitoredVariables() const
+    {
+      monitor_->print();
+    }
+
+    /// A variable is differential if a residual depends on its derivative.
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::tagDifferentiable()
+    {
+      std::fill(tag_.begin(), tag_.end(), false);
+      for (const auto& component : components_)
+      {
+        const auto& coo = component->coo();
+        for (IdxT i = 0; i < component->nnz(); ++i)
+        {
+          if (coo.dfdyp[i] != ZERO<RealT>)
+          {
+            tag_[coo.columns[i]] = true;
+          }
+        }
+      }
+
+      return 0;
+    }
+
+    /**
+     * @brief Let each model scale its absolute tolerances.
+     * @param[in] rel_tol Relative solver tolerance.
+     * @return 0 on success or the first failing model status.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    {
+      for (const auto& bus : buses_)
+      {
+        const int status = bus->setAbsoluteTolerance(rel_tol);
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+      for (const auto& component : components_)
+      {
+        const int status = component->setAbsoluteTolerance(rel_tol);
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+
+      return abs_tol_.setDataUpdated();
+    }
+
+    /// Read connected inputs. An unconnected input keeps its value.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::gather()
+    {
+      const auto* y         = y_.getData();
+      const auto* yp        = yp_.getData();
+      const auto* w_indices = w_indices_.getData();
+      auto*       w         = w_.getData();
+      for (IdxT j = 0; j < w_size_; ++j)
+      {
+        if (w_indices[j] == INVALID_INDEX<IdxT>)
+        {
+          continue;
+        }
+        if (w_tag_[j])
+        {
+          w[j] = yp[w_indices[j]];
+        }
+        else
+        {
+          w[j] = y[w_indices[j]];
+        }
+      }
+      w_.setDataUpdated();
+    }
+
+    /// Add the coupling terms to their residuals.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::scatter()
+    {
+      const auto* h         = h_.getData();
+      const auto* h_indices = h_indices_.getData();
+      auto*       f         = f_.getData();
+      for (IdxT j = 0; j < h_size_; ++j)
+      {
+        f[h_indices[j]] += h[j];
+      }
+    }
+
+    /**
+     * @brief Gather inputs, evaluate local equations and sum current injections.
+     * @pre All models are bound and their ports mapped.
+     * @return 0 on success or the first failing model status.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateResidual()
+    {
+      gather();
+      for (const auto& bus : buses_)
+      {
+        const int status = bus->evaluateResidual();
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+      for (const auto& component : components_)
+      {
+        const int status = component->evaluateResidual();
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+      scatter();
+
+      f_.setDataUpdated();
+      h_.setDataUpdated();
+
+      return 0;
+    }
+
+    /**
+     * @brief Update the system and its models for the current solver step.
+     * @param[in] t Simulation time in seconds.
+     * @param[in] a Jacobian multiplier for derivative terms.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::updateTime(RealT t, RealT a)
+    {
+      ComponentT::updateTime(t, a);
+      for (const auto& bus : buses_)
+      {
+        bus->updateTime(t, a);
+      }
+      for (const auto& component : components_)
+      {
+        component->updateTime(t, a);
+      }
+    }
+
+    /// Return pointer to a bus
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::BusT*
+    SystemModel<scalar_type, index_type>::getBus(IdxT bus_id) const
+    {
+      const auto it = buses_by_id_.find(bus_id);
+      if (it == buses_by_id_.end())
+      {
+        throw std::invalid_argument(std::format("Unknown bus {}", bus_id));
+      }
+      return it->second;
+    }
+
+    /// Return pointer to a device by label (device class and case-file ID, e.g. "LoadZ_LD1")
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::ComponentT*
+    SystemModel<scalar_type, index_type>::getComponent(const std::string& label) const
+    {
+      const auto it = devices_.find(label);
+      if (it == devices_.end())
+      {
+        throw std::invalid_argument(std::format("Unknown component {}", label));
+      }
+      return it->second;
+    }
+  } // namespace EMT
+} // namespace GridKit

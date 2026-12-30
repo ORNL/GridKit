@@ -1,11 +1,7 @@
 # Electromagnetic Transients (EMT)
 
-This directory documents electromagnetic transient (EMT) model specifications
-and reusable operators in instantaneous phase coordinates.
-
-> [!NOTE]
-> The formulation supports $N$ phases; initial development targets three
-> phases.
+EMT models use instantaneous phase coordinates. A bus can have any
+positive number of phases.
 
 ## Conventions
 
@@ -16,33 +12,110 @@ and reusable operators in instantaneous phase coordinates.
 - Equations use SI units unless a model states otherwise.
 - Time derivatives are written explicitly as $\mathrm{d}(\cdot)/\mathrm{d}t$.
 - Current injection terms are written as positive into buses.
+- The derivative of a variable has a negative sign in its own equation, as in
+  $0 = -\mathrm{d}x/\mathrm{d}t + f(x)$.
 - $\mathrm{j}$ denotes the imaginary unit and is not used as an index.
-- The Model Variables section lists DAE variables owned directly by the model.
-  Each scalar internal variable corresponds to one local residual row;
-  external variables are owned elsewhere. Submodel-owned variables are not
-  repeated by the parent.
-- Wiring introduces aliases or derived signals, not DAE variables or residual
-  rows. Ports and monitors may expose either without changing ownership.
-- Equation headings follow the assembled DAE row classification; connected
-  models may add derivative terms to a residual that contains none locally.
+- Per-unit power signals use the system power base. Each model documents
+  its signal units.
+- A monitor reads live variables or computes a value from them. The work
+  vectors `f`, `w` and `h` belong to the last residual evaluation.
 
 ## Assembly
 
-Bus voltage is algebraic unless a connected model contributes a voltage
-derivative to the bus current-balance.
+`BusBase` and `Component` implement `Model::Evaluator` independently.
+A bus owns one voltage and one current balance per phase. A device owns
+its internal variables and equations, including any operator memory states.
+
+Vector | Contents
+------ | --------
+`y`, `yp` | Internal variables and their time derivatives
+`w` | Bus voltages, voltage derivatives and signal inputs
+`f` | One residual per internal variable
+`h` | Current injections into bus balances
+
+`SystemModel` binds the vectors and resolves the ports. Before evaluating
+residuals or Jacobians it gathers `w`. It sums `h` into the bus rows of `f`.
+Use the bound indices for assembly and tests. The vector order is internal
+to the system.
+
+Each terminal can independently read voltages, read their derivatives and
+inject currents. A current in one phase can depend on the voltage derivative
+of another. `tagDifferentiable` tags variables whose derivatives enter the
+assembled residual. EMT does not require Hessenberg form.
+
+A [signal](../Signals/README.md) exposes one or more internal variables
+to any number of readers of the same width. Readers receive values only.
+An open input retains its state-file value. `openInput(name)` identifies its
+offset and width in the system's `w`.
+
+The Jacobian is $F_y + \alpha F_{y'}$. Each device keeps its COO entries
+in the same order until rebinding, including entries that evaluate to zero.
+The system sums repeated entries at the same row and column.
 
 ## Initialization
 
-EMT models are initialized using real-valued, instantaneous phase-coordinate
-quantities in $\mathbb{R}^N$. RMS or phasor calculations, when used by an
-upstream initialization workflow, are outside the EMT model specification.
+Apply the [state file](INPUT_FORMAT.md#state-file) to the case before
+constructing the system.
 
-Initial differential states, algebraic variables, derivatives, and discrete
-inputs must be consistent with the assembled EMT equations at $t_0$. Models
-that require additional history document that requirement locally.
+```cpp
+auto data = GridKit::EMT::parseSystemModelData(case_file);
+GridKit::EMT::applyState(state_file, data);
+GridKit::EMT::SystemModel<double, size_t> system(data);
+if (system.allocate() != 0 || system.initialize() != 0)
+{
+  return 1;
+}
+```
+
+`applyState` checks that each bus and device has finite values and that
+connected ports agree before replacing the previous values. Constructors check
+the dimensions and retain the values. `SystemModel::initialize` resets time to
+zero. Each component restores its own variables and history from its saved
+values and the saved voltages of its buses. Initialization order is immaterial.
+
+The system then checks that each residual is zero. An equation with neither a
+derivative nor its own variable, such as the current balance of a bus without
+a capacitor, also constrains the derivatives, so its derivative must be zero
+too.
+
+## Modeling checklist
+
+- List parameters, ports, monitors and initial values in `MyModelData.hpp`.
+  Define `MYMODEL_MANIFEST` in enum order. Document each state field under
+  **Initial Values** in the model README.
+- Derive the model in `MyModel.hpp` from
+  `Device<scalar_type, index_type, MyModel, MyModelData>` and expose its
+  `MANIFEST`. Declare the internal variables and their equations in the same
+  order.
+- Declare the offsets of the quantities used at each bus port. A local
+  phase map can repeat a terminal phase for multiple conductors. Declare
+  the offset and width of each signal input in `w` and output in `y`.
+- Define `verify`, `initialize`, `evaluateInternalResidual` and, for devices
+  with injections, `evaluateCouplingResidual` in `MyModelImpl.hpp`. The
+  system gathers inputs, sums injections and checks the initial residual.
+- Instantiate the model and implement `evaluateJacobian` in `MyModel.cpp`.
+  Use `evaluatePartials` for runtime dimensions. A linear model can reuse
+  its partials. For fixed dimensions, Enzyme kernels must write each output
+  once and select between variables with `Math` functions.
+- Register built-in devices in the `ComponentRegistry` constructor in
+  `SystemModel.cpp`. Test the equations and Jacobian at a nontrivial state
+  in `tests/UnitTests/EMT`.
+
+An application can register a model before reading a case. The case names
+the class given by its manifest.
+
+```cpp
+using Registry = GridKit::EMT::ComponentRegistry<double, size_t>;
+Registry::instance().add<MyModel<double, size_t>>();
+```
+
+For a case built in C++, append `deviceData(MYMODEL_MANIFEST, data)` to
+`SystemModelData::device`. See the [LoadZ implementation](Component/Load/LoadZ/LoadZImpl.hpp)
+and the [custom capacitor test](../../../tests/UnitTests/EMT/VariableCapacitor.hpp).
 
 ## Contents
 
+- [Input Format](INPUT_FORMAT.md)
 - [Bus](Bus/README.md)
 - [Components](Component/README.md)
 - [Operators](Operators/README.md)

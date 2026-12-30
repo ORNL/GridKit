@@ -1,0 +1,133 @@
+/**
+ * @file SystemModel.hpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief EMT system model.
+ */
+
+#pragma once
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <GridKit/Model/EMT/BusBase.hpp>
+#include <GridKit/Model/EMT/Component.hpp>
+#include <GridKit/Model/EMT/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/VariableMonitor.hpp>
+
+namespace GridKit
+{
+  namespace Model
+  {
+    template <typename scalar_type>
+    class VariableMonitorController;
+  }
+
+  namespace EMT
+  {
+    /**
+     * @brief EMT system of buses and devices
+     *
+     * Each bus owns its phase voltages and current balances. Devices publish
+     * their variables through signals. The index maps define `gather` and
+     * `scatter`.
+     */
+    template <typename scalar_type, typename index_type>
+    class SystemModel : public Component<scalar_type, index_type>
+    {
+      using Component<scalar_type, index_type>::size_;
+      using Component<scalar_type, index_type>::w_size_;
+      using Component<scalar_type, index_type>::h_size_;
+      using Component<scalar_type, index_type>::time_;
+      using Component<scalar_type, index_type>::y_;
+      using Component<scalar_type, index_type>::yp_;
+      using Component<scalar_type, index_type>::w_;
+      using Component<scalar_type, index_type>::f_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::abs_tol_;
+      using Component<scalar_type, index_type>::tag_;
+      using Component<scalar_type, index_type>::w_tag_;
+      using Component<scalar_type, index_type>::y_indices_;
+      using Component<scalar_type, index_type>::f_indices_;
+      using Component<scalar_type, index_type>::w_indices_;
+      using Component<scalar_type, index_type>::h_indices_;
+
+    private:
+      using ScalarT    = scalar_type;
+      using IdxT       = index_type;
+      using RealT      = typename Component<ScalarT, IdxT>::RealT;
+      using CsrMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
+      using CooMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
+      using ModelDataT = SystemModelData<RealT, IdxT>;
+      using BusT       = BusBase<ScalarT, IdxT>;
+      using ComponentT = Component<ScalarT, IdxT>;
+      using MonitorT   = Model::VariableMonitorController<ScalarT>;
+
+    public:
+      explicit SystemModel(const ModelDataT& data);
+      ~SystemModel() override;
+
+      int allocate() override;
+      int initialize() override;
+
+      Model::ConfigurationChecks verify() const override;
+      int                        setIndices() override;
+      void                       setSystemBase(RealT freq, RealT va) override;
+
+      const Model::VariableMonitorBase* getMonitor() const override;
+
+      void initializeMonitor();
+      int  addMonitorSink(const Model::VariableMonitorBase::SinkSpec& spec);
+      void startMonitor() override;
+      void stopMonitor() override;
+      bool monitoring() const override;
+      void printMonitoredVariables() const override;
+
+      int  tagDifferentiable() override;
+      int  setAbsoluteTolerance(RealT rel_tol) override;
+      void gather();
+      void scatter();
+      int  evaluateResidual() override;
+      int  evaluateJacobian() override;
+
+      IdxT nnz() override
+      {
+        return csr_jac_ ? csr_jac_->getNnz() : 0;
+      }
+
+      CsrMatrixT* getCsrJacobian() const override
+      {
+        return csr_jac_.get();
+      }
+
+      void updateTime(RealT t, RealT a) override;
+
+      BusT*       getBus(IdxT bus_id) const;
+      ComponentT* getComponent(const std::string& label) const;
+
+    private:
+      void computeSize();
+      int  bindChildren();
+      int  checkInitialResidual();
+      int  evaluateCooJacobians();
+      void constructCsr();
+
+      std::vector<std::unique_ptr<BusT>>       buses_;
+      std::vector<std::unique_ptr<ComponentT>> components_;
+      std::vector<std::string>                 component_labels_;
+
+      std::map<IdxT, BusT*>              buses_by_id_;
+      std::map<std::string, ComponentT*> devices_;
+
+      std::unique_ptr<CsrMatrixT>                csr_jac_;
+      Signals::SignalConnectorSet<ScalarT, IdxT> signals_;
+
+      std::vector<IdxT> map_to_csr_; ///< CSR value of each COO entry, in component order
+
+      /// Variable monitor
+      std::unique_ptr<MonitorT> monitor_;
+    };
+  } // namespace EMT
+} // namespace GridKit

@@ -1,7 +1,6 @@
 # Component Models
 
-This directory documents EMT component models for devices connected to EMT
-buses.
+EMT devices connect through bus terminals, signal ports or both.
 
 ## Contents
 

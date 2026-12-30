@@ -1,0 +1,21 @@
+#include "SystemTests.hpp"
+
+int main()
+{
+  GridKit::Testing::TestingResults result;
+  GridKit::Testing::SystemTests    test;
+
+  result += test.validation();
+  result += test.operatingPoint();
+  result += test.currentBalance();
+  result += test.busPhases();
+  result += test.terminalMapping();
+  result += test.externalVariables();
+  result += test.signals();
+  result += test.monitors();
+  result += test.registry();
+  result += test.caseFile();
+  result += test.stateFile();
+
+  return result.summary();
+}

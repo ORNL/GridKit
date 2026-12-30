@@ -1,0 +1,136 @@
+/**
+ * @file SystemModel.cpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief EMT system Jacobian assembled from the component Jacobians.
+ */
+
+#include <algorithm>
+#include <memory>
+
+#include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
+
+#include "SystemModelImpl.hpp"
+
+namespace GridKit
+{
+  namespace EMT
+  {
+    /// Register the built-in devices once for each evaluator type.
+    template <typename scalar_type, typename index_type>
+    ComponentRegistry<scalar_type, index_type>::ComponentRegistry()
+    {
+      add<LoadZ<ScalarT, IdxT>>();
+    }
+
+    template <typename scalar_type, typename index_type>
+    ComponentRegistry<scalar_type, index_type>&
+    ComponentRegistry<scalar_type, index_type>::instance()
+    {
+      static ComponentRegistry registry;
+      return registry;
+    }
+
+    /**
+     * @brief Evaluate the COO Jacobians of the devices, including bus coupling terms.
+     *
+     * @return The first nonzero status, or 0 on success.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateCooJacobians()
+    {
+      gather();
+      for (const auto& component : components_)
+      {
+        const int status = component->evaluateJacobian();
+        if (status != 0)
+        {
+          return status;
+        }
+      }
+      return 0;
+    }
+
+    /**
+     * @brief Evaluate system Jacobian using component-level Jacobians.
+     *
+     * The first evaluation constructs the CSR matrix. Later evaluations
+     * accumulate the contributions into its values.
+     *
+     * @return 0 on success
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateJacobian()
+    {
+      const int status = evaluateCooJacobians();
+      if (status != 0)
+      {
+        return status;
+      }
+
+      if (csr_jac_ == nullptr)
+      {
+        constructCsr();
+      }
+
+      RealT* vals = csr_jac_->getValues();
+      std::fill_n(vals, nnz(), ZERO<RealT>);
+
+      const IdxT* csr = map_to_csr_.data();
+      for (const auto& component : components_)
+      {
+        for (const auto value : component->coo().values)
+        {
+          vals[*csr++] += value;
+        }
+      }
+
+      return csr_jac_->setUpdated(memory::HOST);
+    }
+
+    /// Sort and deduplicate the COO entries into the CSR pattern, and map each entry to its value.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::constructCsr()
+    {
+      IdxT nnz_dup = 0;
+      for (const auto& component : components_)
+      {
+        nnz_dup += component->nnz();
+      }
+
+      // The COO matrix takes ownership
+      IdxT*  rows_dup = new IdxT[nnz_dup];
+      IdxT*  cols_dup = new IdxT[nnz_dup];
+      RealT* vals_dup = new RealT[nnz_dup]{};
+
+      IdxT first = 0;
+      for (const auto& component : components_)
+      {
+        const auto& coo = component->coo();
+        std::ranges::copy(coo.rows, rows_dup + first);
+        std::ranges::copy(coo.columns, cols_dup + first);
+        first += component->nnz();
+      }
+      CooMatrixT jac(size_, size_, nnz_dup, &rows_dup, &cols_dup, &vals_dup);
+
+      IdxT*      row_ptrs = jac.getCsrRowData();
+      const IdxT count    = jac.getNnz();
+
+      IdxT*  cols = new IdxT[count];
+      RealT* vals = new RealT[count]{};
+      std::copy_n(jac.getColData(), count, cols);
+      csr_jac_ = std::make_unique<CsrMatrixT>(size_, size_, count, &row_ptrs, &cols, &vals);
+
+      const IdxT* map_to_sorted = jac.getMapToSorted();
+      const IdxT* map_to_dedup  = jac.getMapToDeduplicated();
+      map_to_csr_.resize(nnz_dup);
+      for (IdxT i = 0; i < nnz_dup; ++i)
+      {
+        map_to_csr_[map_to_sorted[i]] = map_to_dedup[i];
+      }
+    }
+
+    // Available template instantiations
+    template class ComponentRegistry<double, size_t>;
+    template class SystemModel<double, size_t>;
+  } // namespace EMT
+} // namespace GridKit

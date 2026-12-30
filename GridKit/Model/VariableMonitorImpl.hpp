@@ -1,5 +1,8 @@
 #pragma once
 
+#include <format>
+#include <utility>
+
 #include <magic_enum/magic_enum.hpp>
 
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -89,14 +92,44 @@ namespace GridKit
        * @note This does not designate the variable for printing. It defines how
        * to get the variable if it is printed.
        */
-      template <typename FuncT>
-      void set(VariableEnum v, FuncT f)
+      template <typename function_type>
+      void set(VariableEnum v, function_type f)
       {
-        using RetT = std::remove_cvref_t<std::invoke_result_t<FuncT>>;
+        using RetT = std::remove_cvref_t<std::invoke_result_t<function_type>>;
         static_assert(std::is_floating_point_v<RetT> || std::is_same_v<RetT, ScalarT>,
                       "Monitored variables must be real valued");
-        f_[static_cast<size_t>(enum_integer(v))] = [f]
-        { return static_cast<RealT>(f()); };
+        f_[static_cast<size_t>(enum_integer(v))] = {{std::string(enum_name(v)), [f]
+                                                     { return static_cast<RealT>(f()); }}};
+      }
+
+      /**
+       * @brief Associate a value getter with each of `size` entries of a variable
+       *
+       * The entries are named `v[1]` to `v[size]`, or `v` for a single entry.
+       *
+       * @tparam function_type Getter callable with an index.
+       * @param[in] v Monitor name from the model data.
+       * @param[in] size Number of entries.
+       * @param[in] f Getter for a zero-based entry.
+       */
+      template <typename function_type>
+      void set(VariableEnum v, IdxT size, function_type f)
+      {
+        using RetT = std::remove_cvref_t<std::invoke_result_t<function_type, IdxT>>;
+        static_assert(std::is_floating_point_v<RetT> || std::is_same_v<RetT, ScalarT>,
+                      "Monitored variables must be real valued");
+        auto& entries = f_[static_cast<size_t>(enum_integer(v))];
+        entries.clear();
+        for (IdxT k = 0; k < size; ++k)
+        {
+          std::string name(enum_name(v));
+          if (size > 1)
+          {
+            name = std::format("{}[{}]", name, k + 1);
+          }
+          entries.emplace_back(std::move(name), [f, k]
+                               { return static_cast<RealT>(f(k)); });
+        }
       }
 
     private:
@@ -104,7 +137,10 @@ namespace GridKit
       {
         for (auto v : variables_)
         {
-          entries.emplace_back(device_class_, id_, enum_name(v), f_[static_cast<size_t>(enum_integer(v))]);
+          for (const auto& [name, f] : f_[static_cast<size_t>(enum_integer(v))])
+          {
+            entries.emplace_back(device_class_, id_, name, f);
+          }
         }
       }
 
@@ -112,14 +148,14 @@ namespace GridKit
       /// Compile-time constant size: length of enum value list
       static constexpr auto enum_size_ = enum_count<VariableEnum>();
 
-      /// Set of functions associated with each enum value
-      std::array<GetterT, enum_size_> f_;
+      /// Name and function of each entry associated with each enum value
+      std::array<std::vector<std::pair<std::string, GetterT>>, enum_size_> f_;
       /// Set of selected enum values
-      std::vector<VariableEnum>       variables_;
+      std::vector<VariableEnum>                                            variables_;
       /// Device class, such as `Genrou`
-      std::string                     device_class_;
+      std::string                                                          device_class_;
       /// Device identifier within its class
-      std::string                     id_;
+      std::string                                                          id_;
     };
   } // namespace Model
 } // namespace GridKit

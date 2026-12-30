@@ -53,15 +53,22 @@ namespace GridKit
      * model and entry. Real entries accept integer values and must
      * be finite.
      *
-     * @tparam KeyT Enumeration over the entries of the map.
-     * @tparam RealT Real value type.
-     * @tparam IdxT Integer value type.
+     * @tparam key_type Enumeration over the entries of the map.
+     * @tparam real_type Real value type.
+     * @tparam index_type Integer value type.
+     * @tparam value_type Variant of the value types of the map.
      */
-    template <Utilities::SizedEnum KeyT, typename RealT, typename IdxT>
+    template <Utilities::SizedEnum key_type,
+              typename real_type,
+              typename index_type,
+              typename value_type = std::variant<std::string, bool, real_type, index_type>>
     class DataReader
     {
     private:
-      using ValueT = std::variant<std::string, bool, RealT, IdxT>;
+      using KeyT   = key_type;
+      using RealT  = real_type;
+      using IdxT   = index_type;
+      using ValueT = value_type;
       using MapT   = std::map<KeyT, ValueT>;
 
     public:
@@ -131,6 +138,19 @@ namespace GridKit
         return readExact<IdxT>(key, "must be an integer");
       }
 
+      /**
+       * @brief Read a parameter without numeric conversion.
+       * @tparam entry_type One of the types in the stored variant.
+       * @param[in] key Parameter to look up.
+       * @return The stored value, or std::nullopt if omitted.
+       * @throws std::invalid_argument if the stored type differs.
+       */
+      template <typename entry_type>
+      [[nodiscard]] std::optional<entry_type> read(KeyT key) const
+      {
+        return readExact<entry_type>(key, "has the wrong type");
+      }
+
     private:
       /// The provided value, or nullptr when the entry is omitted.
       const ValueT* find(KeyT key) const
@@ -143,9 +163,10 @@ namespace GridKit
         return &entry->second;
       }
 
-      /// Read an optional entry that must hold exactly a T.
-      template <typename T>
-      [[nodiscard]] std::optional<T> readExact(KeyT key, std::string_view reason) const
+      /// Read an optional entry of the requested type.
+      template <typename entry_type>
+      [[nodiscard]] std::optional<entry_type> readExact(
+          KeyT key, std::string_view reason) const
       {
         const auto* value = find(key);
         if (value == nullptr)
@@ -153,7 +174,7 @@ namespace GridKit
           return std::nullopt;
         }
 
-        const auto* exact_value = std::get_if<T>(value);
+        const auto* exact_value = std::get_if<entry_type>(value);
         if (exact_value == nullptr)
         {
           reject(key, reason);
@@ -181,7 +202,10 @@ namespace GridKit
      */
     template <ParameterData ModelDataT>
     class ParameterReader
-      : public DataReader<typename ModelDataT::Parameters, typename ModelDataT::RealT, typename ModelDataT::IdxT>
+      : public DataReader<typename ModelDataT::Parameters,
+                          typename ModelDataT::RealT,
+                          typename ModelDataT::IdxT,
+                          typename decltype(ModelDataT::parameters)::mapped_type>
     {
     public:
       /**

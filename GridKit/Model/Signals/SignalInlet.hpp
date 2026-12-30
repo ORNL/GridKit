@@ -6,6 +6,10 @@
 
 #pragma once
 
+#include <format>
+#include <span>
+#include <stdexcept>
+
 #include <GridKit/Model/Signals/Port.hpp>
 
 namespace GridKit
@@ -32,6 +36,24 @@ namespace GridKit
       {
         assert(this->connected());
         return this->signal_connector_->getVariableIndex();
+      }
+
+      /// Require a source with exactly one variable per input entry.
+      std::span<const IdxT> signalVariableIndices(IdxT size) const
+      {
+        assert(this->connected());
+        const auto& node = *this->signal_connector_;
+        if (!node.linked())
+        {
+          throw std::invalid_argument(std::format("No source for signal {}", node.signalId()));
+        }
+        const auto indices = node.variableIndices();
+        if (indices.size() != static_cast<size_t>(size))
+        {
+          throw std::invalid_argument(
+              std::format("Signal {} has size {}, expected {}", node.signalId(), indices.size(), size));
+        }
+        return indices;
       }
 
       /// Write a value to the connected signal connector.

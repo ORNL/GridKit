@@ -13,7 +13,7 @@ Figure 1: LoadZ model
 
 Symbol | Units | JSON | Description | Note
 ------ | ----- | ---- | ----------- | ----
-$N$ | [-] | `N` | Number of phases | Required, positive integer
+$N$ | [-] | `num_phases` | Number of phases | Required, positive integer
 
 ### Parameter Validation
 
@@ -21,37 +21,22 @@ $N$ | [-] | `N` | Number of phases | Required, positive integer
 N \in \mathbb{Z}_{>0}
 ```
 
-### Model Derived Parameters
-
-None.
-
 ## Model Ports
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}$ | `v` | Input | [V] | Bus voltage at load port | $\mathbf{v} \in \mathbb{R}^N$
-$\mathbf{i}$ | `i` | Output | [A] | Current injection at load port | $\mathbf{i} \in \mathbb{R}^N$
+$\mathbf{v}$, $\mathbf{i}$ | `bus` | Bus | [V], [A] | Reads the bus voltage and injects the load current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
+$\mathbf{i}$ | `i` | Output | [A] | Current injection into the bus | Optional connection, $\mathbf{i} \in \mathbb{R}^N$
 
-## Submodels
+## Operators
 
 Symbol | Description | Type | Order | JSON | Inputs | Outputs
 ------ | ----------- | ---- | ----- | ---- | ------ | -------
 $\mathbf{z}$ | Impedance | [VectorFit](../../../Operators/Rational/VectorFit/README.md) | $NQ_{\mathbf{z}}$ | `Z` | $\mathbb{R}^N$ | $\mathbb{R}^N$
 
-### Submodel Validation
-
-The current is differential when $\mathbf{E}^{\mathbf{z}}$ is nonsingular and
-algebraic when $\mathbf{E}^{\mathbf{z}}=\mathbf{0}$.
-
-```math
-\mathbf{E}^{\mathbf{z}}=\mathbf{0}
-\qquad \text{or} \qquad
-\mathrm{rank}(\mathbf{E}^{\mathbf{z}})=N
-```
-
-### Submodel Wiring
-
-None.
+The impedance maps $N$ phase currents to $N$ voltage drops.
+Column $k$ of $\mathbf{E}^{\mathbf{z}}$ determines whether the operator
+uses the derivative of $i_k$.
 
 ## Model Variables
 
@@ -61,13 +46,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{i}$ | [A] | Current injection from load into EMT bus | $\mathbf{i} \in \mathbb{R}^N$, $\mathrm{rank}(\mathbf{E}^{\mathbf{z}})=N$
+$i_k$ | [A] | Current injection into the bus | A residual uses $\mathrm{d}i_k/\mathrm{d}t$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{i}$ | [A] | Current injection from load into EMT bus | $\mathbf{i} \in \mathbb{R}^N$, $\mathbf{E}^{\mathbf{z}}=\mathbf{0}$
+$i_k$ | [A] | Current injection into the bus | No residual uses $\mathrm{d}i_k/\mathrm{d}t$
 
 ### External Variables
 
@@ -75,39 +60,57 @@ $\mathbf{i}$ | [A] | Current injection from load into EMT bus | $\mathbf{i} \in 
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}$ | [V] | Bus voltage vector owned by EMT bus | $\mathbf{v} \in \mathbb{R}^N$
+$v_n$ | [V] | Bus phase voltage | A residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_n$ | [V] | Bus phase voltage | No residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 ## Model Equations
 
 ### Internal Equations
 
+```math
+0 = -\mathbf{v} - \mathbf{z}[\mathbf{i}]
+```
+
 #### Differential
 
-For $\mathrm{rank}(\mathbf{E}^{\mathbf{z}})=N$,
-
-```math
-0 = \mathbf{z}[\mathbf{i}] + \mathbf{v}
-```
+Row $n$ is differential when row $n$ of $\mathbf{E}^{\mathbf{z}}$ is nonzero.
 
 #### Algebraic
 
-For $\mathbf{E}^{\mathbf{z}}=\mathbf{0}$, the same residual is algebraic.
+Row $n$ is algebraic when row $n$ of $\mathbf{E}^{\mathbf{z}}$ is zero.
 
-### External Equations
+### Coupling Terms
 
-The load supplies input $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
+Each terminal current contributes to the [current balance](../../../Bus/README.md#model-equations)
+of the selected bus phase.
 
 ```math
-\mathbf{i}_d \leftarrow \mathbf{i}
+\Delta \mathbf{i}^\mathrm{bus} \mathrel{+}= \mathbf{i}
 ```
 
 ## Initialization
 
-None.
+### Initial Values
+
+Symbol | Units | JSON | Description | Default
+------ | ----- | ---- | ----------- | -------
+$\mathbf{i}$ | [A] | `i` | Current injections in terminal order | Required
+$\mathbf{q}$ | [C] | `q` | Current integrals in pole and phase order | Required for zero poles at DC
+
+### Initialization Validation
+
+The impedance response must equal the negative bus voltage, including
+the imaginary part for phasors.
+
+At DC a pole at zero requires zero current and a stored integral `q` in
+coulombs for each phase, in pole order. The sign follows the injected current.
+For example, a capacitor with $Z(s)=4/s$ at 1 V requires
+`{"i": [0.0], "q": [-0.25]}`. Omit `q` in all other cases.
 
 ## Monitors
 
