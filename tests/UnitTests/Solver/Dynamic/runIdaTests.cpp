@@ -12,6 +12,8 @@ int main()
   result += test.dtMonitorZero();
   result += test.dtMonitorSuppressesEpsilonFinalStep();
   result += test.fixedStep();
+  result += test.solverMonitor();
+  result += test.solverMonitorFailure();
   result += test.suppressAlgebraicErrors();
   result += test.consistentICType();
 

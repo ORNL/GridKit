@@ -2,6 +2,7 @@
 
 ## v0.3
 
+- Added `SolverMonitor` for IDA statistics and timings and optional `outputs` for recording model and solver variables in separate files.
 - Added `output_format` and `output_delim` solver options for the monitor output.
 - Added `output_layout` solver option for long monitor output and a PostgreSQL example.
 - Restricted monitored bus names and device ids to letters, digits, spaces, `_`, `.` and `-`.

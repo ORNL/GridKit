@@ -7,6 +7,7 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <utility>
 
 #include <idas/idas.h>
 #include <idas/idas_ls.h>
@@ -51,6 +52,42 @@ namespace AnalysisManager
     }
 
     /**
+     * @brief Add a solver output sink before configureSimulation().
+     *
+     * @param spec Destination, solver variables and sampling policy.
+     * @return Zero on success, one if the solver is already configured.
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::addMonitorSink(MonitorSpec spec)
+    {
+      if (spec.monitors.variables.empty())
+      {
+        return 0;
+      }
+      if (yy_)
+      {
+        Log::error() << "Register IDA sinks before configuration\n";
+        return 1;
+      }
+      if (!monitor_)
+      {
+        monitor_ = std::make_unique<MonitorT>();
+      }
+      monitor_->addSink(spec);
+      return 0;
+    }
+
+    /// Finish solver output after the last solve and report I/O errors.
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::stopMonitor()
+    {
+      if (auto monitor = std::move(monitor_))
+      {
+        monitor->stop();
+      }
+    }
+
+    /**
      * @brief Configure the simulation
      *
      * @tparam ScalarT
@@ -83,8 +120,8 @@ namespace AnalysisManager
       retval = IDAInit(solver_, this->Residual, t0, yy_, yp_);
       checkOutput(retval, "IDAInit");
 
-      // Set pointer to model data
-      retval = IDASetUserData(solver_, model_);
+      // Forward callbacks share the solver. Backward callbacks use the model.
+      retval = IDASetUserData(solver_, this);
       checkOutput(retval, "IDASetUserData");
 
       // Tag differential variables
@@ -98,8 +135,50 @@ namespace AnalysisManager
 
       setIDAOptions(solver_, time_step_, rel_tol_, abs_tol_override_, max_steps_, max_order_, suppress_alg_);
 
-      // Set up linear solver
-      return this->configureLinearSolver();
+      retval = configureLinearSolver();
+      if (monitor_)
+      {
+        monitor_->start();
+      }
+      return retval;
+    }
+
+    /// Time both dense and KLU operations without changing the solver they use.
+    template <class ScalarT, typename IdxT>
+    SUNLinearSolver Ida<ScalarT, IdxT>::forwardLinearSolver()
+    {
+      if (!monitor_ || !(monitor_->enabled(Variable::linear_setup_calls) || monitor_->enabled(Variable::linear_setup_seconds) || monitor_->enabled(Variable::linear_solve_calls) || monitor_->enabled(Variable::linear_solve_seconds)))
+      {
+        return linearSolver_;
+      }
+      if (!timed_solver_)
+      {
+        timed_solver_ = SUNLinSolNewEmpty(context_);
+        checkAllocation(timed_solver_, "SUNLinSolNewEmpty");
+        timed_solver_->content = this;
+        auto* ops              = timed_solver_->ops;
+        ops->gettype           = [](SUNLinearSolver)
+        { return SUNLINEARSOLVER_DIRECT; };
+        ops->getid = [](SUNLinearSolver)
+        { return SUNLINEARSOLVER_CUSTOM; };
+        ops->initialize = [](SUNLinearSolver s)
+        { return SUNLinSolInitialize(static_cast<Ida*>(s->content)->linearSolver_); };
+        ops->setup = [](SUNLinearSolver s, SUNMatrix a)
+        {
+          auto* ida = static_cast<Ida*>(s->content);
+          Timer timer(ida->monitor_.get(), Variable::linear_setup_calls, Variable::linear_setup_seconds);
+          return SUNLinSolSetup(ida->linearSolver_, a);
+        };
+        ops->solve = [](SUNLinearSolver s, SUNMatrix a, N_Vector x, N_Vector b, RealT tol)
+        {
+          auto* ida = static_cast<Ida*>(s->content);
+          Timer timer(ida->monitor_.get(), Variable::linear_solve_calls, Variable::linear_solve_seconds);
+          return SUNLinSolSolve(ida->linearSolver_, a, x, b, tol);
+        };
+        ops->lastflag = [](SUNLinearSolver s)
+        { return SUNLinSolLastFlag(static_cast<Ida*>(s->content)->linearSolver_); };
+      }
+      return timed_solver_;
     }
 
     /**
@@ -170,7 +249,7 @@ namespace AnalysisManager
       retval = SUNLinSol_KLUSetOrdering(linearSolver_, 0);
       checkOutput(retval, "SUNLinSol_KLUSetOrdering");
 
-      retval = IDASetLinearSolver(solver_, linearSolver_, JacobianMat_);
+      retval = IDASetLinearSolver(solver_, forwardLinearSolver(), JacobianMat_);
       checkOutput(retval, "IDASetLinearSolver");
 
       retval = IDASetJacFn(solver_, this->Jac);
@@ -199,7 +278,7 @@ namespace AnalysisManager
       linearSolver_ = SUNLinSol_Dense(yy_, JacobianMat_, context_);
       checkAllocation((void*) linearSolver_, "SUNLinSol_Dense");
 
-      retval = IDASetLinearSolver(solver_, linearSolver_, JacobianMat_);
+      retval = IDASetLinearSolver(solver_, forwardLinearSolver(), JacobianMat_);
       checkOutput(retval, "IDASetLinearSolver");
 
       return retval;
@@ -243,6 +322,7 @@ namespace AnalysisManager
 
       // Need to reinitialize IDA to set to get correct initial conditions
       retval = IDAReInit(solver_, t0, yy_, yp_);
+      printMonitor(Call::REINIT, retval, t0);
       checkOutput(retval, "IDAReInit");
 
       // Find a consistent set of initial conditions for DAE
@@ -250,6 +330,7 @@ namespace AnalysisManager
       {
         const int consistentICType = getIDAConsistentICType();
         retval                     = IDACalcIC(solver_, consistentICType, t0 + 0.1);
+        printMonitor(Call::CALC_IC, retval, t0);
         checkOutput(retval, "IDACalcIC");
 
         retval = IDAGetConsistentIC(solver_, yy_, yp_);
@@ -365,12 +446,126 @@ namespace AnalysisManager
     }
 
     template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::printMonitor(Call call, int flag, RealT time, SolverSample sample)
+    {
+      if (!monitor_)
+      {
+        return;
+      }
+
+      auto&      monitor = *monitor_;
+      const bool restart = call == Call::REINIT && flag == IDA_SUCCESS;
+      if (restart)
+      {
+        monitor.restart();
+      }
+
+      // IDA resets some counters on the first solve after reinitialization.
+      const auto  stats               = restart ? IdaStats{} : getStats();
+      const auto& state               = stats.state_;
+      monitor[Variable::call]         = static_cast<double>(call);
+      monitor[Variable::flag]         = flag;
+      monitor[Variable::current_time] = restart ? time : state.time;
+      monitor[Variable::step]         = state.step;
+      monitor[Variable::order]        = state.order;
+      monitor[Variable::initial_step] = stats.num_steps_ ? state.initial_step : 0;
+      monitor[Variable::next_step]    = stats.num_steps_ ? state.next_step : 0;
+      monitor[Variable::next_order]   = stats.num_steps_ ? state.next_order : 0;
+      monitor[Variable::cj]           = 0;
+      if (stats.num_steps_ && monitor.enabled(Variable::cj))
+      {
+        checkOutput(IDAGetCurrentCj(solver_, &monitor[Variable::cj]), "IDAGetCurrentCj");
+      }
+      monitor.count(Variable::steps, stats.num_steps_);
+      monitor.count(Variable::residual_evals, stats.num_residual_evals_);
+      monitor.count(Variable::linear_solver_setups, stats.num_linear_decompositions_);
+      monitor.count(Variable::error_test_failures, stats.num_error_test_fails_);
+      monitor.count(Variable::nonlinear_iterations, stats.num_nonlinear_iters_);
+      monitor.count(Variable::nonlinear_convergence_failures, stats.num_nonlinear_convergence_fails_);
+
+      long int count = 0;
+      if (!restart && monitor.enabled(Variable::step_solve_failures))
+      {
+        checkOutput(IDAGetNumStepSolveFails(solver_, &count), "IDAGetNumStepSolveFails");
+        monitor.count(Variable::step_solve_failures, count);
+      }
+      if (!restart && monitor.enabled(Variable::jacobian_evals))
+      {
+        checkOutput(IDAGetNumJacEvals(solver_, &count), "IDAGetNumJacEvals");
+        monitor.count(Variable::jacobian_evals, count);
+      }
+      if (!restart && monitor.enabled(Variable::linear_residual_evals))
+      {
+        checkOutput(IDAGetNumLinResEvals(solver_, &count), "IDAGetNumLinResEvals");
+        monitor.count(Variable::linear_residual_evals, count);
+      }
+      if (call == Call::CALC_IC && monitor.enabled(Variable::backtrack_operations))
+      {
+        checkOutput(IDAGetNumBacktrackOps(solver_, &count), "IDAGetNumBacktrackOps");
+        monitor[Variable::backtrack_operations] += static_cast<double>(count);
+      }
+      monitor.print(flag < 0 ? state.time : time, flag == IDA_SUCCESS ? sample : SolverSample::ALL);
+    }
+
+    /// Sample forward solves without changing model or callback output times.
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::solveToOutput(RealT tout, RealT& tret, int* ncheck)
+    {
+      const auto solve = [&](int mode)
+      {
+        return ncheck ? IDASolveF(solver_, tout, &tret, yy_, yp_, mode, ncheck)
+                      : IDASolve(solver_, tout, &tret, yy_, yp_, mode);
+      };
+      if (!monitor_)
+      {
+        return solve(IDA_NORMAL);
+      }
+
+      tret = t_init_;
+      if (!monitor_->steps.empty())
+      {
+        checkOutput(IDAGetCurrentTime(solver_, &tret), "IDAGetCurrentTime");
+        long int steps = 0;
+        checkOutput(IDAGetNumSteps(solver_, &steps), "IDAGetNumSteps");
+
+        // ONE_STEP resets IDA's work limit on each call. Count accepted
+        // steps toward this output, including IDA's default limit of 500.
+        const long int limit = max_steps_ == 0 ? 500 : static_cast<long int>(max_steps_);
+        const auto     first = steps;
+        while (tout < t_init_ ? tret > tout : tret < tout)
+        {
+          const bool exhausted = limit > 0 && steps - first >= limit;
+          const int  flag      = exhausted ? IDA_TOO_MUCH_WORK : solve(IDA_ONE_STEP);
+          const auto previous  = steps;
+          checkOutput(IDAGetNumSteps(solver_, &steps), "IDAGetNumSteps");
+          // After interpolation IDA can return the previous step again.
+          if (flag != IDA_SUCCESS || steps > previous)
+          {
+            printMonitor(Call::SOLVE, flag, tret, SolverSample::STEP);
+          }
+          if (flag != IDA_SUCCESS)
+          {
+            return flag;
+          }
+        }
+      }
+
+      // Interpolate at the requested time even if a step passed it.
+      const int flag = solve(IDA_NORMAL);
+      if (!monitor_->outputs.empty() || flag != IDA_SUCCESS)
+      {
+        printMonitor(Call::SOLVE, flag, tret, SolverSample::OUTPUT);
+      }
+      return flag;
+    }
+
+    template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::runSimulationStep(
         RealT tf, RealT dt_monitor, int step, int nsteps, const std::optional<StepCallback> callback)
     {
       const RealT tout = getMonitorTime(tf, dt_monitor, step, nsteps);
       RealT       tret;
-      auto        retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+      const int   retval = solveToOutput(tout, tret);
       checkOutput(retval, "IDASolve");
 
       if (callback.has_value() || model_->monitoring())
@@ -407,9 +602,10 @@ namespace AnalysisManager
       N_VDestroy(tag_);
       N_VDestroy(yy0_);
       N_VDestroy(yp0_);
+      IDAFree(&solver_);
+      SUNLinSolFreeEmpty(timed_solver_);
       SUNLinSolFree(linearSolver_);
       SUNMatDestroy(JacobianMat_);
-      IDAFree(&solver_);
       return 0;
     }
 
@@ -479,7 +675,7 @@ namespace AnalysisManager
       {
         const RealT tout = getMonitorTime(tf, dt_monitor, i, nsteps);
         RealT       tret;
-        retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+        retval = solveToOutput(tout, tret);
         checkOutput(retval, "IDASolve");
 
         retval = IDAGetQuad(solver_, &tret, q_);
@@ -667,7 +863,7 @@ namespace AnalysisManager
       {
         const RealT tout = getMonitorTime(tf, dt_monitor, i, nsteps);
         RealT       tret;
-        retval = IDASolveF(solver_, tout, &tret, yy_, yp_, IDA_NORMAL, &ncheck);
+        retval = solveToOutput(tout, tret, &ncheck);
         checkOutput(retval, "IDASolveF");
 
         retval = IDAGetQuad(solver_, &tret, q_);
@@ -757,7 +953,9 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::Residual(RealT tres, N_Vector yy, N_Vector yp, N_Vector rr, void* user_data)
     {
-      GridKit::Model::Evaluator<ScalarT, IdxT>* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+      auto* ida   = static_cast<Ida*>(user_data);
+      auto* model = ida->model_;
+      Timer timer(ida->monitor_.get(), Variable::residual_calls, Variable::residual_seconds);
 
       copyVec(yy, model->y());
       copyVec(yp, model->yp());
@@ -780,7 +978,9 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::Jac(RealT t, RealT cj, N_Vector yy, N_Vector yp, N_Vector, SUNMatrix J, void* user_data, N_Vector, N_Vector, N_Vector)
     {
-      GridKit::Model::Evaluator<ScalarT, IdxT>* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+      auto* ida   = static_cast<Ida*>(user_data);
+      auto* model = ida->model_;
+      Timer timer(ida->monitor_.get(), Variable::jacobian_calls, Variable::jacobian_seconds);
 
       copyVec(yy, model->y());
       copyVec(yp, model->yp());
@@ -822,7 +1022,7 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::Integrand(RealT tt, N_Vector yy, N_Vector yp, N_Vector rhsQ, void* user_data)
     {
-      GridKit::Model::Evaluator<ScalarT, IdxT>* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+      auto* model = static_cast<Ida*>(user_data)->model_;
 
       copyVec(yy, model->y());
       copyVec(yp, model->yp());
@@ -1016,6 +1216,7 @@ namespace AnalysisManager
       num_error_test_fails_            += other.num_error_test_fails_;
       num_nonlinear_iters_             += other.num_nonlinear_iters_;
       num_nonlinear_convergence_fails_ += other.num_nonlinear_convergence_fails_;
+      state_                            = other.state_;
 
       return *this;
     }
@@ -1042,30 +1243,25 @@ namespace AnalysisManager
     }
 
     /**
-     * @brief Construct and return an `IdaStats` object containing the statistics of the current IDA workspace.
-     *        Several statistics returned by IDA are ignored because they are about the current state of IDA,
-     *        rather than about the simulation at large.
+     * @brief Read counters since the last restart and the current IDA state.
      */
     template <class ScalarT, typename IdxT>
     IdaStats Ida<ScalarT, IdxT>::getStats() const
     {
       IdaStats stats;
 
-      // Dummies for ignoring stats
-      int         dummy;
-      sunrealtype dummy2;
-
-      int retval = IDAGetIntegratorStats(solver_,
+      auto& state  = stats.state_;
+      int   retval = IDAGetIntegratorStats(solver_,
                                          &stats.num_steps_,
                                          &stats.num_residual_evals_,
                                          &stats.num_linear_decompositions_,
                                          &stats.num_error_test_fails_,
-                                         &dummy,
-                                         &dummy,
-                                         &dummy2,
-                                         &dummy2,
-                                         &dummy2,
-                                         &dummy2);
+                                         &state.order,
+                                         &state.next_order,
+                                         &state.initial_step,
+                                         &state.step,
+                                         &state.next_step,
+                                         &state.time);
       checkOutput(retval, "IDAGetIntegratorStats");
 
       retval = IDAGetNonlinSolvStats(solver_, &stats.num_nonlinear_iters_, &stats.num_nonlinear_convergence_fails_);

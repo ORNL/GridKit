@@ -301,20 +301,24 @@ namespace GridKit
 
         TestStatus success = true;
 
-        success *= applyMonitors(monitors, data);
-        success *= bus.monitored_variables == std::set{BusVarT::Vm};
-        success *= lines[0].monitored_variables == std::set{BranchVarT::p1};
-        success *= lines[1].monitored_variables == std::set{BranchVarT::q1};
+        const auto columns  = applyMonitors(monitors, data);
+        success            *= columns.size() == 3;
+        success            *= columns.contains({"Bus", "7", "Vm"});
+        success            *= columns.contains({"Branch", "L1", "p1"});
+        success            *= columns.contains({"Branch", "L2", "q1"});
+        success            *= bus.monitored_variables == std::set{BusVarT::Vm};
+        success            *= lines[0].monitored_variables == std::set{BranchVarT::p1};
+        success            *= lines[1].monitored_variables == std::set{BranchVarT::q1};
 
         monitors.erase("Bus");
         monitors["Branch"]["L2"] = json::array();
 
-        success *= applyMonitors(monitors, data);
+        success *= applyMonitors(monitors, data).size() == 1;
         success *= bus.monitored_variables.empty();
         success *= lines[0].monitored_variables == std::set{BranchVarT::p1};
         success *= lines[1].monitored_variables.empty();
 
-        success *= !applyMonitors(json::object(), data);
+        success *= applyMonitors({}, data).empty();
         success *= lines[0].monitored_variables.empty();
 
         const auto invalid  = json::parse(R"({"Bus": {"7": ["vm"]}})");

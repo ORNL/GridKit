@@ -33,17 +33,12 @@ TestStatus runStudy(StudyData study_data)
 {
   // Instantiate system
   SystemModel<scalar_type, index_type> sys(study_data.model_data);
-  if (!study_data.output_file.empty())
-  {
-    sys.addMonitorSink({.format    = study_data.output_format,
-                        .file_name = study_data.output_file.string(),
-                        .delim     = study_data.output_delim,
-                        .layout    = study_data.output_layout});
-  }
+  Ida<scalar_type, index_type>         ida(&sys);
+  addMonitorSinks(study_data, sys);
+  addMonitorSinks(study_data, ida);
   sys.allocate();
 
   // Set up simulation
-  Ida<scalar_type, index_type> ida(&sys);
   ida.setTolerance(study_data.rel_tol, study_data.abs_tol);
   ida.setFixedStep(study_data.dt_fixed);
   ida.setMaxSteps(study_data.max_steps);
@@ -96,7 +91,8 @@ TestStatus runStudy(StudyData study_data)
   // Run to final time
   ida.runSimulation(final_time, dt_monitor);
 
-  // Stop the variable monitor
+  // Finish all output before checking the reference files
+  ida.stopMonitor();
   sys.stopMonitor();
 
   return checkErrors(study_data, false);
@@ -114,13 +110,14 @@ TestStatus singleFaultStudy(std::size_t fault_id, StudyData study_data)
   }
 
   // Make distinct output files
-  if (!study_data.output_file.empty())
+  for (auto& output : study_data.outputs)
   {
-    const auto path         = study_data.output_file;
-    auto       file_name    = path.stem();
-    file_name              += "_" + std::to_string(fault_id);
-    file_name              += path.extension();
-    study_data.output_file  = path.parent_path() / file_name;
+    auto&                       file       = output.sink.file_name;
+    const std::filesystem::path path       = file;
+    auto                        file_name  = path.stem();
+    file_name                             += "_" + std::to_string(fault_id);
+    file_name                             += path.extension();
+    file                                   = (path.parent_path() / file_name).string();
   }
 
   try
@@ -222,7 +219,7 @@ int runApplication(int argc, const char* argv[])
   Log::summary() << "Contingency analysis ran " << stat_vec.size()
                  << " fault studies to t = " << study_data.tmax
                  << ", " << num_failed << " failed\n";
-  if (study_data.output_file.empty() || study_data.reference_file.empty())
+  if (!study_data.hasReference())
   {
     Log::summary() << "The solutions were not compared to a reference\n";
   }

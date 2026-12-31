@@ -1,12 +1,18 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include <magic_enum/magic_enum.hpp>
@@ -16,6 +22,7 @@
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
+#include <GridKit/Solver/Dynamic/SolverMonitor.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -25,7 +32,8 @@ namespace GridKit
   {
     namespace fs = ::std::filesystem;
 
-    using Log = GridKit::Utilities::Logger;
+    using AnalysisManager::SolverSelection;
+    using MonitorColumns = Model::VariableMonitorBase::Columns;
 
     /**
      * @brief Describes an event that is used to modify the simulation at the
@@ -58,6 +66,22 @@ namespace GridKit
       std::string device;
     };
 
+    struct ReferenceComparison
+    {
+      fs::path            file;
+      std::vector<double> tolerance;
+      Testing::ErrorType  error_type;
+      double              abs_err_threshold;
+    };
+
+    /// Each study output has one producer and an optional reference comparison.
+    struct StudyOutput
+    {
+      Model::VariableMonitorBase::SinkSpec          sink;
+      std::variant<MonitorColumns, SolverSelection> monitors;
+      std::optional<ReferenceComparison>            reference;
+    };
+
     /**
      * @brief Data defined in JSON file for parameterized study
      */
@@ -87,24 +111,16 @@ namespace GridKit
       AnalysisManager::Sundials::IdaConsistentICType consistent_ic_type;
       /// set of system events
       std::vector<SystemEvent>                       events;
-      /// path to output file
-      fs::path                                       output_file;
-      /// format of the output file
-      ::GridKit::Model::VariableMonitorFormat        output_format;
-      /// delimiter of the output file in the CSV format
-      std::string                                    output_delim;
-      /// table layout of the output file
-      ::GridKit::Model::VariableMonitorLayout        output_layout;
-      /// path to reference file for validation
-      fs::path                                       reference_file;
-      /// Error tolerance (between output file and reference file)
-      std::vector<double>                            error_tol;
-      /// Type of total error (relative or absolute)
-      Testing::ErrorType                             error_type;
-      /// Smallest value at which to scale for relative error
-      double                                         abs_err_threshold;
+      /// Each file has an independent selection and format.
+      std::vector<StudyOutput>                       outputs;
       /// Instance of model data
       SystemModelData<>                              model_data;
+
+      bool hasReference() const
+      {
+        return std::ranges::any_of(outputs, [](const auto& output)
+                                   { return output.reference.has_value(); });
+      }
     };
 
     using json = ::nlohmann::json;
@@ -113,6 +129,105 @@ namespace GridKit
     inline constexpr double DEFAULT_SOLVER_REL_TOL   = 1.0e-7;
     inline constexpr double DEFAULT_SOLVER_ABS_TOL   = 1.0e-9;
     inline constexpr double DEFAULT_VERIFICATION_TOL = 1.0e-4;
+
+    /// Read a named output option and identify invalid settings in the study.
+    template <typename enum_type>
+    auto outputOption(const json& item, const char* key, enum_type fallback)
+    {
+      if (!item.contains(key))
+      {
+        return fallback;
+      }
+      const auto name   = item.at(key).get<std::string>();
+      const auto option = magic_enum::enum_cast<enum_type>(name, magic_enum::case_insensitive);
+      if (!option)
+      {
+        throw std::invalid_argument(std::format("Invalid {} '{}'", key, name));
+      }
+      return *option;
+    }
+
+    /// Resolve model selections against the case before partitioning.
+    std::optional<StudyOutput> parseStudyOutput(const json& j, SystemModelData<>& model)
+    {
+      using Sampling = SolverSelection::Sampling;
+      using Format   = Model::VariableMonitorFormat;
+      using Layout   = Model::VariableMonitorLayout;
+      enum class Source
+      {
+        MODEL,
+        SOLVER
+      };
+
+      StudyOutput output;
+      const auto& monitors = j.at("monitors");
+      bool        selected;
+      if (outputOption(j, "source", Source::MODEL) == Source::SOLVER)
+      {
+        auto& selection = output.monitors.emplace<SolverSelection>();
+        monitors.get_to(selection.variables);
+        selection.sampling = outputOption(j, "sampling", Sampling::OUTPUT);
+        selected           = !selection.variables.empty();
+      }
+      else
+      {
+        if (j.contains("sampling"))
+        {
+          throw std::invalid_argument("sampling requires a solver output");
+        }
+        auto& columns = std::get<MonitorColumns>(output.monitors);
+        columns       = applyMonitors(monitors.get<MonitorSelection>(), model, true);
+        selected      = !columns.empty();
+      }
+
+      auto& sink = output.sink;
+      j.at("output_file").get_to(sink.file_name);
+      if (sink.file_name.empty() || sink.file_name.find('\0') != std::string::npos)
+      {
+        throw std::invalid_argument("Invalid output file");
+      }
+      sink.format = outputOption(j, "output_format", Format::CSV);
+      sink.layout = outputOption(j, "output_layout", Layout::WIDE);
+      sink.delim  = j.value("output_delim", ",");
+
+      if (!selected)
+      {
+        if (j.contains("reference_file"))
+        {
+          throw std::invalid_argument("reference_file requires a nonempty monitor selection");
+        }
+        return std::nullopt;
+      }
+      if (!j.contains("reference_file"))
+      {
+        return output;
+      }
+      if (sink.layout != Layout::WIDE || sink.format != Format::CSV || sink.delim != ",")
+      {
+        throw std::invalid_argument("reference_file requires wide, comma-delimited CSV output");
+      }
+      auto& reference = output.reference.emplace();
+      j.at("reference_file").get_to(reference.file);
+      if (reference.file.empty())
+      {
+        throw std::invalid_argument("reference_file must not be empty");
+      }
+      reference.error_type        = outputOption(j, "error_type", Testing::ErrorType::RELATIVE);
+      reference.abs_err_threshold = j.value("abs_err_threshold", Testing::DEFAULT_ABS_ERROR_THRESHOLD);
+      if (j.contains("error_tolerance") && j.at("error_tolerance").is_array())
+      {
+        j.at("error_tolerance").get_to(reference.tolerance);
+        if (reference.tolerance.empty())
+        {
+          throw std::invalid_argument("error_tolerance must not be empty");
+        }
+      }
+      else
+      {
+        reference.tolerance = {j.value("error_tolerance", DEFAULT_VERIFICATION_TOL)};
+      }
+      return output;
+    }
 
     /**
      * @brief JSON parser implementation for `StudyData`
@@ -178,88 +293,26 @@ namespace GridKit
           raw_event.at("X").get_to(event.X);
         }
       }
+    }
 
-      if (j.contains("output_file"))
-      {
-        j.at("output_file").get_to(c.output_file);
-      }
+    /// Register this producer's outputs before allocation or configuration.
+    template <typename producer_type>
+    void addMonitorSinks(const StudyData& study, producer_type& producer)
+    {
+      using SelectionT = typename producer_type::MonitorSpec::SelectionT;
 
-      using OutputFormat = ::GridKit::Model::VariableMonitorFormat;
-      if (j.contains("output_format"))
+      for (const auto& output : study.outputs)
       {
-        auto format_str  = j.at("output_format").get<std::string>();
-        auto format_wrap = enum_cast<OutputFormat>(format_str, case_insensitive);
-        if (!format_wrap.has_value())
+        const auto* monitors = std::get_if<SelectionT>(&output.monitors);
+        if (!monitors)
         {
-          Log::error() << "Invalid output format \"" << format_str << "\"; "
-                       << "must be one of \"csv\", \"json\" or \"yaml\"\n";
+          continue;
         }
-        c.output_format = format_wrap.value();
-      }
-      else
-      {
-        c.output_format = OutputFormat::CSV;
-      }
-
-      c.output_delim = j.value("output_delim", std::string(","));
-
-      using OutputLayout = ::GridKit::Model::VariableMonitorLayout;
-      if (j.contains("output_layout"))
-      {
-        auto layout_str  = j.at("output_layout").get<std::string>();
-        auto layout_wrap = enum_cast<OutputLayout>(layout_str, case_insensitive);
-        if (!layout_wrap.has_value())
+        if (producer.addMonitorSink({output.sink, *monitors}) != 0)
         {
-          Log::error() << "Invalid output layout \"" << layout_str << "\"; "
-                       << "must be either \"wide\" or \"long\"";
-        }
-        c.output_layout = layout_wrap.value();
-      }
-      else
-      {
-        c.output_layout = OutputLayout::WIDE;
-      }
-
-      if (j.contains("reference_file"))
-      {
-        j.at("reference_file").get_to(c.reference_file);
-      }
-
-      if (j.contains("error_tolerance"))
-      {
-        auto& tolj = j.at("error_tolerance");
-        if (tolj.is_array())
-        {
-          tolj.get_to(c.error_tol);
-        }
-        else
-        {
-          tolj.get_to(c.error_tol.emplace_back());
+          throw std::runtime_error("Failed to add monitor sink " + output.sink.file_name);
         }
       }
-      else
-      {
-        c.error_tol.push_back(DEFAULT_VERIFICATION_TOL);
-      }
-
-      using ErrorType = Testing::ErrorType;
-      if (j.contains("error_type"))
-      {
-        auto type_str  = j.at("error_type").get<std::string>();
-        auto type_wrap = enum_cast<ErrorType>(type_str, case_insensitive);
-        if (!type_wrap.has_value())
-        {
-          Log::error() << "Invalid error type \"" << type_str << "\"; "
-                       << "must be either \"relative\" or \"absolute\"";
-        }
-        c.error_type = type_wrap.value();
-      }
-      else
-      {
-        c.error_type = ErrorType::RELATIVE;
-      }
-
-      c.abs_err_threshold = j.value("abs_err_threshold", Testing::DEFAULT_ABS_ERROR_THRESHOLD);
     }
 
     /**
@@ -310,36 +363,6 @@ namespace GridKit
           data.partition_file = loc / data.partition_file;
         }
       }
-      if (!data.output_file.empty())
-      {
-        if (!data.output_file.is_absolute())
-        {
-          data.output_file = loc / data.output_file;
-        }
-      }
-      if (!data.reference_file.empty())
-      {
-        if (!data.reference_file.is_absolute())
-        {
-          data.reference_file = loc / data.reference_file;
-        }
-      }
-
-      // TODO: Support reference comparison for the long layout
-      if (data.output_layout == ::GridKit::Model::VariableMonitorLayout::LONG && !data.reference_file.empty())
-      {
-        throw std::invalid_argument("reference_file is not supported with the long output_layout");
-      }
-
-      // The reference comparison reads comma separated values (CSV) file format.
-      using OutputFormat   = ::GridKit::Model::VariableMonitorFormat;
-      const bool comma_csv = data.output_format == OutputFormat::CSV
-                             && data.output_delim == ",";
-      if (!data.reference_file.empty() && !comma_csv)
-      {
-        throw std::invalid_argument(
-            "reference_file requires comma delimited csv output");
-      }
 
       data.model_data = parseSystemModelData(data.system_model_file);
       if (!data.state_file.empty())
@@ -352,21 +375,56 @@ namespace GridKit
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
       }
 
-      // An omitted `monitors` selects no variables. With none selected, the
-      // output file is cleared so that the applications add no monitor sink.
-      const auto monitors = input.value("monitors", json::object());
-      if (!applyMonitors(monitors, data.model_data))
+      std::vector<fs::path> used       = {file_path, data.system_model_file, data.state_file, data.partition_file};
+      const auto            add_output = [&](const json& item)
       {
-        data.output_file.clear();
+        auto output = parseStudyOutput(item, data.model_data);
+        if (!output)
+        {
+          return;
+        }
+        auto& file = output->sink.file_name;
+        file       = (loc / file).string();
+        if (output->reference)
+        {
+          auto& reference = output->reference->file;
+          reference       = loc / reference;
+          used.push_back(reference);
+        }
+        data.outputs.push_back(std::move(*output));
+      };
+
+      if (input.contains("output_file") && input.contains("monitors"))
+      {
+        add_output(input);
+      }
+      else if (input.contains("reference_file"))
+      {
+        throw std::invalid_argument("reference_file requires output_file and monitors");
+      }
+      if (const auto it = input.find("outputs"); it != input.end())
+      {
+        for (const auto& item : it->get_ref<const json::array_t&>())
+        {
+          add_output(item);
+        }
       }
 
-      // The reference comparison needs recorded output.
-      if (!data.reference_file.empty() && data.output_file.empty())
+      // Detect aliases before opening any file for writing.
+      for (const auto& output : data.outputs)
       {
-        throw std::invalid_argument(
-            "reference_file requires output_file and monitors");
+        const fs::path file   = output.sink.file_name;
+        const auto     target = fs::weakly_canonical(fs::absolute(file));
+        for (const auto& path : used)
+        {
+          std::error_code ec;
+          if (!path.empty() && (target == fs::weakly_canonical(fs::absolute(path)) || fs::equivalent(file, path, ec)))
+          {
+            throw std::invalid_argument("Output file must be distinct: " + file.string());
+          }
+        }
+        used.push_back(file);
       }
-
       return data;
     }
 
@@ -442,18 +500,22 @@ namespace GridKit
         const StudyData& study_data,
         bool             print_results = true)
     {
-      // Generate aggregate errors comparing variable output to reference solution
-      auto func   = std::string{"monitor file vs reference file"};
-      auto status = Testing::TestStatus{func.c_str()};
-
-      const auto& out_file = study_data.output_file;
-      const auto& ref_file = study_data.reference_file;
-      if (!out_file.empty() && !ref_file.empty())
+      Testing::TestStatus result = true;
+      for (const auto& output : study_data.outputs)
       {
-        auto errorSet = Testing::compareCSV(out_file,
-                                            ref_file,
-                                            study_data.error_type,
-                                            study_data.abs_err_threshold);
+        if (!output.reference)
+        {
+          continue;
+        }
+        const auto&         reference = *output.reference;
+        const auto&         file      = output.sink.file_name;
+        const auto          label     = "monitor file " + file + " vs reference file";
+        Testing::TestStatus status(label.c_str());
+
+        auto errorSet = Testing::compareCSV(file,
+                                            reference.file,
+                                            reference.error_type,
+                                            reference.abs_err_threshold);
 
         // Print the errors
         if (print_results)
@@ -462,25 +524,29 @@ namespace GridKit
         }
 
         // Check against specified tolerance
-        if (study_data.error_tol.size() > 1)
+        if (reference.tolerance.size() > 1)
         {
-          status *= study_data.error_tol.size() == errorSet->var_errors.size();
-          for (std::size_t i = 0; i < study_data.error_tol.size(); ++i)
+          if (reference.tolerance.size() != errorSet->var_errors.size())
           {
-            status *= errorSet->var_errors[i].max_value < study_data.error_tol[i];
+            throw std::invalid_argument("error_tolerance count does not match the monitored variables");
+          }
+          for (std::size_t i = 0; i < reference.tolerance.size(); ++i)
+          {
+            status *= errorSet->var_errors[i].max_value < reference.tolerance[i];
           }
         }
         else
         {
-          status *= errorSet->total_error.max_value < study_data.error_tol[0];
+          status *= errorSet->total_error.max_value < reference.tolerance[0];
         }
 
         if (print_results)
         {
           status.report();
         }
+        result *= status;
       }
-      return status;
+      return result;
     }
 
   } // namespace PhasorDynamics

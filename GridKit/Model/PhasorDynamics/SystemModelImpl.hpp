@@ -2,6 +2,7 @@
 #include <format>
 #include <iostream>
 #include <set>
+#include <utility>
 
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusFactory.hpp>
@@ -692,7 +693,7 @@ namespace GridKit
         auto* mon = bus->getMonitor();
         if (mon && !mon->empty())
         {
-          monitor.addMonitor(mon);
+          monitor.addMonitor(mon, std::to_string(bus->busID()));
         }
       }
 
@@ -714,11 +715,10 @@ namespace GridKit
     /**
      * @brief Add a destination for the monitored variables
      *
-     * Call once for each destination. Every sink receives all monitored
-     * variables.
+     * Call once per destination.
      *
-     * @param[in] spec Format, file name, delimiter and layout of the sink. An
-     * empty file name selects the standard output.
+     * @param[in] spec Destination and resolved columns. An empty selection
+     * includes all monitored variables.
      *
      * @return 0 on success, 1 if the system is already allocated.
      *
@@ -727,8 +727,7 @@ namespace GridKit
      * @post On failure, no sink is added.
      */
     template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::addMonitorSink(
-        const Model::VariableMonitorBase::SinkSpec& spec)
+    int SystemModel<scalar_type, index_type>::addMonitorSink(MonitorSpec spec)
     {
       if (allocated_)
       {
@@ -736,7 +735,7 @@ namespace GridKit
         return 1;
       }
 
-      monitor_->addSink(spec);
+      monitor_->addSink(std::move(spec));
       return 0;
     }
 

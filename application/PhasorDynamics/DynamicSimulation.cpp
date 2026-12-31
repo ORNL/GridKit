@@ -53,17 +53,12 @@ int runApplication(int argc, const char* argv[])
 
   // Instantiate system
   SystemModel<scalar_type, index_type> sys(study.model_data);
-  if (!study.output_file.empty())
-  {
-    sys.addMonitorSink({.format    = study.output_format,
-                        .file_name = study.output_file.string(),
-                        .delim     = study.output_delim,
-                        .layout    = study.output_layout});
-  }
+  Ida<scalar_type, index_type>         ida(&sys);
+  addMonitorSinks(study, sys);
+  addMonitorSinks(study, ida);
   sys.allocate();
 
   // Set up simulation
-  Ida<scalar_type, index_type> ida(&sys);
   ida.setTolerance(study.rel_tol, study.abs_tol);
   ida.setFixedStep(study.dt_fixed);
   ida.setMaxSteps(study.max_steps);
@@ -94,7 +89,7 @@ int runApplication(int argc, const char* argv[])
 
   real_type stop = static_cast<real_type>(clock());
 
-  // Stop the variable monitor
+  ida.stopMonitor();
   sys.stopMonitor();
 
   // Generate aggregate errors comparing variable output to reference solution
@@ -105,7 +100,7 @@ int runApplication(int argc, const char* argv[])
 
   // Report the outcome of the integration
   Log::summary() << "IDA reached t = " << final_time << '\n';
-  if (study.output_file.empty() || study.reference_file.empty())
+  if (!study.hasReference())
   {
     Log::summary() << "The solution was not compared to a reference\n";
   }

@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -92,19 +93,25 @@ namespace GridKit
       /// Short alias for local use
       using Layout = VariableMonitorLayout;
 
+      /// Resolved columns in a sink, keyed by class, case ID and variable.
+      using Column  = std::tuple<std::string, std::string, std::string>;
+      using Columns = std::set<Column, std::less<>>;
+
       /**
        * @brief Defines information necessary to create a monitor sink
        */
       struct SinkSpec
       {
         /// Output format
-        Format      format;
-        /// Output file name (empty for stdout)
-        std::string file_name{};
+        Format                               format{Format::CSV};
+        /// Output file name (empty to use the borrowed stream)
+        std::string                          file_name{};
         /// Delimiter (used only with CSV format currently)
-        std::string delim{","};
+        std::string                          delim{","};
         /// Table layout
-        Layout      layout{Layout::WIDE};
+        Layout                               layout{Layout::WIDE};
+        /// Keep the stream alive until the monitor stops.
+        std::reference_wrapper<std::ostream> stream{std::cout};
       };
 
       virtual ~VariableMonitorBase()
@@ -138,6 +145,18 @@ namespace GridKit
       /// Append one entry per monitored variable
       virtual void appendEntries(std::vector<Entry>&) const = 0;
     };
+
+    /// One output destination and the variables requested from its producer.
+    template <typename selection_type>
+    struct MonitorSpec
+    {
+      using SelectionT = selection_type;
+
+      VariableMonitorBase::SinkSpec sink;
+      SelectionT                    monitors{};
+    };
+
+    using ModelMonitorSpec = MonitorSpec<VariableMonitorBase::Columns>;
 
     template <typename eval_type, template <typename, typename> typename model_data_type>
     class VariableMonitor;

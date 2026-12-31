@@ -16,18 +16,46 @@
   `max_order`          | Maximum IDA integration method order from 1 to 5 (default: 5; fixed stepping is capped at 2)
   `consistent_ic_type` | IDA consistent initial condition calculation type; one of { "y", "ya_ydp" } (default: "ya_ydp")
   `events`             | An array of event groups (see [Events](#events) below)
+  `outputs`            | Optional array of independent [outputs](#outputs)
   `output_file`        | Path to output file, relative to the solver file unless absolute (optional)
-  `monitors`           | [Variables to record](#monitors) in `output_file` (default: none)
+  `source`             | `model` (default) or `solver`
+  `monitors`           | [Model variables](#monitors) or [solver statistics](#solver-output) to record in `output_file` (default: none)
+  `sampling`           | `output` (default) or `accepted_step` for solver statistics
   `output_format`      | Format of `output_file`; one of { "csv", "json", "yaml" } (default: "csv"). Only "csv" is supported with `reference_file`
   `output_delim`       | Delimiter of `output_file` in the "csv" format (default: ","). Only "," is supported with `reference_file`
   `output_layout`      | Layout of `output_file`; one of { "wide", "long" } (default: "wide"). "long" writes one row per variable and sample. Event times are written twice, before and after the event, so use `sample` rather than `t` to identify a sample. Not supported with `reference_file`
-  `reference_file`     | A string containing the name of the case (optional)
+  `reference_file`     | Path to the reference CSV for this output (optional)
   `error_type`         | One of { "relative" (default), "absolute" }
-  `error_tolerance`    | A floating-point value for highest allowable total error (default: 1.0e-4)
+  `error_tolerance`    | Maximum total error (default: 1.0e-4) or one tolerance per column in output order
   `abs_err_threshold`  | A floating-point value for the smallest value at which to scale relative error (default: machine epsilon for double-precision)
 
 [^1]: See system model [case format](../../GridKit/Model/PhasorDynamics/INPUT_FORMAT.md)
 [^2]: See [partition format](../../GridKit/Model/PhasorDynamics/Partition/README.md)
+
+## Outputs
+
+Declare one output at the root, any number in `outputs`, or both. Each
+entry specifies its own `output_file` and `monitors` and uses the same
+options as the root output. Settings apply only to the file that declares
+them. Output paths must be distinct from inputs, references and other outputs.
+
+This example records bus voltage at the requested output times and IDA
+statistics at each accepted step.
+
+```json
+{
+    "output_file": "voltage.csv",
+    "monitors": { "Bus": { "16": ["Vm"] } },
+    "outputs": [
+        {
+            "source": "solver",
+            "output_file": "steps.csv",
+            "sampling": "accepted_step",
+            "monitors": ["step", "order", "nonlinear_iterations"]
+        }
+    ]
+}
+```
 
 ## Monitors
 
@@ -45,6 +73,25 @@ number replaces that default. Use `[]` to skip that device or bus.
 ```
 
 Without a selection, `output_file` is not written.
+
+## Solver output
+
+For `"source": "solver"`, `monitors` lists names from
+[`IdaMonitorableVariables`](../../GridKit/Solver/Dynamic/Ida.hpp).
+Use `["*"]` for all variables. The output class is `Ida` and its ID is `0`.
+`PartitionedDynamicSimulation` supports only model outputs.
+
+`call` is 0 for restart, 1 for consistent initialization and 2 for a solve.
+`flag` is the IDA return code, including failures. By default, `t` is the
+requested output time and `current_time` is the time IDA has reached.
+With `"sampling": "accepted_step"`, each accepted step gets a row. A step
+can pass an event before IDA restarts at the event time. All solver outputs
+include initialization and failures.
+
+Counters and timers accumulate across restarts. Subtract successive rows
+to measure the work between samples. Only requested callbacks are timed.
+`jacobian_seconds` measures the model Jacobian callback. Dense numerical
+differentiation uses the residual callback.
 
 ## Output file
 

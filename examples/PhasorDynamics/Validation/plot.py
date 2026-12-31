@@ -194,7 +194,7 @@ def main():
 
         python plot.py path/to/IEEE39.solver.json --dir figures
 
-    Leave out --dir to save the plot beside the output CSV.
+    Leave out --dir to save each plot beside its output CSV.
     """
     parser = argparse.ArgumentParser(description="Plot a validation run.")
     parser.add_argument("solver", type=Path, help="*.solver.json from the completed run's build directory")
@@ -207,14 +207,19 @@ def main():
         case = json.loads((solver_dir / solver["system_model_file"]).read_text())
         case_name = case.get("header", {}).get("case_name", solver_path.stem)
         fault_data = fault(solver, case)
-        output = solver_dir / solver["output_file"]
-        reference = solver_dir / solver["reference_file"]
-        field = variable(reference)
-        symbol, unit, description = FIELDS.get(field, ("value", "pu", "monitored variables"))
-        png = (args.dir or output.parent).resolve() / f"{output.stem}.png"
-        png.parent.mkdir(parents=True, exist_ok=True)
-        plot(output, reference, png, f"{case_name} · {description}", f"{symbol}  ({unit})", unit, fault_data)
-        print(f"Saved {png}")
+        outputs = [solver, *solver.get("outputs", [])]
+        comparisons = [item for item in outputs if item.get("reference_file")]
+        if not comparisons:
+            raise ValueError("No output has a reference_file")
+        for item in comparisons:
+            output = solver_dir / item["output_file"]
+            reference = solver_dir / item["reference_file"]
+            field = variable(reference)
+            symbol, unit, description = FIELDS.get(field, ("value", "pu", "monitored variables"))
+            png = (args.dir or output.parent).resolve() / f"{output.stem}.png"
+            png.parent.mkdir(parents=True, exist_ok=True)
+            plot(output, reference, png, f"{case_name} · {description}", f"{symbol}  ({unit})", unit, fault_data)
+            print(f"Saved {png}")
     except KeyError as error:
         parser.error(f"Missing JSON field: {error}")
     except (OSError, ValueError) as error:

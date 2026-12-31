@@ -245,15 +245,10 @@ namespace GridKit
         {
           receive(0.0);
         }
-        if (!study.output_file.empty())
-        {
-          sys.addMonitorSink({.format    = study.output_format,
-                              .file_name = study.output_file.string(),
-                              .delim     = study.output_delim,
-                              .layout    = study.output_layout});
-        }
-        sys.allocate();
         AnalysisManager::Sundials::Ida<ScalarT, IdxT> ida(&sys);
+        addMonitorSinks(study, sys);
+        addMonitorSinks(study, ida);
+        sys.allocate();
         ida.setTolerance(study.rel_tol, study.abs_tol);
         ida.setFixedStep(study.dt_fixed);
         ida.setMaxSteps(study.max_steps);
@@ -334,6 +329,7 @@ namespace GridKit
             send(target);
           }
         }
+        ida.stopMonitor();
         sys.stopMonitor();
 
         // Compare the monitor output to the reference solution
@@ -343,7 +339,7 @@ namespace GridKit
                        << static_cast<double>(std::clock() - start) / CLOCKS_PER_SEC
                        << " seconds\n";
         Log::summary() << role << " reached t = " << tf << '\n';
-        if (study.output_file.empty() || study.reference_file.empty())
+        if (!study.hasReference())
         {
           Log::summary() << role << ": the solution was not compared to a reference\n";
         }
@@ -351,8 +347,7 @@ namespace GridKit
         {
           Log::summary() << role << ": the solution "
                          << (status ? "meets" : "does NOT meet")
-                         << " the accuracy criterion (error_tolerance) against "
-                         << study.reference_file.string() << '\n';
+                         << " the reference error tolerances\n";
         }
         return status.get();
       }

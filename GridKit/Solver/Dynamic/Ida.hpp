@@ -4,7 +4,10 @@
 #include <exception>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include <nvector/nvector_serial.h>
 #include <sundials/sundials_context.h>
@@ -19,6 +22,7 @@
 
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Solver/Dynamic/DynamicSolver.hpp>
+#include <GridKit/Solver/Dynamic/SolverMonitor.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace AnalysisManager
@@ -26,6 +30,38 @@ namespace AnalysisManager
   namespace Sundials
   {
     using Log = ::GridKit::Utilities::Logger;
+
+    enum class IdaMonitorableVariables : std::size_t
+    {
+      call,
+      flag,
+      current_time,
+      initial_step,
+      step,
+      order,
+      next_step,
+      next_order,
+      cj,
+      steps,
+      residual_evals,
+      linear_solver_setups,
+      error_test_failures,
+      backtrack_operations,
+      nonlinear_iterations,
+      nonlinear_convergence_failures,
+      step_solve_failures,
+      jacobian_evals,
+      linear_residual_evals,
+      wall_seconds,
+      residual_calls,
+      residual_seconds,
+      jacobian_calls,
+      jacobian_seconds,
+      linear_setup_calls,
+      linear_setup_seconds,
+      linear_solve_calls,
+      linear_solve_seconds
+    };
 
     struct IdaStats
     {
@@ -35,6 +71,17 @@ namespace AnalysisManager
       long int num_error_test_fails_            = 0;
       long int num_nonlinear_iters_             = 0;
       long int num_nonlinear_convergence_fails_ = 0;
+
+      /// State at the most recent sample.
+      struct State
+      {
+        sunrealtype time{};
+        sunrealtype initial_step{};
+        sunrealtype step{};
+        sunrealtype next_step{};
+        int         order{};
+        int         next_order{};
+      } state_;
 
       IdaStats&   operator+=(const IdaStats& other);
       std::string report() const;
@@ -55,10 +102,27 @@ namespace AnalysisManager
       using RealT        = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using VectorT      = typename EvaluatorT::VectorT;
       using StepCallback = std::function<void(RealT)>;
+      using Variable     = IdaMonitorableVariables;
+      using MonitorT     = SolverMonitor<Ida, Variable>;
+      using Timer        = typename MonitorT::Timer;
+
+      enum class Call
+      {
+        REINIT,
+        CALC_IC,
+        SOLVE
+      };
 
     public:
       Ida(GridKit::Model::Evaluator<ScalarT, IdxT>* model);
       ~Ida();
+
+      using MonitorSpec = typename MonitorT::MonitorSpec;
+
+      static constexpr std::string_view monitor_class = "Ida";
+
+      int  addMonitorSink(MonitorSpec spec);
+      void stopMonitor();
 
       int configureSimulation();
       int configureLinearSolver();
@@ -196,6 +260,10 @@ namespace AnalysisManager
                                   N_Vector rhsQB,
                                   void*    user_data);
 
+      void            printMonitor(Call call, int flag, RealT time, SolverSample sample = SolverSample::ALL);
+      int             solveToOutput(RealT tout, RealT& tret, int* ncheck = nullptr);
+      SUNLinearSolver forwardLinearSolver();
+
       RealT getMonitorTime(RealT tf, RealT dt_monitor, int step, int nsteps) const;
       int   getIDAConsistentICType() const;
       void  updateModelState(RealT t);
@@ -203,11 +271,14 @@ namespace AnalysisManager
     private:
       static constexpr ScalarT DEFAULT_REL_TOL = 1e-5;
 
+      std::unique_ptr<MonitorT> monitor_;
+
       void*           solver_{};
       SUNContext      context_{};
       SUNMatrix       JacobianMat_{};
       SUNMatrix       JacobianMatB_{};
       SUNLinearSolver linearSolver_{};
+      SUNLinearSolver timed_solver_{};
       SUNLinearSolver linearSolverB_{};
 
       RealT t_init_{};

@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <ctime>
 #include <exception>
 #include <iomanip>
+#include <variant>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
@@ -73,15 +75,15 @@ int runApplication(int argc, const char* argv[])
     study.model_data =
         PartitionPlacement<real_type, index_type>::apply(study.model_data, partition);
 
+    if (std::ranges::any_of(study.outputs, [](const auto& output)
+                            { return std::holds_alternative<SolverSelection>(output.monitors); }))
+    {
+      throw std::invalid_argument("PartitionedDynamicSimulation does not support solver monitors");
+    }
+
     // Instantiate system
     SystemModel<scalar_type, index_type> sys(study.model_data);
-    if (!study.output_file.empty())
-    {
-      sys.addMonitorSink({.format    = study.output_format,
-                          .file_name = study.output_file.string(),
-                          .delim     = study.output_delim,
-                          .layout    = study.output_layout});
-    }
+    addMonitorSinks(study, sys);
     sys.allocate();
 
     // Each top-level subsystem is a partition and the remaining variables couple them
@@ -189,7 +191,7 @@ int runApplication(int argc, const char* argv[])
         Log::summary() << "Each event restarts the integrator,"
                        << " so these counts cover only the run after the last event\n";
       }
-      if (study.output_file.empty() || study.reference_file.empty())
+      if (!study.hasReference())
       {
         Log::summary() << "The solution was not compared to a reference\n";
       }

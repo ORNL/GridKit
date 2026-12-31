@@ -6,6 +6,9 @@
 
 #include <ostream>
 #include <string>
+#include <utility>
+
+#include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
@@ -44,8 +47,16 @@ namespace GridKit
       {
       }
 
-      virtual ~VariableMonitorController()
+      ~VariableMonitorController() override
       {
+        try
+        {
+          stop();
+        }
+        catch (...)
+        {
+          // Explicit stop() reports write errors. Preserve a pending exception.
+        }
       }
 
       /**
@@ -56,33 +67,44 @@ namespace GridKit
        *
        * @param monitor Monitor to add (raw pointer indicates ownership is
        * elsewhere)
+       * @param selection_id Case identifier when the output uses a different label.
        */
-      void addMonitor(const VariableMonitorBase* monitor)
+      void addMonitor(const VariableMonitorBase* monitor, std::string_view selection_id = {})
       {
         if (monitor && !monitor->empty())
         {
+          const auto first = entries_.size();
           monitor->appendEntries(entries_);
+          for (auto& sink : sinks_)
+          {
+            std::visit([&](auto& output)
+                       { bindColumns(output, first, selection_id); },
+                       sink);
+          }
         }
       }
 
-      /**
-       * @brief Add output sink based on spec
-       *
-       * If `spec.file_name` is empty, `std::cout` is used.
-       *
-       * @param spec Specifies details for the sink.
-       * @param os Output stream used when `spec.file_name` is empty.
-       */
-      void addSink(const SinkSpec& spec, std::ostream& os = std::cout)
+      /// Write all registered variables to a borrowed stream.
+      void addSink(SinkSpec spec, std::ostream& os)
       {
-        if (spec.file_name.empty())
-        {
-          sinks_.push_back(make_sink(spec, os));
-        }
-        else
-        {
-          sinks_.push_back(make_sink(spec, spec.file_name));
-        }
+        spec.stream = std::ref(os);
+        addSink({.sink = std::move(spec)});
+      }
+
+      /// An empty column set selects all registered variables.
+      void addSink(ModelMonitorSpec spec)
+      {
+        auto& sink = sinks_.emplace_back(make_sink(spec.sink));
+        std::visit([&](auto& output)
+                   {
+                     output.selection = std::move(spec.monitors);
+                     bindColumns(output, 0); },
+                   sink);
+      }
+
+      bool hasSinks() const
+      {
+        return !sinks_.empty();
       }
 
       bool empty() const override
@@ -95,10 +117,12 @@ namespace GridKit
        */
       void start()
       {
-        if (!empty())
+        if (!started_ && !empty())
         {
           startSinks();
+          sample_ = 0;
           printHeader();
+          started_ = true;
         }
       }
 
@@ -107,7 +131,7 @@ namespace GridKit
        */
       void stop()
       {
-        if (!empty())
+        if (std::exchange(started_, false))
         {
           printFooter();
           stopSinks();
@@ -151,9 +175,9 @@ namespace GridKit
           const auto  sample = std::to_string(sample_);
           std::string t;
           VariableMonitorDetail::formatReal(t, *time_);
-          for (auto&& entry : entries_)
+          for (auto column : sink.columns)
           {
-            appendRecord(buffer_, sink, sample, t, entry);
+            appendRecord(buffer_, sink, sample, t, entries_[column]);
           }
         }
         else
@@ -212,14 +236,15 @@ namespace GridKit
         if constexpr (SinkT::format == Format::CSV && SinkT::layout == Layout::WIDE)
         {
           out += "t";
-          for (auto&& entry : entries_)
+          for (auto column : sink.columns)
           {
-            out += sink.delim;
-            out += entry.device_class;
-            out += '_';
-            out += entry.id;
-            out += '_';
-            out += entry.variable;
+            const auto& entry  = entries_[column];
+            out               += sink.delim;
+            out               += entry.device_class;
+            out               += '_';
+            out               += entry.id;
+            out               += '_';
+            out               += entry.variable;
           }
         }
         else if constexpr (SinkT::format == Format::CSV)
@@ -246,10 +271,10 @@ namespace GridKit
         if constexpr (SinkT::format == Format::CSV)
         {
           VariableMonitorDetail::formatReal(out, *time_);
-          for (auto&& entry : entries_)
+          for (auto column : sink.columns)
           {
             out += sink.delim;
-            VariableMonitorDetail::formatReal(out, entry.value());
+            VariableMonitorDetail::formatReal(out, entries_[column].value());
           }
         }
         else if constexpr (SinkT::format == Format::JSON)
@@ -262,8 +287,9 @@ namespace GridKit
           VariableMonitorDetail::formatReal(out, *time_);
 
           const Entry* previous = nullptr;
-          for (auto&& entry : entries_)
+          for (auto column : sink.columns)
           {
+            const auto& entry = entries_[column];
             if (previous && previous->device_class == entry.device_class && previous->id == entry.id)
             {
               out += ",\n      \"";
@@ -299,8 +325,9 @@ namespace GridKit
           out += '\n';
 
           const Entry* previous = nullptr;
-          for (auto&& entry : entries_)
+          for (auto column : sink.columns)
           {
+            const auto& entry = entries_[column];
             if (!previous || previous->device_class != entry.device_class || previous->id != entry.id)
             {
               out += "    ";
@@ -344,7 +371,7 @@ namespace GridKit
         else if constexpr (SinkT::format == Format::JSON)
         {
           // Comma before every record but the first
-          if (sample_ > 0 || &entry != &entries_.front())
+          if (sample_ > 0 || &entry != &entries_[sink.columns.front()])
           {
             out += ",\n";
           }
@@ -398,6 +425,20 @@ namespace GridKit
       }
 
     private:
+      /// Keep the registration order, even when the case was partitioned.
+      void bindColumns(auto& sink, std::size_t first, std::string_view selection_id = {}) const
+      {
+        for (auto i = first; i < entries_.size(); ++i)
+        {
+          const auto& entry = entries_[i];
+          const auto  id    = selection_id.empty() ? entry.id : selection_id;
+          if (sink.selection.empty() || sink.selection.contains(std::tie(entry.device_class, id, entry.variable)))
+          {
+            sink.columns.push_back(i);
+          }
+        }
+      }
+
       /// Time variable; printed first
       const RealT* time_{nullptr};
 
@@ -412,29 +453,12 @@ namespace GridKit
         /// Output layout
         static constexpr Layout layout = layout_type;
 
-        Sink() = delete;
-
-        /**
-         * @brief Version for an output stream that already exists
-         */
-        Sink(std::ostream& out, const std::string& delimiter)
-          : os(&out), delim(delimiter)
+        explicit Sink(const SinkSpec& spec)
+          : file_name(spec.file_name),
+            os(&spec.stream.get()),
+            delim(spec.delim)
         {
         }
-
-        /**
-         * @brief Version for opening an output stream for the given file
-         */
-        Sink(const std::string& fileName, const std::string& delimiter)
-          : file_name(fileName),
-            delim(delimiter)
-        {
-        }
-
-        /**
-         * @brief Have to move because of unique_ptr
-         */
-        Sink(Sink&&) = default;
 
         void start()
         {
@@ -447,15 +471,18 @@ namespace GridKit
             return;
           }
           file_stream = std::make_unique<std::ofstream>(file_name);
-          os          = file_stream.get();
+          file_stream->exceptions(std::ios::failbit | std::ios::badbit);
+          os = file_stream.get();
         }
 
         void stop()
         {
           if (file_name.empty())
           {
+            os->flush();
             return;
           }
+          file_stream->close();
           file_stream.reset();
           os = nullptr;
         }
@@ -468,6 +495,8 @@ namespace GridKit
         std::ostream*                  os{nullptr};
         /// Delimiter for CSV output
         std::string                    delim;
+        Columns                        selection;
+        std::vector<std::size_t>       columns;
       };
 
       /// Variant type for all possible sink types
@@ -481,17 +510,17 @@ namespace GridKit
       /**
        * @brief Construct the sink type whose format and layout match the spec
        */
-      template <std::size_t index = 0, typename T>
-      static SinkVariant make_sink(const SinkSpec& spec, T&& arg)
+      template <std::size_t index = 0>
+      static SinkVariant make_sink(const SinkSpec& spec)
       {
         using SinkT = std::variant_alternative_t<index, SinkVariant>;
         if (spec.format == SinkT::format && spec.layout == SinkT::layout)
         {
-          return SinkT(std::forward<T>(arg), spec.delim);
+          return SinkT(spec);
         }
         if constexpr (index + 1 < std::variant_size_v<SinkVariant>)
         {
-          return make_sink<index + 1>(spec, std::forward<T>(arg));
+          return make_sink<index + 1>(spec);
         }
         throw std::invalid_argument("Invalid monitor output format or layout");
       }
@@ -503,8 +532,10 @@ namespace GridKit
       {
         for (auto&& sink : sinks_)
         {
-          std::visit([this](auto&& sink)
-                     { (void) this; sink.start(); },
+          std::visit([](auto& sink)
+                     {
+                       sink.selection.clear();
+                       sink.start(); },
                      sink);
         }
       }
@@ -526,6 +557,8 @@ namespace GridKit
       std::vector<SinkVariant> sinks_;
       /// Monitored variables of all submonitors
       std::vector<Entry>       entries_;
+
+      bool started_{false};
 
       /// Sample index; event times repeat t
       mutable std::size_t sample_{0};

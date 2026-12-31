@@ -78,6 +78,8 @@ namespace GridKit
       using MonitorT            = Model::VariableMonitorController<ScalarT>;
 
     public:
+      using MonitorSpec = Model::ModelMonitorSpec;
+
       SystemModel();
 
       SystemModel(const SystemModelData<RealT, IdxT>& data);
@@ -98,7 +100,7 @@ namespace GridKit
       bool hasJacobian() override;
 
       void initializeMonitor();
-      int  addMonitorSink(const Model::VariableMonitorBase::SinkSpec& spec);
+      int  addMonitorSink(MonitorSpec spec);
       void startMonitor() override;
       void stopMonitor() override;
       bool monitoring() const override;

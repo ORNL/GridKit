@@ -1,4 +1,9 @@
+#include <algorithm>
 #include <cmath>
+#include <sstream>
+
+#include <idas/idas.h>
+#include <nlohmann/json.hpp>
 
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
@@ -546,6 +551,97 @@ namespace GridKit
 
         success *= (stats.num_steps_ == n_steps);
 
+        return success.report(__func__);
+      }
+
+      TestOutcome solverMonitor()
+      {
+        using Format = Model::VariableMonitorFormat;
+
+        TestStatus success = true;
+        using Sampling     = AnalysisManager::SolverSelection::Sampling;
+        for (auto sampling : {Sampling::OUTPUT, Sampling::ACCEPTED_STEP})
+        {
+          Model::NullEvaluator<ScalarT, IdxT> model;
+          std::ostringstream                  output, csv;
+          Ida<ScalarT, IdxT>                  ida(&model);
+          success *= ida.addMonitorSink({.sink     = {.format = Format::JSON, .stream = output},
+                                         .monitors = {{"*"}, sampling}})
+                     == 0;
+          success *= ida.addMonitorSink({.sink     = {.stream = csv},
+                                         .monitors = {{"steps", "call"}, sampling}})
+                     == 0;
+          ida.setFixedStep(0.125);
+          ida.configureSimulation();
+          unsigned callbacks = 0;
+          for (double t : {0.0, 0.5})
+          {
+            ida.initializeSimulation(t);
+            ida.runSimulation(t + 0.5, 0.0625, [&](double)
+                              { ++callbacks; });
+          }
+          ida.stopMonitor();
+          ida.stopMonitor();
+
+          const auto rows   = nlohmann::json::parse(output.str());
+          const auto table  = csv.str();
+          success          *= table.starts_with("t,Ida_0_call,Ida_0_steps\n");
+          success          *= std::count(table.begin(), table.end(), '\n') == static_cast<std::ptrdiff_t>(rows.size() + 1);
+          success          *= callbacks == 16;
+          success          *= rows.size() == (sampling == Sampling::ACCEPTED_STEP ? 12u : 20u);
+
+          const auto& first   = rows.at(0).at("Ida_0");
+          const auto& ic      = rows.at(1).at("Ida_0");
+          const auto& restart = rows.at(rows.size() / 2).at("Ida_0");
+          const auto& last    = rows.back().at("Ida_0");
+
+          success *= first.at("call") == 0 && first.at("steps") == 0;
+          success *= ic.at("call") == 1 && ic.at("residual_calls") > 0;
+          success *= restart.at("call") == 0 && restart.at("steps") == 4;
+          success *= last.at("call") == 2 && last.at("steps") == 8;
+          success *= last.at("linear_setup_calls") > 0;
+          success *= last.at("linear_solve_calls") > 0;
+          for (std::size_t i = 1; i < rows.size(); ++i)
+          {
+            const auto& previous = rows.at(i - 1).at("Ida_0");
+            const auto& current  = rows.at(i).at("Ida_0");
+            for (const auto* key : {"steps", "residual_evals", "wall_seconds"})
+            {
+              success *= current.at(key) >= previous.at(key);
+            }
+          }
+        }
+        return success.report(__func__);
+      }
+
+      TestOutcome solverMonitorFailure()
+      {
+        TestStatus success = true;
+        using Sampling     = AnalysisManager::SolverSelection::Sampling;
+        for (auto sampling : {Sampling::OUTPUT, Sampling::ACCEPTED_STEP})
+        {
+          Model::NullEvaluator<ScalarT, IdxT> model;
+          std::ostringstream                  output;
+          try
+          {
+            Ida<ScalarT, IdxT> ida(&model);
+            ida.addMonitorSink({.sink     = {.format = Model::VariableMonitorFormat::JSON, .stream = output},
+                                .monitors = {{"flag", "steps"}, sampling}});
+            ida.setFixedStep(0.125);
+            ida.setMaxSteps(1);
+            ida.configureSimulation();
+            ida.initializeSimulation(0.0, false);
+            ida.runSimulation(0.5);
+            success *= false;
+          }
+          catch (const AnalysisManager::Sundials::SundialsException&)
+          {
+            const auto rows  = nlohmann::json::parse(output.str());
+            success         *= rows.size() == (sampling == Sampling::ACCEPTED_STEP ? 3u : 2u);
+            success         *= rows.back().at("Ida_0").at("flag") == IDA_TOO_MUCH_WORK;
+            success         *= rows.back().at("Ida_0").at("steps") == 1;
+          }
+        }
         return success.report(__func__);
       }
 

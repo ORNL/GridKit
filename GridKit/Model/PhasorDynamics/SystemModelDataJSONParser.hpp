@@ -18,6 +18,7 @@
 #include <GridKit/Model/PhasorDynamics/ComponentDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorDataJSONParser.hpp>
+#include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -198,48 +199,50 @@ namespace GridKit
       }
     }
 
+    /// Class -> case ID (or "*") -> variable names in one model output.
+    using MonitorSelection = std::map<std::string, std::map<std::string, std::vector<std::string>>, std::less<>>;
+
     /**
-     * @brief Select variables to monitor for one component class.
+     * @brief Resolve the selection for one class and enable its getters.
      *
-     * A bus or device with its own list uses it in place of the class
-     * default (`"*"`). An empty list turns off monitoring for that component.
-     *
-     * @tparam data_type Bus or device data type.
-     * @tparam id_type Type of the function that identifies a component.
-     *
-     * @param[in] monitors The solver file's `monitors` object.
-     * @param[in] kind Class name in `monitors`.
-     * @param[in,out] devices Buses or devices of this class.
-     * @param[in] id Returns the bus number or device ID as a string.
-     *
-     * @return `true` if any component in `devices` has a variable to monitor.
-     *
-     * @pre All entries in `devices` belong to the class named by `kind`.
-     * @post Unmatched components have no monitored variables.
-     *
-     * @throws std::invalid_argument If a selected variable name is unknown.
+     * An explicit case ID replaces the class default, including an empty list.
+     * @param[in] monitors Variable names grouped by class and ID.
+     * @param[in] kind Device class.
+     * @param[in,out] devices All devices of this class.
+     * @param[in] id Returns the bus number or device ID.
+     * @param[out] columns Columns selected for this output.
+     * @param[in] append Preserve variables requested by earlier outputs.
+     * @throws std::invalid_argument For an unknown variable name.
      */
     template <typename data_type, typename id_type>
-    bool applyMonitors(const json&             monitors,
-                       std::string_view        kind,
-                       std::vector<data_type>& devices,
-                       id_type                 id)
+    void applyMonitors(const MonitorSelection&              monitors,
+                       std::string_view                     kind,
+                       std::vector<data_type>&              devices,
+                       id_type                              id,
+                       Model::VariableMonitorBase::Columns& columns,
+                       bool                                 append)
     {
-      using VariableT         = typename data_type::MonitorableVariables;
-      using MonitorSelectionT = std::map<std::string, std::vector<std::string>>;
-
+      using VariableT = typename data_type::MonitorableVariables;
       if (devices.empty())
       {
-        return false;
+        return;
       }
 
-      const auto selection = monitors.value(kind, MonitorSelectionT{});
+      const auto selection = monitors.find(kind);
+      if (selection == monitors.end())
+      {
+        if (!append)
+        {
+          for (auto& data : devices)
+          {
+            data.monitored_variables.clear();
+          }
+        }
+        return;
+      }
 
-      /**
-       * Match names to the variables this class can monitor. Reject unknown
-       * names and count repeated names only once.
-       */
-      const auto parse_variables = [kind](const std::vector<std::string>& names)
+      const auto& targets         = selection->second;
+      const auto  parse_variables = [kind](const std::vector<std::string>& names)
       {
         std::set<VariableT> variables;
         for (const auto& name : names)
@@ -247,74 +250,60 @@ namespace GridKit
           const auto variable = Utilities::enum_cast<VariableT>(name);
           if (!variable)
           {
-            throw std::invalid_argument(
-                std::format("Unknown {} monitor '{}'", kind, name));
+            throw std::invalid_argument(std::format("Unknown {} monitor '{}'", kind, name));
           }
           variables.insert(*variable);
         }
         return variables;
       };
 
-      const auto wildcard = selection.find("*");
-      const auto defaults = wildcard == selection.end()
-                                ? std::set<VariableT>{}
-                                : parse_variables(wildcard->second);
-      bool       selected = false;
+      const auto wildcard = targets.find("*");
+      const auto defaults = wildcard == targets.end() ? std::set<VariableT>{} : parse_variables(wildcard->second);
       for (auto& data : devices)
       {
-        const auto target         = selection.find(id(data));
-        data.monitored_variables  = target == selection.end()
-                                        ? defaults
-                                        : parse_variables(target->second);
-        selected                 |= !data.monitored_variables.empty();
+        const auto& key       = id(data);
+        const auto  target    = targets.find(key);
+        const auto& variables = target == targets.end() ? defaults : parse_variables(target->second);
+        if (!append)
+        {
+          data.monitored_variables.clear();
+        }
+        for (auto variable : variables)
+        {
+          data.monitored_variables.insert(variable);
+          columns.emplace(kind, key, Utilities::enum_name(variable));
+        }
       }
-      return selected;
     }
 
     /**
-     * @brief Apply solver monitor selections to a system and its subsystems.
+     * @brief Resolve one output across the system and its subsystems.
      *
-     * Buses use their case bus numbers. Devices use their class names and IDs.
-     *
-     * @tparam real_type Real parameter type.
-     * @tparam index_type Integer index type.
-     *
-     * @param[in] monitors The solver file's `monitors` object.
-     * @param[in,out] model Data for the system and its subsystems.
-     *
-     * @return `true` if the system or any subsystem has a variable to monitor.
-     *
-     * @pre The case file has been read into `model`.
-     * @post Each bus and device monitors only the variables selected for it.
-     *
-     * @throws std::invalid_argument If a selected variable name is unknown.
+     * @param[in] monitors Variable names grouped by class and ID.
+     * @param[in,out] model System data, before partitioning.
+     * @param[in] append Add to the union of variables for earlier outputs.
+     * @return Columns keyed by case ID, independent of the eventual model order.
      */
     template <typename real_type, typename index_type>
-    bool applyMonitors(const json&                             monitors,
-                       SystemModelData<real_type, index_type>& model)
+    Model::VariableMonitorBase::Columns applyMonitors(const MonitorSelection&                 monitors,
+                                                      SystemModelData<real_type, index_type>& model,
+                                                      bool                                    append = false)
     {
       const auto bus_id = [](const auto& bus)
       { return std::to_string(bus.bus_id); };
       const auto device_id = [](const auto& device) -> const std::string&
       { return device.disambiguation_string; };
 
-      bool selected = applyMonitors(monitors, "Bus", model.bus, bus_id);
-
-      /**
-       * Apply each class's selection to its devices. Use `|=` so every
-       * class and subsystem is processed even after the first match.
-       */
+      Model::VariableMonitorBase::Columns columns;
+      applyMonitors(monitors, "Bus", model.bus, bus_id, columns, append);
       visitDeviceData([&](const auto& manifest, auto& devices)
-                      { selected |= applyMonitors(monitors,
-                                                  manifest.class_name,
-                                                  devices,
-                                                  device_id); },
+                      { applyMonitors(monitors, manifest.class_name, devices, device_id, columns, append); },
                       model);
       for (auto& subsystem : model.subsystems)
       {
-        selected |= applyMonitors(monitors, subsystem);
+        columns.merge(applyMonitors(monitors, subsystem, append));
       }
-      return selected;
+      return columns;
     }
   } // namespace PhasorDynamics
 } // namespace GridKit

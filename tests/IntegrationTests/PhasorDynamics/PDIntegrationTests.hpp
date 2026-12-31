@@ -17,6 +17,8 @@
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
+#include "AnalysisUtilities.hpp"
+
 namespace GridKit
 {
   namespace Testing
@@ -213,7 +215,7 @@ namespace GridKit
       {
         // Create system model
         SystemModel<RealT, IdxT> sys(system_data);
-        sys.addMonitorSink({.format = VariableMonitorFormat::CSV, .file_name = "mon.csv"});
+        sys.addMonitorSink({.sink = {.file_name = "mon.csv"}});
         sys.allocate();
 
         // Get access to the faulted bus
@@ -246,6 +248,59 @@ namespace GridKit
 
         // Return error set
         return GridKit::Testing::compareCSV("mon.csv", ref_file);
+      }
+
+      TestOutcome monitorOutputs()
+      {
+        const auto input = json::parse(R"({
+          "system_model_file": "TwoBusBasic/TwoBusBasic.case.json",
+          "state_file": "TwoBusBasic/TwoBusBasic.state.json",
+          "tmax": 0.125, "events": [],
+          "output_file": "vm.csv",
+          "monitors": {"Bus": {"0": ["Vm"]}},
+          "outputs": [
+            {"output_file": "vr.json", "output_format": "json", "output_layout": "long",
+             "monitors": {"Bus": {"*": ["Vr"], "1": []}}},
+            {"output_file": "stats.json", "source": "solver", "output_format": "json",
+             "monitors": ["steps"]},
+            {"output_file": "steps.json", "source": "solver", "output_format": "json",
+             "sampling": "accepted_step", "monitors": ["step"]}
+          ]
+        })");
+        const auto study = parseStudyData("outputs.solver.json", input);
+
+        SystemModel<RealT, IdxT>                    sys(study.model_data);
+        AnalysisManager::Sundials::Ida<RealT, IdxT> ida(&sys);
+        addMonitorSinks(study, sys);
+        addMonitorSinks(study, ida);
+        sys.allocate();
+        ida.setFixedStep(0.0625);
+        ida.configureSimulation();
+        ida.initializeSimulation(0.0);
+        ida.runSimulation(study.tmax);
+        ida.stopMonitor();
+        sys.stopMonitor();
+
+        TestStatus  success = true;
+        std::string header;
+        std::getline(openFile("vm.csv"), header);
+        success          *= header == "t,Bus_Bus_1_Vm";
+        const auto vr     = json::parse(openFile("vr.json"));
+        success          *= vr.size() == 2 && vr.at(0).at("variable") == "Vr" && vr.at(0).at("id") == "Bus_1";
+        const auto stats  = json::parse(openFile("stats.json"));
+        const auto steps  = json::parse(openFile("steps.json"));
+        success          *= stats.size() == 3 && stats.back().at("Ida_0") == json{{"steps", 2}};
+        success          *= steps.size() == 4 && steps.back().at("Ida_0") == json{{"step", 0.0625}};
+
+        auto invalid                          = input;
+        invalid["outputs"][0]["sampling"]     = "accepted_step";
+        success                              *= throws<std::invalid_argument>([&]()
+                                                 { parseStudyData("outputs.solver.json", invalid); });
+        invalid                               = input;
+        invalid["outputs"][0]["output_file"]  = "vm.csv";
+        success                              *= throws<std::invalid_argument>([&]()
+                                                 { parseStudyData("outputs.solver.json", invalid); });
+        return success.report(__func__);
       }
 
       TestOutcome twoBusBasic()
