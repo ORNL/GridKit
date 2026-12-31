@@ -8,12 +8,8 @@ namespace GridKit
 {
   namespace Model
   {
-    template <typename scalar_type>
-    class VariableMonitorController;
-
     using magic_enum::enum_count;
     using magic_enum::enum_integer;
-    using magic_enum::enum_name;
 
     /**
      * @brief Manage printing variables associated with a specific component or
@@ -26,9 +22,6 @@ namespace GridKit
     class VariableMonitor<eval_type<scalar_type, index_type>, model_data_type>
       : public VariableMonitorBase
     {
-      template <typename>
-      friend class VariableMonitorController;
-
     public:
       /// Underlying scalar value type
       using ScalarT      = scalar_type;
@@ -41,46 +34,14 @@ namespace GridKit
       /// Enum of valid monitorable variables
       using VariableEnum = typename ObjData::MonitorableVariables;
 
-      VariableMonitor() = default;
-
-      /**
-       * @brief Construct monitor with component/bus class, identifier, and set
-       * of variables selected for monitoring
-       *
-       * @param device_class Device class, such as `Genrou`
-       * @param id Device identifier within its class
-       * @param variables Variables selected for monitoring
-       *
-       * @pre id contains only ASCII letters, digits, spaces, '_', '.' and '-'.
-       */
-      VariableMonitor(const std::string&            device_class,
-                      const std::string&            id,
-                      const std::set<VariableEnum>& variables)
-        : device_class_(device_class),
-          id_(id)
-      {
-        std::ranges::copy(variables, std::back_inserter(variables_));
-      }
-
-      /**
-       * @brief Construct from ObjData object
-       *
-       * @param data Expected to be derived from ComponentData
-       */
-      VariableMonitor(const ObjData& data)
-        : VariableMonitor(data.device_class,
-                          data.disambiguation_string,
-                          data.monitored_variables)
+      VariableMonitor(std::string_view device_class, std::string_view id)
+        : VariableMonitorBase(device_class, id)
       {
       }
 
-      virtual ~VariableMonitor()
+      explicit VariableMonitor(const ObjData& data)
+        : VariableMonitor(data.device_class, data.disambiguation_string)
       {
-      }
-
-      bool empty() const override
-      {
-        return variables_.empty();
       }
 
       /**
@@ -100,26 +61,18 @@ namespace GridKit
       }
 
     private:
-      void appendEntries(std::vector<Entry>& entries) const override
+      std::span<const std::string_view> names() const override
       {
-        for (auto v : variables_)
-        {
-          entries.emplace_back(device_class_, id_, enum_name(v), f_[static_cast<size_t>(enum_integer(v))]);
-        }
+        static constexpr auto names = magic_enum::enum_names<VariableEnum>();
+        return names;
       }
 
-    private:
-      /// Compile-time constant size: length of enum value list
-      static constexpr auto enum_size_ = enum_count<VariableEnum>();
+      GetterT getter(std::size_t index) const override
+      {
+        return f_[index];
+      }
 
-      /// Set of functions associated with each enum value
-      std::array<GetterT, enum_size_> f_;
-      /// Set of selected enum values
-      std::vector<VariableEnum>       variables_;
-      /// Device class, such as `Genrou`
-      std::string                     device_class_;
-      /// Device identifier within its class
-      std::string                     id_;
+      std::array<GetterT, enum_count<VariableEnum>()> f_;
     };
   } // namespace Model
 } // namespace GridKit

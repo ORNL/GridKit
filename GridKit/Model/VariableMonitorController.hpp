@@ -4,26 +4,32 @@
  * @file
  */
 
+#include <algorithm>
+#include <format>
 #include <ostream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
+#include <GridKit/Constants.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace Model
   {
-    /**
-     * @brief Monitor associated with the SystemModel; controls output from
-     * component and bus monitors.
-     *
-     * High-level print functions (without parameters) manage printing for all
-     * monitors for multiple output sinks.
-     */
+    /// Resolve each output's selection against live monitors and write samples.
     template <typename scalar_type>
-    class VariableMonitorController : public VariableMonitorBase
+    class VariableMonitorController
     {
+      struct Entry
+      {
+        std::string_view             device_class;
+        std::string_view             id;
+        std::string_view             variable;
+        VariableMonitorBase::GetterT value;
+      };
+
     public:
       /// Underlying scalar value type
       using ScalarT  = scalar_type;
@@ -34,20 +40,18 @@ namespace GridKit
       using Format   = VariableMonitorFormat;
       using Layout   = VariableMonitorLayout;
       using SinkSpec = VariableMonitorBase::SinkSpec;
-      ///@}
 
-      /// Default to empty monitor
-      VariableMonitorController() = default;
+      ///@}
 
       /**
        * @brief Constructor expects a time variable to monitor
        */
       explicit VariableMonitorController(const RealT& time_var)
-        : time_(&time_var)
+        : time_(time_var)
       {
       }
 
-      ~VariableMonitorController() override
+      ~VariableMonitorController()
       {
         try
         {
@@ -59,47 +63,62 @@ namespace GridKit
         }
       }
 
-      /**
-       * @brief Add a monitor to the output
-       *
-       * Each component and bus could have a monitor for their respective
-       * values.
-       *
-       * @param monitor Monitor to add (raw pointer indicates ownership is
-       * elsewhere)
-       * @param selection_id Case identifier when the output uses a different label.
-       */
-      void addMonitor(const VariableMonitorBase* monitor, std::string_view selection_id = {})
-      {
-        if (monitor && !monitor->empty())
-        {
-          const auto first = entries_.size();
-          monitor->appendEntries(entries_);
-          for (auto& sink : sinks_)
-          {
-            std::visit([&](auto& output)
-                       { bindColumns(output, first, selection_id); },
-                       sink);
-          }
-        }
-      }
-
-      /// Write all registered variables to a borrowed stream.
-      void addSink(SinkSpec spec, std::ostream& os)
-      {
-        spec.stream = std::ref(os);
-        addSink({.sink = std::move(spec)});
-      }
-
-      /// An empty column set selects all registered variables.
+      /// Register each output before binding the live monitors.
       void addSink(ModelMonitorSpec spec)
       {
         auto& sink = sinks_.emplace_back(make_sink(spec.sink));
         std::visit([&](auto& output)
-                   {
-                     output.selection = std::move(spec.monitors);
-                     bindColumns(output, 0); },
+                   { output.selection = std::move(spec.monitors); },
                    sink);
+      }
+
+      /// Bind requested getters once, in source order, across all outputs.
+      void addMonitor(const VariableMonitorBase* monitor, std::string_view selection_id = {})
+      {
+        if (!monitor)
+        {
+          return;
+        }
+        const auto id    = selection_id.empty() ? std::string_view(monitor->id_) : selection_id;
+        const auto names = monitor->names();
+        indices_.assign(names.size(), INVALID_INDEX<std::size_t>);
+        const auto bind = [&](Binding& sink)
+        {
+          const auto variables = sink.variables(monitor->device_class_, id);
+          if (variables.empty())
+          {
+            return;
+          }
+          for (const auto& name : variables)
+          {
+            if (std::ranges::find(names, name) == names.end())
+            {
+              throw std::invalid_argument(std::format("Unknown {} monitor '{}'", monitor->device_class_, name));
+            }
+          }
+          for (std::size_t i = 0; i < names.size(); ++i)
+          {
+            if (std::ranges::find(variables, names[i]) == variables.end())
+            {
+              continue;
+            }
+            if (indices_[i] == INVALID_INDEX<std::size_t>)
+            {
+              auto getter = monitor->getter(i);
+              if (!getter)
+              {
+                throw std::invalid_argument(std::format("Missing {} getter '{}'", monitor->device_class_, names[i]));
+              }
+              indices_[i] = entries_.size();
+              entries_.emplace_back(monitor->device_class_, monitor->id_, names[i], std::move(getter));
+            }
+            sink.columns.push_back(indices_[i]);
+          }
+        };
+        for (auto& output : sinks_)
+        {
+          std::visit(bind, output);
+        }
       }
 
       bool hasSinks() const
@@ -107,9 +126,9 @@ namespace GridKit
         return !sinks_.empty();
       }
 
-      bool empty() const override
+      bool empty() const
       {
-        return (!time_) || entries_.empty();
+        return entries_.empty();
       }
 
       /**
@@ -117,7 +136,16 @@ namespace GridKit
        */
       void start()
       {
-        if (!started_ && !empty())
+        if (started_)
+        {
+          return;
+        }
+        // Validate every selection before opening any file.
+        std::erase_if(sinks_, [](const auto& output)
+                      { return std::visit([](const auto& sink)
+                                          { return sink.skipIfEmpty(); },
+                                          output); });
+        if (!empty())
         {
           startSinks();
           sample_ = 0;
@@ -174,7 +202,7 @@ namespace GridKit
         {
           const auto  sample = std::to_string(sample_);
           std::string t;
-          VariableMonitorDetail::formatReal(t, *time_);
+          VariableMonitorDetail::formatReal(t, time_);
           for (auto column : sink.columns)
           {
             appendRecord(buffer_, sink, sample, t, entries_[column]);
@@ -270,7 +298,7 @@ namespace GridKit
       {
         if constexpr (SinkT::format == Format::CSV)
         {
-          VariableMonitorDetail::formatReal(out, *time_);
+          VariableMonitorDetail::formatReal(out, time_);
           for (auto column : sink.columns)
           {
             out += sink.delim;
@@ -284,7 +312,7 @@ namespace GridKit
             out += "  ,\n";
           }
           out += "  {\n    \"t\": ";
-          VariableMonitorDetail::formatReal(out, *time_);
+          VariableMonitorDetail::formatReal(out, time_);
 
           const Entry* previous = nullptr;
           for (auto column : sink.columns)
@@ -321,7 +349,7 @@ namespace GridKit
         else
         {
           out += "  - t: ";
-          VariableMonitorDetail::formatReal(out, *time_);
+          VariableMonitorDetail::formatReal(out, time_);
           out += '\n';
 
           const Entry* previous = nullptr;
@@ -419,34 +447,41 @@ namespace GridKit
         }
       }
 
-      void appendEntries(std::vector<Entry>& entries) const override
-      {
-        entries.insert(entries.end(), entries_.begin(), entries_.end());
-      }
-
     private:
-      /// Keep the registration order, even when the case was partitioned.
-      void bindColumns(auto& sink, std::size_t first, std::string_view selection_id = {}) const
+      struct Binding
       {
-        for (auto i = first; i < entries_.size(); ++i)
+        MonitorSelection         selection;
+        std::vector<std::size_t> columns;
+
+        /// A device list replaces the class default, even when empty.
+        std::span<const std::string> variables(std::string_view kind, std::string_view id) const
         {
-          const auto& entry = entries_[i];
-          const auto  id    = selection_id.empty() ? entry.id : selection_id;
-          if (sink.selection.empty() || sink.selection.contains(std::tie(entry.device_class, id, entry.variable)))
+          const auto it = selection.find(kind);
+          if (it == selection.end())
           {
-            sink.columns.push_back(i);
+            return {};
           }
+          const auto& targets = it->second;
+          if (const auto target = targets.find(id); target != targets.end())
+          {
+            return target->second;
+          }
+          if (const auto wildcard = targets.find("*"); wildcard != targets.end())
+          {
+            return wildcard->second;
+          }
+          return {};
         }
-      }
+      };
 
       /// Time variable; printed first
-      const RealT* time_{nullptr};
+      const RealT& time_;
 
       /**
        * @brief Define sink for a specific output format and layout
        */
       template <Format format_type, Layout layout_type>
-      struct Sink
+      struct Sink : Binding
       {
         /// Output format
         static constexpr Format format = format_type;
@@ -456,8 +491,18 @@ namespace GridKit
         explicit Sink(const SinkSpec& spec)
           : file_name(spec.file_name),
             os(&spec.stream.get()),
-            delim(spec.delim)
+            delim(spec.delim),
+            require_columns(spec.require_columns)
         {
+        }
+
+        bool skipIfEmpty() const
+        {
+          if (require_columns && this->columns.empty())
+          {
+            throw std::invalid_argument("No variables selected for output " + file_name);
+          }
+          return this->columns.empty();
         }
 
         void start()
@@ -495,8 +540,7 @@ namespace GridKit
         std::ostream*                  os{nullptr};
         /// Delimiter for CSV output
         std::string                    delim;
-        Columns                        selection;
-        std::vector<std::size_t>       columns;
+        bool                           require_columns;
       };
 
       /// Variant type for all possible sink types
@@ -555,6 +599,8 @@ namespace GridKit
 
       /// Collection of output sinks
       std::vector<SinkVariant> sinks_;
+      /// Index of each variable in the monitor currently being bound.
+      std::vector<std::size_t> indices_;
       /// Monitored variables of all submonitors
       std::vector<Entry>       entries_;
 

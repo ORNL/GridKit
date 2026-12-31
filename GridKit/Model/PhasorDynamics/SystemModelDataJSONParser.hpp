@@ -1,9 +1,6 @@
 #pragma once
 
-#include <format>
 #include <functional>
-#include <map>
-#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -18,7 +15,6 @@
 #include <GridKit/Model/PhasorDynamics/ComponentDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorDataJSONParser.hpp>
-#include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -197,113 +193,6 @@ namespace GridKit
       {
         applyState(state, subsystem);
       }
-    }
-
-    /// Class -> case ID (or "*") -> variable names in one model output.
-    using MonitorSelection = std::map<std::string, std::map<std::string, std::vector<std::string>>, std::less<>>;
-
-    /**
-     * @brief Resolve the selection for one class and enable its getters.
-     *
-     * An explicit case ID replaces the class default, including an empty list.
-     * @param[in] monitors Variable names grouped by class and ID.
-     * @param[in] kind Device class.
-     * @param[in,out] devices All devices of this class.
-     * @param[in] id Returns the bus number or device ID.
-     * @param[out] columns Columns selected for this output.
-     * @param[in] append Preserve variables requested by earlier outputs.
-     * @throws std::invalid_argument For an unknown variable name.
-     */
-    template <typename data_type, typename id_type>
-    void applyMonitors(const MonitorSelection&              monitors,
-                       std::string_view                     kind,
-                       std::vector<data_type>&              devices,
-                       id_type                              id,
-                       Model::VariableMonitorBase::Columns& columns,
-                       bool                                 append)
-    {
-      using VariableT = typename data_type::MonitorableVariables;
-      if (devices.empty())
-      {
-        return;
-      }
-
-      const auto selection = monitors.find(kind);
-      if (selection == monitors.end())
-      {
-        if (!append)
-        {
-          for (auto& data : devices)
-          {
-            data.monitored_variables.clear();
-          }
-        }
-        return;
-      }
-
-      const auto& targets         = selection->second;
-      const auto  parse_variables = [kind](const std::vector<std::string>& names)
-      {
-        std::set<VariableT> variables;
-        for (const auto& name : names)
-        {
-          const auto variable = Utilities::enum_cast<VariableT>(name);
-          if (!variable)
-          {
-            throw std::invalid_argument(std::format("Unknown {} monitor '{}'", kind, name));
-          }
-          variables.insert(*variable);
-        }
-        return variables;
-      };
-
-      const auto wildcard = targets.find("*");
-      const auto defaults = wildcard == targets.end() ? std::set<VariableT>{} : parse_variables(wildcard->second);
-      for (auto& data : devices)
-      {
-        const auto& key       = id(data);
-        const auto  target    = targets.find(key);
-        const auto& variables = target == targets.end() ? defaults : parse_variables(target->second);
-        if (!append)
-        {
-          data.monitored_variables.clear();
-        }
-        for (auto variable : variables)
-        {
-          data.monitored_variables.insert(variable);
-          columns.emplace(kind, key, Utilities::enum_name(variable));
-        }
-      }
-    }
-
-    /**
-     * @brief Resolve one output across the system and its subsystems.
-     *
-     * @param[in] monitors Variable names grouped by class and ID.
-     * @param[in,out] model System data, before partitioning.
-     * @param[in] append Add to the union of variables for earlier outputs.
-     * @return Columns keyed by case ID, independent of the eventual model order.
-     */
-    template <typename real_type, typename index_type>
-    Model::VariableMonitorBase::Columns applyMonitors(const MonitorSelection&                 monitors,
-                                                      SystemModelData<real_type, index_type>& model,
-                                                      bool                                    append = false)
-    {
-      const auto bus_id = [](const auto& bus)
-      { return std::to_string(bus.bus_id); };
-      const auto device_id = [](const auto& device) -> const std::string&
-      { return device.disambiguation_string; };
-
-      Model::VariableMonitorBase::Columns columns;
-      applyMonitors(monitors, "Bus", model.bus, bus_id, columns, append);
-      visitDeviceData([&](const auto& manifest, auto& devices)
-                      { applyMonitors(monitors, manifest.class_name, devices, device_id, columns, append); },
-                      model);
-      for (auto& subsystem : model.subsystems)
-      {
-        columns.merge(applyMonitors(monitors, subsystem, append));
-      }
-      return columns;
     }
   } // namespace PhasorDynamics
 } // namespace GridKit

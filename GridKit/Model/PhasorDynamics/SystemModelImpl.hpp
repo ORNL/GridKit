@@ -25,7 +25,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel()
-      : monitor_(std::make_unique<MonitorT>())
+      : monitor_(std::make_unique<MonitorT>(time_))
     {
     }
 
@@ -66,7 +66,6 @@ namespace GridKit
 
       owns_components_ = true;
       id_              = data.id;
-      monitor_         = std::make_unique<MonitorT>(time_);
 
       // Store parsed system bases before constructing data-driven components.
       this->setSystemBase(data.freq_base, data.va_base);
@@ -679,7 +678,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::initializeMonitor()
     {
-      addMonitorsTo(*monitor_);
+      if (monitor_->hasSinks())
+      {
+        addMonitorsTo(*monitor_);
+      }
     }
 
     /**
@@ -690,20 +692,12 @@ namespace GridKit
     {
       for (const auto* bus : buses_)
       {
-        auto* mon = bus->getMonitor();
-        if (mon && !mon->empty())
-        {
-          monitor.addMonitor(mon, std::to_string(bus->busID()));
-        }
+        monitor.addMonitor(bus->getMonitor(), std::to_string(bus->busID()));
       }
 
       for (const auto* component : components_)
       {
-        auto* mon = component->getMonitor();
-        if (mon && !mon->empty())
-        {
-          monitor.addMonitor(mon);
-        }
+        monitor.addMonitor(component->getMonitor());
       }
 
       for (const auto* subsystem : subsystems_)
@@ -717,8 +711,7 @@ namespace GridKit
      *
      * Call once per destination.
      *
-     * @param[in] spec Destination and resolved columns. An empty selection
-     * includes all monitored variables.
+     * @param[in] spec Destination and variables to select during allocation.
      *
      * @return 0 on success, 1 if the system is already allocated.
      *

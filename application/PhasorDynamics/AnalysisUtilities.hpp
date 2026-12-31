@@ -19,7 +19,7 @@
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Constants.hpp>
-#include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Solver/Dynamic/SolverMonitor.hpp>
@@ -33,7 +33,7 @@ namespace GridKit
     namespace fs = ::std::filesystem;
 
     using AnalysisManager::SolverSelection;
-    using MonitorColumns = Model::VariableMonitorBase::Columns;
+    using Model::MonitorSelection;
 
     /**
      * @brief Describes an event that is used to modify the simulation at the
@@ -77,9 +77,9 @@ namespace GridKit
     /// Each study output has one producer and an optional reference comparison.
     struct StudyOutput
     {
-      Model::VariableMonitorBase::SinkSpec          sink;
-      std::variant<MonitorColumns, SolverSelection> monitors;
-      std::optional<ReferenceComparison>            reference;
+      Model::VariableMonitorBase::SinkSpec            sink;
+      std::variant<MonitorSelection, SolverSelection> monitors;
+      std::optional<ReferenceComparison>              reference;
     };
 
     /**
@@ -147,8 +147,8 @@ namespace GridKit
       return *option;
     }
 
-    /// Resolve model selections against the case before partitioning.
-    std::optional<StudyOutput> parseStudyOutput(const json& j, SystemModelData<>& model)
+    /// Read the selection for one output. The producer resolves the names.
+    std::optional<StudyOutput> parseStudyOutput(const json& j)
     {
       using Sampling = SolverSelection::Sampling;
       using Format   = Model::VariableMonitorFormat;
@@ -175,9 +175,9 @@ namespace GridKit
         {
           throw std::invalid_argument("sampling requires a solver output");
         }
-        auto& columns = std::get<MonitorColumns>(output.monitors);
-        columns       = applyMonitors(monitors.get<MonitorSelection>(), model, true);
-        selected      = !columns.empty();
+        auto& selection = std::get<MonitorSelection>(output.monitors);
+        monitors.get_to(selection);
+        selected = !selection.empty();
       }
 
       auto& sink = output.sink;
@@ -206,7 +206,8 @@ namespace GridKit
       {
         throw std::invalid_argument("reference_file requires wide, comma-delimited CSV output");
       }
-      auto& reference = output.reference.emplace();
+      sink.require_columns = true;
+      auto& reference      = output.reference.emplace();
       j.at("reference_file").get_to(reference.file);
       if (reference.file.empty())
       {
@@ -378,7 +379,7 @@ namespace GridKit
       std::vector<fs::path> used       = {file_path, data.system_model_file, data.state_file, data.partition_file};
       const auto            add_output = [&](const json& item)
       {
-        auto output = parseStudyOutput(item, data.model_data);
+        auto output = parseStudyOutput(item);
         if (!output)
         {
           return;

@@ -310,7 +310,6 @@ namespace GridKit
         PhasorDynamics::Stabilizer::IeeestData<RealT, IdxT> data;
         data.device_class          = "stabilizer";
         data.disambiguation_string = "ieeest_test";
-        data.monitored_variables.insert(PhasorDynamics::Stabilizer::IeeestMonitorableVariables::vss);
 
         data.parameters[Params::A1]     = 0.1;
         data.parameters[Params::A2]     = 0.2;

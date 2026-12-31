@@ -841,16 +841,11 @@ namespace GridKit
       Data makeData()
       {
         using Buses = PhasorDynamics::Converter::RegcaBuses;
-        using Mon   = PhasorDynamics::Converter::RegcaMonitorableVariables;
 
         Data data;
         data.device_class          = "Regca";
         data.disambiguation_string = "regca_test";
         data.buses[Buses::bus]     = 1;
-        data.monitored_variables.insert(Mon::ir);
-        data.monitored_variables.insert(Mon::ii);
-        data.monitored_variables.insert(Mon::p);
-        data.monitored_variables.insert(Mon::q);
 
         data.parameters[Params::mva]    = 100.0;
         data.parameters[Params::Tg]     = 0.02;

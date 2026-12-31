@@ -3,6 +3,7 @@
 #include <chrono>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <GridKit/Model/VariableMonitorController.hpp>
@@ -55,20 +56,28 @@ namespace AnalysisManager
     ControllerT outputs{time_};
     ControllerT steps{time_};
 
+    SolverMonitor()
+      : VariableMonitorBase(SolverT::monitor_class, "0")
+    {
+    }
+
     /// Resolve the solver's variable names before configuring instrumentation.
     void addSink(const MonitorSpec& spec)
     {
-      const auto& names = spec.monitors.variables;
-      Columns     columns;
-      if (names.size() == 1 && names.front() == "*")
+      GridKit::Model::ModelMonitorSpec output{.sink = spec.sink};
+      auto&                            names     = output.monitors[device_class_][id_];
+      const auto&                      requested = spec.monitors.variables;
+      if (requested.size() == 1 && requested.front() == "*")
       {
         for (auto variable : GridKit::Utilities::enum_values<VariableT>())
         {
           enabled_[variable] = true;
+          names.emplace_back(GridKit::Utilities::enum_name(variable));
         }
       }
       else
       {
+        names = requested;
         for (const auto& name : names)
         {
           const auto variable = GridKit::Utilities::enum_cast<VariableT>(name);
@@ -77,11 +86,10 @@ namespace AnalysisManager
             throw std::invalid_argument("Unknown solver monitor '" + name + "'");
           }
           enabled_[*variable] = true;
-          columns.emplace(SolverT::monitor_class, "0", name);
         }
       }
       auto& rows = spec.monitors.sampling == SolverSelection::Sampling::ACCEPTED_STEP ? steps : outputs;
-      rows.addSink({spec.sink, std::move(columns)});
+      rows.addSink(std::move(output));
     }
 
     void start()
@@ -100,11 +108,6 @@ namespace AnalysisManager
     {
       outputs.stop();
       steps.stop();
-    }
-
-    bool empty() const override
-    {
-      return !outputs.hasSinks() && !steps.hasSinks();
     }
 
     bool enabled(VariableT variable) const
@@ -181,16 +184,16 @@ namespace AnalysisManager
     };
 
   private:
-    void appendEntries(std::vector<Entry>& entries) const override
+    std::span<const std::string_view> names() const override
     {
-      for (auto variable : GridKit::Utilities::enum_values<VariableT>())
-      {
-        if (enabled(variable))
-        {
-          entries.emplace_back(SolverT::monitor_class, "0", GridKit::Utilities::enum_name(variable), [this, variable]
-                               { return values_[variable]; });
-        }
-      }
+      static constexpr auto names = magic_enum::enum_names<VariableT>();
+      return names;
+    }
+
+    GetterT getter(std::size_t index) const override
+    {
+      return [this, variable = static_cast<VariableT>(index)]
+      { return values_[variable]; };
     }
   };
 } // namespace AnalysisManager

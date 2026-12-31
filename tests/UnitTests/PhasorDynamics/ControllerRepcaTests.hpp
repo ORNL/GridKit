@@ -1232,7 +1232,6 @@ namespace GridKit
     private:
       using Params = PhasorDynamics::Controller::RepcaParameters;
       using Vars   = PhasorDynamics::Controller::RepcaInternalVariables;
-      using Mon    = PhasorDynamics::Controller::RepcaMonitorableVariables;
       using Data   = PhasorDynamics::Controller::RepcaData<RealT, IdxT>;
       using Ext    = typename Data::SignalInputs;
       using RepcaT = PhasorDynamics::Controller::Repca<ScalarT, IdxT>;
@@ -1419,11 +1418,6 @@ namespace GridKit
         Data data;
         data.device_class          = "Repca";
         data.disambiguation_string = "repca_test";
-        data.monitored_variables.insert(Mon::qext);
-        data.monitored_variables.insert(Mon::pext);
-        data.monitored_variables.insert(Mon::vmeas);
-        data.monitored_variables.insert(Mon::qmeas);
-        data.monitored_variables.insert(Mon::pmeas);
         return data;
       }
 
@@ -1905,10 +1899,11 @@ namespace GridKit
                           const char*                 context) const
       {
         RealT                                     time = 0.0;
+        std::stringstream                         output;
         Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addSink({.sink     = {.stream = output},
+                         .monitors = {{"Repca", {{"*", {"qext", "pext", "vmeas", "qmeas", "pmeas"}}}}}});
         monitor.addMonitor(repca.getMonitor());
-        std::stringstream output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, output);
         monitor.start();
         monitor.print();
         monitor.stop();

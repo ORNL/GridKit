@@ -207,15 +207,17 @@ namespace GridKit
         return success;
       }
 
-      std::unique_ptr<ErrorSet> runSimulation(SystemModelDataT&  system_data,
-                                              IdxT               fault_bus,
-                                              RealT              R,
-                                              RealT              X,
-                                              const std::string& ref_file)
+      std::unique_ptr<ErrorSet> runSimulation(const SystemModelDataT& system_data,
+                                              IdxT                    fault_bus,
+                                              RealT                   R,
+                                              RealT                   X,
+                                              const std::string&      ref_file)
       {
         // Create system model
         SystemModel<RealT, IdxT> sys(system_data);
-        sys.addMonitorSink({.sink = {.file_name = "mon.csv"}});
+        sys.addMonitorSink({.sink     = {.file_name = "mon.csv"},
+                            .monitors = {{"Bus", {{"0", {"Vm"}}}},
+                                         {"Genrou", {{"*", {"speed"}}}}}});
         sys.allocate();
 
         // Get access to the faulted bus
@@ -300,25 +302,32 @@ namespace GridKit
         invalid["outputs"][0]["output_file"]  = "vm.csv";
         success                              *= throws<std::invalid_argument>([&]()
                                                  { parseStudyData("outputs.solver.json", invalid); });
+
+        invalid                            = input;
+        invalid["monitors"]                = {{"Bus", {{"99", {"Vm"}}}}};
+        invalid["reference_file"]          = "ref.csv";
+        const auto               unmatched = parseStudyData("outputs.solver.json", invalid);
+        SystemModel<RealT, IdxT> other(unmatched.model_data);
+        addMonitorSinks(unmatched, other);
+        success *= throws<std::invalid_argument>([&]()
+                                                 { other.allocate(); });
         return success.report(__func__);
       }
 
       TestOutcome twoBusBasic()
       {
         using namespace GridKit::PhasorDynamics;
-        using BusType   = BusDataT::BusType;
-        using BusVar    = BusMonitorableVariables;
-        using GenrouVar = GenrouMonitorableVariables;
+        using BusType = BusDataT::BusType;
 
         SystemModelDataT set_data;
 
         set_data.bus.resize(2);
+        set_data.bus[0].name     = "Bus_1";
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
         set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
         set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
-        set_data.bus[0].monitored_variables.insert(BusVar::Vm);
 
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
@@ -335,6 +344,8 @@ namespace GridKit
         set_data.branch[0].parameters[BranchParameters::B] = 0.0;
 
         set_data.genrou.resize(1);
+        set_data.genrou[0].device_class                        = "Genrou";
+        set_data.genrou[0].disambiguation_string               = "DV1";
         set_data.genrou[0].buses[GenrouBuses::bus]             = 0;
         set_data.genrou[0].parameters[GenrouParameters::H]     = 3.;
         set_data.genrou[0].parameters[GenrouParameters::D]     = 0.;
@@ -352,7 +363,6 @@ namespace GridKit
         set_data.genrou[0].parameters[GenrouParameters::Xl]    = 0.15;
         set_data.genrou[0].parameters[GenrouParameters::S10]   = 0.;
         set_data.genrou[0].parameters[GenrouParameters::S12]   = 0.;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
 
         // Terminal current of 1 + j0.05013 p.u. at bus 0
         set_data.genrou[0].initial_values[GenrouInitialValues::ir] = 1.0;
@@ -380,10 +390,7 @@ namespace GridKit
         using namespace GridKit::PhasorDynamics;
         using namespace GridKit::PhasorDynamics::Governor;
         using namespace GridKit::PhasorDynamics::Exciter;
-        using BusType   = BusDataT::BusType;
-        using BusVar    = BusMonitorableVariables;
-        using GenrouVar = GenrouMonitorableVariables;
-        using Ieeet1Var = Ieeet1MonitorableVariables;
+        using BusType = BusDataT::BusType;
 
         SystemModelDataT set_data;
 
@@ -393,7 +400,7 @@ namespace GridKit
 
         set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
         set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
-        set_data.bus[0].monitored_variables.insert(BusVar::Vm);
+
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
 
@@ -438,7 +445,6 @@ namespace GridKit
         set_data.genrou[0].parameters[GenrouParameters::S10]          = 0.;
         set_data.genrou[0].parameters[GenrouParameters::S12]          = 0.;
         set_data.genrou[0].parameters[GenrouParameters::mva]          = 100.0;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
 
         set_data.gov.resize(1);
         set_data.gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
@@ -470,7 +476,6 @@ namespace GridKit
         set_data.exciter[0].parameters[Ieeet1Parameters::Se1]        = 0.04;
         set_data.exciter[0].parameters[Ieeet1Parameters::Se2]        = 0.33;
         set_data.exciter[0].parameters[Ieeet1Parameters::Ispdlim]    = 0.;
-        set_data.exciter[0].monitored_variables.insert(Ieeet1Var::efd);
 
         std::string      in_file   = "TwoBusIeeet1/TwoBusIeeet1.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -485,9 +490,7 @@ namespace GridKit
       {
         using namespace GridKit::PhasorDynamics;
         using namespace GridKit::PhasorDynamics::Governor;
-        using BusType   = BusDataT::BusType;
-        using BusVar    = BusMonitorableVariables;
-        using GenrouVar = GenrouMonitorableVariables;
+        using BusType = BusDataT::BusType;
 
         SystemModelDataT set_data;
 
@@ -497,7 +500,7 @@ namespace GridKit
 
         set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
         set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
-        set_data.bus[0].monitored_variables.insert(BusVar::Vm);
+
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
 
@@ -539,7 +542,6 @@ namespace GridKit
         set_data.genrou[0].parameters[GenrouParameters::S10]          = 0.;
         set_data.genrou[0].parameters[GenrouParameters::S12]          = 0.;
         set_data.genrou[0].parameters[GenrouParameters::mva]          = 100.0;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
 
         set_data.gov.resize(1);
         set_data.gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
@@ -564,9 +566,7 @@ namespace GridKit
       TestOutcome threeBusBasic()
       {
         using namespace GridKit::PhasorDynamics;
-        using BusType   = BusDataT::BusType;
-        using BusVar    = BusMonitorableVariables;
-        using GenrouVar = GenrouMonitorableVariables;
+        using BusType = BusDataT::BusType;
 
         SystemModelDataT set_data;
 
@@ -576,19 +576,18 @@ namespace GridKit
 
         set_data.bus[0].initial_values[BusInitialValues::Vr] = 1.06;
         set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.0;
-        set_data.bus[0].monitored_variables.insert(BusVar::Vm);
+
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::DEFAULT;
 
         set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599554903304942;
         set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009713831285438504;
-        set_data.bus[1].monitored_variables.insert(BusVar::Vm);
+
         set_data.bus[2].bus_id   = 2;
         set_data.bus[2].bus_type = BusType::DEFAULT;
 
         set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610819780772559;
         set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
-        set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
         set_data.branch.resize(3);
         set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
@@ -628,7 +627,6 @@ namespace GridKit
         set_data.genrou[0].parameters[GenrouParameters::Xl]    = 0.14999;
         set_data.genrou[0].parameters[GenrouParameters::S10]   = 0.;
         set_data.genrou[0].parameters[GenrouParameters::S12]   = 0.;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
         set_data.genrou[1].buses[GenrouBuses::bus]             = 2;
         set_data.genrou[1].parameters[GenrouParameters::H]     = 1.6;
         set_data.genrou[1].parameters[GenrouParameters::D]     = 0.;
@@ -646,7 +644,6 @@ namespace GridKit
         set_data.genrou[1].parameters[GenrouParameters::Xl]    = 0.15;
         set_data.genrou[1].parameters[GenrouParameters::S10]   = 0.;
         set_data.genrou[1].parameters[GenrouParameters::S12]   = 0.;
-        set_data.genrou[1].monitored_variables.insert(GenrouVar::speed);
 
         set_data.loadz.resize(1);
         set_data.loadz[0].buses[LoadZBuses::bus]         = 2;
@@ -665,8 +662,6 @@ namespace GridKit
       {
         using namespace GridKit::PhasorDynamics;
         using BusType = BusDataT::BusType;
-        using BusVar  = BusMonitorableVariables;
-        using GenVar  = GenClassicalMonitorableVariables;
 
         SystemModelDataT set_data;
 
@@ -682,13 +677,12 @@ namespace GridKit
 
         set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599554903304942;
         set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009713831285438504;
-        set_data.bus[1].monitored_variables.insert(BusVar::Vm);
+
         set_data.bus[2].bus_id   = 2;
         set_data.bus[2].bus_type = BusType::DEFAULT;
 
         set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610819780772559;
         set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
-        set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
         set_data.branch.resize(3);
         set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
@@ -716,13 +710,11 @@ namespace GridKit
         set_data.genclassical[0].parameters[GenClassicalParameters::D]   = 0.;
         set_data.genclassical[0].parameters[GenClassicalParameters::Ra]  = 0.;
         set_data.genclassical[0].parameters[GenClassicalParameters::Xdp] = 0.17;
-        set_data.genclassical[0].monitored_variables.insert(GenVar::speed);
         set_data.genclassical[1].buses[GenClassicalBuses::bus]           = set_data.bus[2].bus_id;
         set_data.genclassical[1].parameters[GenClassicalParameters::H]   = 1.6;
         set_data.genclassical[1].parameters[GenClassicalParameters::D]   = 0.;
         set_data.genclassical[1].parameters[GenClassicalParameters::Ra]  = 0.;
         set_data.genclassical[1].parameters[GenClassicalParameters::Xdp] = 0.2;
-        set_data.genclassical[1].monitored_variables.insert(GenVar::speed);
 
         set_data.loadz.resize(1);
         set_data.loadz[0].buses[LoadZBuses::bus]         = 2;

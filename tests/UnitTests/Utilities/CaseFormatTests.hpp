@@ -1,7 +1,6 @@
 #pragma once
 
 #include <iostream>
-#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -268,63 +267,6 @@ namespace GridKit
                                                 { applyState(incomplete, data); });
         }
 
-        return success.report(__func__);
-      }
-
-      /**
-       * @brief Check solver monitor selections for buses and subsystem devices.
-       *
-       * @return Pass if a selection replaces the one before it and unknown
-       * variable names are rejected.
-       */
-      TestOutcome monitorSelection()
-      {
-        using namespace GridKit::PhasorDynamics;
-        using BusVarT    = BusMonitorableVariables;
-        using BranchVarT = BranchMonitorableVariables;
-
-        SystemModelData<RealT, IdxT> data;
-
-        auto& bus               = data.bus.emplace_back();
-        bus.bus_id              = 7;
-        bus.monitored_variables = {BusVarT::Vr};
-
-        auto& lines = data.subsystems.emplace_back().branch;
-        lines.resize(2);
-        lines[0].disambiguation_string = "L1";
-        lines[1].disambiguation_string = "L2";
-
-        auto monitors = json::parse(R"({
-          "Bus": {"7": ["Vm"]},
-          "Branch": {"*": ["p1"], "L2": ["q1"]}
-        })");
-
-        TestStatus success = true;
-
-        const auto columns  = applyMonitors(monitors, data);
-        success            *= columns.size() == 3;
-        success            *= columns.contains({"Bus", "7", "Vm"});
-        success            *= columns.contains({"Branch", "L1", "p1"});
-        success            *= columns.contains({"Branch", "L2", "q1"});
-        success            *= bus.monitored_variables == std::set{BusVarT::Vm};
-        success            *= lines[0].monitored_variables == std::set{BranchVarT::p1};
-        success            *= lines[1].monitored_variables == std::set{BranchVarT::q1};
-
-        monitors.erase("Bus");
-        monitors["Branch"]["L2"] = json::array();
-
-        success *= applyMonitors(monitors, data).size() == 1;
-        success *= bus.monitored_variables.empty();
-        success *= lines[0].monitored_variables == std::set{BranchVarT::p1};
-        success *= lines[1].monitored_variables.empty();
-
-        success *= applyMonitors({}, data).empty();
-        success *= lines[0].monitored_variables.empty();
-
-        const auto invalid  = json::parse(R"({"Bus": {"7": ["vm"]}})");
-        success            *= throws<std::invalid_argument>(
-            [&]()
-            { applyMonitors(invalid, data); });
         return success.report(__func__);
       }
 

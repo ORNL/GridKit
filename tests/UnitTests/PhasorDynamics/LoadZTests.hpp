@@ -151,12 +151,13 @@ namespace GridKit
         load.initialize();
 
         RealT                                     time = 0.0;
+        std::stringstream                         os;
         Model::VariableMonitorController<ScalarT> controller(time);
         PhasorDynamics::Component<ScalarT, IdxT>& component = load;
-        controller.addMonitor(component.getMonitor());
 
-        std::stringstream os;
-        controller.addSink({Model::VariableMonitorFormat::CSV}, os);
+        controller.addSink({.sink     = {.stream = os},
+                            .monitors = {{"LoadZ", {{"*", {"p", "q"}}}}}});
+        controller.addMonitor(component.getMonitor());
         controller.print();
 
         auto values = Tokenizer<RealT>(os.str(), ',')();
@@ -228,8 +229,7 @@ namespace GridKit
 
       auto makeData() -> DataT
       {
-        using Params   = PhasorDynamics::LoadZParameters;
-        using Variable = PhasorDynamics::LoadZMonitorableVariables;
+        using Params = PhasorDynamics::LoadZParameters;
 
         DataT data;
         data.device_class          = "LoadZ";
@@ -237,9 +237,6 @@ namespace GridKit
 
         data.parameters[Params::R] = static_cast<RealT>(2.0);
         data.parameters[Params::X] = static_cast<RealT>(4.0);
-
-        data.monitored_variables.insert(Variable::p);
-        data.monitored_variables.insert(Variable::q);
 
         return data;
       }

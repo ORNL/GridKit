@@ -286,10 +286,11 @@ namespace GridKit
 
         // Verify the six documented outputs through the public monitor controller.
         RealT                                     time = 0.0;
+        std::stringstream                         monitor_output;
         Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addSink({.sink     = {.stream = monitor_output},
+                         .monitors = {{"Hygov", {{"*", {"pmech", "filter", "desiredgate", "gate", "flow", "head"}}}}}});
         monitor.addMonitor(fixture.hygov.getMonitor());
-        std::stringstream monitor_output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, monitor_output);
         monitor.start();
         monitor.print();
         monitor.stop();
@@ -839,7 +840,6 @@ namespace GridKit
       using Params   = PhasorDynamics::Governor::HygovParameters;
       using Internal = PhasorDynamics::Governor::HygovInternalVariables;
       using External = PhasorDynamics::Governor::HygovSignalInputs;
-      using Mon      = PhasorDynamics::Governor::HygovMonitorableVariables;
       using Data     = PhasorDynamics::Governor::HygovData<RealT, IdxT>;
       using HygovT   = PhasorDynamics::Governor::Hygov<ScalarT, IdxT>;
 
@@ -983,12 +983,6 @@ namespace GridKit
         data.device_class              = "Hygov";
         data.disambiguation_string     = "hygov_test";
         data.parameters[Params::Trate] = 100.0;
-        data.monitored_variables.insert(Mon::pmech);
-        data.monitored_variables.insert(Mon::filter);
-        data.monitored_variables.insert(Mon::desiredgate);
-        data.monitored_variables.insert(Mon::gate);
-        data.monitored_variables.insert(Mon::flow);
-        data.monitored_variables.insert(Mon::head);
         return data;
       }
 

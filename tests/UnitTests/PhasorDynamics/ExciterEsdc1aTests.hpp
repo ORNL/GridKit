@@ -230,10 +230,11 @@ namespace GridKit
         success *= scalarMatches(fixture.input(External::vuel), -0.4, "preserved vuel input");
 
         RealT                                     time = 0.0;
+        std::stringstream                         monitor_output;
         Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addSink({.sink     = {.stream = monitor_output},
+                         .monitors = {{"Esdc1a", {{"*", {"efd", "vc", "vr", "vf", "se", "vfe"}}}}}});
         monitor.addMonitor(fixture.esdc1a.getMonitor());
-        std::stringstream monitor_output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, monitor_output);
         monitor.start();
         monitor.print();
         monitor.stop();
@@ -879,7 +880,6 @@ namespace GridKit
       using Esdc1aT  = PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT>;
       using Data     = PhasorDynamics::Exciter::Esdc1aData<RealT, IdxT>;
       using Params   = typename Data::Parameters;
-      using Mon      = typename Data::MonitorableVariables;
       using Internal = PhasorDynamics::Exciter::Esdc1aInternalVariables;
       using External = typename Data::SignalInputs;
 
@@ -1011,12 +1011,6 @@ namespace GridKit
         Data data;
         data.device_class          = "Esdc1a";
         data.disambiguation_string = "esdc1a_test";
-        data.monitored_variables.insert(Mon::efd);
-        data.monitored_variables.insert(Mon::vc);
-        data.monitored_variables.insert(Mon::vr);
-        data.monitored_variables.insert(Mon::vf);
-        data.monitored_variables.insert(Mon::se);
-        data.monitored_variables.insert(Mon::vfe);
         return data;
       }
 

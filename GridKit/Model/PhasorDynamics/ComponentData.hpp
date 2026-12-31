@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -205,9 +204,6 @@ namespace GridKit
 
       /// Mapping of signal outputs to signal identifiers
       std::map<SignalOutputs, IdxT> signal_outputs;
-
-      /// Set of variables being monitored
-      std::set<MonitorableVariables> monitored_variables;
 
       /// Mapping of initial values to their values
       std::map<InitialValues, std::variant<std::string, bool, RealT, IdxT>> initial_values;
