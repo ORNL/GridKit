@@ -32,7 +32,7 @@ namespace GridKit
        * Parameters are loaded and the monitor is created. Model-data errors
        * are recorded for verify() rather than thrown.
        *
-       * @param[in] data Parameters and monitored-variable selections.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       Regca<scalar_type, index_type>::Regca(const ModelDataT& data)

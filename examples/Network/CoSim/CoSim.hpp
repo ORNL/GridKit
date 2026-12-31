@@ -166,12 +166,8 @@ namespace GridKit
 
         const auto&                                data = study.model_data;
         PhasorDynamics::SystemModel<ScalarT, IdxT> sys(data);
-        if (study.state)
-        {
-          sys.applyState(*study.state);
-        }
-        auto* bus    = sys.getBus(bus_id);
-        auto  output = [&]() -> std::pair<double, double>
+        auto*                                      bus    = sys.getBus(bus_id);
+        auto                                       output = [&]() -> std::pair<double, double>
         {
           return server ? std::pair{bus->Ir(), bus->Ii()} : std::pair{bus->Vr(), bus->Vi()};
         };
@@ -249,14 +245,7 @@ namespace GridKit
         {
           receive(0.0);
         }
-        if (!study.output_file.empty())
-        {
-          sys.addMonitorSink({.format    = study.output_format,
-                              .file_name = study.output_file.string(),
-                              .delim     = study.output_delim,
-                              .layout    = study.output_layout});
-        }
-        sys.allocate();
+        PhasorDynamics::allocateSystem(sys, study);
         AnalysisManager::Sundials::Ida<ScalarT, IdxT> ida(&sys);
         ida.setTolerance(study.rel_tol, study.abs_tol);
         ida.setFixedStep(study.dt_fixed);

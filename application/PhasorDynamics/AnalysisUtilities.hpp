@@ -15,7 +15,8 @@
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/PhasorDynamics/StateData.hpp>
-#include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
@@ -89,6 +90,8 @@ namespace GridKit
       AnalysisManager::Sundials::IdaConsistentICType consistent_ic_type;
       /// set of system events
       std::vector<SystemEvent>                       events;
+      /// Variables selected by class and case ID
+      Model::MonitorSelection                        monitors;
       /// path to output file
       fs::path                                       output_file;
       /// format of the output file
@@ -183,6 +186,7 @@ namespace GridKit
         }
       }
 
+      c.monitors = j.value("monitors", Model::MonitorSelection{});
       if (j.contains("output_file"))
       {
         j.at("output_file").get_to(c.output_file);
@@ -356,10 +360,7 @@ namespace GridKit
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
       }
 
-      // An omitted `monitors` selects no variables. With none selected, the
-      // output file is cleared so that the applications add no monitor sink.
-      const auto monitors = input.value("monitors", json::object());
-      if (!applyMonitors(monitors, data.model_data))
+      if (data.monitors.empty())
       {
         data.output_file.clear();
       }
@@ -387,6 +388,29 @@ namespace GridKit
     StudyData parseStudyData(const fs::path& file_path)
     {
       return parseStudyData(file_path, json::parse(openFile(file_path)));
+    }
+
+    /// Apply the study to the assembled model before allocation binds its monitors.
+    template <typename ScalarT, typename IdxT>
+    void allocateSystem(SystemModel<ScalarT, IdxT>& sys, const StudyData& study)
+    {
+      if (study.state)
+      {
+        sys.applyState(*study.state);
+      }
+      if (!study.output_file.empty())
+      {
+        sys.addMonitorSink({.sink     = {.format    = study.output_format,
+                                         .file_name = study.output_file.string(),
+                                         .delim     = study.output_delim,
+                                         .layout    = study.output_layout},
+                            .monitors = study.monitors});
+      }
+      sys.allocate();
+      if (!study.reference_file.empty() && !sys.monitoring())
+      {
+        throw std::invalid_argument("reference_file requires at least one matching monitor");
+      }
     }
 
     /**

@@ -41,7 +41,7 @@ namespace GridKit
       /**
        * @brief Construct REECB from model data
        *
-       * @param[in] data Model parameters and monitor selections.
+       * @param[in] data Model parameters.
        */
       template <typename scalar_type, typename index_type>
       Reecb<scalar_type, index_type>::Reecb(const ModelDataT& data)
@@ -1045,7 +1045,7 @@ namespace GridKit
        * Omitted optional parameters retain their documented defaults. Invalid
        * values throw std::invalid_argument.
        *
-       * @param[in] data Parameters and monitored-variable selections.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       void Reecb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
@@ -1099,7 +1099,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bind monitor selections to REECB internal states
+       * @brief Bind monitor getters to REECB internal states
        */
       template <typename scalar_type, typename index_type>
       void Reecb<scalar_type, index_type>::initializeMonitor()

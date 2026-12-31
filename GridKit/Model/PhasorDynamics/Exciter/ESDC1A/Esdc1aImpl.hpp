@@ -31,7 +31,7 @@ namespace GridKit
       /**
        * @brief Construct an ESDC1A exciter from model data
        *
-       * @param[in] data Parameters and monitored-variable selections.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       Esdc1a<scalar_type, index_type>::Esdc1a(const ModelDataT& data)
@@ -628,7 +628,7 @@ namespace GridKit
        * negative lag throws std::invalid_argument. Integer JSON values are
        * accepted for real parameters.
        *
-       * @param[in] data Parameters and monitored-variable selections.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       void Esdc1a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)

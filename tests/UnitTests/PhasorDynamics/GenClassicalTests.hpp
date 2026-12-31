@@ -253,12 +253,9 @@ namespace GridKit
         TestStatus success = true;
 
         using Parameter = typename GenClassicalDataT::Parameters;
-        using Variable  = typename GenClassicalDataT::MonitorableVariables;
 
         auto data                       = makeGenClassicalData();
         data.parameters[Parameter::mva] = RealT{50.0};
-        data.monitored_variables.insert(Variable::ir);
-        data.monitored_variables.insert(Variable::p);
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
@@ -275,11 +272,12 @@ namespace GridKit
         gen.evaluateResidual();
 
         RealT                                     time = 0.0;
+        std::stringstream                         os;
         Model::VariableMonitorController<ScalarT> monitor(time);
-        monitor.addMonitor(gen.getMonitor());
 
-        std::stringstream os;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, os);
+        monitor.addSink({.sink     = {.stream = os},
+                         .monitors = {{"GenClassical", {{"*", {"ir", "p"}}}}}});
+        monitor.addMonitor(gen.getMonitor());
         monitor.print();
 
         auto values = Tokenizer<RealT>(os.str(), ',')();

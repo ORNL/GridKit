@@ -30,7 +30,7 @@ namespace GridKit
       /**
        * @brief Construct a GASTPTI governor from model data
        *
-       * @param[in] data Parameters and monitored-variable selections.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       GastPti<scalar_type, index_type>::GastPti(const ModelDataT& data)
@@ -579,7 +579,7 @@ namespace GridKit
        * Omitted optional parameters retain their documented defaults. Invalid
        * values throw std::invalid_argument.
        *
-       * @param[in] data Parameters and monitored-variable selections.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       void GastPti<scalar_type, index_type>::initializeParameters(const ModelDataT& data)

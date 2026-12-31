@@ -244,10 +244,11 @@ namespace GridKit
         success *= scalarMatches(fixture.input(index(External::pref)), 0.4, "published pref");
 
         RealT                                     time = 0.0;
+        std::stringstream                         monitor_output;
         Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addSink({.sink     = {.stream = monitor_output},
+                         .monitors = {{"GastPti", {{"*", {"pmech", "xvalve", "xflow", "xtemp", "vload", "vtemp"}}}}}});
         monitor.addMonitor(fixture.gastpti.getMonitor());
-        std::stringstream monitor_output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, monitor_output);
         monitor.start();
         monitor.print();
         monitor.stop();
@@ -806,7 +807,6 @@ namespace GridKit
       using GastPtiT      = PhasorDynamics::Governor::GastPti<ScalarT, IdxT>;
       using Data          = PhasorDynamics::Governor::GastPtiData<RealT, IdxT>;
       using Params        = typename Data::Parameters;
-      using Mon           = typename Data::MonitorableVariables;
       using Internal      = PhasorDynamics::Governor::GastPtiInternalVariables;
       using External      = typename Data::SignalInputs;
       using SignalInputs  = typename Data::SignalInputs;
@@ -937,12 +937,6 @@ namespace GridKit
         data.device_class              = "GastPti";
         data.disambiguation_string     = "gastpti_test";
         data.parameters[Params::Trate] = 100.0;
-        data.monitored_variables.insert(Mon::pmech);
-        data.monitored_variables.insert(Mon::xvalve);
-        data.monitored_variables.insert(Mon::xflow);
-        data.monitored_variables.insert(Mon::xtemp);
-        data.monitored_variables.insert(Mon::vload);
-        data.monitored_variables.insert(Mon::vtemp);
         return data;
       }
 

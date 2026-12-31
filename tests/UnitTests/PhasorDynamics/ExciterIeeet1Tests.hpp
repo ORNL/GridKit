@@ -378,7 +378,6 @@ namespace GridKit
         PhasorDynamics::Exciter::Ieeet1Data<RealT, IdxT> data;
         data.device_class          = "exciter";
         data.disambiguation_string = "ieeet1_test";
-        data.monitored_variables.insert(PhasorDynamics::Exciter::Ieeet1MonitorableVariables::efd);
 
         data.parameters[Params::Tr]      = 0.0;
         data.parameters[Params::Ka]      = 50.0;

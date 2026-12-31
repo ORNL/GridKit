@@ -8,8 +8,9 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
-#include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -75,12 +76,12 @@ namespace GridKit
       LONG  ///< One record per sample and variable
     };
 
-    /**
-     * @brief Abstract class for managing output of monitored variables
-     *
-     * This class is used for both the high-level control monitor and the
-     * individual component and bus monitors.
-     */
+    /// Device class -> case ID (or "*") -> variable names.
+    using MonitorSelection = std::map<std::string,
+                                      std::map<std::string, std::vector<std::string>, std::less<>>,
+                                      std::less<>>;
+
+    /// Variables exposed by a component or bus.
     class VariableMonitorBase
     {
       template <typename>
@@ -98,45 +99,40 @@ namespace GridKit
       struct SinkSpec
       {
         /// Output format
-        Format      format;
-        /// Output file name (empty for stdout)
-        std::string file_name{};
+        Format                               format{Format::CSV};
+        /// Output file name (empty to use the borrowed stream)
+        std::string                          file_name{};
         /// Delimiter (used only with CSV format currently)
-        std::string delim{","};
+        std::string                          delim{","};
         /// Table layout
-        Layout      layout{Layout::WIDE};
+        Layout                               layout{Layout::WIDE};
+        /// Keep the stream alive until the monitor stops.
+        std::reference_wrapper<std::ostream> stream{std::cout};
       };
 
-      virtual ~VariableMonitorBase()
+      virtual ~VariableMonitorBase() = default;
+
+      using GetterT = std::function<double()>;
+
+    protected:
+      VariableMonitorBase(std::string_view device_class, std::string_view id)
+        : device_class_(device_class), id_(id)
       {
       }
 
-      /**
-       * @brief Is there nothing to monitor?
-       */
-      virtual bool empty() const = 0;
+      /// Names are in the producer's enum order.
+      virtual std::span<const std::string_view> names() const                   = 0;
+      virtual GetterT                           getter(std::size_t index) const = 0;
 
-      /// Returns the current value of a monitored variable
-      using GetterT = std::function<double()>;
+      std::string device_class_;
+      std::string id_;
+    };
 
-      /**
-       * @brief Monitored variable and the getter of its current value
-       */
-      struct Entry
-      {
-        /// Device class, such as `Genrou`
-        std::string_view device_class;
-        /// Device identifier within its class
-        std::string_view id;
-        /// Variable name
-        std::string_view variable;
-        /// Returns the current value
-        GetterT          value;
-      };
-
-    protected:
-      /// Append one entry per monitored variable
-      virtual void appendEntries(std::vector<Entry>&) const = 0;
+    /// One output destination and the variables requested from its producer.
+    struct MonitorSpec
+    {
+      VariableMonitorBase::SinkSpec sink;
+      MonitorSelection              monitors;
     };
 
     template <typename eval_type, template <typename, typename> typename model_data_type>

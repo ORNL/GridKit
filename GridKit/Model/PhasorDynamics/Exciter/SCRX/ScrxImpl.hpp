@@ -28,7 +28,7 @@ namespace GridKit
       /**
        * @brief Construct an SCRX exciter from model data
        *
-       * @param[in] data Parameters and monitored variables.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       Scrx<scalar_type, index_type>::Scrx(const ModelDataT& data)
@@ -423,7 +423,7 @@ namespace GridKit
        *
        * An omitted parameter keeps the default in the model README.
        *
-       * @param[in] data Parameters and monitored variables.
+       * @param[in] data Parameters.
        * @throws std::invalid_argument when a value is not numeric or finite, or
        *         a time constant is negative.
        */

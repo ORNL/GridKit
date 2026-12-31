@@ -29,7 +29,7 @@ namespace GridKit
       /**
        * @brief Construct a HYGOV governor from model data
        *
-       * @param[in] data Parameters and monitored-variable selections.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       Hygov<scalar_type, index_type>::Hygov(const ModelDataT& data)
@@ -597,7 +597,7 @@ namespace GridKit
        * values throw std::invalid_argument. All-zero `Gv` and `Pgv` source
        * points select the identity gate curve.
        *
-       * @param[in] data Parameters and monitored-variable selections.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       void Hygov<scalar_type, index_type>::initializeParameters(const ModelDataT& data)

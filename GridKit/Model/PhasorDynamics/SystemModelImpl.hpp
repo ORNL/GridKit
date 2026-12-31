@@ -3,6 +3,7 @@
 #include <format>
 #include <iostream>
 #include <set>
+#include <utility>
 
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusFactory.hpp>
@@ -25,7 +26,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel()
-      : monitor_(std::make_unique<MonitorT>())
+      : monitor_(std::make_unique<MonitorT>(time_))
     {
     }
 
@@ -66,7 +67,6 @@ namespace GridKit
 
       owns_components_ = true;
       id_              = data.id;
-      monitor_         = std::make_unique<MonitorT>(time_);
 
       // Store parsed system bases before constructing data-driven components.
       this->setSystemBase(data.freq_base, data.va_base);
@@ -726,7 +726,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::initializeMonitor()
     {
-      addMonitorsTo(*monitor_);
+      if (monitor_->hasSinks())
+      {
+        addMonitorsTo(*monitor_);
+      }
     }
 
     /**
@@ -737,20 +740,12 @@ namespace GridKit
     {
       for (const auto* bus : buses_)
       {
-        auto* mon = bus->getMonitor();
-        if (mon && !mon->empty())
-        {
-          monitor.addMonitor(mon);
-        }
+        monitor.addMonitor(bus->getMonitor(), std::to_string(bus->busID()));
       }
 
       for (const auto* component : components_)
       {
-        auto* mon = component->getMonitor();
-        if (mon && !mon->empty())
-        {
-          monitor.addMonitor(mon);
-        }
+        monitor.addMonitor(component->getMonitor());
       }
 
       for (const auto* subsystem : subsystems_)
@@ -762,11 +757,9 @@ namespace GridKit
     /**
      * @brief Add a destination for the monitored variables
      *
-     * Call once for each destination. Every sink receives all monitored
-     * variables.
+     * Call once per destination.
      *
-     * @param[in] spec Format, file name, delimiter and layout of the sink. An
-     * empty file name selects the standard output.
+     * @param[in] spec Destination and variables to select during allocation.
      *
      * @return 0 on success, 1 if the system is already allocated.
      *
@@ -775,8 +768,7 @@ namespace GridKit
      * @post On failure, no sink is added.
      */
     template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::addMonitorSink(
-        const Model::VariableMonitorBase::SinkSpec& spec)
+    int SystemModel<scalar_type, index_type>::addMonitorSink(Model::MonitorSpec spec)
     {
       if (allocated_)
       {
@@ -784,7 +776,7 @@ namespace GridKit
         return 1;
       }
 
-      monitor_->addSink(spec);
+      monitor_->addSink(std::move(spec));
       return 0;
     }
 

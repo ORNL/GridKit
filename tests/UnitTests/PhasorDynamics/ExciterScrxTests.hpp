@@ -372,10 +372,7 @@ namespace GridKit
         Data data;
         data.device_class          = "Scrx";
         data.disambiguation_string = "scrx_test";
-        for (auto variable : Utilities::enum_values<typename Data::MonitorableVariables>())
-        {
-          data.monitored_variables.insert(variable);
-        }
+
         data.parameters[Params::Ta]      = 0.25;
         data.parameters[Params::Tb]      = 0.5;
         data.parameters[Params::K]       = 8.0;
@@ -447,10 +444,11 @@ namespace GridKit
       static bool monitorsMatch(const ScrxT& scrx, const std::vector<RealT>& expected)
       {
         RealT                                     time = 0.0;
-        Model::VariableMonitorController<ScalarT> monitor(time);
         std::stringstream                         output;
+        Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addSink({.sink     = {.stream = output},
+                         .monitors = {{"Scrx", {{"*", {"efd", "efd_pre", "vll", "msrc"}}}}}});
         monitor.addMonitor(scrx.getMonitor());
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, output);
         monitor.start();
         monitor.print();
         monitor.stop();

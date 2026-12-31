@@ -102,7 +102,7 @@ namespace GridKit
       bool hasJacobian() override;
 
       void initializeMonitor();
-      int  addMonitorSink(const Model::VariableMonitorBase::SinkSpec& spec);
+      int  addMonitorSink(Model::MonitorSpec spec);
       void startMonitor() override;
       void stopMonitor() override;
       bool monitoring() const override;

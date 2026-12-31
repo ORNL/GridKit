@@ -30,7 +30,7 @@ namespace GridKit
       /**
        * @brief Construct REPCA from model data
        *
-       * @param[in] data Model parameters and monitor selections.
+       * @param[in] data Model parameters.
        */
       template <typename scalar_type, typename index_type>
       Repca<scalar_type, index_type>::Repca(const ModelDataT& data)
@@ -815,7 +815,7 @@ namespace GridKit
        * accept real and integer values and must be finite; selectors require
        * Boolean values. Invalid values throw std::invalid_argument.
        *
-       * @param[in] data Parameters and monitored-variable selections.
+       * @param[in] data Parameters.
        */
       template <typename scalar_type, typename index_type>
       void Repca<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
@@ -860,7 +860,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bind monitor selections to REPCA internal states
+       * @brief Bind monitor getters to REPCA internal states
        */
       template <typename scalar_type, typename index_type>
       void Repca<scalar_type, index_type>::initializeMonitor()

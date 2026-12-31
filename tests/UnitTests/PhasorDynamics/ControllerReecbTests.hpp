@@ -1708,7 +1708,6 @@ namespace GridKit
     private:
       using Params = PhasorDynamics::Controller::ReecbParameters;
       using Vars   = PhasorDynamics::Controller::ReecbInternalVariables;
-      using Mon    = PhasorDynamics::Controller::ReecbMonitorableVariables;
       using Data   = PhasorDynamics::Controller::ReecbData<RealT, IdxT>;
       using Ext    = typename Data::SignalInputs;
       using ReecbT = PhasorDynamics::Controller::Reecb<ScalarT, IdxT>;
@@ -1899,10 +1898,6 @@ namespace GridKit
         data.device_class            = "Reecb";
         data.disambiguation_string   = "reecb_test";
         data.parameters[Params::mva] = 100.0;
-        data.monitored_variables.insert(Mon::iqcmd);
-        data.monitored_variables.insert(Mon::ipcmd);
-        data.monitored_variables.insert(Mon::vmeas);
-        data.monitored_variables.insert(Mon::pmeas);
         return data;
       }
 
@@ -2592,10 +2587,11 @@ namespace GridKit
                           const char*                 context) const
       {
         RealT                                     time = 0.0;
+        std::stringstream                         output;
         Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addSink({.sink     = {.stream = output},
+                         .monitors = {{"Reecb", {{"*", {"iqcmd", "ipcmd", "vmeas", "pmeas"}}}}}});
         monitor.addMonitor(reecb.getMonitor());
-        std::stringstream output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, output);
         monitor.start();
         monitor.print();
         monitor.stop();

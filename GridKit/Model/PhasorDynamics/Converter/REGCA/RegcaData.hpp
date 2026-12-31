@@ -83,7 +83,7 @@ namespace GridKit
       /**
        * @brief Model data for the REGCA converter: parameter values, the
        *        terminal bus, optional command and output signals, and
-       *        monitored-variable selections.
+       *        monitorable variables.
        *
        * @tparam real_type Real parameter value type.
        * @tparam index_type Integer index type.

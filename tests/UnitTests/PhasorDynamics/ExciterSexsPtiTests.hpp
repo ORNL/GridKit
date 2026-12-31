@@ -503,7 +503,6 @@ namespace GridKit
         PhasorDynamics::Exciter::SexsPtiData<RealT, IdxT> data;
         data.device_class          = "exciter";
         data.disambiguation_string = "sexspti_test";
-        data.monitored_variables.insert(PhasorDynamics::Exciter::SexsPtiMonitorableVariables::efd);
 
         data.parameters[Params::Ta]     = 0.1;
         data.parameters[Params::Tb]     = 0.5;

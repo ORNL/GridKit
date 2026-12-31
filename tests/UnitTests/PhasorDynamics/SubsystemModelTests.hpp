@@ -9,6 +9,7 @@
 #include <exception>
 #include <fstream>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -84,6 +85,39 @@ namespace GridKit
 
         compareSystems(flat, top, success);
 
+        return success.report(__func__);
+      }
+
+      /// Resolve independent selections against the same live subsystem tree.
+      TestOutcome monitorSelection()
+      {
+        const auto         data  = readData(readJson("SubsystemHierarchical.json"));
+        const auto         state = PhasorDynamics::parseState("Subsystem.state.json");
+        std::ostringstream first, second, unused;
+        SystemT            system(data);
+        system.applyState(state);
+        system.addMonitorSink({.sink     = {.stream = first},
+                               .monitors = {{"Bus", {{"4", {"Vm"}}}},
+                                            {"Branch", {{"*", {"p1"}}, {"2", {"q1"}}, {"3", {}}}}}});
+        system.addMonitorSink({.sink     = {.stream = second},
+                               .monitors = {{"Branch", {{"2", {"q1", "p1", "q1"}}}}}});
+        system.addMonitorSink({.sink     = {.stream = unused},
+                               .monitors = {{"Bus", {{"99", {"Vm"}}}}}});
+        system.allocate();
+        system.stopMonitor();
+
+        TestStatus success  = true;
+        success            *= first.str() == "t,Branch_1_p1,Bus_4_Vm,Branch_2_q1\n";
+        success            *= second.str() == "t,Branch_2_p1,Branch_2_q1\n";
+        success            *= unused.str().empty();
+
+        SystemT invalid(data);
+        invalid.applyState(state);
+        invalid.addMonitorSink({.sink     = {.stream = unused},
+                                .monitors = {{"Bus", {{"4", {"vm"}}}}}});
+        success *= throws<std::invalid_argument>([&]()
+                                                 { invalid.allocate(); });
+        success *= unused.str().empty();
         return success.report(__func__);
       }
 

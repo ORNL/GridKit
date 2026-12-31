@@ -15,6 +15,7 @@ int main()
   result += test.flatVsHierarchical();
   result += test.hierarchicalInput();
   result += test.applyState();
+  result += test.monitorSelection();
   result += test.hierarchicalLookup();
   result += test.emptyIdLookup();
   result += test.duplicateIds();
