@@ -55,6 +55,13 @@ namespace GridKit
         return 0;
       }
 
+      template <typename scalar_type, typename index_type>
+      void Scrx<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "Scrx");
+        ports_.setInitialValues(values);
+      }
+
       /**
        * @brief Allocate the model vectors and link the field-voltage output
        *
@@ -169,8 +176,17 @@ namespace GridKit
         uel_on_ = static_cast<RealT>(ports_.in.template get<ScrxSignalInputs::vuel>().connected());
         oel_on_ = static_cast<RealT>(ports_.in.template get<ScrxSignalInputs::voel>().connected());
         readInputs();
+        for (auto input : Utilities::enum_values<ScrxSignalInputs>())
+        {
+          const auto& port = ports_.in[input];
+          if (port.connected())
+          {
+            ws_.getData()[static_cast<size_t>(input)] = port.readInitialValue();
+          }
+        }
 
         auto*         y    = y_.getData();
+        const ScalarT efd  = ports_.out[ScrxSignalOutputs::efd].readInitialValue(y[EFD]);
         const auto*   wb   = wb_.getData();
         const auto*   ws   = ws_.getData();
         const ScalarT vt   = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
@@ -187,7 +203,7 @@ namespace GridKit
           return 1;
         }
 
-        const RealT efdp = static_cast<RealT>(y[EFD] / msrc);
+        const RealT efdp = static_cast<RealT>(efd / msrc);
         if (!(efdp >= Efdmin_ && efdp <= Efdmax_))
         {
           Log::error() << "Scrx: initial Efd' is outside limits\n";
@@ -207,13 +223,14 @@ namespace GridKit
           return 1;
         }
 
+        y[EFD]  = efd;
         y[XLL]  = ev;
         y[EFDP] = efdp;
         y[EV]   = ev;
         y[VLL]  = vll;
         y[MSRC] = msrc;
 
-        vref_ = static_cast<RealT>(vref);
+        vref_ = ports_.in[ScrxSignalInputs::vref].initialValue().value_or(static_cast<RealT>(vref));
         if (auto port = ports_.in.template get<ScrxSignalInputs::vref>())
         {
           port.writeValue(vref_);

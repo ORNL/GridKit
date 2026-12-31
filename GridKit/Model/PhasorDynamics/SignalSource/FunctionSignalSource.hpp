@@ -47,13 +47,14 @@ namespace GridKit
       FunctionSignalSource(const ModelDataT& data);
       ~FunctionSignalSource();
 
-      int setGridKitComponentID(IdxT) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT) override final;
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      int  setGridKitComponentID(IdxT) override final;
+      void setInitialValues(const DeviceState<RealT>& state) override final;
+      int  allocate() override final;
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setAbsoluteTolerance(RealT) override final;
+      int  evaluateResidual() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
 

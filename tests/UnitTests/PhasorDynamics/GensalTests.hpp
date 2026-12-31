@@ -28,9 +28,8 @@ namespace GridKit
 
       static GensalDataT makeGensalData()
       {
-        using Parameter    = typename GensalDataT::Parameters;
-        using InitialValue = typename GensalDataT::InitialValues;
-        using Buses        = typename GensalDataT::Buses;
+        using Parameter = typename GensalDataT::Parameters;
+        using Buses     = typename GensalDataT::Buses;
 
         GensalDataT data;
         data.device_class                 = "Gensal";
@@ -51,8 +50,6 @@ namespace GridKit
         data.parameters[Parameter::S12]   = RealT{0.0};
 
         // Terminal current of 1 + j0.05013 p.u. at a 1 + j0 bus
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{-0.05013};
 
         return data;
       }
@@ -92,6 +89,7 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.0);
         auto                                  data = makeGensalData();
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -123,8 +121,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        using Parameter    = typename GensalDataT::Parameters;
-        using InitialValue = typename GensalDataT::InitialValues;
+        using Parameter = typename GensalDataT::Parameters;
 
         auto data                       = makeGensalData();
         data.parameters[Parameter::Ra]  = RealT{0.05};
@@ -132,11 +129,10 @@ namespace GridKit
         data.parameters[Parameter::S12] = RealT{0.0};
 
         // Terminal current of 0.8 + j0.2 p.u. at the bus with voltage 1 + j0.1
-        data.initial_values[InitialValue::ir] = RealT{0.82} / RealT{1.01};
-        data.initial_values[InitialValue::ii] = RealT{-0.12} / RealT{1.01};
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.1);
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 0.82 / 1.01}, {"ii", -0.12 / 1.01}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -171,6 +167,7 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.0);
         auto                                  data = makeGensalData();
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -211,6 +208,7 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.0);
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -273,6 +271,7 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         const std::vector<ScalarT> res_answer = {
@@ -371,6 +370,7 @@ namespace GridKit
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>    bus(Vr1, Vi1);
         auto                                                       data = makeGensalData();
         PhasorDynamics::Gensal<DependencyTracking::Variable, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -407,6 +407,7 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
         auto                                  data = makeGensalData();
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();

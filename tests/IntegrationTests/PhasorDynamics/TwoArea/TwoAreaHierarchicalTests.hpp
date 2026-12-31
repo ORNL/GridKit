@@ -50,13 +50,14 @@ namespace GridKit
 
         TestStatus success = true;
 
-        auto flat_data         = parseSystemModelData(std::string("TwoArea.case.json"));
-        auto hierarchical_data = parseSystemModelData(std::string("TwoAreaHierarchical.case.json"));
-        applyState("TwoArea.state.json", flat_data);
-        applyState("TwoArea.state.json", hierarchical_data);
+        auto       flat_data         = parseSystemModelData(std::string("TwoArea.case.json"));
+        auto       hierarchical_data = parseSystemModelData(std::string("TwoAreaHierarchical.case.json"));
+        const auto state             = parseState("TwoArea.state.json");
 
         SystemT flat(flat_data);
         SystemT hierarchical(hierarchical_data);
+        flat.applyState(state);
+        hierarchical.applyState(state);
 
         success *= hierarchical.numSubsystems() == 2;
         if (hierarchical.numSubsystems() == 2)

@@ -49,7 +49,6 @@ namespace GridKit
 
           success *= abus.bus_id == bbus.bus_id;
           success *= abus.bus_type == bbus.bus_type;
-          success *= abus.initial_values == bbus.initial_values;
         }
 
         success *= a.signal.size() == b.signal.size();
@@ -205,14 +204,16 @@ namespace GridKit
         return success;
       }
 
-      std::unique_ptr<ErrorSet> runSimulation(SystemModelDataT&  system_data,
-                                              IdxT               fault_bus,
-                                              RealT              R,
-                                              RealT              X,
-                                              const std::string& ref_file)
+      std::unique_ptr<ErrorSet> runSimulation(SystemModelDataT&             system_data,
+                                              const StateData<RealT, IdxT>& state,
+                                              IdxT                          fault_bus,
+                                              RealT                         R,
+                                              RealT                         X,
+                                              const std::string&            ref_file)
       {
         // Create system model
         SystemModel<RealT, IdxT> sys(system_data);
+        sys.applyState(state);
         sys.addMonitorSink({.format = VariableMonitorFormat::CSV, .file_name = "mon.csv"});
         sys.allocate();
 
@@ -261,15 +262,10 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
 
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
-
-        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0;
-        set_data.bus[1].initial_values[BusInitialValues::Vi] = 0.0;
 
         set_data.branch.resize(1);
         set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
@@ -280,6 +276,7 @@ namespace GridKit
         set_data.branch[0].parameters[BranchParameters::B] = 0.0;
 
         set_data.genrou.resize(1);
+        set_data.genrou[0].disambiguation_string               = "DV1";
         set_data.genrou[0].buses[GenrouBuses::bus]             = 0;
         set_data.genrou[0].parameters[GenrouParameters::H]     = 3.;
         set_data.genrou[0].parameters[GenrouParameters::D]     = 0.;
@@ -299,17 +296,15 @@ namespace GridKit
         set_data.genrou[0].parameters[GenrouParameters::S12]   = 0.;
         set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
 
-        // Terminal current of 1 + j0.05013 p.u. at bus 0
-        set_data.genrou[0].initial_values[GenrouInitialValues::ir] = 1.0;
-        set_data.genrou[0].initial_values[GenrouInitialValues::ii] = 0.05012562893380035;
-
         std::string      in_file   = "TwoBusBasic/TwoBusBasic.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
-        applyState("TwoBusBasic/TwoBusBasic.state.json", file_data);
+        const auto       state     = parseState("TwoBusBasic/TwoBusBasic.state.json");
 
-        auto success = compare(set_data, file_data);
+        auto success  = compare(set_data, file_data);
+        success      *= state.buses.at(0).Vr == 0.99498743710662 && state.buses.at(0).Vi == 0.1;
+        success      *= state.buses.at(1).Vr == 1.0 && state.buses.at(1).Vi == 0.0;
 
-        auto error_set = runSimulation(set_data, 0, 0.0, 1e-3, "TwoBusBasic/reference/TwoBusBasic.ref.csv");
+        auto error_set = runSimulation(set_data, state, 0, 0.0, 1e-3, "TwoBusBasic/reference/TwoBusBasic.ref.csv");
 
         RealT error_V_allowed = 2.01e-4;
         RealT error_w_allowed = 1e-4;
@@ -336,14 +331,9 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
-
-        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0;
-        set_data.bus[1].initial_values[BusInitialValues::Vi] = 0.0;
 
         set_data.signal.resize(3);
         set_data.signal[0].name      = "Machine Speed Deviation";
@@ -419,9 +409,11 @@ namespace GridKit
 
         std::string      in_file   = "TwoBusIeeet1/TwoBusIeeet1.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
-        applyState("TwoBusIeeet1/TwoBusIeeet1.state.json", file_data);
+        const auto       state     = parseState("TwoBusIeeet1/TwoBusIeeet1.state.json");
 
-        auto success = compare(set_data, file_data);
+        auto success  = compare(set_data, file_data);
+        success      *= state.buses.at(0).Vr == 0.99498743710662 && state.buses.at(0).Vi == 0.1;
+        success      *= state.buses.at(1).Vr == 1.0 && state.buses.at(1).Vi == 0.0;
 
         return success.report(__func__);
       }
@@ -440,14 +432,9 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
-
-        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0;
-        set_data.bus[1].initial_values[BusInitialValues::Vi] = 0.0;
 
         set_data.signal.resize(2);
         set_data.signal[0].name      = "Machine Speed Deviation";
@@ -500,9 +487,11 @@ namespace GridKit
 
         std::string      in_file   = "TwoBusTgov1/TwoBusTgov1.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
-        applyState("TwoBusTgov1/TwoBusTgov1.state.json", file_data);
+        const auto       state     = parseState("TwoBusTgov1/TwoBusTgov1.state.json");
 
-        auto success = compare(set_data, file_data);
+        auto success  = compare(set_data, file_data);
+        success      *= state.buses.at(0).Vr == 0.99498743710662 && state.buses.at(0).Vi == 0.1;
+        success      *= state.buses.at(1).Vr == 1.0 && state.buses.at(1).Vi == 0.0;
         return success.report(__func__);
       }
 
@@ -519,20 +508,14 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::SLACK;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 1.06;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.0;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::DEFAULT;
 
-        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599554903304942;
-        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009713831285438504;
         set_data.bus[1].monitored_variables.insert(BusVar::Vm);
         set_data.bus[2].bus_id   = 2;
         set_data.bus[2].bus_type = BusType::DEFAULT;
 
-        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610819780772559;
-        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
         set_data.branch.resize(3);
@@ -600,9 +583,12 @@ namespace GridKit
 
         std::string      in_file   = "ThreeBusBasic/ThreeBusBasic.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
-        applyState("ThreeBusBasic/ThreeBusBasic.state.json", file_data);
+        const auto       state     = parseState("ThreeBusBasic/ThreeBusBasic.state.json");
 
-        auto success = compare(set_data, file_data);
+        auto success  = compare(set_data, file_data);
+        success      *= state.buses.at(0).Vr == 1.06 && state.buses.at(0).Vi == 0.0;
+        success      *= state.buses.at(1).Vr == 1.0599554903304942 && state.buses.at(1).Vi == -0.009713831285438504;
+        success      *= state.buses.at(2).Vr == 0.9610819780772559 && state.buses.at(2).Vi == -0.13123045155416033;
         return success.report(__func__);
       }
 
@@ -619,20 +605,13 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::SLACK;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 1.06;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.0;
-
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::DEFAULT;
 
-        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599554903304942;
-        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009713831285438504;
         set_data.bus[1].monitored_variables.insert(BusVar::Vm);
         set_data.bus[2].bus_id   = 2;
         set_data.bus[2].bus_type = BusType::DEFAULT;
 
-        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610819780772559;
-        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
         set_data.branch.resize(3);
@@ -676,9 +655,12 @@ namespace GridKit
 
         std::string      in_file   = "ThreeBusClassical/ThreeBusClassical.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
-        applyState("ThreeBusClassical/ThreeBusClassical.state.json", file_data);
+        const auto       state     = parseState("ThreeBusClassical/ThreeBusClassical.state.json");
 
-        auto success = compare(set_data, file_data);
+        auto success  = compare(set_data, file_data);
+        success      *= state.buses.at(0).Vr == 1.06 && state.buses.at(0).Vi == 0.0;
+        success      *= state.buses.at(1).Vr == 1.0599554903304942 && state.buses.at(1).Vi == -0.009713831285438504;
+        success      *= state.buses.at(2).Vr == 0.9610819780772559 && state.buses.at(2).Vi == -0.13123045155416033;
         return success.report(__func__);
       }
 
@@ -738,9 +720,6 @@ namespace GridKit
         bus.bus_id   = RENEWABLE_BUS_ID;
         bus.bus_type = BusDataT::BusType::SLACK;
 
-        bus.initial_values[BusInitialValues::Vr] = ONE<RealT>;
-        bus.initial_values[BusInitialValues::Vi] = ZERO<RealT>;
-
         data.signal = {{"Active Current Command", signalId(LoopSignal::IPCMD)},
                        {"Reactive Current Command", signalId(LoopSignal::IQCMD)},
                        {"Branch Current Real", signalId(LoopSignal::IR)},
@@ -774,8 +753,6 @@ namespace GridKit
         converter.parameters[RegcaParameters::Vhvmax]         = static_cast<RealT>(1.2);
 
         // The bus is at 1 + j0, where the terminal current is P - jQ.
-        converter.initial_values[RegcaInitialValues::ir] = INITIAL_ACTIVE_POWER;
-        converter.initial_values[RegcaInitialValues::ii] = -INITIAL_REACTIVE_POWER;
 
         auto& controller                                     = data.reecb.emplace_back();
         controller.buses[ReecbBuses::bus]                    = RENEWABLE_BUS_ID;
@@ -813,7 +790,10 @@ namespace GridKit
         reference.signal_outputs[ConstantSignalSourceSignalOutputs::sr] =
             signalId(LoopSignal::PLANT_PREF);
 
+        converter.disambiguation_string = "converter";
         SystemModel<RealT, IdxT> system(data);
+        system.applyState({.buses   = {{RENEWABLE_BUS_ID, {ONE<RealT>, ZERO<RealT>}}},
+                           .devices = {{"converter", {{"ir", INITIAL_ACTIVE_POWER}, {"ii", -INITIAL_REACTIVE_POWER}}}}});
         success *= system.allocate() == 0;
 
         auto* pref_signal    = system.getSignalConnector(signalId(LoopSignal::PLANT_PREF));

@@ -34,14 +34,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void LoadZIP<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Parameter    = typename ModelDataT::Parameters;
-      using InitialValue = typename ModelDataT::InitialValues;
+      using Parameter = typename ModelDataT::Parameters;
 
-      const Model::ParameterReader    parameters(data, "LoadZIP");
-      const Model::InitialValueReader initial_values(data, "LoadZIP");
+      const Model::ParameterReader parameters(data, "LoadZIP");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
       alphaI_ = parameters.readReal(Parameter::alphaI).value_or(alphaI_);
       alphaP_ = parameters.readReal(Parameter::alphaP).value_or(alphaP_);
 
@@ -56,6 +52,19 @@ namespace GridKit
     {
       gridkit_component_id_ = component_id;
       return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void LoadZIP<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      using InitialValue = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader<ModelDataT> values(state, "LoadZIP");
+      if (!values.readBool(InitialValue::in_service).value_or(true))
+      {
+        throw std::invalid_argument("Out-of-service initialization is unsupported for this model");
+      }
+      ir_ = values.readReal(InitialValue::ir).value_or(ZERO<RealT>);
+      ii_ = values.readReal(InitialValue::ii).value_or(ZERO<RealT>);
     }
 
     /*!

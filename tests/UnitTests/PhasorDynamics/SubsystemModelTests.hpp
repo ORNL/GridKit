@@ -87,6 +87,52 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// Independent operating points on the same case, including nested devices.
+      TestOutcome applyState()
+      {
+        const auto data  = readData(readJson("SubsystemHierarchical.json"));
+        const auto state = PhasorDynamics::parseState("Subsystem.state.json");
+        SystemT    first(data);
+        SystemT    second(data);
+        auto       changed                    = state;
+        changed.buses.at(4).Vr                = 1.1;
+        changed.devices.at("1")["in_service"] = false;
+        first.applyState(changed);
+        second.applyState(changed);
+        auto replacement = state;
+        replacement.devices.erase("1");
+        second.applyState(replacement);
+
+        TestStatus success = true;
+        for (auto* system : {&first, &second})
+        {
+          success *= system->allocate() == 0;
+          success *= system->initialize() == 0;
+          success *= system->evaluateResidual() == 0;
+        }
+        success *= isEqual(first.getBus(4)->Vr(), RealT{1.1});
+        success *= isEqual(second.getBus(4)->Vr(), state.buses.at(4).Vr);
+        success *= isEqual(first.getBus(2)->Ir(), ZERO<RealT>);
+        success *= !isEqual(second.getBus(2)->Ir(), ZERO<RealT>);
+        success *= throws<std::logic_error>([&]()
+                                            { first.applyState(state); });
+
+        SystemT invalid(data);
+        auto    missing = state;
+        missing.buses.erase(4);
+        success                               *= throws<std::invalid_argument>([&]()
+                                                 { invalid.applyState(missing); });
+        auto inconsistent                      = state;
+        inconsistent.devices.at("6")["pmech"]  = 0.5;
+        success                               *= throws<std::invalid_argument>([&]()
+                                                 { invalid.applyState(inconsistent); });
+        auto unknown                           = state;
+        unknown.devices.at("5")["typo"]        = 0.5;
+        success                               *= throws<std::invalid_argument>([&]()
+                                                 { invalid.applyState(unknown); });
+        return success.report(__func__);
+      }
+
       /**
        * @brief Build the hierarchical system of flatVsHierarchical() from
        * hierarchical input data.
@@ -556,11 +602,14 @@ namespace GridKit
         PhasorDynamics::SystemModel<DependencyTracking::Variable, IdxT> top_dt(
             readData(readJson("SubsystemHierarchical.json")));
 
+        const auto state = PhasorDynamics::parseState("Subsystem.state.json");
         for (auto* system : {&flat, &top})
         {
+          system->applyState(state);
           success *= system->allocate() == 0;
           success *= system->initialize() == 0;
         }
+        top_dt.applyState(state);
         success *= top_dt.allocate() == 0;
         success *= top_dt.initialize() == 0;
 
@@ -665,12 +714,9 @@ namespace GridKit
         return json::parse(file);
       }
 
-      /// System data of an input, at the initial bus voltages of the test state
       static DataT readData(const json& input)
       {
-        DataT data = input.template get<DataT>();
-        PhasorDynamics::applyState(readJson("Subsystem.state.json"), data);
-        return data;
+        return input.template get<DataT>();
       }
 
       /// Whether constructing a system from the input throws
@@ -789,8 +835,10 @@ namespace GridKit
        */
       static void compareSystems(SystemT& flat, SystemT& top, TestStatus& success)
       {
+        const auto state = PhasorDynamics::parseState("Subsystem.state.json");
         for (auto* system : {&flat, &top})
         {
+          system->applyState(state);
           success *= system->allocate() == 0;
           success *= system->initialize() == 0;
         }

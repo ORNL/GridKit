@@ -61,6 +61,13 @@ namespace GridKit
         return 0;
       }
 
+      template <typename scalar_type, typename index_type>
+      void GastPti<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "GastPti");
+        ports_.setInitialValues(values);
+      }
+
       /**
        * @brief Allocate the model vectors and wire the mechanical-power output
        *
@@ -268,18 +275,14 @@ namespace GridKit
         }
 
         auto*         y             = y_.getData();
-        const ScalarT pmech_system0 = y[PMECH];
+        const ScalarT pmech_system0 = ports_.out[GastPtiSignalOutputs::pmech].readInitialValue(y[PMECH]);
         if (!std::isfinite(static_cast<RealT>(pmech_system0)))
         {
           Log::error() << "GastPti: initial pmech seed must be finite\n";
           return 1;
         }
 
-        RealT omega0 = ZERO<RealT>;
-        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          omega0 = static_cast<RealT>(omega_port.readSignal());
-        }
+        const RealT omega0 = static_cast<RealT>(ports_.in[GastPtiSignalInputs::speed].readInitialValue());
 
         if (!std::isfinite(omega0))
         {
@@ -346,6 +349,7 @@ namespace GridKit
           s_valve_ = ONE<RealT>;
         }
 
+        y[PMECH]  = pmech_system0;
         y[XVALVE] = static_cast<ScalarT>(xflow0);
         y[XFLOW]  = static_cast<ScalarT>(xflow0);
         y[XTEMP]  = static_cast<ScalarT>(xflow0);
@@ -353,7 +357,7 @@ namespace GridKit
         y[VTEMP]  = static_cast<ScalarT>(vtemp0);
         y[VLV]    = static_cast<ScalarT>(vlv0);
 
-        pref_set_ = static_cast<RealT>(pref0);
+        pref_set_ = ports_.in[GastPtiSignalInputs::pref].initialValue().value_or(static_cast<RealT>(pref0));
         if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
         {
           pref_port.writeValue(pref_set_);

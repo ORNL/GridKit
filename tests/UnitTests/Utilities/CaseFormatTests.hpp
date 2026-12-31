@@ -17,6 +17,7 @@
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPtiData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/StateJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
@@ -212,31 +213,11 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// A state must supply initial voltages for every bus and may supply device
-      /// initial values, including in subsystems.
+      /// Operating points can be read independently of any case.
       TestOutcome stateParse()
       {
         using namespace GridKit::PhasorDynamics;
-        using DataT        = SystemModelData<RealT, IdxT>;
-        using BusValues    = decltype(BusData<RealT, IdxT>::initial_values);
-        using BranchValues = decltype(BranchData<RealT, IdxT>::initial_values);
-
-        const json case_input = json::parse(R"({
-          "header": {"case_name": "State", "case_description": "", "case_comments": ""},
-          "params": {"freq_base": 60.0, "va_base": 100000000.0},
-          "buses": [
-            {"number": 1, "class": "Bus", "name": "Bus 1", "params": {}},
-            {"number": 2, "class": "Bus", "name": "Bus 2", "params": {}}
-          ],
-          "devices": [],
-          "subsystems": [{
-            "id": "area",
-            "level": 1,
-            "buses": [{"number": 3, "class": "Bus", "name": "Bus 3", "params": {}}],
-            "devices": [{"class": "Branch", "id": "line", "params": {}, "ports": {"bus1": 1, "bus2": 3}}]
-          }]
-        })");
-
+        using StateT     = StateData<RealT, IdxT>;
         const json state = json::parse(R"({
           "buses": {
             "1": {"Vr": 0.5, "Vi": 0.25},
@@ -246,28 +227,24 @@ namespace GridKit
           "devices": {"line": {"tap": 1, "phase": 0.25, "in_service": false}}
         })");
 
-        const BranchValues line{{BranchInitialValues::tap, RealT{1.0}},
-                                {BranchInitialValues::phase, RealT{0.25}},
-                                {BranchInitialValues::in_service, false}};
+        const auto data     = state.template get<StateT>();
+        TestStatus success  = true;
+        success            *= data.buses.size() == 3;
+        success            *= data.buses.at(1).Vr == RealT{0.5};
+        success            *= data.buses.at(3).Vi == RealT{-0.125};
+        success            *= std::get<RealT>(data.devices.at("line").at("tap")) == ONE<RealT>;
+        success            *= std::get<RealT>(data.devices.at("line").at("phase")) == RealT{0.25};
+        success            *= !std::get<bool>(data.devices.at("line").at("in_service"));
 
-        TestStatus success = true;
+        auto incomplete = state;
+        incomplete.at("buses").at("3").erase("Vi");
+        success *= throws<json::out_of_range>([&]()
+                                              { (void) incomplete.template get<StateT>(); });
 
-        auto data = case_input.template get<DataT>();
-        applyState(state, data);
-
-        success *= data.bus[0].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.5}}, {BusInitialValues::Vi, RealT{0.25}}};
-        success *= data.bus[1].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.625}}, {BusInitialValues::Vi, RealT{-0.375}}};
-        success *= data.subsystems[0].bus[0].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.75}}, {BusInitialValues::Vi, RealT{-0.125}}};
-        success *= data.subsystems[0].branch[0].initial_values == line;
-
-        for (const auto* number : {"2", "3"})
-        {
-          auto incomplete = state;
-          incomplete.at("buses").erase(number);
-          success *= throws<json::out_of_range>([&]()
-                                                { applyState(incomplete, data); });
-        }
-
+        auto invalid                 = state;
+        invalid["buses"]["1"]["Vr"]  = false;
+        success                     *= throws<std::invalid_argument>([&]()
+                                                 { (void) invalid.template get<StateT>(); });
         return success.report(__func__);
       }
 

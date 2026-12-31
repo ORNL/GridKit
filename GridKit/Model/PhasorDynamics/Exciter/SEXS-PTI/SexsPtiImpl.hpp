@@ -46,6 +46,13 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
+      void SexsPti<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "SexsPti");
+        ports_.setInitialValues(values);
+      }
+
+      template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::allocate()
       {
         if (!allocated_)
@@ -137,28 +144,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::initialize()
       {
-        ScalarT efd0{0.0};
-        auto*   y  = y_.getData();
-        auto*   yp = yp_.getData();
+        auto* y  = y_.getData();
+        auto* yp = yp_.getData();
 
-        if (ports_.out.template get<SexsPtiSignalOutputs::efd>())
-        {
-          efd0 = y[1];
-        }
-
-        // Setpoint members provide the defaults for unattached signals.
-        auto read_signal = [&]<SexsPtiSignalInputs input>(const ScalarT& default_value) -> ScalarT
-        {
-          if (auto port = ports_.in.template get<input>())
-          {
-            return port.readSignal();
-          }
-          return default_value;
-        };
-
-        const ScalarT vs   = read_signal.template operator()<SexsPtiSignalInputs::vs>(vs_set_);
-        const ScalarT vuel = read_signal.template operator()<SexsPtiSignalInputs::vuel>(vuel_set_);
-        const ScalarT voel = read_signal.template operator()<SexsPtiSignalInputs::voel>(voel_set_);
+        const auto&   efd  = ports_.out[SexsPtiSignalOutputs::efd];
+        const ScalarT efd0 = efd.readInitialValue(efd ? y[1] : ScalarT{0.0});
+        const ScalarT vs   = ports_.in[SexsPtiSignalInputs::vs].readInitialValue(vs_set_);
+        const ScalarT vuel = ports_.in[SexsPtiSignalInputs::vuel].readInitialValue(vuel_set_);
+        const ScalarT voel = ports_.in[SexsPtiSignalInputs::voel].readInitialValue(voel_set_);
 
         uel_on_ = ZERO<RealT>;
         if (ports_.in.template get<SexsPtiSignalInputs::vuel>())
@@ -188,7 +181,7 @@ namespace GridKit
           yp[static_cast<size_t>(i)] = 0.0;
         }
 
-        vref_set_ = static_cast<RealT>(vref);
+        vref_set_ = ports_.in[SexsPtiSignalInputs::vref].initialValue().value_or(static_cast<RealT>(vref));
         vs_set_   = static_cast<RealT>(vs);
         vuel_set_ = static_cast<RealT>(vuel);
         voel_set_ = static_cast<RealT>(voel);

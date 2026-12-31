@@ -1,7 +1,7 @@
 /**
  * @file DataReader.hpp
  * @author Luke Lowery (lukel@tamu.edu)
- * @brief Typed parameter and initial value loading from model data containers.
+ * @brief Typed readers for case parameters and device operating points.
  */
 
 #pragma once
@@ -33,16 +33,9 @@ namespace GridKit
         }
         && Utilities::SizedEnum<typename T::Parameters>;
 
-    /// Model data container with a map from each initial value to its value
-    template <typename T>
-    concept InitialValueData =
-        requires(const T& data) {
-          typename T::RealT;
-          typename T::IdxT;
-          typename T::InitialValues;
-          data.initial_values;
-        }
-        && Utilities::SizedEnum<typename T::InitialValues>;
+    /// Named values supplied for a single device at its operating point.
+    template <typename real_type>
+    using DeviceState = std::map<std::string, std::variant<real_type, bool>, std::less<>>;
 
     /**
      * @brief Reads typed values out of one map of a model data container.
@@ -194,24 +187,65 @@ namespace GridKit
       }
     };
 
-    /**
-     * @brief Reads typed initial values out of a model data container.
-     *
-     * @tparam ModelDataT A model data container satisfying InitialValueData.
-     */
-    template <InitialValueData ModelDataT>
+    /// Resolve a device's state against its declared initial values.
+    template <typename model_data_type>
     class InitialValueReader
-      : public DataReader<typename ModelDataT::InitialValues, typename ModelDataT::RealT, typename ModelDataT::IdxT>
     {
+      using RealT = typename model_data_type::RealT;
+      using KeyT  = typename model_data_type::InitialValues;
+
     public:
-      /**
-       * @param[in] data Model data container to read from.
-       * @param[in] model Model name used in rejection messages.
-       */
-      InitialValueReader(const ModelDataT& data, const char* model)
-        : InitialValueReader::DataReader(data.initial_values, model, "initial value")
+      InitialValueReader(const DeviceState<RealT>& values, const char* model)
+        : values_(values), model_(model)
       {
+        for (const auto& [name, value] : values)
+        {
+          if (!Utilities::enum_cast<KeyT>(name))
+          {
+            throw std::invalid_argument(std::format("{}: unknown initial value '{}'", model, name));
+          }
+          if (const auto* real = std::get_if<RealT>(&value); real && !std::isfinite(*real))
+          {
+            throw std::invalid_argument(std::format("{}: initial value '{}' must be finite", model, name));
+          }
+        }
       }
+
+      std::optional<RealT> readReal(KeyT key) const
+      {
+        return read<RealT>(Utilities::enum_name(key), "numeric");
+      }
+
+      /// Signal ports and initial values share the same names.
+      template <Utilities::SizedEnum SignalT>
+      std::optional<RealT> readSignal(SignalT key) const
+      {
+        return read<RealT>(Utilities::enum_name(key), "numeric");
+      }
+
+      std::optional<bool> readBool(KeyT key) const
+      {
+        return read<bool>(Utilities::enum_name(key), "boolean");
+      }
+
+    private:
+      template <typename T>
+      std::optional<T> read(std::string_view name, const char* type) const
+      {
+        const auto it = values_.find(name);
+        if (it == values_.end())
+        {
+          return std::nullopt;
+        }
+        if (const auto* value = std::get_if<T>(&it->second))
+        {
+          return *value;
+        }
+        throw std::invalid_argument(std::format("{}: initial value '{}' must be {}", model_, name, type));
+      }
+
+      const DeviceState<RealT>& values_;
+      const char*               model_;
     };
   } // namespace Model
 } // namespace GridKit

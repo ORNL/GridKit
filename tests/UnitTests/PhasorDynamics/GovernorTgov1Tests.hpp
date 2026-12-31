@@ -61,18 +61,14 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        using BusType      = PhasorDynamics::BusData<ScalarT, IdxT>::BusType;
-        using GenrouDataT  = PhasorDynamics::GenrouData<ScalarT, IdxT>;
-        using Parameter    = typename GenrouDataT::Parameters;
-        using InitialValue = typename GenrouDataT::InitialValues;
-        using Buses        = typename GenrouDataT::Buses;
+        using BusType     = PhasorDynamics::BusData<ScalarT, IdxT>::BusType;
+        using GenrouDataT = PhasorDynamics::GenrouData<ScalarT, IdxT>;
+        using Parameter   = typename GenrouDataT::Parameters;
+        using Buses       = typename GenrouDataT::Buses;
 
         PhasorDynamics::BusData<ScalarT, IdxT> busdata;
         busdata.bus_id   = 0;
         busdata.bus_type = BusType::DEFAULT;
-
-        busdata.initial_values[PhasorDynamics::BusInitialValues::Vr] = 1.0;
-        busdata.initial_values[PhasorDynamics::BusInitialValues::Vi] = 0.0;
 
         PhasorDynamics::GenrouData<ScalarT, IdxT> gendata;
         gendata.buses[Buses::bus] = 0;
@@ -95,13 +91,12 @@ namespace GridKit
         gendata.parameters[Parameter::S12]   = 0.;
 
         // Terminal current of 1 + j0.05013 p.u. at the 1 + j0 bus
-        gendata.initial_values[InitialValue::ir] = 1.;
-        gendata.initial_values[InitialValue::ii] = -0.05013;
 
         PhasorDynamics::Bus<ScalarT, IdxT>      bus(busdata);
         Signals::SignalConnector<ScalarT, IdxT> pmech;
         Signals::SignalConnector<ScalarT, IdxT> omega;
         PhasorDynamics::Genrou<ScalarT, IdxT>   gen(gendata);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
         gen.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
@@ -171,18 +166,14 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        using BusType      = typename PhasorDynamics::BusData<ScalarT, IdxT>::BusType;
-        using GenrouDataT  = PhasorDynamics::GenrouData<ScalarT, IdxT>;
-        using Parameter    = typename GenrouDataT::Parameters;
-        using InitialValue = typename GenrouDataT::InitialValues;
-        using Buses        = typename GenrouDataT::Buses;
+        using BusType     = typename PhasorDynamics::BusData<ScalarT, IdxT>::BusType;
+        using GenrouDataT = PhasorDynamics::GenrouData<ScalarT, IdxT>;
+        using Parameter   = typename GenrouDataT::Parameters;
+        using Buses       = typename GenrouDataT::Buses;
 
         PhasorDynamics::BusData<ScalarT, IdxT> busdata;
         busdata.bus_id   = 0;
         busdata.bus_type = BusType::DEFAULT;
-
-        busdata.initial_values[PhasorDynamics::BusInitialValues::Vr] = 1.0;
-        busdata.initial_values[PhasorDynamics::BusInitialValues::Vi] = 0.0;
 
         PhasorDynamics::GenrouData<ScalarT, IdxT> gendata;
         gendata.buses[Buses::bus] = 0;
@@ -205,13 +196,12 @@ namespace GridKit
         gendata.parameters[Parameter::S12]   = 0.;
 
         // Terminal current of 1 + j0.05013 p.u. at the 1 + j0 bus
-        gendata.initial_values[InitialValue::ir] = 1.;
-        gendata.initial_values[InitialValue::ii] = -0.05013;
 
         PhasorDynamics::Bus<ScalarT, IdxT>      bus(busdata);
         Signals::SignalConnector<ScalarT, IdxT> pmech;
         Signals::SignalConnector<ScalarT, IdxT> omega;
         PhasorDynamics::Genrou<ScalarT, IdxT>   gen(gendata);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         // Create governor to be tested
         PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
@@ -262,18 +252,14 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        using BusType      = PhasorDynamics::BusData<ScalarT, IdxT>::BusType;
-        using GenrouDataT  = PhasorDynamics::GenrouData<ScalarT, IdxT>;
-        using Parameter    = typename GenrouDataT::Parameters;
-        using InitialValue = typename GenrouDataT::InitialValues;
-        using Buses        = typename GenrouDataT::Buses;
+        using BusType     = PhasorDynamics::BusData<ScalarT, IdxT>::BusType;
+        using GenrouDataT = PhasorDynamics::GenrouData<ScalarT, IdxT>;
+        using Parameter   = typename GenrouDataT::Parameters;
+        using Buses       = typename GenrouDataT::Buses;
 
         PhasorDynamics::BusData<ScalarT, IdxT> busdata;
         busdata.bus_id   = 0;
         busdata.bus_type = BusType::DEFAULT;
-
-        busdata.initial_values[PhasorDynamics::BusInitialValues::Vr] = 1.0;
-        busdata.initial_values[PhasorDynamics::BusInitialValues::Vi] = 0.0;
 
         PhasorDynamics::GenrouData<ScalarT, IdxT> gendata;
         gendata.buses[Buses::bus] = 0;
@@ -296,8 +282,6 @@ namespace GridKit
         gendata.parameters[Parameter::S12]   = 0.;
 
         // Terminal current of 1 + j0.05013 p.u. at the 1 + j0 bus
-        gendata.initial_values[InitialValue::ir] = 1.;
-        gendata.initial_values[InitialValue::ii] = -0.05013;
 
         /// Jacobian via DependencyTracking
         std::vector<DependencyTracking::Variable::DependencyMap> dependency_tracking_jacobian = DependencyTrackingJacobian(busdata, gendata);
@@ -323,6 +307,7 @@ namespace GridKit
         Signals::SignalConnector<DependencyTracking::Variable, IdxT> pmech;
         Signals::SignalConnector<DependencyTracking::Variable, IdxT> omega;
         PhasorDynamics::Genrou<DependencyTracking::Variable, IdxT>   gen(gendata);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         // Create governor to be tested
         PhasorDynamics::Governor::Tgov1<DependencyTracking::Variable, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
@@ -364,6 +349,7 @@ namespace GridKit
         Signals::SignalConnector<ScalarT, IdxT> pmech;
         Signals::SignalConnector<ScalarT, IdxT> omega;
         PhasorDynamics::Genrou<ScalarT, IdxT>   gen(gendata);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         // Create governor to be tested
         PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});

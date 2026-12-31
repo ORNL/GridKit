@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cmath>
 #include <format>
 #include <iostream>
 #include <set>
@@ -101,7 +102,7 @@ namespace GridKit
       for (const auto& regcadata : data.regca)
       {
         auto* regca = new Regca<ScalarT, IdxT>(regcadata);
-        addComponent(regca, regcadata.label());
+        addComponent(regca, regcadata);
         regca->getBusPorts().connect(regcadata, lookup_bus);
 
         regca->getPorts().connect(regcadata, signal_connectors_);
@@ -111,7 +112,7 @@ namespace GridKit
       for (const auto& branchdata : data.branch)
       {
         auto* branch = new BranchT(branchdata);
-        addComponent(branch, branchdata.label());
+        addComponent(branch, branchdata);
         branch->getBusPorts().connect(branchdata, lookup_bus);
       }
 
@@ -120,7 +121,7 @@ namespace GridKit
       for (const auto& loaddata : data.loadz)
       {
         auto* load = new LoadZ<ScalarT, IdxT>(loaddata);
-        addComponent(load, loaddata.label());
+        addComponent(load, loaddata);
         load->getBusPorts().connect(loaddata, lookup_bus);
       }
 
@@ -129,7 +130,7 @@ namespace GridKit
       for (const auto& loadzipdata : data.loadzip)
       {
         auto* loadzip = new LoadZIP<ScalarT, IdxT>(loadzipdata);
-        addComponent(loadzip, loadzipdata.label());
+        addComponent(loadzip, loadzipdata);
         loadzip->getBusPorts().connect(loadzipdata, lookup_bus);
       }
 
@@ -137,7 +138,7 @@ namespace GridKit
       for (const auto& gendata : data.genrou)
       {
         auto* gen = new Genrou<ScalarT, IdxT>(gendata);
-        addComponent(gen, gendata.label());
+        addComponent(gen, gendata);
         gen->getBusPorts().connect(gendata, lookup_bus);
         gen->getPorts().connect(gendata, signal_connectors_);
       }
@@ -146,7 +147,7 @@ namespace GridKit
       for (const auto& gendata : data.gensal)
       {
         auto* gen = new Gensal<ScalarT, IdxT>(gendata);
-        addComponent(gen, gendata.label());
+        addComponent(gen, gendata);
         gen->getBusPorts().connect(gendata, lookup_bus);
         gen->getPorts().connect(gendata, signal_connectors_);
       }
@@ -155,7 +156,7 @@ namespace GridKit
       for (const auto& gendata : data.genclassical)
       {
         auto* gen = new GenClassical<ScalarT, IdxT>(gendata);
-        addComponent(gen, gendata.label());
+        addComponent(gen, gendata);
         gen->getBusPorts().connect(gendata, lookup_bus);
         gen->getPorts().connect(gendata, signal_connectors_);
       }
@@ -165,7 +166,7 @@ namespace GridKit
       for (const auto& reecbdata : data.reecb)
       {
         auto* reecb = new Reecb<ScalarT, IdxT>(reecbdata);
-        addComponent(reecb, reecbdata.label());
+        addComponent(reecb, reecbdata);
         reecb->getBusPorts().connect(reecbdata, lookup_bus);
 
         reecb->getPorts().connect(reecbdata, signal_connectors_);
@@ -175,7 +176,7 @@ namespace GridKit
       for (const auto& govdata : data.gov)
       {
         auto* gov = new Tgov1<ScalarT, IdxT>(govdata);
-        addComponent(gov, govdata.label());
+        addComponent(gov, govdata);
 
         gov->getPorts().connect(govdata, signal_connectors_);
       }
@@ -184,7 +185,7 @@ namespace GridKit
       for (const auto& gastptidata : data.gastpti)
       {
         auto* gastpti = new GastPti<ScalarT, IdxT>(gastptidata);
-        addComponent(gastpti, gastptidata.label());
+        addComponent(gastpti, gastptidata);
 
         gastpti->getPorts().connect(gastptidata, signal_connectors_);
       }
@@ -193,7 +194,7 @@ namespace GridKit
       for (const auto& hygovdata : data.hygov)
       {
         auto* hygov = new Hygov<ScalarT, IdxT>(hygovdata);
-        addComponent(hygov, hygovdata.label());
+        addComponent(hygov, hygovdata);
 
         hygov->getPorts().connect(hygovdata, signal_connectors_);
       }
@@ -203,14 +204,14 @@ namespace GridKit
       for (const auto& stabdata : data.stabilizer)
       {
         auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
-        addComponent(stabilizer, stabdata.label());
+        addComponent(stabilizer, stabdata);
         stabilizer->getPorts().connect(stabdata, signal_connectors_);
       }
 
       for (const auto& excitedata : data.exciter)
       {
         auto* exciter = new Ieeet1<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
+        addComponent(exciter, excitedata);
         exciter->getBusPorts().connect(excitedata, lookup_bus);
 
         exciter->getPorts().connect(excitedata, signal_connectors_);
@@ -219,7 +220,7 @@ namespace GridKit
       for (const auto& excitedata : data.esdc1a)
       {
         auto* exciter = new Esdc1a<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
+        addComponent(exciter, excitedata);
         exciter->getBusPorts().connect(excitedata, lookup_bus);
 
         exciter->getPorts().connect(excitedata, signal_connectors_);
@@ -228,7 +229,7 @@ namespace GridKit
       for (const auto& excitedata : data.scrx)
       {
         auto* exciter = new Scrx<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
+        addComponent(exciter, excitedata);
         exciter->getBusPorts().connect(excitedata, lookup_bus);
 
         exciter->getPorts().connect(excitedata, signal_connectors_);
@@ -237,7 +238,7 @@ namespace GridKit
       for (const auto& excitedata : data.sexspti)
       {
         auto* exciter = new SexsPti<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
+        addComponent(exciter, excitedata);
         exciter->getBusPorts().connect(excitedata, lookup_bus);
 
         exciter->getPorts().connect(excitedata, signal_connectors_);
@@ -248,7 +249,7 @@ namespace GridKit
       for (const auto& repcadata : data.repca)
       {
         auto* repca = new Repca<ScalarT, IdxT>(repcadata);
-        addComponent(repca, repcadata.label());
+        addComponent(repca, repcadata);
         repca->getBusPorts().connect(repcadata, lookup_bus);
 
         repca->getPorts().connect(repcadata, signal_connectors_);
@@ -258,7 +259,7 @@ namespace GridKit
       for (const auto& srcdata : data.constant_source)
       {
         auto* source = new ConstantSignalSource<ScalarT, IdxT>(srcdata);
-        addComponent(source, srcdata.label());
+        addComponent(source, srcdata);
         source->getPorts().connect(srcdata, signal_connectors_);
       }
 
@@ -266,7 +267,7 @@ namespace GridKit
       for (const auto& srcdata : data.function_source)
       {
         auto* source = new FunctionSignalSource<ScalarT, IdxT>(srcdata);
-        addComponent(source, srcdata.label());
+        addComponent(source, srcdata);
         source->getPorts().connect(srcdata, signal_connectors_);
       }
 
@@ -324,6 +325,53 @@ namespace GridKit
     {
       gridkit_component_id_ = component_id;
       return 0;
+    }
+
+    /// Supply the operating point to each owned bus and device before allocation.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::applyState(const StateData<RealT, IdxT>& state)
+    {
+      if (allocated_)
+      {
+        throw std::logic_error("Apply the operating point before allocating the system");
+      }
+
+      const DeviceState<RealT> defaults;
+      for (auto* bus : buses_)
+      {
+        const auto it = state.buses.find(bus->busID());
+        if (it == state.buses.end())
+        {
+          throw std::invalid_argument(std::format("Missing initial voltage for bus {}", bus->busID()));
+        }
+        if (!std::isfinite(it->second.Vr) || !std::isfinite(it->second.Vi))
+        {
+          throw std::invalid_argument(std::format("Nonfinite initial voltage for bus {}", bus->busID()));
+        }
+        bus->setInitialValues(it->second);
+      }
+
+      for (auto* signal : signal_connectors_.nodes())
+      {
+        signal->clearInitialValue();
+      }
+      for (std::size_t i = 0; i < components_.size(); ++i)
+      {
+        const auto& identity = component_ids_[i];
+        const auto  it       = state.devices.find(identity.disambiguation_string);
+        try
+        {
+          components_[i]->setInitialValues(it == state.devices.end() ? defaults : it->second);
+        }
+        catch (const std::invalid_argument& error)
+        {
+          throw std::invalid_argument(identity.label() + ": " + error.what());
+        }
+      }
+      for (auto* subsystem : subsystems_)
+      {
+        subsystem->applyState(state);
+      }
     }
 
     /**
@@ -916,13 +964,13 @@ namespace GridKit
      * Add component at the end of the components array and set GridKit's component ID
      *
      * @param[in] component - Component to add
-     * @param[in] label     - ComponentData::label() of the device (e.g. "Genrou_1"),
+     * @param[in] identity  - Class and case ID of the device,
      *                        or empty for components without case-file data
      *
      * @pre This system has no subsystems.
      */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::addComponent(ComponentT* component, const std::string& label)
+    void SystemModel<scalar_type, index_type>::addComponent(ComponentT* component, const ComponentIdentity& identity)
     {
       if (!subsystems_.empty())
       {
@@ -935,7 +983,8 @@ namespace GridKit
       component->setSystemBase(this->freq_system_base_,
                                this->va_system_base_);
       components_.push_back(component);
-      component_labels_.push_back(label);
+      component_ids_.push_back(identity);
+      const auto label = identity.label();
       if (!label.empty())
       {
         gridkit_component_indices_[label] = gridkit_component_id;
@@ -1020,8 +1069,9 @@ namespace GridKit
           }
         }
 
-        for (const auto& label : system->component_labels_)
+        for (const auto& identity : system->component_ids_)
         {
+          const auto label = identity.label();
           if (!label.empty() && !labels.insert(label).second)
           {
             checks.fail(std::format("Duplicate component {}", label));
@@ -1133,10 +1183,10 @@ namespace GridKit
      * this system, empty if it has none
      */
     template <typename scalar_type, typename index_type>
-    const std::string&
+    std::string
     SystemModel<scalar_type, index_type>::getComponentLabel(IdxT gridkit_component_id) const
     {
-      return component_labels_.at(gridkit_component_id);
+      return component_ids_.at(gridkit_component_id).label();
     }
 
     template <typename scalar_type, typename index_type>

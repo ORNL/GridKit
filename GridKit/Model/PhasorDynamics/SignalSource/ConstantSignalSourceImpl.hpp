@@ -55,6 +55,13 @@ namespace GridKit
       return 0;
     }
 
+    template <typename scalar_type, typename index_type>
+    void ConstantSignalSource<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      const Model::InitialValueReader<ModelDataT> values(state, "ConstantSignalSource");
+      ports_.setInitialValues(values);
+    }
+
     /**
      * @brief Link up assigned signal connectors
      */
@@ -85,6 +92,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int ConstantSignalSource<scalar_type, index_type>::initialize()
     {
+      s_real_ = ports_.out[ConstantSignalSourceSignalOutputs::sr].readInitialValue(s_real_);
+      s_imag_ = ports_.out[ConstantSignalSourceSignalOutputs::si].readInitialValue(s_imag_);
       return 0;
     }
 

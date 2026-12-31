@@ -41,12 +41,9 @@ namespace GridKit
       static PhasorDynamics::BranchData<RealT, IdxT> branchData(const RealT R,
                                                                 const RealT X,
                                                                 const RealT G,
-                                                                const RealT B,
-                                                                const RealT tap   = 1.0,
-                                                                const RealT phase = 0.0)
+                                                                const RealT B)
       {
-        using Parameter    = PhasorDynamics::BranchParameters;
-        using InitialValue = PhasorDynamics::BranchInitialValues;
+        using Parameter = PhasorDynamics::BranchParameters;
 
         PhasorDynamics::BranchData<RealT, IdxT> data;
         data.parameters[Parameter::R] = R;
@@ -54,8 +51,6 @@ namespace GridKit
         data.parameters[Parameter::G] = G;
         data.parameters[Parameter::B] = B;
 
-        data.initial_values[InitialValue::tap]   = tap;
-        data.initial_values[InitialValue::phase] = phase;
         return data;
       }
 
@@ -162,15 +157,9 @@ namespace GridKit
         data.bus[0].bus_id   = 0;
         data.bus[0].bus_type = PhasorDynamics::BusData<ScalarT, IdxT>::BusType::SLACK;
 
-        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vr] = 10.0;
-        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = 20.0;
-
         // Bus 1
         data.bus[1].bus_id   = 1;
         data.bus[1].bus_type = PhasorDynamics::BusData<ScalarT, IdxT>::BusType::DEFAULT;
-
-        data.bus[1].initial_values[PhasorDynamics::BusInitialValues::Vr] = 30.0;
-        data.bus[1].initial_values[PhasorDynamics::BusInitialValues::Vi] = 40.0;
 
         // Set branch data
         data.branch.resize(1);
@@ -185,6 +174,7 @@ namespace GridKit
 
         // Create an empty system model
         system = new PhasorDynamics::SystemModel<ScalarT, IdxT>(data);
+        system->applyState({.buses = {{0, {10.0, 20.0}}, {1, {30.0, 40.0}}}});
         system->allocate();
         system->initialize();
         system->evaluateResidual();
@@ -527,15 +517,9 @@ namespace GridKit
         data.bus[0].bus_id   = 0;
         data.bus[0].bus_type = PhasorDynamics::BusData<ScalarT, IdxT>::BusType::SLACK;
 
-        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vr] = 10.0;
-        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = 20.0;
-
         // Bus 1
         data.bus[1].bus_id   = 1;
         data.bus[1].bus_type = PhasorDynamics::BusData<ScalarT, IdxT>::BusType::DEFAULT;
-
-        data.bus[1].initial_values[PhasorDynamics::BusInitialValues::Vr] = 30.0;
-        data.bus[1].initial_values[PhasorDynamics::BusInitialValues::Vi] = 40.0;
 
         // Set branch data
         data.branch.resize(1);
@@ -569,6 +553,7 @@ namespace GridKit
       {
         // Create an empty system model
         PhasorDynamics::SystemModel<DependencyTracking::Variable, IdxT> system(data);
+        system.applyState({.buses = {{0, {10.0, 20.0}}, {1, {30.0, 40.0}}}});
 
         // Allocate and initialize the system
         system.allocate();
@@ -590,6 +575,7 @@ namespace GridKit
       {
         // Create an empty system model
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
+        system.applyState({.buses = {{0, {10.0, 20.0}}, {1, {30.0, 40.0}}}});
 
         // Allocate and initialize the system
         system.allocate();

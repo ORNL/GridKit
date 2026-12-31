@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cassert>
+#include <format>
+#include <optional>
+#include <stdexcept>
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorData.hpp>
@@ -97,11 +100,32 @@ namespace GridKit
         *signal_ = signal_in;
       }
 
+      /// Connected ports must specify the same operating point.
+      void setInitialValue(RealT value)
+      {
+        if (initial_value_ && *initial_value_ != value)
+        {
+          throw std::invalid_argument(std::format("Conflicting initial values for signal {}", signal_id_));
+        }
+        initial_value_ = value;
+      }
+
+      void clearInitialValue()
+      {
+        initial_value_.reset();
+      }
+
+      std::optional<RealT> initialValue() const
+      {
+        return initial_value_;
+      }
+
     private:
-      ScalarT* signal_{nullptr};
-      IdxT     signal_id_{0};
-      IdxT*    variable_index_{nullptr};
-      bool     assigned_{false};
+      std::optional<RealT> initial_value_;
+      ScalarT*             signal_{nullptr};
+      IdxT                 signal_id_{0};
+      IdxT*                variable_index_{nullptr};
+      bool                 assigned_{false};
     };
 
   } // namespace Signals

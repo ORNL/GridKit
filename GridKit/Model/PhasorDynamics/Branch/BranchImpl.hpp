@@ -56,6 +56,20 @@ namespace GridKit
       return 0;
     }
 
+    template <typename scalar_type, typename index_type>
+    void Branch<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      using InitialValue = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader<ModelDataT> values(state, "Branch");
+      const auto                                  tap        = values.readReal(InitialValue::tap).value_or(ONE<RealT>);
+      const auto                                  phase      = values.readReal(InitialValue::phase).value_or(ZERO<RealT>);
+      const auto                                  in_service = values.readBool(InitialValue::in_service).value_or(true);
+
+      tap_   = tap;
+      phase_ = phase;
+      setInService(in_service);
+    }
+
     /*!
      * @brief allocate method computes sparsity pattern of the Jacobian.
      */
@@ -298,21 +312,17 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Parameter    = typename ModelDataT::Parameters;
-      using InitialValue = typename ModelDataT::InitialValues;
-      using Buses        = typename ModelDataT::Buses;
+      using Parameter = typename ModelDataT::Parameters;
+      using Buses     = typename ModelDataT::Buses;
 
-      const Model::ParameterReader    parameters(data, "Branch");
-      const Model::InitialValueReader initial_values(data, "Branch");
+      const Model::ParameterReader parameters(data, "Branch");
 
-      R_     = parameters.readReal(Parameter::R).value_or(R_);
-      X_     = parameters.readReal(Parameter::X).value_or(X_);
-      G_     = parameters.readReal(Parameter::G).value_or(G_);
-      B_     = parameters.readReal(Parameter::B).value_or(B_);
-      Gmag_  = parameters.readReal(Parameter::Gmag).value_or(Gmag_);
-      Bmag_  = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
-      tap_   = initial_values.readReal(InitialValue::tap).value_or(tap_);
-      phase_ = initial_values.readReal(InitialValue::phase).value_or(phase_);
+      R_    = parameters.readReal(Parameter::R).value_or(R_);
+      X_    = parameters.readReal(Parameter::X).value_or(X_);
+      G_    = parameters.readReal(Parameter::G).value_or(G_);
+      B_    = parameters.readReal(Parameter::B).value_or(B_);
+      Gmag_ = parameters.readReal(Parameter::Gmag).value_or(Gmag_);
+      Bmag_ = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
 
       if (data.buses.contains(Buses::bus1))
       {

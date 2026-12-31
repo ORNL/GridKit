@@ -8,7 +8,6 @@
 #include <format>
 #include <stdexcept>
 
-#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 
@@ -48,12 +47,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     BusSignalVoltageOut<scalar_type, index_type>::BusSignalVoltageOut(const ModelDataT& data)
     {
-      using InitialValue = typename ModelDataT::InitialValues;
-
-      const Model::InitialValueReader initial_values(data, "SignalVoltageOut");
-
-      Vr_ = initial_values.readReal(InitialValue::Vr).value_or(ONE<RealT>);
-      Vi_ = initial_values.readReal(InitialValue::Vi).value_or(ZERO<RealT>);
+      Vr_ = ONE<RealT>;
+      Vi_ = ZERO<RealT>;
 
       bus_id_        = data.bus_id;
       size_          = 2;

@@ -75,6 +75,10 @@ int runApplication(int argc, const char* argv[])
 
     // Instantiate system
     SystemModel<scalar_type, index_type> sys(study.model_data);
+    if (study.state)
+    {
+      sys.applyState(*study.state);
+    }
     if (!study.output_file.empty())
     {
       sys.addMonitorSink({.format    = study.output_format,

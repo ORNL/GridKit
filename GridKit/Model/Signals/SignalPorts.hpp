@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/Signals/SignalInlet.hpp>
 #include <GridKit/Model/Signals/SignalModelData.hpp>
@@ -33,6 +34,19 @@ namespace GridKit
       Utilities::EnumMap<SignalOutletEnumT, SignalOutletT> out;
 
       SignalPorts() = default;
+
+      /// Port names are also the model's initial-value names.
+      void setInitialValues(const Model::InitialValueReader<ModelDataT>& values)
+      {
+        for (auto key : Utilities::enum_values<SignalInletEnumT>())
+        {
+          in[key].setInitialValue(values.readSignal(key));
+        }
+        for (auto key : Utilities::enum_values<SignalOutletEnumT>())
+        {
+          out[key].setInitialValue(values.readSignal(key));
+        }
+      }
 
       /// Connect this component's ports using the signal IDs in its model data.
       void connect(const ModelDataT& data, SignalConnectorSetT& signal_connectors)

@@ -31,9 +31,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       struct Reecb<scalar_type, index_type>::InitialPoint
       {
-        // TODO: this should be fixed. sizing this array based on ordering of
-        //       variables seems fragile
-        std::array<RealT, static_cast<size_t>(ReecbInternalVariables::IQCMD)>
+        std::array<RealT, Utilities::enum_size<ReecbInternalVariables>()>
             variables{};
         std::array<RealT, Utilities::enum_size<ReecbExternalVariables>()>
               signals{};
@@ -72,6 +70,13 @@ namespace GridKit
       {
         gridkit_component_id_ = component_id;
         return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Reecb<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "Reecb");
+        ports_.setInitialValues(values);
       }
 
       /**
@@ -333,8 +338,8 @@ namespace GridKit
 
         const auto* y = y_.getData();
 
-        const RealT ipcmd0_system = static_cast<RealT>(y[IPCMD]);
-        const RealT iqcmd0_system = static_cast<RealT>(y[IQCMD]);
+        const RealT ipcmd0_system = static_cast<RealT>(ports_.out[ReecbSignalOutputs::ipcmd].readInitialValue(y[IPCMD]));
+        const RealT iqcmd0_system = static_cast<RealT>(ports_.out[ReecbSignalOutputs::iqcmd].readInitialValue(y[IQCMD]));
         const RealT ipcmd0        = this->toComponentBase(ipcmd0_system);
         const RealT iqcmd0        = this->toComponentBase(iqcmd0_system);
         const RealT vr0           = static_cast<RealT>(Vr());
@@ -346,14 +351,8 @@ namespace GridKit
         RealT pe0_system   = this->toSystemBase(ipcmd0 * vmeas_safe0);
         RealT qgen0_system = this->toSystemBase(iqcmd0 * vmeas_safe0);
 
-        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
-        {
-          pe0_system = static_cast<RealT>(pe_port.readSignal());
-        }
-        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
-        {
-          qgen0_system = static_cast<RealT>(qgen_port.readSignal());
-        }
+        pe0_system   = static_cast<RealT>(ports_.in[ReecbSignalInputs::pe].readInitialValue(static_cast<ScalarT>(pe0_system)));
+        qgen0_system = static_cast<RealT>(ports_.in[ReecbSignalInputs::qgen].readInitialValue(static_cast<ScalarT>(qgen0_system)));
 
         const RealT pmeas0 = this->toComponentBase(pe0_system);
         const RealT qgen0  = this->toComponentBase(qgen0_system);
@@ -584,6 +583,8 @@ namespace GridKit
         point.variables[IPMAX]  = ipmax0;
         point.variables[IQBASE] = iqbase0;
         point.variables[IQRAW]  = iqraw_check;
+        point.variables[IQCMD]  = iqcmd0_system;
+        point.variables[IPCMD]  = ipcmd0_system;
         point.signals[PE]       = pe0_system;
         point.signals[QGEN]     = qgen0_system;
         point.signals[QEXT]     = qext0_port;
@@ -609,7 +610,6 @@ namespace GridKit
         const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
 
         auto* y = y_.getData();
-        // Preserve the owned IQCMD and IPCMD inputs.
         for (size_t entry = 0; entry < point.variables.size(); ++entry)
         {
           y[entry] = static_cast<ScalarT>(point.variables[entry]);
@@ -622,9 +622,9 @@ namespace GridKit
 
         pe_set_     = static_cast<RealT>(point.signals[PE]);
         qgen_set_   = static_cast<RealT>(point.signals[QGEN]);
-        qext_set_   = static_cast<RealT>(point.signals[QEXT]);
-        pfaref_set_ = static_cast<RealT>(point.signals[PFAREF]);
-        pref_set_   = static_cast<RealT>(point.signals[PREF]);
+        qext_set_   = ports_.in[ReecbSignalInputs::qext].initialValue().value_or(static_cast<RealT>(point.signals[QEXT]));
+        pfaref_set_ = ports_.in[ReecbSignalInputs::pfaref].initialValue().value_or(static_cast<RealT>(point.signals[PFAREF]));
+        pref_set_   = ports_.in[ReecbSignalInputs::pref].initialValue().value_or(static_cast<RealT>(point.signals[PREF]));
 
         if (ports_.in.template get<ReecbSignalInputs::qext>())
         {

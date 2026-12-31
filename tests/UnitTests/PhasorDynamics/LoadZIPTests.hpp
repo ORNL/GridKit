@@ -62,7 +62,8 @@ namespace GridKit
         TestStatus success = true;
 
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(0.3, 0.4);
-        PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(-3.2, -2.6, 0.2, 0.4));
+        PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(0.2, 0.4));
+        load.setInitialValues({{"ir", -3.2}, {"ii", -2.6}});
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -91,7 +92,8 @@ namespace GridKit
         const RealT ii{-2.6};
 
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.2, 0.9);
-        PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(ir, ii, 0.2, 0.4));
+        PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(0.2, 0.4));
+        load.setInitialValues({{"ir", ir}, {"ii", ii}});
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -137,7 +139,8 @@ namespace GridKit
         TestStatus success = true;
 
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(0.3, 0.4);
-        PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(-3.2, -2.6, 0.2, 0.4));
+        PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(0.2, 0.4));
+        load.setInitialValues({{"ir", -3.2}, {"ii", -2.6}});
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -169,6 +172,7 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(0.3, 0.4);
         auto                                       data = makeData();
         PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(data);
+        load.setInitialValues({{"ir", -3.2}, {"ii", -2.6}});
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -232,7 +236,8 @@ namespace GridKit
         DependencyTracking::Variable Vi{0.4};
 
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>     bus(Vr, Vi);
-        PhasorDynamics::LoadZIP<DependencyTracking::Variable, IdxT> load(loadZIPData(ir, ii, alphaI, alphaP));
+        PhasorDynamics::LoadZIP<DependencyTracking::Variable, IdxT> load(loadZIPData(alphaI, alphaP));
+        load.setInitialValues({{"ir", ir}, {"ii", ii}});
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -267,7 +272,8 @@ namespace GridKit
         ScalarT Vi{0.4};
 
         PhasorDynamics::Bus<ScalarT, IdxT>     bus(Vr, Vi);
-        PhasorDynamics::LoadZIP<ScalarT, IdxT> load(loadZIPData(ir, ii, alphaI, alphaP));
+        PhasorDynamics::LoadZIP<ScalarT, IdxT> load(loadZIPData(alphaI, alphaP));
+        load.setInitialValues({{"ir", ir}, {"ii", ii}});
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -304,9 +310,8 @@ namespace GridKit
 
       auto makeData() -> DataT
       {
-        using Params       = PhasorDynamics::LoadZIPParameters;
-        using InitialValue = PhasorDynamics::LoadZIPInitialValues;
-        using Variable     = PhasorDynamics::LoadZIPMonitorableVariables;
+        using Params   = PhasorDynamics::LoadZIPParameters;
+        using Variable = PhasorDynamics::LoadZIPMonitorableVariables;
 
         DataT data;
         data.device_class          = "LoadZIP";
@@ -314,9 +319,6 @@ namespace GridKit
 
         data.parameters[Params::alphaI] = static_cast<RealT>(0.2);
         data.parameters[Params::alphaP] = static_cast<RealT>(0.4);
-
-        data.initial_values[InitialValue::ir] = static_cast<RealT>(-3.2);
-        data.initial_values[InitialValue::ii] = static_cast<RealT>(-2.6);
 
         data.monitored_variables.insert(Variable::ir);
         data.monitored_variables.insert(Variable::ii);
@@ -327,17 +329,14 @@ namespace GridKit
         return data;
       }
 
-      static DataT loadZIPData(const RealT ir, const RealT ii, const RealT alphaI, const RealT alphaP)
+      static DataT loadZIPData(const RealT alphaI, const RealT alphaP)
       {
-        using Params       = PhasorDynamics::LoadZIPParameters;
-        using InitialValue = PhasorDynamics::LoadZIPInitialValues;
+        using Params = PhasorDynamics::LoadZIPParameters;
 
         DataT data;
         data.parameters[Params::alphaI] = alphaI;
         data.parameters[Params::alphaP] = alphaP;
 
-        data.initial_values[InitialValue::ir] = ir;
-        data.initial_values[InitialValue::ii] = ii;
         return data;
       }
     }; // class LoadZIPTests

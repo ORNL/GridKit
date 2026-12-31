@@ -60,6 +60,7 @@ namespace GridKit
       virtual ~LoadZ();
 
       virtual int setGridKitComponentID(IdxT) override final;
+      void        setInitialValues(const DeviceState<RealT>& state) override final;
       virtual int allocate() override final;
       virtual int initialize() override final;
       virtual int tagDifferentiable() override final;

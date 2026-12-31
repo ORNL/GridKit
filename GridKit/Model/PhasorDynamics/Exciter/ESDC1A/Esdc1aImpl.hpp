@@ -63,6 +63,13 @@ namespace GridKit
         return 0;
       }
 
+      template <typename scalar_type, typename index_type>
+      void Esdc1a<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "Esdc1a");
+        ports_.setInitialValues(values);
+      }
+
       /**
        * @brief Allocate the model vectors and wire the field-voltage output
        *
@@ -225,27 +232,13 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        // The assigned efd node aliases this entry after allocate(). Its
-        // seeded value remains untouched throughout initialization.
-        const ScalarT efd0 = y[EFD];
+        const ScalarT efd0 = ports_.out[Esdc1aSignalOutputs::efd].readInitialValue(y[EFD]);
 
-        ScalarT omega0{ZERO<RealT>};
-        if (auto omega_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
-        {
-          omega0 = omega_port.readSignal();
-        }
+        const ScalarT omega0 = ports_.in[Esdc1aSignalInputs::speed].readInitialValue();
 
-        ScalarT vs0{ZERO<RealT>};
-        if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
-        {
-          vs0 = vs_port.readSignal();
-        }
+        const ScalarT vs0 = ports_.in[Esdc1aSignalInputs::vs].readInitialValue();
 
-        ScalarT vuel0{ZERO<RealT>};
-        if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
-        {
-          vuel0 = vuel_port.readSignal();
-        }
+        const ScalarT vuel0 = ports_.in[Esdc1aSignalInputs::vuel].readInitialValue();
 
         const ScalarT vc0 = std::sqrt(Vr() * Vr() + Vi() * Vi());
 
@@ -332,6 +325,7 @@ namespace GridKit
         const ScalarT xll0  = ev0;
         const ScalarT vref0 = ev0 + vc0 - vs0 - uel_on_ * vuel0;
 
+        y[EFD]  = efd0;
         y[EFDP] = efdp0;
         y[VC]   = vc0;
         y[VR]   = vr0;
@@ -345,7 +339,7 @@ namespace GridKit
         y[EFD]  = efd0;
 
         omega_set_ = static_cast<RealT>(omega0);
-        vref_set_  = static_cast<RealT>(vref0);
+        vref_set_  = ports_.in[Esdc1aSignalInputs::vref].initialValue().value_or(static_cast<RealT>(vref0));
         vs_set_    = static_cast<RealT>(vs0);
         vuel_set_  = static_cast<RealT>(vuel0);
 

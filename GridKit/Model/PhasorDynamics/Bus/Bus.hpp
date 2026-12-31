@@ -49,6 +49,13 @@ namespace GridKit
 
       virtual int setBusID(IdxT) override final;
       virtual int setFault(bool status, RealT R, RealT X) override final;
+
+      void setInitialValues(const BusState<RealT>& state) override final
+      {
+        Vr_ = state.Vr;
+        Vi_ = state.Vi;
+      }
+
       virtual int allocate() override final;
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT rel_tol) override final;

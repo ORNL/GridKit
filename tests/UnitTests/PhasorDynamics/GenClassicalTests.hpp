@@ -37,9 +37,8 @@ namespace GridKit
 
       static GenClassicalDataT makeGenClassicalData()
       {
-        using Parameter    = typename GenClassicalDataT::Parameters;
-        using InitialValue = typename GenClassicalDataT::InitialValues;
-        using Buses        = typename GenClassicalDataT::Buses;
+        using Parameter = typename GenClassicalDataT::Parameters;
+        using Buses     = typename GenClassicalDataT::Buses;
 
         GenClassicalDataT data;
         data.device_class               = "GenClassical";
@@ -49,9 +48,6 @@ namespace GridKit
         data.parameters[Parameter::D]   = RealT{0.0};
         data.parameters[Parameter::Ra]  = RealT{0.0};
         data.parameters[Parameter::Xdp] = RealT{0.5};
-
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{0.0};
 
         return data;
       }
@@ -88,17 +84,13 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        using Parameter    = typename GenClassicalDataT::Parameters;
-        using InitialValue = typename GenClassicalDataT::InitialValues;
+        using Parameter = typename GenClassicalDataT::Parameters;
 
         auto data                       = makeGenClassicalData();
         data.parameters[Parameter::H]   = RealT{1.0};
         data.parameters[Parameter::D]   = RealT{1.0};
         data.parameters[Parameter::Ra]  = RealT{0.1};
         data.parameters[Parameter::Xdp] = RealT{2.3};
-
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{2.0};
 
         const std::vector<ScalarT> var_answer = {
             3.0 * std::numbers::pi_v<RealT> / 4.0, // delta
@@ -110,6 +102,7 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", 2.0}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -151,6 +144,7 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
         auto                                        data = makeGenClassicalData();
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", 0.0}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -182,8 +176,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        using Parameter    = typename GenClassicalDataT::Parameters;
-        using InitialValue = typename GenClassicalDataT::InitialValues;
+        using Parameter = typename GenClassicalDataT::Parameters;
 
         auto data                       = makeGenClassicalData();
         data.parameters[Parameter::H]   = RealT{1.0};
@@ -191,11 +184,9 @@ namespace GridKit
         data.parameters[Parameter::Ra]  = RealT{0.6};
         data.parameters[Parameter::Xdp] = RealT{0.2};
 
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{2.0};
-
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", 2.0}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -230,6 +221,7 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
         auto                                        data = makeGenClassicalData();
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", 0.0}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -270,6 +262,7 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", 0.0}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -322,6 +315,7 @@ namespace GridKit
         Signals::SignalConnector<ScalarT, IdxT>     pmech;
         Signals::SignalConnector<ScalarT, IdxT>     efd;
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", 0.0}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         ScalarT pmech_value{0.0};
@@ -381,6 +375,7 @@ namespace GridKit
         Signals::SignalConnector<ScalarT, IdxT>     pmech;
         Signals::SignalConnector<ScalarT, IdxT>     efd;
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", 0.0}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         ScalarT pmech_value{1.0};
@@ -467,6 +462,7 @@ namespace GridKit
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>          bus(Vr1, Vi1);
         auto                                                             data = makeGenClassicalData();
         PhasorDynamics::GenClassical<DependencyTracking::Variable, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", 0.0}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -502,6 +498,7 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(Vr1, Vi1);
         auto                                        data = makeGenClassicalData();
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", 0.0}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();

@@ -14,6 +14,7 @@ gridkit_add_library(
           ComponentData.hpp
           ComponentLibrary.hpp
           ModelData.hpp
+          StateData.hpp
           BusPorts.hpp
           BusPort.hpp
   LINK_LIBRARIES
@@ -60,7 +61,7 @@ endif()
 
 gridkit_add_library(
   phasor_dynamics_systemmodel
-  SOURCES ${_system_model_source} SystemModelData.cpp
+  SOURCES ${_system_model_source} SystemModelData.cpp StateData.cpp
   HEADERS SystemModel.hpp SystemModelData.hpp
   LINK_LIBRARIES
     PUBLIC

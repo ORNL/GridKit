@@ -97,6 +97,13 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
+      void Ieeest<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "Ieeest");
+        ports_.setInitialValues(values);
+      }
+
+      template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::allocate()
       {
         if (!allocated_)
@@ -162,7 +169,7 @@ namespace GridKit
         }
 
         auto          input_port = ports_.in.template get<IeeestSignalInputs::input>();
-        const ScalarT u          = input_port.readSignal();
+        const ScalarT u          = input_port.readInitialValue();
 
         auto* y  = y_.getData();
         auto* yp = yp_.getData();

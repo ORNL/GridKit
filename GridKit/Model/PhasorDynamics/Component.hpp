@@ -1,11 +1,13 @@
 #pragma once
 
+#include <stdexcept>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Model/PhasorDynamics/StateData.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -59,6 +61,15 @@ namespace GridKit
         {
           delete[] map_to_csr_;
           map_to_csr_ = nullptr;
+        }
+      }
+
+      /// Supply this device's operating point before allocation.
+      virtual void setInitialValues(const DeviceState<RealT>& values)
+      {
+        if (!values.empty())
+        {
+          throw std::invalid_argument("This component does not accept initial values");
         }
       }
 

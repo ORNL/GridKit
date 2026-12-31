@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 
 namespace GridKit
@@ -89,6 +90,9 @@ namespace GridKit
 
       int setGridKitComponentID(IdxT component_id) override;
 
+      /// Replace the operating point of this system and its subsystems before allocation.
+      void applyState(const StateData<RealT, IdxT>& state);
+
       int allocate() override;
       int initialize() override;
 
@@ -112,7 +116,7 @@ namespace GridKit
       void updateTime(RealT t, RealT a) override;
 
       void addBus(BusT* bus);
-      void addComponent(ComponentT* component, const std::string& label = "");
+      void addComponent(ComponentT* component, const ComponentIdentity& identity = {});
       void addSubsystem(SystemModel* subsystem);
 
       void setSystemBase(RealT freq_system_base, RealT va_system_base);
@@ -123,13 +127,13 @@ namespace GridKit
       ComponentT*       getComponent(const std::string& label);
       BranchT*          getBranch(const std::string& id);
 
-      IdxT               numBuses() const;
-      IdxT               getBusId(IdxT gridkit_bus_id) const;
-      IdxT               numComponents() const;
-      const std::string& getComponentLabel(IdxT gridkit_component_id) const;
-      IdxT               numSubsystems() const;
-      SystemModel*       getSubsystem(IdxT index);
-      IdxT               offset() const;
+      IdxT         numBuses() const;
+      IdxT         getBusId(IdxT gridkit_bus_id) const;
+      IdxT         numComponents() const;
+      std::string  getComponentLabel(IdxT gridkit_component_id) const;
+      IdxT         numSubsystems() const;
+      SystemModel* getSubsystem(IdxT index);
+      IdxT         offset() const;
 
       const std::vector<BusT*>& getExternalBuses() const;
 
@@ -148,8 +152,8 @@ namespace GridKit
       std::vector<ComponentT*>  components_;
       std::vector<SystemModel*> subsystems_;
 
-      /// Component labels (device class and case-file ID), by gridkit_component_id
-      std::vector<std::string> component_labels_;
+      /// Case identity by gridkit_component_id. State files use the ID alone.
+      std::vector<ComponentIdentity> component_ids_;
 
       /// Map between component label and gridkit_component_id
       std::map<std::string, IdxT> gridkit_component_indices_;

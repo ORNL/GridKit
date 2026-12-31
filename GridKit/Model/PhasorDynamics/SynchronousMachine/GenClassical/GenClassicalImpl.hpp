@@ -42,18 +42,14 @@ namespace GridKit
     {
     }
 
-    /// Read model parameters and initial values from the data structure
+    /// Read case parameters from the data structure
     template <typename scalar_type, typename index_type>
     void GenClassical<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Parameter    = typename ModelDataT::Parameters;
-      using InitialValue = typename ModelDataT::InitialValues;
+      using Parameter = typename ModelDataT::Parameters;
 
-      const Model::ParameterReader    parameters(data, "GenClassical");
-      const Model::InitialValueReader initial_values(data, "GenClassical");
+      const Model::ParameterReader parameters(data, "GenClassical");
 
-      ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
       H_        = parameters.readReal(Parameter::H).value_or(H_);
       D_        = parameters.readReal(Parameter::D).value_or(D_);
       Ra_       = parameters.readReal(Parameter::Ra).value_or(Ra_);
@@ -96,6 +92,20 @@ namespace GridKit
     {
       gridkit_component_id_ = component_id;
       return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void GenClassical<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      using InitialValue = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader<ModelDataT> values(state, "GenClassical");
+      if (!values.readBool(InitialValue::in_service).value_or(true))
+      {
+        throw std::invalid_argument("Out-of-service initialization is unsupported for this model");
+      }
+      ir_ = values.readReal(InitialValue::ir).value_or(ZERO<RealT>);
+      ii_ = values.readReal(InitialValue::ii).value_or(ZERO<RealT>);
+      ports_.setInitialValues(values);
     }
 
     /**
@@ -195,13 +205,13 @@ namespace GridKit
       y[4] = ii;
 
       // Convert Te to system base for governor PM signal.
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
+      pmech_set_ = ports_.in[GenClassicalSignalInputs::pmech].initialValue().value_or(static_cast<RealT>(this->toSystemBase(Te)));
       if (auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>())
       {
         pmech_port.writeValue(pmech_set_);
       }
 
-      efd_set_ = static_cast<RealT>(efd);
+      efd_set_ = ports_.in[GenClassicalSignalInputs::efd].initialValue().value_or(static_cast<RealT>(efd));
       if (auto efd_port = ports_.in.template get<GenClassicalSignalInputs::efd>())
       {
         efd_port.writeValue(efd_set_);

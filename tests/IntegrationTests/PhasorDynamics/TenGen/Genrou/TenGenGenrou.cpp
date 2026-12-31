@@ -26,37 +26,19 @@ using scalar_type = double;
 using real_type   = double;
 using index_type  = size_t;
 
-/// Machine data shared by the example generators
-GridKit::PhasorDynamics::GenrouData<real_type, index_type> genData(real_type ir, real_type ii)
-{
-  using InitialValue = GridKit::PhasorDynamics::GenrouInitialValues;
-
-  GridKit::PhasorDynamics::GenrouData<real_type, index_type> data;
-  data.initial_values[InitialValue::ir] = ir;
-  data.initial_values[InitialValue::ii] = ii;
-
-  return data;
-}
-
 /// Branch data with the given line and transformer parameters
 GridKit::PhasorDynamics::BranchData<real_type, index_type> branchData(const real_type R,
                                                                       const real_type X,
                                                                       const real_type G,
-                                                                      const real_type B,
-                                                                      const real_type tap   = 1.0,
-                                                                      const real_type phase = 0.0)
+                                                                      const real_type B)
 {
-  using Parameter    = GridKit::PhasorDynamics::BranchParameters;
-  using InitialValue = GridKit::PhasorDynamics::BranchInitialValues;
+  using Parameter = GridKit::PhasorDynamics::BranchParameters;
 
   GridKit::PhasorDynamics::BranchData<real_type, index_type> data;
   data.parameters[Parameter::R] = R;
   data.parameters[Parameter::X] = X;
   data.parameters[Parameter::G] = G;
   data.parameters[Parameter::B] = B;
-
-  data.initial_values[InitialValue::tap]   = tap;
-  data.initial_values[InitialValue::phase] = phase;
 
   return data;
 }
@@ -124,31 +106,40 @@ int main()
 
   // Terminal currents on system base for 0.5 p.u. active power at each machine
 
-  Genrou<scalar_type, index_type> gen2(genData(0.49976484171804864, 0.01595770384341209));
+  Genrou<scalar_type, index_type> gen2(GenrouData<real_type, index_type>{});
+  gen2.setInitialValues({{"ir", 0.49976484171804864}, {"ii", 0.01595770384341209}});
   gen2.getBusPorts().template get<GenrouBuses::bus>().connect(&bus2);
 
-  Genrou<scalar_type, index_type> gen3(genData(0.49842809144947964, 0.04690261553435533));
+  Genrou<scalar_type, index_type> gen3(GenrouData<real_type, index_type>{});
+  gen3.setInitialValues({{"ir", 0.49842809144947964}, {"ii", 0.04690261553435533}});
   gen3.getBusPorts().template get<GenrouBuses::bus>().connect(&bus3);
 
-  Genrou<scalar_type, index_type> gen4(genData(0.49637293341526384, 0.07414234980340456));
+  Genrou<scalar_type, index_type> gen4(GenrouData<real_type, index_type>{});
+  gen4.setInitialValues({{"ir", 0.49637293341526384}, {"ii", 0.07414234980340456}});
   gen4.getBusPorts().template get<GenrouBuses::bus>().connect(&bus4);
 
-  Genrou<scalar_type, index_type> gen5(genData(0.48050217973938014, 0.27136614463973363));
+  Genrou<scalar_type, index_type> gen5(GenrouData<real_type, index_type>{});
+  gen5.setInitialValues({{"ir", 0.48050217973938014}, {"ii", 0.27136614463973363}});
   gen5.getBusPorts().template get<GenrouBuses::bus>().connect(&bus5);
 
-  Genrou<scalar_type, index_type> gen6(genData(0.6989409828571332, -0.5001830610407554));
+  Genrou<scalar_type, index_type> gen6(GenrouData<real_type, index_type>{});
+  gen6.setInitialValues({{"ir", 0.6989409828571332}, {"ii", -0.5001830610407554}});
   gen6.getBusPorts().template get<GenrouBuses::bus>().connect(&bus6);
 
-  Genrou<scalar_type, index_type> gen7(genData(0.44384521361879553, 0.24478701922449295));
+  Genrou<scalar_type, index_type> gen7(GenrouData<real_type, index_type>{});
+  gen7.setInitialValues({{"ir", 0.44384521361879553}, {"ii", 0.24478701922449295}});
   gen7.getBusPorts().template get<GenrouBuses::bus>().connect(&bus7);
 
-  Genrou<scalar_type, index_type> gen8(genData(0.43918699713024795, 0.25581010462320447));
+  Genrou<scalar_type, index_type> gen8(GenrouData<real_type, index_type>{});
+  gen8.setInitialValues({{"ir", 0.43918699713024795}, {"ii", 0.25581010462320447}});
   gen8.getBusPorts().template get<GenrouBuses::bus>().connect(&bus8);
 
-  Genrou<scalar_type, index_type> gen9(genData(0.43599373572516564, 0.2631455781532484));
+  Genrou<scalar_type, index_type> gen9(GenrouData<real_type, index_type>{});
+  gen9.setInitialValues({{"ir", 0.43599373572516564}, {"ii", 0.2631455781532484}});
   gen9.getBusPorts().template get<GenrouBuses::bus>().connect(&bus9);
 
-  Genrou<scalar_type, index_type> gen10(genData(0.43437070180553167, 0.2668091643678834));
+  Genrou<scalar_type, index_type> gen10(GenrouData<real_type, index_type>{});
+  gen10.setInitialValues({{"ir", 0.43437070180553167}, {"ii", 0.2668091643678834}});
   gen10.getBusPorts().template get<GenrouBuses::bus>().connect(&bus10);
 
   /* Connect everything together */

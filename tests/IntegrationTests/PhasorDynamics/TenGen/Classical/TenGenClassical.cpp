@@ -28,19 +28,15 @@ using real_type   = double;
 using index_type  = size_t;
 
 /// Machine data shared by the example generators
-GridKit::PhasorDynamics::GenClassicalData<real_type, index_type> genData(real_type ir, real_type ii)
+GridKit::PhasorDynamics::GenClassicalData<real_type, index_type> genData()
 {
-  using Parameter    = GridKit::PhasorDynamics::GenClassicalParameters;
-  using InitialValue = GridKit::PhasorDynamics::GenClassicalInitialValues;
+  using Parameter = GridKit::PhasorDynamics::GenClassicalParameters;
 
   GridKit::PhasorDynamics::GenClassicalData<real_type, index_type> data;
   data.parameters[Parameter::H]   = 3.0;
   data.parameters[Parameter::D]   = 0.1;
   data.parameters[Parameter::Ra]  = 0.0;
   data.parameters[Parameter::Xdp] = 0.2;
-
-  data.initial_values[InitialValue::ir] = ir;
-  data.initial_values[InitialValue::ii] = ii;
 
   return data;
 }
@@ -49,21 +45,15 @@ GridKit::PhasorDynamics::GenClassicalData<real_type, index_type> genData(real_ty
 GridKit::PhasorDynamics::BranchData<real_type, index_type> branchData(const real_type R,
                                                                       const real_type X,
                                                                       const real_type G,
-                                                                      const real_type B,
-                                                                      const real_type tap   = 1.0,
-                                                                      const real_type phase = 0.0)
+                                                                      const real_type B)
 {
-  using Parameter    = GridKit::PhasorDynamics::BranchParameters;
-  using InitialValue = GridKit::PhasorDynamics::BranchInitialValues;
+  using Parameter = GridKit::PhasorDynamics::BranchParameters;
 
   GridKit::PhasorDynamics::BranchData<real_type, index_type> data;
   data.parameters[Parameter::R] = R;
   data.parameters[Parameter::X] = X;
   data.parameters[Parameter::G] = G;
   data.parameters[Parameter::B] = B;
-
-  data.initial_values[InitialValue::tap]   = tap;
-  data.initial_values[InitialValue::phase] = phase;
 
   return data;
 }
@@ -130,31 +120,40 @@ int main()
   branch910.getBusPorts().template get<BranchBuses::bus2>().connect(&bus10);
 
   // Terminal currents on system base for 0.5 p.u. active power at each machine
-  GenClassical<scalar_type, index_type> gen2(genData(0.49976484171804864, 0.01595770384341209));
+  GenClassical<scalar_type, index_type> gen2(genData());
+  gen2.setInitialValues({{"ir", 0.49976484171804864}, {"ii", 0.01595770384341209}});
   gen2.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus2);
 
-  GenClassical<scalar_type, index_type> gen3(genData(0.49842809144947964, 0.04690261553435533));
+  GenClassical<scalar_type, index_type> gen3(genData());
+  gen3.setInitialValues({{"ir", 0.49842809144947964}, {"ii", 0.04690261553435533}});
   gen3.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus3);
 
-  GenClassical<scalar_type, index_type> gen4(genData(0.49637293341526384, 0.07414234980340456));
+  GenClassical<scalar_type, index_type> gen4(genData());
+  gen4.setInitialValues({{"ir", 0.49637293341526384}, {"ii", 0.07414234980340456}});
   gen4.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus4);
 
-  GenClassical<scalar_type, index_type> gen5(genData(0.48050217973938014, 0.27136614463973363));
+  GenClassical<scalar_type, index_type> gen5(genData());
+  gen5.setInitialValues({{"ir", 0.48050217973938014}, {"ii", 0.27136614463973363}});
   gen5.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus5);
 
-  GenClassical<scalar_type, index_type> gen6(genData(0.6989409828571332, -0.5001830610407554));
+  GenClassical<scalar_type, index_type> gen6(genData());
+  gen6.setInitialValues({{"ir", 0.6989409828571332}, {"ii", -0.5001830610407554}});
   gen6.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus6);
 
-  GenClassical<scalar_type, index_type> gen7(genData(0.44384521361879553, 0.24478701922449295));
+  GenClassical<scalar_type, index_type> gen7(genData());
+  gen7.setInitialValues({{"ir", 0.44384521361879553}, {"ii", 0.24478701922449295}});
   gen7.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus7);
 
-  GenClassical<scalar_type, index_type> gen8(genData(0.43918699713024795, 0.25581010462320447));
+  GenClassical<scalar_type, index_type> gen8(genData());
+  gen8.setInitialValues({{"ir", 0.43918699713024795}, {"ii", 0.25581010462320447}});
   gen8.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus8);
 
-  GenClassical<scalar_type, index_type> gen9(genData(0.43599373572516564, 0.2631455781532484));
+  GenClassical<scalar_type, index_type> gen9(genData());
+  gen9.setInitialValues({{"ir", 0.43599373572516564}, {"ii", 0.2631455781532484}});
   gen9.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus9);
 
-  GenClassical<scalar_type, index_type> gen10(genData(0.43437070180553167, 0.2668091643678834));
+  GenClassical<scalar_type, index_type> gen10(genData());
+  gen10.setInitialValues({{"ir", 0.43437070180553167}, {"ii", 0.2668091643678834}});
   gen10.getBusPorts().template get<GenClassicalBuses::bus>().connect(&bus10);
 
   /* Connect everything together */

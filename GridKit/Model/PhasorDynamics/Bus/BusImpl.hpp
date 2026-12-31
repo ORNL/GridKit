@@ -1,7 +1,6 @@
 
 #include <iostream>
 
-#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
@@ -63,12 +62,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::Bus(const ModelDataT& data)
     {
-      using InitialValue = typename ModelDataT::InitialValues;
-
-      const Model::InitialValueReader initial_values(data, "Bus");
-
-      Vr_ = initial_values.readReal(InitialValue::Vr).value_or(ONE<RealT>);
-      Vi_ = initial_values.readReal(InitialValue::Vi).value_or(ZERO<RealT>);
+      Vr_ = ONE<RealT>;
+      Vi_ = ZERO<RealT>;
 
       bus_id_        = data.bus_id;
       size_          = 2;

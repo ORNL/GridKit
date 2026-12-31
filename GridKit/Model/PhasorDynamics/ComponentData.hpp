@@ -145,6 +145,27 @@ namespace GridKit
       }
     };
 
+    /// A case device is identified by class and ID across the hierarchy.
+    struct ComponentIdentity
+    {
+      std::string device_class;
+
+      /// Disambiguation string for this device
+      std::string disambiguation_string;
+
+      /// Device class and disambiguation string (e.g. "Genrou_1"), for component lookups.
+      /// Empty for data built in code with neither, which is not looked up.
+      std::string label() const
+      {
+        std::string device_label;
+        if (!device_class.empty() || !disambiguation_string.empty())
+        {
+          device_label = device_class + "_" + disambiguation_string;
+        }
+        return device_label;
+      }
+    };
+
     /**
      * @brief Unified interface for `Component` data containers
      *
@@ -165,7 +186,7 @@ namespace GridKit
                && std::is_enum_v<signal_outputs_enum>
                && std::is_enum_v<monitorable_variables_enum>
                && std::is_enum_v<initial_values_enum>
-    struct ComponentData
+    struct ComponentData : ComponentIdentity
     {
       /// Real value type
       using RealT = real_type;
@@ -191,9 +212,6 @@ namespace GridKit
       /// Enumeration over initial values.
       using InitialValues = initial_values_enum;
 
-      /// Class of device this is for
-      std::string device_class;
-
       /// Mapping of parameters to parameter values
       std::map<Parameters, std::variant<std::string, bool, RealT, IdxT>> parameters;
 
@@ -208,24 +226,6 @@ namespace GridKit
 
       /// Set of variables being monitored
       std::set<MonitorableVariables> monitored_variables;
-
-      /// Mapping of initial values to their values
-      std::map<InitialValues, std::variant<std::string, bool, RealT, IdxT>> initial_values;
-
-      /// Disambiguation string for this device
-      std::string disambiguation_string;
-
-      /// Device class and disambiguation string (e.g. "Genrou_1"), for component lookups.
-      /// Empty for data built in code with neither, which is not looked up.
-      std::string label() const
-      {
-        std::string device_label;
-        if (!device_class.empty() || !disambiguation_string.empty())
-        {
-          device_label = device_class + "_" + disambiguation_string;
-        }
-        return device_label;
-      }
     };
   } // namespace PhasorDynamics
 } // namespace GridKit

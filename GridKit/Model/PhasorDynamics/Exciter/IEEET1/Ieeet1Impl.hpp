@@ -63,6 +63,13 @@ namespace GridKit
         return 0;
       }
 
+      template <typename scalar_type, typename index_type>
+      void Ieeet1<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "Ieeet1");
+        ports_.setInitialValues(values);
+      }
+
       /**
        * @brief Allocate memory for model
        *
@@ -189,35 +196,15 @@ namespace GridKit
         }
 
         // External Variables
-        ScalarT efd0{0};
-        auto*   y  = y_.getData();
-        auto*   yp = yp_.getData();
+        auto* y  = y_.getData();
+        auto* yp = yp_.getData();
 
-        // Initial Efd set by generator
-        // The exciter object has no way of knowing if the generator
-        // has set the initial value for Efd.
-        // TODO: Build protections in system initialization call to
-        // ensure Efd is initialized externally before the exciter initializes
-        // other variables.
-        if (ports_.out.template get<Ieeet1SignalOutputs::efd>())
-        {
-          efd0 = y[7]; ///<- generator needs to be initialized first
-        }
-
-        // Setpoint members provide the defaults for unattached signals.
-        auto read_signal = [&]<Ieeet1SignalInputs input>(const ScalarT& default_value) -> ScalarT
-        {
-          if (auto port = ports_.in.template get<input>())
-          {
-            return port.readSignal();
-          }
-          return default_value;
-        };
-
-        const ScalarT omega = read_signal.template operator()<Ieeet1SignalInputs::speed>(omega_set_);
-        const ScalarT vs    = read_signal.template operator()<Ieeet1SignalInputs::vs>(vs_set_);
-        const ScalarT vuel  = read_signal.template operator()<Ieeet1SignalInputs::vuel>(vuel_set_);
-        const ScalarT voel  = read_signal.template operator()<Ieeet1SignalInputs::voel>(voel_set_);
+        const auto&   efd   = ports_.out[Ieeet1SignalOutputs::efd];
+        const ScalarT efd0  = efd.readInitialValue(efd ? y[7] : ScalarT{0.0});
+        const ScalarT omega = ports_.in[Ieeet1SignalInputs::speed].readInitialValue(omega_set_);
+        const ScalarT vs    = ports_.in[Ieeet1SignalInputs::vs].readInitialValue(vs_set_);
+        const ScalarT vuel  = ports_.in[Ieeet1SignalInputs::vuel].readInitialValue(vuel_set_);
+        const ScalarT voel  = ports_.in[Ieeet1SignalInputs::voel].readInitialValue(voel_set_);
 
         uel_on_ = ZERO<RealT>;
         if (ports_.in.template get<Ieeet1SignalInputs::vuel>())
@@ -279,7 +266,7 @@ namespace GridKit
         }
 
         omega_set_ = static_cast<RealT>(omega);
-        vref_set_  = static_cast<RealT>(vref);
+        vref_set_  = ports_.in[Ieeet1SignalInputs::vref].initialValue().value_or(static_cast<RealT>(vref));
         vs_set_    = static_cast<RealT>(vs);
         vuel_set_  = static_cast<RealT>(vuel);
         voel_set_  = static_cast<RealT>(voel);

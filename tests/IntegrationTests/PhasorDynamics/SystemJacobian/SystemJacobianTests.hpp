@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@ namespace GridKit
       using ClockT     = std::chrono::steady_clock;
       using DurationT  = std::chrono::duration<double, std::micro>;
       using JacobianT  = std::vector<DependencyTracking::Variable::DependencyMap>;
+      using StateT     = PhasorDynamics::StateData<RealT, IdxT>;
       using ModelDataT = PhasorDynamics::SystemModelData<RealT, IdxT>;
 
       /// Number of timed evaluations after setup and warm-up
@@ -85,18 +87,19 @@ namespace GridKit
           auto data = PhasorDynamics::parseSystemModelData(case_file);
 
           // Initial state from the sibling state file, where the case has one
+          std::optional<StateT> state;
           std::filesystem::path state_file = case_file;
           state_file.replace_extension().replace_extension(".state.json");
           if (std::filesystem::exists(state_file))
           {
-            PhasorDynamics::applyState(state_file, data);
+            state = PhasorDynamics::parseState(state_file);
           }
 
           // Jacobian via Enzyme
-          JacobianT enzyme_jacobian = EnzymeJacobian(data);
+          JacobianT enzyme_jacobian = EnzymeJacobian(data, state);
 
           // Jacobian via DependencyTracking
-          JacobianT dependency_tracking_jacobian = DependencyTrackingJacobian(data);
+          JacobianT dependency_tracking_jacobian = DependencyTrackingJacobian(data, state);
 
           // Compare DependencyTracking dependencies to Enzyme's
           success *= (dependency_tracking_jacobian.size() == enzyme_jacobian.size());
@@ -186,9 +189,13 @@ namespace GridKit
       }
 
     private:
-      JacobianT DependencyTrackingJacobian(const ModelDataT& data)
+      JacobianT DependencyTrackingJacobian(const ModelDataT& data, const std::optional<StateT>& state)
       {
         PhasorDynamics::SystemModel<DependencyTracking::Variable, IdxT> system(data);
+        if (state)
+        {
+          system.applyState(*state);
+        }
         system.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' terms
 
         // Setup: the residual tracks the dependencies the Jacobian is built from
@@ -238,9 +245,13 @@ namespace GridKit
         return GridKit::Testing::MapFromCsr(system_jacobian);
       }
 
-      JacobianT EnzymeJacobian(const ModelDataT& data)
+      JacobianT EnzymeJacobian(const ModelDataT& data, const std::optional<StateT>& state)
       {
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
+        if (state)
+        {
+          system.applyState(*state);
+        }
         system.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' terms
 
         // Setup: allocate() also initializes and evaluates the residual and the first Jacobian

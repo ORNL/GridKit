@@ -61,6 +61,13 @@ namespace GridKit
         return 0;
       }
 
+      template <typename scalar_type, typename index_type>
+      void Repca<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "Repca");
+        ports_.setInitialValues(values);
+      }
+
       /**
        * @brief Allocate model vectors and wire assigned command outputs
        *
@@ -261,28 +268,24 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const ScalarT qext0_system = y[QEXT];
-        const ScalarT pext0_system = y[PEXT];
+        const ScalarT qext0_system = ports_.out[RepcaSignalOutputs::qext].readInitialValue(y[QEXT]);
+        const ScalarT pext0_system = ports_.out[RepcaSignalOutputs::pext].readInitialValue(y[PEXT]);
         const ScalarT qext0        = this->toComponentBase(qext0_system);
         const ScalarT pext0        = this->toComponentBase(pext0_system);
 
         const ScalarT vr = Vr();
         const ScalarT vi = Vi();
         const ScalarT ir_system =
-            ports_.in.template get<RepcaSignalInputs::ir>().readSignal();
+            ports_.in.template get<RepcaSignalInputs::ir>().readInitialValue();
         const ScalarT ii_system =
-            ports_.in.template get<RepcaSignalInputs::ii>().readSignal();
+            ports_.in.template get<RepcaSignalInputs::ii>().readInitialValue();
         const ScalarT p_system =
-            ports_.in.template get<RepcaSignalInputs::p>().readSignal();
+            ports_.in.template get<RepcaSignalInputs::p>().readInitialValue();
         const ScalarT q_system =
-            ports_.in.template get<RepcaSignalInputs::q>().readSignal();
+            ports_.in.template get<RepcaSignalInputs::q>().readInitialValue();
         const ScalarT ir   = this->toComponentBase(ir_system);
         const ScalarT ii   = this->toComponentBase(ii_system);
-        ScalarT       freq = static_cast<ScalarT>(ONE<RealT>);
-        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
-        {
-          freq = freq_port.readSignal();
-        }
+        const ScalarT freq = ports_.in[RepcaSignalInputs::freq].readInitialValue(static_cast<ScalarT>(ONE<RealT>));
 
         auto is_finite = [](ScalarT value)
         {
@@ -412,6 +415,8 @@ namespace GridKit
           return 1;
         }
 
+        y[QEXT]   = qext0_system;
+        y[PEXT]   = pext0_system;
         y[VMEAS]  = vmeas0;
         y[QMEAS]  = qmeas0;
         y[XQPI]   = xqpi0;
@@ -435,10 +440,10 @@ namespace GridKit
         y[PPI]    = ppi0;
         y[PEXT]   = pext_output0;
 
-        freqref_set_ = static_cast<RealT>(freqref0);
-        vref_set_    = static_cast<RealT>(vref0);
-        qref_set_    = static_cast<RealT>(qref0_system);
-        pref_set_    = static_cast<RealT>(pref0_system);
+        freqref_set_ = ports_.in[RepcaSignalInputs::freqref].initialValue().value_or(static_cast<RealT>(freqref0));
+        vref_set_    = ports_.in[RepcaSignalInputs::vref].initialValue().value_or(static_cast<RealT>(vref0));
+        qref_set_    = ports_.in[RepcaSignalInputs::qref].initialValue().value_or(static_cast<RealT>(qref0_system));
+        pref_set_    = ports_.in[RepcaSignalInputs::pref].initialValue().value_or(static_cast<RealT>(pref0_system));
 
         if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
         {

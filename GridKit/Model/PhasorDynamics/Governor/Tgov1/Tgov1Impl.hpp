@@ -105,6 +105,13 @@ namespace GridKit
         return 0;
       }
 
+      template <typename scalar_type, typename index_type>
+      void Tgov1<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "Tgov1");
+        ports_.setInitialValues(values);
+      }
+
       /*!
        * @brief Allocate memory for model
        */
@@ -198,13 +205,9 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        ScalarT omega0{ZERO<RealT>};
-        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
-        {
-          omega0 = speed_port.readSignal();
-        }
+        const ScalarT omega0 = ports_.in[Tgov1SignalInputs::speed].readInitialValue();
 
-        const ScalarT pmech0 = y[PM];
+        const ScalarT pmech0 = ports_.out[Tgov1SignalOutputs::pmech].readInitialValue(y[PM]);
         const ScalarT pm0    = this->toComponentBase(pmech0);
         const ScalarT pv0    = pm0 + Dt_ * omega0;
         const ScalarT pref   = this->toSystemBase(omega0 + R_ * pv0);
@@ -218,10 +221,11 @@ namespace GridKit
           return 1;
         }
 
+        y[PM]    = pmech0;
         y[XTURB] = pv0;
         y[PV]    = pv0;
 
-        pref_set_ = static_cast<RealT>(pref);
+        pref_set_ = ports_.in[Tgov1SignalInputs::pref].initialValue().value_or(static_cast<RealT>(pref));
         if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
         {
           pref_port.writeValue(pref_set_);

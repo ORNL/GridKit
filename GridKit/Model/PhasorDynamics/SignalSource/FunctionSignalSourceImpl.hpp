@@ -79,6 +79,13 @@ namespace GridKit
       return 0;
     }
 
+    template <typename scalar_type, typename index_type>
+    void FunctionSignalSource<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      const Model::InitialValueReader<ModelDataT> values(state, "FunctionSignalSource");
+      ports_.setInitialValues(values);
+    }
+
     /**
      * @brief Link up assigned signal connectors
      */
@@ -109,6 +116,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int FunctionSignalSource<scalar_type, index_type>::initialize()
     {
+      s_real_ = ports_.out[FunctionSignalSourceSignalOutputs::sr].readInitialValue(s_real_);
+      s_imag_ = ports_.out[FunctionSignalSourceSignalOutputs::si].readInitialValue(s_imag_);
       return 0;
     }
 

@@ -124,10 +124,8 @@ namespace GridKit
         auto data                    = makeData();
         data.parameters[Params::mva] = 50.0;
 
-        data.initial_values[Data::InitialValues::ir] = 0.26;
-        data.initial_values[Data::InitialValues::ii] = 0.32;
-
         Fixture<ScalarT> fixture(data, 0.8, 0.6);
+        fixture.regca.setInitialValues({{"ir", 0.26}, {"ii", 0.32}});
         fixture.attachIpcmd(-1.0);
         fixture.attachIqcmd(1.0);
 
@@ -164,9 +162,8 @@ namespace GridKit
         // commands pull both back at the interior first-order rates.
         auto latch_data = makeDynamicData();
 
-        latch_data.initial_values[Data::InitialValues::ii] = -0.2;
-
         Fixture<ScalarT> latched(latch_data);
+        latched.regca.setInitialValues({{"ir", 0.6}, {"ii", -0.2}});
         success *= latched.initialize();
         success *= (latched.evaluate() == 0);
         success *= allResidualsZero(latched.regca);
@@ -231,9 +228,8 @@ namespace GridKit
           data.parameters[Params::IL1] = 0.2;
           data.parameters[Params::VL1] = 1.05;
 
-          data.initial_values[Data::InitialValues::ir] = 0.6;
-
           Fixture<ScalarT> fixture(data);
+          fixture.regca.setInitialValues({{"ir", 0.6}, {"ii", 0.0}});
           success *= fixture.prepare();
           if (fixture.regca.initialize() == 0)
           {
@@ -247,10 +243,8 @@ namespace GridKit
         {
           auto data = makeData();
 
-          data.initial_values[Data::InitialValues::ir] = 0.2 / kVa1;
-          data.initial_values[Data::InitialValues::ii] = -0.1 / kVa1;
-
           Fixture<ScalarT> fixture(data, kVa1);
+          fixture.regca.setInitialValues({{"ir", 0.2 / kVa1}, {"ii", -0.1 / kVa1}});
           success *= fixture.initialize();
           success *= (fixture.evaluate() == 0);
           success *= allResidualsZero(fixture.regca);
@@ -267,9 +261,8 @@ namespace GridKit
           data.parameters[Params::IL1] = 1.0;
           data.parameters[Params::VA1] = 0.5;
 
-          data.initial_values[Data::InitialValues::ir] = 0.25 / vm;
-
           Fixture<ScalarT> fixture(data, vm);
+          fixture.regca.setInitialValues({{"ir", 0.25 / vm}, {"ii", 0.0}});
           success *= fixture.initialize();
           success *= (fixture.evaluate() == 0);
           success *= allResidualsZero(fixture.regca);
@@ -290,9 +283,8 @@ namespace GridKit
           auto        data             = makeData();
           data.parameters[Params::IL1] = il1;
 
-          data.initial_values[Data::InitialValues::ir] = 1.3;
-
           Fixture<ScalarT> fixture(data);
+          fixture.regca.setInitialValues({{"ir", 1.3}, {"ii", 0.0}});
           success *= fixture.initialize();
           success *= (fixture.evaluate() == 0);
           success *= allResidualsZero(fixture.regca);
@@ -314,9 +306,8 @@ namespace GridKit
           data.parameters[Params::IL1] = 0.2;
           data.parameters[Params::VA1] = 0.5;
 
-          data.initial_values[Data::InitialValues::ir] = 0.25 / vm;
-
           Fixture<ScalarT> fixture(data, vm);
+          fixture.regca.setInitialValues({{"ir", 0.25 / vm}, {"ii", 0.0}});
           success *= fixture.initialize();
           success *= (fixture.evaluate() == 0);
           success *= allResidualsZero(fixture.regca);
@@ -340,6 +331,7 @@ namespace GridKit
         TestStatus success = true;
 
         Fixture<ScalarT> fixture(makeDynamicData(), kStateVr, kStateVi);
+        fixture.regca.setInitialValues({{"ir", 0.6}, {"ii", 0.2}});
         fixture.attachIpcmd(kStateIp);
         fixture.attachIqcmd(kStateIqcmd);
         success *= fixture.initialize();
@@ -401,6 +393,7 @@ namespace GridKit
           data.parameters[Params::sL] = false;
 
           Fixture<ScalarT> fixture(data);
+          fixture.regca.setInitialValues({{"ir", 0.6}, {"ii", 0.2}});
           fixture.attachIpcmd(0.0);
           success *= fixture.initialize();
 
@@ -459,6 +452,7 @@ namespace GridKit
           data.parameters[Params::sL] = test_case.enabled;
 
           Fixture<ScalarT> fixture(data);
+          fixture.regca.setInitialValues({{"ir", 0.6}, {"ii", 0.2}});
           fixture.attachIpcmd(test_case.command);
           success *= fixture.initialize();
 
@@ -484,6 +478,7 @@ namespace GridKit
         // downward instead of freezing. IL' = 2.2 * (0.3 - 0.65) / 0.4.
         {
           Fixture<ScalarT> fixture(makeDynamicData());
+          fixture.regca.setInitialValues({{"ir", 0.6}, {"ii", 0.2}});
           fixture.attachIpcmd(0.7);
           success *= fixture.initialize();
 
@@ -508,6 +503,7 @@ namespace GridKit
         // beyond IL1 passes at healthy voltage, limited only by rrpwr.
         {
           Fixture<ScalarT> fixture(makeDynamicData());
+          fixture.regca.setInitialValues({{"ir", 0.6}, {"ii", 0.2}});
           fixture.attachIpcmd(1.5);
           success *= fixture.initialize();
 
@@ -557,9 +553,9 @@ namespace GridKit
           auto data = makeDynamicData();
 
           // The bus is at 1 + j0, where the terminal current is P - jQ.
-          data.initial_values[Data::InitialValues::ii] = -test_case.q;
 
           Fixture<ScalarT> fixture(data);
+          fixture.regca.setInitialValues({{"ir", 0.6}, {"ii", -test_case.q}});
           fixture.attachIqcmd(test_case.q);
           success *= fixture.initialize();
 
@@ -585,9 +581,8 @@ namespace GridKit
 
           auto data = makeData();
 
-          data.initial_values[Data::InitialValues::ii] = -0.1 / terminal_voltage;
-
           Fixture<ScalarT> fixture(data, terminal_voltage);
+          fixture.regca.setInitialValues({{"ir", 0.0}, {"ii", -0.1 / terminal_voltage}});
           success *= fixture.initialize();
           success *= (fixture.evaluate() == 0);
           success *= allResidualsZero(fixture.regca);
@@ -881,8 +876,6 @@ namespace GridKit
         data.parameters[Params::Rpmax]  = 0.7;
         data.parameters[Params::Vhvmax] = kDynamicHvrcmVoltageLimit;
 
-        data.initial_values[Data::InitialValues::ir] = 0.6;
-        data.initial_values[Data::InitialValues::ii] = 0.2;
         return data;
       }
 
@@ -895,7 +888,6 @@ namespace GridKit
         auto data                    = makeDynamicData();
         data.parameters[Params::mva] = 50.0;
 
-        data.initial_values[Data::InitialValues::ir] = 0.0;
         return data;
       }
 #endif
@@ -1027,6 +1019,7 @@ namespace GridKit
         using DepVar = DependencyTracking::Variable;
 
         Fixture<DepVar> fixture(data, kStateVr, kStateVi);
+        fixture.regca.setInitialValues({{"ir", 0.0}, {"ii", 0.2}});
         fixture.attachIpcmd(kStateIpcmd);
         fixture.attachIqcmd(kStateIqcmd);
         success *= fixture.initialize();
@@ -1049,6 +1042,7 @@ namespace GridKit
           TestStatus& success)
       {
         Fixture<ScalarT> fixture(data, kStateVr, kStateVi);
+        fixture.regca.setInitialValues({{"ir", 0.0}, {"ii", 0.2}});
         fixture.attachIpcmd(kStateIpcmd);
         fixture.attachIqcmd(kStateIqcmd);
         success *= fixture.initialize();

@@ -5,6 +5,7 @@
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Constants.hpp>
+#include <GridKit/Model/PhasorDynamics/StateData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
@@ -105,6 +107,8 @@ namespace GridKit
       double                                         abs_err_threshold;
       /// Instance of model data
       SystemModelData<>                              model_data;
+      /// Optional operating point, shared by every run of this study.
+      std::optional<StateData<>>                     state;
     };
 
     using json = ::nlohmann::json;
@@ -344,7 +348,7 @@ namespace GridKit
       data.model_data = parseSystemModelData(data.system_model_file);
       if (!data.state_file.empty())
       {
-        applyState(data.state_file, data.model_data);
+        data.state = parseState(data.state_file);
       }
       else
       {

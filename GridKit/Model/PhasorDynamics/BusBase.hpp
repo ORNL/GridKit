@@ -10,6 +10,7 @@
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
+#include <GridKit/Model/PhasorDynamics/StateData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -238,6 +239,8 @@ namespace GridKit
       virtual const ScalarT& Ir() const = 0;
       virtual ScalarT&       Ii()       = 0;
       virtual const ScalarT& Ii() const = 0;
+
+      virtual void setInitialValues(const BusState<RealT>& state) = 0;
 
       virtual int setBusID(IdxT) = 0;
 

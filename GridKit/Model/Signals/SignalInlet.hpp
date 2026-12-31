@@ -20,6 +20,16 @@ namespace GridKit
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+      /// A supplied operating point is available before the source initializes.
+      ScalarT readInitialValue(ScalarT fallback = ScalarT{0.0}) const
+      {
+        if (const auto value = this->initialValue())
+        {
+          return static_cast<ScalarT>(*value);
+        }
+        return this->connected() ? readSignal() : fallback;
+      }
+
       /// Read the value of the signal connector if connected.
       const ScalarT& readSignal() const
       {
@@ -39,6 +49,10 @@ namespace GridKit
       /// @warning Use only during initialization as this violates assumptions.
       void writeValue(ScalarT value)
       {
+        if (const auto initial = this->initialValue())
+        {
+          value = static_cast<ScalarT>(*initial);
+        }
         this->signal_connector_->init(value);
       }
     };

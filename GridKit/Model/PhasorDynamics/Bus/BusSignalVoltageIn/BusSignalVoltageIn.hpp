@@ -70,6 +70,12 @@ namespace GridKit
       virtual ~BusSignalVoltageIn();
 
       virtual int setBusID(IdxT) override final;
+
+      /// The connected voltage sources supply this bus's voltage.
+      void setInitialValues(const BusState<RealT>&) override final
+      {
+      }
+
       virtual int allocate() override final;
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT rel_tol) override final;

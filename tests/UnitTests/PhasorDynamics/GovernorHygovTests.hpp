@@ -346,6 +346,14 @@ namespace GridKit
         success *= (fallback.evaluate() == 0);
         success *= allResidualsZero(fallback.hygov);
 
+        // An operating point can supply the mechanical power before allocation.
+        Fixture<ScalarT> supplied(makeData(), {{Params::Trate, 50.0}});
+        supplied.hygov.setInitialValues({{"pmech", 0.4}, {"speed", 0.0}, {"paux", 0.02}});
+        success *= supplied.initialize(0.0);
+        success *= scalarMatches(supplied.pmech(), 0.4, "supplied pmech");
+        success *= (supplied.evaluate() == 0);
+        success *= allResidualsZero(supplied.hygov);
+
         return success.report(__func__);
       }
 

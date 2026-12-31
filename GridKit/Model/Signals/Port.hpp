@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cassert>
+#include <optional>
 
 #include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 
@@ -22,11 +23,16 @@ namespace GridKit
       using ScalarT          = scalar_type;
       using IdxT             = index_type;
       using SignalConnectorT = SignalConnector<ScalarT, IdxT>;
+      using RealT            = typename SignalConnectorT::RealT;
 
       /// Connect a signal connector to this port.
-      void connect(SignalConnectorT* node) noexcept
+      void connect(SignalConnectorT* node)
       {
         assert(node != nullptr);
+        if (initial_value_)
+        {
+          node->setInitialValue(*initial_value_);
+        }
         signal_connector_ = node;
         assign(node);
       }
@@ -50,7 +56,23 @@ namespace GridKit
         return connected() ? signal_connector_->linked() : false;
       }
 
+      void setInitialValue(std::optional<RealT> value)
+      {
+        initial_value_ = value;
+        if (connected() && value)
+        {
+          signal_connector_->setInitialValue(*value);
+        }
+      }
+
+      std::optional<RealT> initialValue() const
+      {
+        return connected() ? signal_connector_->initialValue() : initial_value_;
+      }
+
     protected:
+      std::optional<RealT> initial_value_;
+
       virtual void assign([[maybe_unused]] SignalConnectorT*) const
       {
       }

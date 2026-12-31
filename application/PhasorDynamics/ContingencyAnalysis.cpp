@@ -33,6 +33,10 @@ TestStatus runStudy(StudyData study_data)
 {
   // Instantiate system
   SystemModel<scalar_type, index_type> sys(study_data.model_data);
+  if (study_data.state)
+  {
+    sys.applyState(*study_data.state);
+  }
   if (!study_data.output_file.empty())
   {
     sys.addMonitorSink({.format    = study_data.output_format,

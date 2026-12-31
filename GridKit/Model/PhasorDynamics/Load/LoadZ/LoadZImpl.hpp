@@ -51,6 +51,17 @@ namespace GridKit
       return 0;
     }
 
+    template <typename scalar_type, typename index_type>
+    void LoadZ<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      using InitialValue = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader<ModelDataT> values(state, "LoadZ");
+      if (!values.readBool(InitialValue::in_service).value_or(true))
+      {
+        throw std::invalid_argument("Out-of-service initialization is unsupported for this model");
+      }
+    }
+
     /*!
      * @brief allocate method computes sparsity pattern of the Jacobian.
      */

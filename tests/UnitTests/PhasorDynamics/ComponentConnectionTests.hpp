@@ -246,10 +246,9 @@ namespace GridKit
       /// measurements and must hold a steady state without a frequency input.
       TestOutcome regcaRepca()
       {
-        using ConverterParams       = PhasorDynamics::Converter::RegcaParameters;
-        using ConverterInitialValue = PhasorDynamics::Converter::RegcaInitialValues;
-        using PlantInternal         = PhasorDynamics::Controller::RepcaInternalVariables;
-        using PlantParams           = PhasorDynamics::Controller::RepcaParameters;
+        using ConverterParams = PhasorDynamics::Converter::RegcaParameters;
+        using PlantInternal   = PhasorDynamics::Controller::RepcaInternalVariables;
+        using PlantParams     = PhasorDynamics::Controller::RepcaParameters;
 
         TestStatus success = true;
 
@@ -277,15 +276,12 @@ namespace GridKit
         converter_data.parameters[ConverterParams::VA1]    = static_cast<RealT>(0.9);
         converter_data.parameters[ConverterParams::Vhvmax] = static_cast<RealT>(1.2);
 
-        // The bus is at 1 + j0, where the terminal current is P - jQ.
-        converter_data.initial_values[ConverterInitialValue::ir] = static_cast<RealT>(0.4);
-        converter_data.initial_values[ConverterInitialValue::ii] = -static_cast<RealT>(0.1);
-
         PhasorDynamics::Controller::RepcaData<RealT, IdxT> plant_data;
         plant_data.parameters[PlantParams::mva] = static_cast<RealT>(50.0);
         plant_data.parameters[PlantParams::Tp]  = static_cast<RealT>(0.05);
 
         PhasorDynamics::Converter::Regca<ScalarT, IdxT> converter(converter_data);
+        converter.setInitialValues({{"ir", 0.4}, {"ii", -0.1}});
         converter.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
         PhasorDynamics::Controller::Repca<ScalarT, IdxT> plant(plant_data);
         plant.getBusPorts().template get<GridKit::PhasorDynamics::Controller::RepcaBuses::bus>().connect(&bus);
@@ -340,9 +336,8 @@ namespace GridKit
       /// them unchanged at a steady state.
       TestOutcome regcaReecb()
       {
-        using ConverterParams       = PhasorDynamics::Converter::RegcaParameters;
-        using ConverterInitialValue = PhasorDynamics::Converter::RegcaInitialValues;
-        using ControllerParams      = PhasorDynamics::Controller::ReecbParameters;
+        using ConverterParams  = PhasorDynamics::Converter::RegcaParameters;
+        using ControllerParams = PhasorDynamics::Controller::ReecbParameters;
 
         TestStatus success = true;
 
@@ -372,11 +367,8 @@ namespace GridKit
         converter_data.parameters[ConverterParams::VA1]    = static_cast<RealT>(0.75);
         converter_data.parameters[ConverterParams::Vhvmax] = static_cast<RealT>(1.5);
 
-        // The bus is at 1 + j0, where the terminal current is P - jQ.
-        converter_data.initial_values[ConverterInitialValue::ir] = static_cast<RealT>(0.375);
-        converter_data.initial_values[ConverterInitialValue::ii] = -static_cast<RealT>(0.0625);
-
         PhasorDynamics::Converter::Regca<ScalarT, IdxT> converter(converter_data);
+        converter.setInitialValues({{"ir", 0.375}, {"ii", -0.0625}});
         converter.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
 
         PhasorDynamics::Controller::ReecbData<RealT, IdxT> controller_data;
@@ -508,6 +500,8 @@ namespace GridKit
 
         TestStatus success = true;
         SystemT    system(data);
+        // At 1 + j0 the machine terminal current is P - jQ.
+        system.getComponent(kMachineComponentId)->setInitialValues({{"ir", kInitialActivePower}, {"ii", -kInitialReactivePower}});
 
         success *= system.allocate() == 0;
 
@@ -581,9 +575,6 @@ namespace GridKit
         bus.bus_id   = kBusId;
         bus.bus_type = BusData<RealT, IdxT>::BusType::SLACK;
 
-        bus.initial_values[BusInitialValues::Vr] = ONE<RealT>;
-        bus.initial_values[BusInitialValues::Vi] = ZERO<RealT>;
-
         data.signal = {{"Machine Speed Deviation", kSpeedSignalId},
                        {"Mechanical Power", kPmechSignalId},
                        {"Active Power Reference", kPrefSignalId}};
@@ -629,10 +620,6 @@ namespace GridKit
         machine.parameters[GenrouParameters::S12]          = ZERO<RealT>;
         machine.parameters[GenrouParameters::mva]          = kMachineBaseMva;
 
-        // The bus is at 1 + j0, where the terminal current is P - jQ.
-        machine.initial_values[GenrouInitialValues::ir] = kInitialActivePower;
-        machine.initial_values[GenrouInitialValues::ii] = -kInitialReactivePower;
-
         return data;
       }
 
@@ -648,10 +635,6 @@ namespace GridKit
         machine.signal_inputs[GensalSignalInputs::pmech]   = kPmechSignalId;
         machine.parameters[GensalParameters::mva]          = kMachineBaseMva;
 
-        // The bus is at 1 + j0, where the terminal current is P - jQ.
-        machine.initial_values[GensalInitialValues::ir] = kInitialActivePower;
-        machine.initial_values[GensalInitialValues::ii] = -kInitialReactivePower;
-
         return data;
       }
 
@@ -666,10 +649,6 @@ namespace GridKit
         machine.signal_outputs[GenClassicalSignalOutputs::speed] = kSpeedSignalId;
         machine.signal_inputs[GenClassicalSignalInputs::pmech]   = kPmechSignalId;
         machine.parameters[GenClassicalParameters::mva]          = kMachineBaseMva;
-
-        // The bus is at 1 + j0, where the terminal current is P - jQ.
-        machine.initial_values[GenClassicalInitialValues::ir] = kInitialActivePower;
-        machine.initial_values[GenClassicalInitialValues::ii] = -kInitialReactivePower;
 
         return data;
       }

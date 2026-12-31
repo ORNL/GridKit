@@ -1,7 +1,16 @@
 # State Input Format
 
 A `*.state.json` file specifies one operating point for a `*.case.json` model.
-A case can have multiple operating points.
+A case can have multiple operating points. In PhasorDynamics, apply an
+operating point to the assembled system before allocation. Applying another
+one replaces the previous values, including those in subsystems.
+
+```cpp
+SystemModel<double, std::size_t> system(parseSystemModelData("grid.case.json"));
+system.applyState(parseState("grid.state.json"));
+system.allocate();
+system.initialize();
+```
 
 ```json
 {
@@ -41,3 +50,6 @@ its state fields.
 A complete state specifies every field, even for unconnected ports and
 values that match the default. A blank **Default** means the operating
 point determines the value.
+
+PhasorDynamics requires a voltage for every bus. An omitted device uses
+its model defaults. Only branches support starting out of service.

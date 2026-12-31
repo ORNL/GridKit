@@ -58,6 +58,13 @@ namespace GridKit
         return 0;
       }
 
+      template <typename scalar_type, typename index_type>
+      void Hygov<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        const Model::InitialValueReader<ModelDataT> values(state, "Hygov");
+        ports_.setInitialValues(values);
+      }
+
       /**
        * @brief Allocate the model vectors and wire the mechanical-power output
        *
@@ -263,21 +270,11 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        // The assigned pmech node aliases this entry after allocate(). Its
-        // system-base value remains untouched throughout initialization.
-        const ScalarT pmech0_system = y[PMECH];
+        const ScalarT pmech0_system = ports_.out[HygovSignalOutputs::pmech].readInitialValue(y[PMECH]);
 
-        ScalarT omega0{ZERO<RealT>};
-        if (auto omega_port = ports_.in.template get<HygovSignalInputs::speed>())
-        {
-          omega0 = omega_port.readSignal();
-        }
+        const ScalarT omega0 = ports_.in[HygovSignalInputs::speed].readInitialValue();
 
-        ScalarT paux0_system{ZERO<RealT>};
-        if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
-        {
-          paux0_system = paux_port.readSignal();
-        }
+        const ScalarT paux0_system = ports_.in[HygovSignalInputs::paux].readInitialValue();
 
         auto is_finite = [](ScalarT value)
         {
@@ -343,6 +340,7 @@ namespace GridKit
           return 1;
         }
 
+        y[PMECH]   = pmech0_system;
         y[XN]      = xn0;
         y[XF]      = ZERO<RealT>;
         y[C]       = gate0;
@@ -355,7 +353,7 @@ namespace GridKit
         y[PGV]     = pgv0;
         y[H]       = h0;
 
-        pref_set_ = static_cast<RealT>(pref0);
+        pref_set_ = ports_.in[HygovSignalInputs::pref].initialValue().value_or(static_cast<RealT>(pref0));
         paux_set_ = static_cast<RealT>(paux0_system);
 
         if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())

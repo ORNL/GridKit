@@ -150,7 +150,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read parameters and initial values from the model data.
+       * @brief Read parameters from the model data.
        *
        * Every parameter keeps its default when omitted. Invalid values throw
        * std::invalid_argument. Integer JSON values are accepted for real
@@ -161,14 +161,10 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Regca<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params       = typename ModelDataT::Parameters;
-        using InitialValue = typename ModelDataT::InitialValues;
+        using Params = typename ModelDataT::Parameters;
 
-        const Model::ParameterReader    parameters(data, "Regca");
-        const Model::InitialValueReader initial_values(data, "Regca");
+        const Model::ParameterReader parameters(data, "Regca");
 
-        ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
         mva_base_ = parameters.readReal(Params::mva).value_or(mva_base_);
         Tg_       = parameters.readNonNegative(Params::Tg).value_or(Tg_);
         TM_       = parameters.readNonNegative(Params::TM).value_or(TM_);
@@ -232,6 +228,20 @@ namespace GridKit
       {
         gridkit_component_id_ = component_id;
         return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Regca<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader<ModelDataT> values(state, "Regca");
+        if (!values.readBool(InitialValue::in_service).value_or(true))
+        {
+          throw std::invalid_argument("Out-of-service initialization is unsupported for this model");
+        }
+        ir_ = values.readReal(InitialValue::ir).value_or(ZERO<RealT>);
+        ii_ = values.readReal(InitialValue::ii).value_or(ZERO<RealT>);
+        ports_.setInitialValues(values);
       }
 
       /**
@@ -430,8 +440,8 @@ namespace GridKit
         y[PBR]     = p;
         y[QBR]     = q;
 
-        ipcmd_set_ = static_cast<RealT>(this->toSystemBase(ipcmd));
-        iqcmd_set_ = static_cast<RealT>(this->toSystemBase(iqcmd));
+        ipcmd_set_ = ports_.in[RegcaSignalInputs::ipcmd].initialValue().value_or(static_cast<RealT>(this->toSystemBase(ipcmd)));
+        iqcmd_set_ = ports_.in[RegcaSignalInputs::iqcmd].initialValue().value_or(static_cast<RealT>(this->toSystemBase(iqcmd)));
 
         // The sign of the initial reactive power selects the recovery-rate limit.
         use_rqmax_ = ZERO<RealT>;

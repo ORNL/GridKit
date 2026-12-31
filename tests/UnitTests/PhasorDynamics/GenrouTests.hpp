@@ -30,9 +30,8 @@ namespace GridKit
 
       static GenrouDataT makeGenrouData()
       {
-        using Parameter    = typename GenrouDataT::Parameters;
-        using InitialValue = typename GenrouDataT::InitialValues;
-        using Buses        = typename GenrouDataT::Buses;
+        using Parameter = typename GenrouDataT::Parameters;
+        using Buses     = typename GenrouDataT::Buses;
 
         GenrouDataT data;
         data.device_class                 = "Genrou";
@@ -56,8 +55,6 @@ namespace GridKit
         data.parameters[Parameter::S12]   = RealT{0.0};
 
         // Terminal current of 1 + j0.05013 p.u. at a 1 + j0 bus
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{-0.05013};
 
         return data;
       }
@@ -101,6 +98,7 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.0);
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(makeGenrouData());
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -142,6 +140,7 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.0);
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(data);
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -348,6 +347,7 @@ namespace GridKit
         DependencyTracking::Variable                               Vi1{0.0}; ///< Bus imaginary voltage
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>    bus(Vr1, Vi1);
         PhasorDynamics::Genrou<DependencyTracking::Variable, IdxT> gen(makeGenrouData());
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
         bus.allocate();
@@ -383,6 +383,7 @@ namespace GridKit
         ScalarT                               Vi1{0.0}; ///< Bus imaginary voltage
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(makeGenrouData());
+        gen.setInitialValues({{"ir", 1.0}, {"ii", -0.05013}});
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
         bus.allocate();

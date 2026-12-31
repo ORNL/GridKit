@@ -166,8 +166,12 @@ namespace GridKit
 
         const auto&                                data = study.model_data;
         PhasorDynamics::SystemModel<ScalarT, IdxT> sys(data);
-        auto*                                      bus    = sys.getBus(bus_id);
-        auto                                       output = [&]() -> std::pair<double, double>
+        if (study.state)
+        {
+          sys.applyState(*study.state);
+        }
+        auto* bus    = sys.getBus(bus_id);
+        auto  output = [&]() -> std::pair<double, double>
         {
           return server ? std::pair{bus->Ir(), bus->Ii()} : std::pair{bus->Vr(), bus->Vi()};
         };

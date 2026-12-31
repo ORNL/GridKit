@@ -21,6 +21,16 @@ namespace GridKit
       using IdxT             = index_type;
       using SignalConnectorT = SignalConnector<ScalarT, IdxT>;
 
+      /// A supplied operating point takes precedence over a value seeded by the consumer.
+      ScalarT readInitialValue(const ScalarT& fallback) const
+      {
+        if (const auto value = this->initialValue())
+        {
+          return static_cast<ScalarT>(*value);
+        }
+        return fallback;
+      }
+
       /// Link a signal variable, providing its index to the signal connector.
       void link(ScalarT* signal_var, IdxT* global_index)
       {

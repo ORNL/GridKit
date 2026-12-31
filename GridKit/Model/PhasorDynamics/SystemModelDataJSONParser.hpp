@@ -144,60 +144,6 @@ namespace GridKit
       }
     }
 
-    /// Set the initial values of the devices a state names, keyed by case device id
-    template <typename DataT>
-    void applyDeviceState(const json& devices, std::vector<DataT>& list)
-    {
-      using InitialValues = typename DataT::InitialValues;
-      using RealT         = typename DataT::RealT;
-
-      for (auto& data : list)
-      {
-        if (devices.contains(data.disambiguation_string))
-        {
-          for (const auto& entry : devices.at(data.disambiguation_string).items())
-          {
-            const auto key = Utilities::enum_cast<InitialValues>(entry.key());
-            if (key.has_value())
-            {
-              if (entry.value().is_boolean())
-              {
-                data.initial_values[key.value()] = entry.value().template get<bool>();
-              }
-              else
-              {
-                data.initial_values[key.value()] = entry.value().template get<RealT>();
-              }
-            }
-          }
-        }
-      }
-    }
-
-    /// Set every bus's initial voltage and supplied device values, with buses
-    /// keyed by case bus number and devices by case device id
-    template <typename RealT, typename IdxT>
-    void applyState(const json& state, SystemModelData<RealT, IdxT>& sm)
-    {
-      const auto& buses = state.at("buses");
-      for (auto& bus : sm.bus)
-      {
-        const auto& initial                      = buses.at(std::to_string(bus.bus_id));
-        bus.initial_values[BusInitialValues::Vr] = initial.at("Vr").template get<RealT>();
-        bus.initial_values[BusInitialValues::Vi] = initial.at("Vi").template get<RealT>();
-      }
-
-      const auto& devices = state.at("devices");
-      visitDeviceData([&](const auto&, auto& instances)
-                      { applyDeviceState(devices, instances); },
-                      sm);
-
-      for (auto& subsystem : sm.subsystems)
-      {
-        applyState(state, subsystem);
-      }
-    }
-
     /**
      * @brief Select variables to monitor for one component class.
      *

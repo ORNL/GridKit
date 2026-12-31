@@ -129,9 +129,8 @@ namespace GridKit
         bus2.initialize();
         bus2.evaluateResidual();
 
-        using Data         = PhasorDynamics::BranchData<RealT, IdxT>;
-        using Parameter    = typename Data::Parameters;
-        using InitialValue = typename Data::InitialValues;
+        using Data      = PhasorDynamics::BranchData<RealT, IdxT>;
+        using Parameter = typename Data::Parameters;
 
         Data data;
         data.parameters[Parameter::R]    = R;
@@ -141,10 +140,8 @@ namespace GridKit
         data.parameters[Parameter::Gmag] = Gmag;
         data.parameters[Parameter::Bmag] = Bmag;
 
-        data.initial_values[InitialValue::tap]   = tap;
-        data.initial_values[InitialValue::phase] = phase;
-
         PhasorDynamics::Branch<ScalarT, IdxT> branch(data);
+        branch.setInitialValues({{"tap", tap}, {"phase", phase}});
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         branch.allocate();
@@ -231,7 +228,8 @@ namespace GridKit
         PhasorDynamics::BusInfinite<DependencyTracking::Variable, IdxT> bus1(Vr1, Vi1);
         PhasorDynamics::BusInfinite<DependencyTracking::Variable, IdxT> bus2(Vr2, Vi2);
 
-        PhasorDynamics::Branch<DependencyTracking::Variable, IdxT> branch(branchData(R, X, G, B, tap, phase));
+        PhasorDynamics::Branch<DependencyTracking::Variable, IdxT> branch(branchData(R, X, G, B));
+        branch.setInitialValues({{"tap", tap}, {"phase", phase}});
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         branch.allocate();
@@ -341,7 +339,8 @@ namespace GridKit
         ref_bus2.allocate();
         ref_bus2.initialize();
         ref_bus2.evaluateResidual();
-        PhasorDynamics::Branch<ScalarT, IdxT> ref_branch(branchData(R, X, G, B, tap, phase));
+        PhasorDynamics::Branch<ScalarT, IdxT> ref_branch(branchData(R, X, G, B));
+        ref_branch.setInitialValues({{"tap", tap}, {"phase", phase}});
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&ref_bus1);
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&ref_bus2);
 
@@ -401,12 +400,14 @@ namespace GridKit
         zero_impedance_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         success *= (!zero_impedance_branch.verify().passed());
 
-        PhasorDynamics::Branch<ScalarT, IdxT> zero_tap_branch(branchData(0.0, 0.1, 0.0, 0.0, 0.0, 0.0));
+        PhasorDynamics::Branch<ScalarT, IdxT> zero_tap_branch(branchData(0.0, 0.1, 0.0, 0.0));
+        zero_tap_branch.setInitialValues({{"tap", 0.0}, {"phase", 0.0}});
         zero_tap_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         zero_tap_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         success *= (!zero_tap_branch.verify().passed());
 
-        PhasorDynamics::Branch<ScalarT, IdxT> negative_tap_branch(branchData(0.0, 0.1, 0.0, 0.0, -1.0, 0.0));
+        PhasorDynamics::Branch<ScalarT, IdxT> negative_tap_branch(branchData(0.0, 0.1, 0.0, 0.0));
+        negative_tap_branch.setInitialValues({{"tap", -1.0}, {"phase", 0.0}});
         negative_tap_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         negative_tap_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         success *= (!negative_tap_branch.verify().passed());
@@ -474,7 +475,7 @@ namespace GridKit
         PhasorDynamics::Branch<ScalarT, IdxT> data_branch(data);
         data_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&data_bus1);
         data_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&data_bus2);
-        PhasorDynamics::Branch<ScalarT, IdxT> ref_branch(branchData(R, X, G, B, 1.0, 0.0));
+        PhasorDynamics::Branch<ScalarT, IdxT> ref_branch(branchData(R, X, G, B));
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&ref_bus1);
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&ref_bus2);
 
@@ -493,12 +494,9 @@ namespace GridKit
       static PhasorDynamics::BranchData<RealT, IdxT> branchData(const RealT R,
                                                                 const RealT X,
                                                                 const RealT G,
-                                                                const RealT B,
-                                                                const RealT tap   = 1.0,
-                                                                const RealT phase = 0.0)
+                                                                const RealT B)
       {
-        using Parameter    = PhasorDynamics::BranchParameters;
-        using InitialValue = PhasorDynamics::BranchInitialValues;
+        using Parameter = PhasorDynamics::BranchParameters;
 
         PhasorDynamics::BranchData<RealT, IdxT> data;
         data.parameters[Parameter::R] = R;
@@ -506,8 +504,6 @@ namespace GridKit
         data.parameters[Parameter::G] = G;
         data.parameters[Parameter::B] = B;
 
-        data.initial_values[InitialValue::tap]   = tap;
-        data.initial_values[InitialValue::phase] = phase;
         return data;
       }
 
