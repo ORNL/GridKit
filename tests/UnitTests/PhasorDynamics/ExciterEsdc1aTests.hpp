@@ -88,6 +88,8 @@ namespace GridKit
         success *= invalidParameterCase(Params::UEL, static_cast<RealT>(2.0));
         success *= invalidParameterCase(Params::UEL, static_cast<RealT>(2.5));
         success *= invalidParameterCase(Params::UEL, true);
+        success *= invalidParameterCase(Params::SatFunc, IdxT{0});
+        success *= invalidParameterCase(Params::SatFunc, RealT{1.0});
         success *= invalidParameterCase(Params::Se1, -0.1);
         success *= invalidParameterCase(Params::E2, 2.8);
         success *= invalidParameterCase(Params::Se2, 0.08);
@@ -726,6 +728,26 @@ namespace GridKit
                                       test_case.label);
           }
         }
+
+        // With quadratic saturation S(E) = (E - 1)^2 and automatic Ke.
+        auto quadratic_data                        = makeData();
+        quadratic_data.parameters[Params::SatFunc] = IdxT{2};
+        quadratic_data.parameters[Params::Ke]      = 0.0;
+        quadratic_data.parameters[Params::E1]      = 1.0;
+        quadratic_data.parameters[Params::Se1]     = 0.0;
+        quadratic_data.parameters[Params::E2]      = 2.0;
+        quadratic_data.parameters[Params::Se2]     = 1.0;
+        Fixture<ScalarT> quadratic(quadratic_data);
+        quadratic.attachAllInputs();
+        success           *= quadratic.initialize(1.2);
+        const auto* state  = quadratic.esdc1a.y().getData();
+        success           *= scalarMatches(state[static_cast<size_t>(Internal::SE)], 0.048, "quadratic contribution");
+        success           *= scalarMatches(state[static_cast<size_t>(Internal::VFE)], 0.1, "automatic Ke");
+        success           *= (quadratic.evaluate() == 0);
+        success           *= allResidualsZero(quadratic.esdc1a);
+        setState(quadratic.esdc1a, {{Internal::EFDP, 1.5}});
+        success *= (quadratic.evaluate() == 0);
+        success *= residualsMatch(quadratic.esdc1a, {{Internal::SE, 0.375 - 0.048}}, "quadratic saturation");
 
         auto disabled_data                    = makeResidualData();
         disabled_data.parameters[Params::Se1] = 0.0;

@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -34,7 +35,7 @@ namespace GridKit
         VF,   ///< Feedback voltage
         VE,   ///< Exciter control voltage
         EFD,  ///< Efd
-        KSAT, ///< \f$E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')\f$ Scaled-quadratic saturation contribution
+        KSAT, ///< \f$E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')\f$ Saturation contribution
       };
 
       /// External variables of a `Ieeet1`
@@ -144,7 +145,9 @@ namespace GridKit
         // Model Derived parameters
         RealT Ke_eff_{Ke_};
 
-        // Saturation coefficients derived from E1, E2, Se1, and Se2.
+        Math::SaturationType saturation_{Math::SaturationType::ScaledQuadratic};
+        bool                 saturation_valid_{false};
+
         RealT SA_{0};
         RealT SB_{0};
 

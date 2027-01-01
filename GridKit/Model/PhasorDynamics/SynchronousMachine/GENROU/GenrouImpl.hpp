@@ -64,6 +64,10 @@ namespace GridKit
       S10_      = parameters.readReal(Parameter::S10).value_or(S10_);
       S12_      = parameters.readReal(Parameter::S12).value_or(S12_);
       mva_base_ = parameters.readReal(Parameter::mva).value_or(mva_base_);
+      if (auto type = parameters.readInteger(Parameter::SatFunc))
+      {
+        saturation_ = static_cast<Math::SaturationType>(*type);
+      }
 
       if (data.buses.contains(Buses::bus))
       {
@@ -159,6 +163,9 @@ namespace GridKit
       Model::ConfigurationChecks checks("Genrou");
 
       bus_ports_.verify(checks);
+      checks.check(saturation_valid_, "SatFunc must be 1 or 2 and saturation requires 0 <= S10 < S12 or two zeros");
+      checks.check(saturation_ != Math::SaturationType::ScaledQuadratic || SA_ >= ZERO<RealT>,
+                   "scaled saturation requires a nonnegative knee at zero flux");
 
       auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>();
       if (pmech_port.connected() && !pmech_port.linked())
@@ -182,6 +189,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::initialize()
     {
+      if (!this->verifyAndLog())
+      {
+        return 1;
+      }
+
       // Network Frame Terminal Values
       ScalarT vr = Vr();
       ScalarT vi = Vi();
@@ -193,7 +205,7 @@ namespace GridKit
       const ScalarT Vint_r = vr + Ra_ * ir - Xqpp_ * ii;
       const ScalarT Vint_i = vi + Ra_ * ii + Xqpp_ * ir;
       ScalarT       psipp  = std::sqrt(Vint_r * Vint_r + Vint_i * Vint_i);
-      ScalarT       ksat   = SB_ * Math::qramp(psipp - SA_);
+      ScalarT       ksat   = Math::saturation(psipp, SA_, SB_, saturation_);
 
       const ScalarT ksat_prime = ONE<RealT> + Xqd_ * ksat;
       const ScalarT xsat_delta = ksat_prime * Xdpp_ + Xq_ - Xqpp_;
@@ -223,7 +235,7 @@ namespace GridKit
       y[6]           = psiqpp;
       y[7]           = psidpp;
       y[8] = psipp = std::sqrt(psiqpp * psiqpp + psidpp * psidpp);
-      y[9] = ksat = SB_ * Math::qramp(psipp - SA_);
+      y[9] = ksat = Math::saturation(psipp, SA_, SB_, saturation_);
       ScalarT vd  = -psiqpp * (ONE<RealT> + omega);
       vq          = psidpp * (ONE<RealT> + omega);
       y[10]       = vd;
@@ -361,7 +373,7 @@ namespace GridKit
       f[6]  = psiqpp - (-psiqp * Xq4_ - Edp * Xq5_);
       f[7]  = psidpp - (psidp * Xd4_ + Eqp * Xd5_);
       f[8]  = psipp - std::sqrt((psidpp * psidpp) + (psiqpp * psiqpp));
-      f[9]  = ksat - SB_ * Math::qramp(psipp - SA_);
+      f[9]  = ksat - Math::saturation(psipp, SA_, SB_, saturation_);
       f[10] = vd + psiqpp * (ONE<RealT> + omega);
       f[11] = vq - psidpp * (ONE<RealT> + omega);
       f[12] = telec - ((psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id);
@@ -468,18 +480,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Genrou<scalar_type, index_type>::setDerivedParams()
     {
-      SA_ = 0;
-      SB_ = 0;
-      if (S12_ != 0)
-      {
-        RealT s112 = std::sqrt(S10_ / S12_);
+      saturation_valid_ = Math::saturationCoefficients(ONE<RealT>, S10_, RealT{1.2}, S12_, saturation_, SA_, SB_);
 
-        SA_ = (1.2 * s112 + ONE<RealT>) / (s112 + ONE<RealT>);
-        SB_ = (1.2 * s112 - ONE<RealT>) / (s112 - ONE<RealT>);
-        if (SB_ < SA_)
-          SA_ = SB_;
-        SB_ = S12_ / ((SA_ - 1.2) * (SA_ - 1.2));
-      }
       Xd1_ = Xd_ - Xdp_;
       Xd2_ = Xdp_ - Xl_;
       Xd3_ = (Xdp_ - Xdpp_) / (Xd2_ * Xd2_);

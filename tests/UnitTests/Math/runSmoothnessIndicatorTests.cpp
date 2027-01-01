@@ -14,6 +14,8 @@ int main()
   result += test.slew();
   result += test.linseg();
   result += test.ramp();
+  result += test.saturation();
+  result += test.effectiveExciterGain();
   result += test.minMax();
   result += test.antiWindupIndicator();
   result += test.antiWindup();

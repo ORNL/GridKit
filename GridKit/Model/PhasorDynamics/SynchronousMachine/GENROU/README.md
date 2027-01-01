@@ -35,19 +35,19 @@ $X_{\ell}$        | [p.u.] | `Xl`    | Stator leakage reactance                 
 $S_{10}$          | [p.u.] | `S10`   | Saturation factor at 1.0 pu flux                       | 0             |
 $S_{12}$          | [p.u.] | `S12`   | Saturation factor at 1.2 pu flux                       | 0             |
 $S^\mathrm{base}$ | [MVA]  | `mva`   | Machine power base                                     | 100           |
+$s_{\mathrm{sat}}$ | [integer] | `SatFunc` | Saturation curve (1 scaled quadratic, 2 quadratic)     | 2             |
 
 ### Parameter Validation
 
-None.
+`SatFunc` is an integer with default 2. Both saturation factors must be zero
+or satisfy $0 \le S_{10} < S_{12}$. Scaled quadratic saturation requires
+a nonnegative knee $S_A$.
 
 ### Model Derived Parameters
 ```math
 \begin{aligned}
   G      &=  \dfrac{R_\mathrm{a}}{R_\mathrm{a}^2+(X''_q)^2} &
   B      &= -\dfrac{X''_q}{R_\mathrm{a}^2+(X''_q)^2}\\
-  S_A    &= \min\left(\dfrac{1.2\sqrt{S_{10}/S_{12}} +1}{\sqrt{S_{10}/S_{12}} +1},
-                       \dfrac{1.2\sqrt{S_{10}/S_{12}} -1}{\sqrt{S_{10}/S_{12}} -1}\right) &
-  S_B    &= \dfrac{S_{12}}{(S_A-1.2)^2} \\
   X_{d1} &= X_d-X'_d                 & X_{q1} &= X_q-X'_q \\
   X_{d2} &= X'_d-X_\ell              & X_{q2} &= X'_q-X_\ell\\
   X_{d3} &= (X'_d-X''_d)/X_{d2}^2    & X_{q3} &= (X'_q-X''_q)/X_{q2}^2 \\
@@ -58,7 +58,8 @@ None.
 \end{aligned}
 ```
 
-When $S_{12}=0$, $S_A=S_B=0$.
+The [saturation curve](../../../../CommonMath.md#saturation) uses the points
+$(1,S_{10})$ and $(1.2,S_{12})$.
 
 System bases $f_\mathrm{sys}$ [Hz] and $S^\mathrm{sys}$ [MVA] are taken from the system at initialization.
 
@@ -116,8 +117,6 @@ $E_{\mathrm{fd}}$ | [p.u.] | Field winding voltage from the excitation system   
 
 ## Model Equations
 
-Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
-
 ### Internal Equations
 
 #### Differential
@@ -150,7 +149,7 @@ Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
   0 &= -\psi''_{q} -E'_{d}X_{q5} - \psi'_{q}X_{q4} \\
   0 &= -\psi''_{d} +E'_{q}X_{d5} + \psi'_{d}X_{d4}\\
   0 &= -\psi'' +\sqrt{(\psi''_{d})^2+(\psi''_{q})^2} \\
-  0 &= -k_{\mathrm{sat}} + S_B q(\psi''-S_A) \\
+  0 &= -k_{\mathrm{sat}} + S(\psi'') \\
   0 &= -V_d -\psi''_{q}(1+\omega)\\
   0 &= -V_q  +\psi''_{d}(1+\omega)\\
   0 &= -T_\mathrm{e} +(\psi''_{d} - I_dX''_d)I_q-(\psi''_{q} - I_qX''_d)I_d \\
@@ -207,7 +206,7 @@ frame is independent of rotor angle.
       +(V_i + R_\mathrm{a} I_i + X''_q I_r)^2
     } \\
   k_{\mathrm{sat}}
-    &\leftarrow S_B q(\psi''-S_A) \\
+    &\leftarrow S(\psi'') \\
   k'_{\mathrm{sat}}
     &\leftarrow 1 + X_{qd}k_{\mathrm{sat}} \\
   X_{\mathrm{sat},\delta}

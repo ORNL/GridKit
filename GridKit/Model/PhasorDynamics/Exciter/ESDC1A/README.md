@@ -41,10 +41,11 @@ $E_2$              | [p.u.]    | `E2`     | Second saturation voltage point     
 $S_E(E_2)$         | [p.u.]    | `Se2`    | Saturation coefficient at $E_2$                                                                      | 0.33          |
 $I_{\mathrm{uel}}$ | [integer] | `UEL`    | Under-excitation limiter input-routing selector                                                      | 0             |
 $s_{\mathrm{lim}}$ | [boolean] | `exclim` | Exciter field-voltage-state lower-limit flag                                                         | `true`        |
+$s_{\mathrm{sat}}$ | [integer] | `SatFunc` | Saturation curve (1 scaled quadratic, 2 quadratic)                                                   | 1             |
 
 Every parameter is optional.
 All real-valued parameters must be finite. `Spdmlt` and `exclim` must be
-JSON booleans, and `UEL` must be a JSON integer.
+JSON booleans. `UEL` and `SatFunc` must be JSON integers.
 
 ### Parameter Validation
 
@@ -69,7 +70,7 @@ The saturation points are either disabled together,
 S_E(E_1) = S_E(E_2) = 0
 ```
 
-or define a valid two-point scaled-quadratic fit:
+or define a valid two-point saturation fit:
 
 ```math
 \begin{aligned}
@@ -98,32 +99,8 @@ raised to that floor in place, so every equation below uses the raised value:
       \end{cases}
 \end{aligned}
 ```
-When saturation is disabled, $S_A = 0$ and $S_B = 0$. Otherwise,
-
-```math
-E S_E(E) = S_B \text{qramp}(E-S_A)
-```
-
-When one saturation value is zero,
-
-```math
-\begin{aligned}
-  S_E(E_1)=0 &: \quad S_A=E_1,\qquad
-    S_B=\dfrac{E_2S_E(E_2)}{(E_2-E_1)^2} \\
-  S_E(E_2)=0 &: \quad S_A=E_2,\qquad
-    S_B=\dfrac{E_1S_E(E_1)}{(E_1-E_2)^2}
-\end{aligned}
-```
-
-and when both saturation values are positive,
-
-```math
-\begin{aligned}
-  C &= \sqrt{\dfrac{E_2S_E(E_2)}{E_1S_E(E_1)}} \\
-  S_A &= \dfrac{C E_1 - E_2}{C - 1} \\
-  S_B &= \dfrac{E_1S_E(E_1)}{(E_1 - S_A)^2}
-\end{aligned}
-```
+The [saturation curve](../../../../CommonMath.md#saturation) uses the points
+$(E_1,S_E(E_1))$ and $(E_2,S_E(E_2))$. The default `SatFunc` is 1.
 
 $K_E$ is the configured exciter field resistance line slope margin. A nonzero configured value is used directly. The
 [IEEE Std 421.5-2016](https://standards.ieee.org/ieee/421.5/5356/) states:
@@ -190,7 +167,7 @@ Symbol            | Units  | Description                              | Note
 $e_V$             | [p.u.] | Voltage-error summing output             |
 $V_{\mathrm{LL}}$ | [p.u.] | Input lead–lag output                    |
 $V_{\mathrm{HV}}$ | [p.u.] | High-value gate output                   |
-$s_e$             | [p.u.] | Scaled-quadratic saturation contribution | $E_{\mathrm{fd}}'S_E(E_{\mathrm{fd}}')$
+$s_e$             | [p.u.] | Saturation contribution                  | $E_{\mathrm{fd}}'S_E(E_{\mathrm{fd}}')$
 $V_{\mathrm{FE}}$ | [p.u.] | Exciter feedback drive                   |
 $E_{\mathrm{fd}}$ | [p.u.] | Field-voltage output                     | Published through `efd`
 
@@ -213,7 +190,7 @@ $V_{\mathrm{uel}}$ | [p.u.] | Under-excitation limiter input        | Signal por
 
 ## Model Equations
 
-Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`max`](../../../../CommonMath.md#maximum), [`qramp`](../../../../CommonMath.md#quadratic-ramp), [$\rho$](../../../../CommonMath.md#ramp), [`leadlag`](../../../../CommonMath.md#lead-lag).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`max`](../../../../CommonMath.md#maximum), [saturation curve](../../../../CommonMath.md#saturation), [$\rho$](../../../../CommonMath.md#ramp), [`leadlag`](../../../../CommonMath.md#lead-lag).
 
 Define the pre-limit exciter field-voltage rate and its limited value:
 
@@ -287,7 +264,7 @@ of [Appendix A](#appendix-a-awmin).
       \end{cases} \\
   0 &=
     -s_e
-    + S_B \text{qramp}(E_{\mathrm{fd}}' - S_A) \\
+    + E_{\mathrm{fd}}'S_E(E_{\mathrm{fd}}') \\
   0 &=
     -V_{\mathrm{FE}}
     + K_E^{\mathrm{eff}} E_{\mathrm{fd}}'
@@ -346,7 +323,7 @@ inverse smooth [ramp](../../../../CommonMath.md#ramp) $\rho^{-1}$:
     &\leftarrow
       \dfrac{E_{\mathrm{fd}}}{1 + s_{\mathrm{spd}}\omega} \\
   s_e
-    &\leftarrow S_B \text{qramp}(E_{\mathrm{fd}}' - S_A) \\
+    &\leftarrow E_{\mathrm{fd}}'S_E(E_{\mathrm{fd}}') \\
   V_{\mathrm{FE}}
     &\leftarrow K_E^{\mathrm{eff}} E_{\mathrm{fd}}' + s_e \\
   V_R
@@ -410,7 +387,7 @@ Monitor         | Units  | Description                         | Note
 `vc`            | [p.u.] | Filtered terminal-voltage magnitude | $V_C$
 `vr`            | [p.u.] | Voltage-regulator output            | $V_R$
 `vf`            | [p.u.] | Stabilizing feedback state          | $V_F$
-`se`            | [p.u.] | Scaled-quadratic saturation contribution | $s_e$
+`se`            | [p.u.] | Saturation contribution                  | $s_e$
 `vfe`           | [p.u.] | Exciter feedback drive              | $V_{\mathrm{FE}}$
 
 ## Appendix A: `awmin`

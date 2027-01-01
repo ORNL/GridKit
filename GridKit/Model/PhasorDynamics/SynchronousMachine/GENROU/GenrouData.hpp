@@ -32,6 +32,8 @@ namespace GridKit
       S10,   ///< Saturation factor at 1.0 pu flux
       S12,   ///< Saturation factor at 1.2 pu flux
       mva,   ///< MVA base of the genrou model
+
+      SatFunc, ///< \f$s_{\mathrm{sat}}\f$ Saturation curve selector
     };
 
     /// Buses for a Genrou generator model
@@ -125,6 +127,7 @@ namespace GridKit
             {GenrouParameters::S10, "p.u.", "S_{10}", "Saturation factor at 1.0 pu flux"},
             {GenrouParameters::S12, "p.u.", "S_{12}", "Saturation factor at 1.2 pu flux"},
             {GenrouParameters::mva, "MVA", "S^\\mathrm{base}", "Machine power base"},
+            {GenrouParameters::SatFunc, "integer", "s_{\\mathrm{sat}}", "Saturation curve (1 scaled quadratic, 2 quadratic)"},
         }},
         .buses          = {{
             {GenrouBuses::bus, "Terminal bus"},

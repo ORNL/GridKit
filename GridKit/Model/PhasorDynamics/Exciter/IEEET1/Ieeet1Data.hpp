@@ -32,6 +32,7 @@ namespace GridKit
         Se1,     ///< Saturation parameter
         Se2,     ///< Saturation parameter
         Ispdlim, ///< Speed limit flag indicator
+        SatFunc, ///< \f$s_{\mathrm{sat}}\f$ Saturation curve selector
       };
 
       /// Buses for a IEEET1 Exciter model
@@ -120,6 +121,7 @@ namespace GridKit
               {Ieeet1Parameters::Se1, "p.u.", "S_1", "Saturation parameter"},
               {Ieeet1Parameters::Se2, "p.u.", "S_2", "Saturation parameter"},
               {Ieeet1Parameters::Ispdlim, "binary", "I_{\\mathrm{spdlim}}", "Speed limit flag indicator"},
+              {Ieeet1Parameters::SatFunc, "integer", "s_{\\mathrm{sat}}", "Saturation curve (1 scaled quadratic, 2 quadratic)"},
           }},
           .buses          = {{
               {Ieeet1Buses::bus, "Terminal bus voltage"},
@@ -136,7 +138,7 @@ namespace GridKit
           }},
           .monitors       = {{
               {Ieeet1MonitorableVariables::efd, "p.u.", "Field winding voltage"},
-              {Ieeet1MonitorableVariables::ksat, "p.u.", "Scaled-quadratic saturation contribution"},
+              {Ieeet1MonitorableVariables::ksat, "p.u.", "Saturation contribution"},
           }},
           .initial_values = {{
               {Ieeet1InitialValues::efd, "p.u.", "Initial field voltage"},

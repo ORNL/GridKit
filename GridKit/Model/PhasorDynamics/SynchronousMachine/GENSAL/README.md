@@ -33,19 +33,19 @@ $X_{\ell}$        | [p.u.] | `Xl`    | Stator leakage reactance                 
 $S_{10}$          | [p.u.] | `S10`   | Saturation factor at 1.0 pu flux                       | 0             |
 $S_{12}$          | [p.u.] | `S12`   | Saturation factor at 1.2 pu flux                       | 0             |
 $S^\mathrm{base}$ | [MVA]  | `mva`   | Machine power base                                     | 100           |
+$s_{\mathrm{sat}}$ | [integer] | `SatFunc` | Saturation curve (1 scaled quadratic, 2 quadratic)     | 2             |
 
 ### Parameter Validation
 
-None.
+`SatFunc` is an integer with default 2. Both saturation factors must be zero
+or satisfy $0 \le S_{10} < S_{12}$. Scaled quadratic saturation requires
+a nonnegative knee $S_A$.
 
 ### Model Derived Parameters
 ```math
 \begin{aligned}
   G      &=  \dfrac{R_\mathrm{a}}{R_\mathrm{a}^2+(X''_d)^2} &
   B      &= -\dfrac{X''_d}{R_\mathrm{a}^2+(X''_d)^2}\\
-  S_A    &= \min\left(\dfrac{1.2\sqrt{S_{10}/S_{12}} +1}{\sqrt{S_{10}/S_{12}} +1},
-                       \dfrac{1.2\sqrt{S_{10}/S_{12}} -1}{\sqrt{S_{10}/S_{12}} -1}\right) &
-  S_B    &= \dfrac{S_{12}}{(S_A-1.2)^2} \\
   X_{d1} &= X_d-X'_d                 & X_{q2} &= X_q-X''_d \\
   X_{d2} &= X'_d-X_\ell              & X_{d3} &= (X'_d-X''_d)/X_{d2}^2 \\
   X_{d4} &= (X'_d-X''_d)/X_{d2}      & X_{d5} &= (X''_d-X_\ell)/X_{d2} \\
@@ -53,7 +53,8 @@ None.
 \end{aligned}
 ```
 
-When $S_{12}=0$, $S_A=S_B=0$.
+The [saturation curve](../../../../CommonMath.md#saturation) uses the points
+$(1,S_{10})$ and $(1.2,S_{12})$.
 
 System bases $f_\mathrm{sys}$ [Hz] and $S^\mathrm{sys}$ [MVA] are taken from the system at initialization.
 
@@ -108,8 +109,6 @@ $E_{\mathrm{fd}}$ | [p.u.] | Field winding voltage from the excitation system   
 
 ## Model Equations
 
-Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
-
 ### Internal Equations
 
 #### Differential
@@ -135,7 +134,7 @@ Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
 ```math
 \begin{aligned}
   0 &= -\psi''_d + E'_qX_{d5}+\psi'_dX_{d4}\\
-  0 &= -k_{\mathrm{sat}} + S_B q(E'_q-S_A)\\
+  0 &= -k_{\mathrm{sat}} + S(E'_q)\\
   0 &= -V_d -\psi''_q(1+\omega)\\
   0 &= -V_q +\psi''_d(1+\omega)\\
   0 &= -T_\mathrm{e} +(\psi''_d-I_dX''_d)I_q-(\psi''_q-I_qX''_d)I_d\\
@@ -193,7 +192,7 @@ base to machine base for $I_r$ and $I_i$.
   \psi''_d &\leftarrow V_q\\
   \psi'_d &\leftarrow \psi''_d-(X''_d-X_\ell)I_d\\
   E'_q &\leftarrow \psi'_d+X_{d2}I_d\\
-  k_{\mathrm{sat}} &\leftarrow S_B q(E'_q-S_A)\\
+  k_{\mathrm{sat}} &\leftarrow S(E'_q)\\
   T_\mathrm{e} &\leftarrow (\psi''_d-I_dX''_d)I_q-(\psi''_q-I_qX''_d)I_d\\
   P_\mathrm{m} &\leftarrow \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} T_\mathrm{e}\\
   E_{\mathrm{fd}} &\leftarrow E'_q+X_{d1}(I_d+X_{d3}(E'_q-\psi'_d-X_{d2}I_d))+E'_q k_{\mathrm{sat}}

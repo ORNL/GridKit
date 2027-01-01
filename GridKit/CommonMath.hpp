@@ -2,6 +2,9 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstddef>
+#include <optional>
+#include <utility>
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/ScalarTraits.hpp>
@@ -79,6 +82,106 @@ namespace GridKit
     __attribute__((always_inline)) inline ScalarT qramp(const ScalarT x)
     {
       return x * x * sigmoid(x);
+    }
+
+    /// Device SatFunc codes for two-point saturation curves.
+    enum class SaturationType : std::size_t
+    {
+      ScaledQuadratic = 1,
+      Quadratic       = 2
+    };
+
+    /**
+     * @brief Fit B (x - A)^2 to S(x) or x S(x) on the increasing branch.
+     *
+     * Two zero factors disable saturation. A single zero locates the knee.
+     * Return false for invalid data so the component can report it in verify().
+     */
+    template <typename RealT>
+    [[nodiscard]] inline bool saturationCoefficients(RealT x1, RealT s1, RealT x2, RealT s2, SaturationType type, RealT& a, RealT& b)
+    {
+      a = b = ZERO<RealT>;
+      if (type != SaturationType::Quadratic && type != SaturationType::ScaledQuadratic)
+      {
+        return false;
+      }
+      if (s1 == ZERO<RealT> && s2 == ZERO<RealT>)
+      {
+        return true;
+      }
+      if (!std::isfinite(x1) || !std::isfinite(x2) || !std::isfinite(s1) || !std::isfinite(s2)
+          || !(x1 > ZERO<RealT> && x2 > ZERO<RealT> && s1 >= ZERO<RealT> && s2 >= ZERO<RealT>
+               && ((x1 < x2 && s1 < s2) || (x2 < x1 && s2 < s1))))
+      {
+        return false;
+      }
+
+      // Preserve the reference point of each fit to avoid shifting the
+      // initial state near regulator limits. Never divide by a zero ordinate.
+      if (type == SaturationType::ScaledQuadratic)
+      {
+        s1 *= x1;
+        s2 *= x2;
+      }
+      if (s2 == ZERO<RealT> || (type == SaturationType::ScaledQuadratic && s1 != ZERO<RealT>) )
+      {
+        std::swap(x1, x2);
+        std::swap(s1, s2);
+      }
+      const RealT ratio = std::sqrt(s1 / s2);
+      if (!std::isfinite(ratio) || ratio == ONE<RealT>)
+      {
+        return false;
+      }
+      const RealT knee = (ratio * x2 - x1) / (ratio - ONE<RealT>);
+      const RealT gain = s2 / ((x2 - knee) * (x2 - knee));
+      if (!std::isfinite(knee) || !std::isfinite(gain) || gain == ZERO<RealT>)
+      {
+        return false;
+      }
+      a = knee;
+      b = gain;
+      return true;
+    }
+
+    /// Saturation factor S(x) for a machine flux or internal voltage.
+    template <typename ScalarT, typename RealT>
+    __attribute__((always_inline)) inline ScalarT saturation(ScalarT x, RealT a, RealT b, SaturationType type)
+    {
+      // Keep the sparse derivative with respect to x in both modes.
+      // For a scaled curve, use a unit divisor and zero weight at x <= 0.
+      const RealT   quadratic = static_cast<RealT>(type == SaturationType::Quadratic);
+      const RealT   scaled    = (ONE<RealT> - quadratic) * static_cast<RealT>(x > ZERO<RealT>);
+      const ScalarT divisor   = (ONE<RealT> - scaled) + scaled * x;
+      return b * qramp(x - a) * (quadratic + scaled / divisor);
+    }
+
+    /// Exciter contribution x S(x). Evaluate the scaled curve without division.
+    template <typename ScalarT, typename RealT>
+    __attribute__((always_inline)) inline ScalarT saturationContribution(ScalarT x, RealT a, RealT b, SaturationType type)
+    {
+      const RealT quadratic = static_cast<RealT>(type == SaturationType::Quadratic);
+      return b * qramp(x - a) * ((ONE<RealT> - quadratic) + quadratic * x);
+    }
+
+    /// With automatic Ke, choose the gain that gives Vrmax / 10 at equilibrium.
+    template <typename RealT>
+    [[nodiscard]] inline std::optional<RealT> effectiveExciterGain(RealT ke, RealT vrmax, RealT voltage, RealT contribution)
+    {
+      if (ke != ZERO<RealT>)
+      {
+        return ke;
+      }
+      if (voltage == ZERO<RealT>)
+      {
+        return std::nullopt;
+      }
+      const RealT gain = (vrmax / RealT{10} - contribution) / voltage;
+      if (!std::isfinite(gain))
+      {
+        return std::nullopt;
+      }
+      return gain;
     }
 
     /**

@@ -183,6 +183,43 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome quadraticSaturation()
+      {
+        using namespace PhasorDynamics::Exciter;
+        using Params       = Ieeet1Parameters;
+        TestStatus success = true;
+
+        auto data                        = makeTestData();
+        data.parameters[Params::SatFunc] = IdxT{2};
+        data.parameters[Params::Ke]      = 0.0;
+        data.parameters[Params::E1]      = 1.0;
+        data.parameters[Params::Se1]     = 0.0;
+        data.parameters[Params::E2]      = 2.0;
+        data.parameters[Params::Se2]     = 1.0;
+
+        PhasorDynamics::Bus<ScalarT, IdxT>      bus(1.0, 0.0);
+        Signals::SignalConnector<ScalarT, IdxT> efd;
+        Ieeet1<ScalarT, IdxT>                   exciter(data);
+        exciter.getBusPorts().template get<Ieeet1Buses::bus>().connect(&bus);
+        exciter.getPorts().out.template get<Ieeet1SignalOutputs::efd>().connect(&efd);
+        bus.allocate();
+        bus.initialize();
+        exciter.allocate();
+        efd.init(1.2);
+        success *= (exciter.initialize() == 0);
+
+        // S(E) = (E - 1)^2. The regulator starts at Vrmax / 10.
+        auto* y  = exciter.y().getData();
+        success *= isEqual(y[8], 0.048, kTol);
+        success *= isEqual(y[1], 0.1, kTol);
+        exciter.evaluateResidual();
+        success *= isEqual(exciter.getResidual().getData()[2], 0.0, kTol);
+        y[2]     = 1.5;
+        exciter.evaluateResidual();
+        success *= isEqual(exciter.getResidual().getData()[8], 0.375 - 0.048, kTol);
+        return success.report(__func__);
+      }
+
       TestOutcome invalidSaturationParameters()
       {
         TestStatus success = true;

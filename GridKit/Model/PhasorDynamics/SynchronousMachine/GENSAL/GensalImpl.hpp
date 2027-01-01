@@ -61,6 +61,10 @@ namespace GridKit
       S10_      = parameters.readReal(Parameter::S10).value_or(S10_);
       S12_      = parameters.readReal(Parameter::S12).value_or(S12_);
       mva_base_ = parameters.readReal(Parameter::mva).value_or(mva_base_);
+      if (auto type = parameters.readInteger(Parameter::SatFunc))
+      {
+        saturation_ = static_cast<Math::SaturationType>(*type);
+      }
     }
 
     template <typename scalar_type, typename index_type>
@@ -169,6 +173,9 @@ namespace GridKit
       Model::ConfigurationChecks checks("Gensal");
 
       bus_ports_.verify(checks);
+      checks.check(saturation_valid_, "SatFunc must be 1 or 2 and saturation requires 0 <= S10 < S12 or two zeros");
+      checks.check(saturation_ != Math::SaturationType::ScaledQuadratic || SA_ >= ZERO<RealT>,
+                   "scaled saturation requires a nonnegative knee at zero flux");
 
       auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>();
       if (pmech_port.connected() && !pmech_port.linked())
@@ -192,6 +199,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::initialize()
     {
+      if (!this->verifyAndLog())
+      {
+        return 1;
+      }
+
       // Network frame terminal values
       ScalarT vr = Vr();
       ScalarT vi = Vi();
@@ -211,7 +223,7 @@ namespace GridKit
       ScalarT psidpp = vq / (ONE<RealT> + omega);
       ScalarT psidp  = psidpp - (Xdpp_ - Xl_) * id;
       ScalarT Eqp    = psidp + Xd2_ * id;
-      ScalarT ksat   = SB_ * Math::qramp(Eqp - SA_);
+      ScalarT ksat   = Math::saturation(Eqp, SA_, SB_, saturation_);
       ScalarT Te     = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
 
       auto* y  = y_.getData();
@@ -348,7 +360,7 @@ namespace GridKit
 
       /* 9 Gensal algebraic equations */
       f[5]  = psidpp - (psidp * Xd4_ + Eqp * Xd5_);
-      f[6]  = ksat - SB_ * Math::qramp(Eqp - SA_);
+      f[6]  = ksat - Math::saturation(Eqp, SA_, SB_, saturation_);
       f[7]  = vd + psiqpp * (ONE<RealT> + omega);
       f[8]  = vq - psidpp * (ONE<RealT> + omega);
       f[9]  = telec - ((psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id);
@@ -455,20 +467,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Gensal<scalar_type, index_type>::setDerivedParams()
     {
-      SA_ = 0;
-      SB_ = 0;
-      if (S12_ != 0)
-      {
-        RealT s112 = std::sqrt(S10_ / S12_);
+      saturation_valid_ = Math::saturationCoefficients(ONE<RealT>, S10_, RealT{1.2}, S12_, saturation_, SA_, SB_);
 
-        SA_ = (1.2 * s112 + ONE<RealT>) / (s112 + ONE<RealT>);
-        SB_ = (1.2 * s112 - ONE<RealT>) / (s112 - ONE<RealT>);
-        if (SB_ < SA_)
-        {
-          SA_ = SB_;
-        }
-        SB_ = S12_ / ((SA_ - 1.2) * (SA_ - 1.2));
-      }
       Xd1_ = Xd_ - Xdp_;
       Xd2_ = Xdp_ - Xl_;
       Xd3_ = (Xdp_ - Xdpp_) / (Xd2_ * Xd2_);

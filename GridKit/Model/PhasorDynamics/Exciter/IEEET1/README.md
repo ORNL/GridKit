@@ -33,6 +33,7 @@ $E_2$                 | [p.u.]   | `E2`      | Saturation Parameter             
 $S_1$                 | [p.u.]   | `Se1`     | Saturation Parameter                                                                                 | 0.04          |
 $S_2$                 | [p.u.]   | `Se2`     | Saturation Parameter                                                                                 | 0.33          |
 $I_{\mathrm{spdlim}}$ | [binary] | `Ispdlim` | Speed limit flag indicator                                                                           | 0             |
+$s_{\mathrm{sat}}$    | [integer] | `SatFunc` | Saturation curve (1 scaled quadratic, 2 quadratic)                                                   | 1             |
 
 ### Parameter Validation
 
@@ -64,50 +65,8 @@ every other condition is a configuration error.
 
 ### Model Derived Parameters
 
-When saturation is disabled, $S_A=0$ and $S_B=0$. Otherwise,
-the parameters are chosen for the scaled-quadratic saturation model:
-
-```math
-\begin{aligned}
-  E S(E) &= S_B q(E-S_A) \\
-  E_1S_1 &= S_B(E_1-S_A)^2 \\
-  E_2S_2 &= S_B(E_2-S_A)^2 \\
-\end{aligned}
-```
-
-When exactly one saturation value is zero, the normal curve fit uses the
-corresponding voltage as the quadratic knee:
-
-```math
-\begin{aligned}
-  S_1=0 &: \quad S_A=E_1,\qquad
-    S_B=\dfrac{E_2S_2}{(E_2-E_1)^2} \\
-  S_2=0 &: \quad S_A=E_2,\qquad
-    S_B=\dfrac{E_1S_1}{(E_1-E_2)^2}
-\end{aligned}
-```
-
-When both saturation values are positive, the non-extraneous solution is:
-
-```math
-\begin{aligned}
-  C &=  \sqrt{
-   \dfrac
-   {E_2S_2}
-   {E_1S_1}
-  }
-  \\
-  S_A &=
-   \dfrac
-   {C E_1 - E_2}
-   {C - 1}
-  \\
-  S_B &=
-   \dfrac
-   {E_1S_1}
-   {(E_1-S_A)^2}
-\end{aligned}
-```
+The [saturation curve](../../../../CommonMath.md#saturation) uses the points
+$(E_1,S_1)$ and $(E_2,S_2)$. The default `SatFunc` is 1.
 
 $K_E$ is the configured exciter field resistance line slope margin. A nonzero configured value is used directly. The
 [IEEE Std 421.5-2016](https://standards.ieee.org/ieee/421.5/5356/) states:
@@ -172,7 +131,7 @@ $V_{\mathrm{tr}}$ | [p.u.] | Terminal Voltage Error                   |
 $V_\mathrm{f}$             | [p.u.] | Feedback Voltage                         |
 $V_E$             | [p.u.] | Excitation control voltage               |
 $E_{\mathrm{fd}}$ | [p.u.] | Field winding voltage                    |
-$k_\mathrm{sat}$  | [p.u.] | Scaled-quadratic saturation contribution | $E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')$
+$k_\mathrm{sat}$  | [p.u.] | Saturation contribution                  | $E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')$
 
 ### External Variables
 
@@ -194,7 +153,7 @@ $\omega$           | [p.u.] | Machine speed deviation             | Signal port 
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [$q$](../../../../CommonMath.md#quadratic-ramp).
+Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [saturation curve](../../../../CommonMath.md#saturation).
 
 ### Internal Equations
 
@@ -230,7 +189,7 @@ The IEEET1 differential equations, as derived from the model diagram, are:
    0 &= -T_F(V_\mathrm{f} + V_\mathrm{fx}) + K_F E_{\mathrm{fd}}' \\
    0 &= -V_E + k_\mathrm{sat} \\
    0 &= -E_{\mathrm{fd}} + (1 + \omega I_{\mathrm{spdlim}})E_{\mathrm{fd}}' \\
-   0 &= -k_\mathrm{sat} + S_B\, q(E_{\mathrm{fd}}' - S_A)
+   0 &= -k_\mathrm{sat} + E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')
 \end{aligned}
 ```
 
@@ -253,6 +212,8 @@ $V_\mathrm{ref}$   | [p.u.] | `vref`  | Voltage reference                |
 
 ### Internal Initialization
 
+The initial speed multiplier must be finite and positive.
+
 Use the machine field voltage $E_{\mathrm{fd}}$ to solve for $V_\mathrm{ref}$
 at steady state.
 
@@ -260,7 +221,7 @@ at steady state.
 \begin{aligned}
    E_C      &\leftarrow \sqrt{V_r^2 + V_i^2} \\
    E_{\mathrm{fd}}'  &\leftarrow \dfrac{E_{\mathrm{fd}}}{1 + I_{\mathrm{spdlim}}\,\omega} \\
-   k_\mathrm{sat}  &\leftarrow S_B\, q(E_{\mathrm{fd}}' - S_A) \\
+   k_\mathrm{sat}  &\leftarrow E_{\mathrm{fd}}'S(E_{\mathrm{fd}}') \\
    V_E      &\leftarrow k_\mathrm{sat} \\
    V_R      &\leftarrow K_E^{\mathrm{eff}} E_{\mathrm{fd}}' + V_E \\
    V_{\mathrm{tr}}   &\leftarrow \dfrac{V_R}{K_A} \\
@@ -278,4 +239,4 @@ All internal derivatives initialize to zero.
 Monitor | Units  | Description                              | Note
 --------|--------|------------------------------------------|-------------------------------
 `efd`   | [p.u.] | Field winding voltage                    |
-`ksat`  | [p.u.] | Scaled-quadratic saturation contribution | $S_B\,q(E_{\mathrm{fd}}'-S_A)$
+`ksat`  | [p.u.] | Saturation contribution                  | $E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')$

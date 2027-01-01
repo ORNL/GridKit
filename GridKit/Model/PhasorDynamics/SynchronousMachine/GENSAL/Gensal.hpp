@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -176,6 +177,9 @@ namespace GridKit
       RealT S10_{0.0};
       RealT S12_{0.0};
       RealT mva_base_{100.0};
+
+      Math::SaturationType saturation_{Math::SaturationType::Quadratic};
+      bool                 saturation_valid_{false};
 
       /* Derived parameters */
       RealT   SA_;

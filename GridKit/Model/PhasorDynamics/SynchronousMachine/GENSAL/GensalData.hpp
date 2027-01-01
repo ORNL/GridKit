@@ -29,6 +29,8 @@ namespace GridKit
       S10,   ///< \f$S_{10}\f$ Saturation factor at 1.0 pu flux
       S12,   ///< \f$S_{12}\f$ Saturation factor at 1.2 pu flux
       mva,   ///< \f$S_\mathrm{mach}\f$ MVA base of the gensal model
+
+      SatFunc, ///< \f$s_{\mathrm{sat}}\f$ Saturation curve selector
     };
 
     /// Buses for a Gensal generator model
@@ -128,6 +130,7 @@ namespace GridKit
             {GensalParameters::S10, "p.u.", "S_{10}", "Saturation factor at 1.0 pu flux"},
             {GensalParameters::S12, "p.u.", "S_{12}", "Saturation factor at 1.2 pu flux"},
             {GensalParameters::mva, "MVA", "S^\\mathrm{base}", "Machine power base"},
+            {GensalParameters::SatFunc, "integer", "s_{\\mathrm{sat}}", "Saturation curve (1 scaled quadratic, 2 quadratic)"},
         }},
         .buses          = {{
             {GensalBuses::bus, "Terminal bus voltage and current-balance residuals"},

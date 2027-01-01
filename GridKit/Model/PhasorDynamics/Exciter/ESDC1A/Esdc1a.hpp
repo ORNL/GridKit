@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <memory>
 
+#include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1aData.hpp>
@@ -37,7 +38,7 @@ namespace GridKit
         EV,   ///< \f$e_V\f$ Algebraic voltage-error summing output [p.u.]
         VLL,  ///< \f$V_{\mathrm{LL}}\f$ Algebraic input lead-lag output [p.u.]
         VHV,  ///< \f$V_{\mathrm{HV}}\f$ Algebraic high-value gate output [p.u.]
-        SE,   ///< \f$s_e\f$ Scaled-quadratic saturation contribution [p.u.]
+        SE,   ///< \f$s_e\f$ Saturation contribution [p.u.]
         VFE,  ///< \f$V_{\mathrm{FE}}\f$ Algebraic exciter feedback drive [p.u.]
         EFD,  ///< \f$E_{\mathrm{fd}}\f$ Algebraic field-voltage output [p.u.]
       };
@@ -175,6 +176,10 @@ namespace GridKit
         RealT spd_on_{0};
         RealT uel_on_{0};
         RealT lim_on_{1};
+
+        Math::SaturationType saturation_{Math::SaturationType::ScaledQuadratic};
+        bool                 saturation_valid_{false};
+
         RealT SA_{0};
         RealT SB_{0};
         RealT Ke_eff_{Ke_};

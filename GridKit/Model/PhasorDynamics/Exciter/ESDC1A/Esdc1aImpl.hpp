@@ -136,21 +136,7 @@ namespace GridKit
         checks.check(UEL_ >= static_cast<IdxT>(0) && UEL_ <= static_cast<IdxT>(3),
                      "UEL must be 0, 1, 2, or 3");
 
-        // Model data uses an exact zero to mean "saturation bypassed", so
-        // this is an exact comparison by intent rather than a tolerance test.
-        const bool saturation_disabled =
-            Se1_ == ZERO<RealT> && Se2_ == ZERO<RealT>;
-
-        if (!saturation_disabled)
-        {
-          checks.check(E1_ > ZERO<RealT>, "E1 must be positive when saturation is enabled");
-          checks.check(E2_ > ZERO<RealT>, "E2 must be positive when saturation is enabled");
-          checks.check(Se1_ >= ZERO<RealT>, "Se1 must be non-negative when saturation is enabled");
-          checks.check(Se2_ >= ZERO<RealT>, "Se2 must be non-negative when saturation is enabled");
-
-          const bool sat_ordered = (E2_ > E1_ && Se2_ > Se1_) || (E2_ < E1_ && Se2_ < Se1_);
-          checks.check(sat_ordered, "E1/E2 and Se1/Se2 must be ordered consistently");
-        }
+        checks.check(saturation_valid_, "SatFunc must be 1 or 2 and saturation points must be nonnegative and consistently ordered");
 
         if (!ports_.out.template get<Esdc1aSignalOutputs::efd>().connected())
         {
@@ -287,17 +273,15 @@ namespace GridKit
           return 1;
         }
 
-        const ScalarT se0 = SB_ * Math::qramp(efdp0 - SA_);
+        const ScalarT se0 = Math::saturationContribution(efdp0, SA_, SB_, saturation_);
 
-        if (Ke_ == ZERO<RealT>)
+        const auto gain = Math::effectiveExciterGain(Ke_, Vrmax_, static_cast<RealT>(efdp0), static_cast<RealT>(se0));
+        if (!gain)
         {
-          Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(se0))
-                    / static_cast<RealT>(efdp0);
+          Log::error() << "Esdc1a: cannot derive Ke at the initial field voltage\n";
+          return 1;
         }
-        else
-        {
-          Ke_eff_ = Ke_;
-        }
+        Ke_eff_ = *gain;
 
         const ScalarT vfe0 = Ke_eff_ * efdp0 + se0;
         const ScalarT vr0  = vfe0;
@@ -591,7 +575,7 @@ namespace GridKit
         f[VLL]  = -vll + Math::leadlag(ev, xll, Tc_, Tb_);
         f[VHV]  = -vhv + uel_on_ * vll
                  + (ONE<RealT> - uel_on_) * Math::max(vll, vuel);
-        f[SE]  = -se + SB_ * Math::qramp(efdp - SA_);
+        f[SE]  = -se + Math::saturationContribution(efdp, SA_, SB_, saturation_);
         f[VFE] = -vfe + vfe_target;
         f[EFD] = -efd + (ONE<RealT> + spd_on_ * omega) * efdp;
 
@@ -661,6 +645,10 @@ namespace GridKit
         Se2_    = reader.readReal(Params::Se2).value_or(Se2_);
         UEL_    = reader.readInteger(Params::UEL).value_or(UEL_);
         exclim_ = reader.readBool(Params::exclim).value_or(exclim_);
+        if (auto type = reader.readInteger(Params::SatFunc))
+        {
+          saturation_ = static_cast<Math::SaturationType>(*type);
+        }
         setDerivedParameters();
       }
 
@@ -707,7 +695,7 @@ namespace GridKit
        * @brief Resolve the parameter-derived constants and selector masks
        *
        * Raises the transducer, regulator, lead-lag, exciter, and feedback
-       * lags to the well-posedness floor, fits the scaled-quadratic saturation
+       * lags to the well-posedness floor, fits the selected saturation
        * curve, and turns the three selectors into multiplicative masks. The
        * masks let the residual select signal routing without
        * parameter-dependent control flow, which keeps its structure fixed for
@@ -751,42 +739,7 @@ namespace GridKit
           lim_on_ = ONE<RealT>;
         }
 
-        // A disabled or inconsistent saturation curve keeps the zero fit so
-        // the coefficients stay finite; verify() reports inconsistent data.
-        // The disabled test matches the verify() predicate exactly.
-        const bool saturation_disabled =
-            Se1_ == ZERO<RealT> && Se2_ == ZERO<RealT>;
-        const bool sat_ordered = (E2_ > E1_ && Se2_ > Se1_) || (E2_ < E1_ && Se2_ < Se1_);
-        const bool saturation_consistent =
-            E1_ > ZERO<RealT> && E2_ > ZERO<RealT>
-            && Se1_ >= ZERO<RealT> && Se2_ >= ZERO<RealT>
-            && sat_ordered;
-        if (saturation_disabled || !saturation_consistent)
-        {
-          SA_ = ZERO<RealT>;
-          SB_ = ZERO<RealT>;
-          return;
-        }
-
-        if (Se1_ == ZERO<RealT>)
-        {
-          const RealT dE = E2_ - E1_;
-          SA_            = E1_;
-          SB_            = Se2_ * E2_ / (dE * dE);
-          return;
-        }
-
-        if (Se2_ == ZERO<RealT>)
-        {
-          const RealT dE = E1_ - E2_;
-          SA_            = E2_;
-          SB_            = Se1_ * E1_ / (dE * dE);
-          return;
-        }
-
-        const RealT C = std::sqrt(Se2_ * E2_ / (Se1_ * E1_));
-        SA_           = (C * E1_ - E2_) / (C - ONE<RealT>);
-        SB_           = Se1_ * E1_ / ((E1_ - SA_) * (E1_ - SA_));
+        saturation_valid_ = Math::saturationCoefficients(E1_, Se1_, E2_, Se2_, saturation_, SA_, SB_);
       }
 
       /**

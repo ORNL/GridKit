@@ -36,6 +36,8 @@ namespace GridKit
         Se2,    ///< \f$S_E(E_2)\f$ Saturation coefficient at \f$E_2\f$ [p.u.]
         UEL,    ///< \f$I_{\mathrm{UEL}}\f$ UEL input-routing selector [integer]
         exclim, ///< \f$s_{\mathrm{lim}}\f$ Exciter field-voltage-state lower-limit flag [boolean]
+
+        SatFunc, ///< \f$s_{\mathrm{sat}}\f$ Saturation curve selector
       };
 
       /// Buses for the ESDC1A exciter model.
@@ -66,7 +68,7 @@ namespace GridKit
         vc,  ///< \f$V_C\f$ Filtered terminal-voltage magnitude [p.u.]
         vr,  ///< \f$V_R\f$ Voltage-regulator output [p.u.]
         vf,  ///< \f$V_F\f$ Stabilizing feedback state [p.u.]
-        se,  ///< \f$s_e\f$ Scaled-quadratic saturation contribution [p.u.]
+        se,  ///< \f$s_e\f$ Saturation contribution [p.u.]
         vfe, ///< \f$V_{\mathrm{FE}}\f$ Exciter feedback drive [p.u.]
       };
 
@@ -131,6 +133,7 @@ namespace GridKit
               {Esdc1aParameters::Se2, "p.u.", "S_E(E_2)", "Saturation coefficient at E2"},
               {Esdc1aParameters::UEL, "integer", "I_{\\mathrm{uel}}", "Under-excitation limiter input-routing selector"},
               {Esdc1aParameters::exclim, "boolean", "s_{\\mathrm{lim}}", "Exciter field-voltage-state lower-limit flag"},
+              {Esdc1aParameters::SatFunc, "integer", "s_{\\mathrm{sat}}", "Saturation curve (1 scaled quadratic, 2 quadratic)"},
           }},
           .buses          = {{
               {Esdc1aBuses::bus, "Terminal bus voltage"},
@@ -149,7 +152,7 @@ namespace GridKit
               {Esdc1aMonitorableVariables::vc, "p.u.", "Filtered terminal-voltage magnitude"},
               {Esdc1aMonitorableVariables::vr, "p.u.", "Voltage-regulator output"},
               {Esdc1aMonitorableVariables::vf, "p.u.", "Stabilizing feedback state"},
-              {Esdc1aMonitorableVariables::se, "p.u.", "Scaled-quadratic saturation contribution"},
+              {Esdc1aMonitorableVariables::se, "p.u.", "Saturation contribution"},
               {Esdc1aMonitorableVariables::vfe, "p.u.", "Exciter feedback drive"},
           }},
           .initial_values = {{

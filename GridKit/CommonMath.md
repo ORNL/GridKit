@@ -130,6 +130,8 @@ We implement an approximation to $\text{ReQU}$ using the logistic function.
 
 | Name | API | Description |
 |------|-----|-------------|
+| Saturation | `saturationCoefficients`, `saturation`, `saturationContribution` | Two-point saturation curve |
+| Exciter gain | `effectiveExciterGain` | Effective field feedback gain at initialization |
 | Maximum | `max` | Smooth binary maximum |
 | Minimum | `min` | Smooth binary minimum |
 | Clamp | `clamp` | Bounded saturation |
@@ -143,6 +145,43 @@ We implement an approximation to $\text{ReQU}$ using the logistic function.
 | Outside | `outside` | Outside-band indicator |
 | Antiwindup | `antiwindup` | Anti-windup limited derivative |
 | Latch | `latch` | Set-reset memory rate |
+
+### Saturation
+
+The integer device parameter `SatFunc` selects which quantity follows a
+[quadratic ramp](#quadratic-ramp) $q$. Machines use the factor $S(x)$.
+Exciters use the contribution $x S(x)$ directly, without dividing by voltage.
+
+| `SatFunc` | Curve | Fit ordinate $y_i$ | `saturation` for $x>0$ | `saturationContribution` |
+|-----------|-------|--------------------|-------------------------|--------------------------|
+| 1 | Scaled quadratic | $x_i S_i$ | $S_B q(x-S_A)/x$ | $S_B q(x-S_A)$ |
+| 2 | Quadratic | $S_i$ | $S_B q(x-S_A)$ | $x S_B q(x-S_A)$ |
+
+`saturationCoefficients` fits the increasing branch of the underlying parabola
+through $(x_1,y_1)$ and $(x_2,y_2)$ before smoothing the knee. Label the
+reference point with nonzero ordinate as point 2 in the fit below. The
+quadratic fit uses the second supplied point as its reference and the scaled
+fit uses the first, switching if the reference ordinate is zero.
+
+```math
+\begin{aligned}
+  r &= \sqrt{y_1/y_2} \\
+  S_A &= \dfrac{r x_2-x_1}{r-1} \\
+  S_B &= \dfrac{y_2}{(x_2-S_A)^2}
+\end{aligned}
+```
+
+Two zero factors disable saturation. Otherwise the inputs must be positive
+and distinct, with nonnegative factors increasing with input. A zero factor
+at the lower input places the knee there. The scaled factor is zero for
+$x\le 0$.
+
+### Exciter Gain
+
+`effectiveExciterGain` returns a nonzero configured $K_E$ unchanged.
+For $K_E=0$ it computes $(V_R^{\max}/10-x S(x))/x$ at the initial field
+voltage before speed multiplication. A zero divisor or nonfinite result
+makes automatic initialization fail.
 
 ### Maximum
 

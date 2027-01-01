@@ -249,6 +249,57 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome saturation()
+      {
+        using Type            = Math::SaturationType;
+        TestStatus    success = true;
+        RealT         a{}, b{};
+        const ScalarT tol = scalar(kRoundoffTolerance);
+
+        // Both point orderings describe the same factor S(x) = (x - 1)^2 / 4.
+        for (const bool reversed : {false, true})
+        {
+          const RealT x1  = reversed ? 4.0 : 2.0;
+          const RealT x2  = reversed ? 2.0 : 4.0;
+          const RealT s1  = reversed ? 2.25 : 0.25;
+          const RealT s2  = reversed ? 0.25 : 2.25;
+          success        *= Math::saturationCoefficients(x1, s1, x2, s2, Type::Quadratic, a, b);
+          success        *= within(Math::saturation(scalar(3), a, b, Type::Quadratic), scalar(1), tol);
+          success        *= within(Math::saturationContribution(scalar(3), a, b, Type::Quadratic), scalar(3), tol);
+
+          // For scaled quadratic the same ordinates are x S(x).
+          success *= Math::saturationCoefficients(x1, s1 / x1, x2, s2 / x2, Type::ScaledQuadratic, a, b);
+          success *= within(Math::saturation(scalar(3), a, b, Type::ScaledQuadratic), scalar(1.0 / 3), tol);
+          success *= within(Math::saturationContribution(scalar(3), a, b, Type::ScaledQuadratic), scalar(1), tol);
+          success *= (Math::saturation(scalar(0), a, b, Type::ScaledQuadratic) == 0.0);
+          success *= (Math::saturation(scalar(-1), a, b, Type::ScaledQuadratic) == 0.0);
+        }
+
+        for (const auto type : {Type::Quadratic, Type::ScaledQuadratic})
+        {
+          success *= Math::saturationCoefficients(2.0, 0.5, 1.0, 0.0, type, a, b);
+          success *= within(Math::saturation(scalar(1), a, b, type), scalar(0), tol);
+          success *= within(Math::saturation(scalar(2), a, b, type), scalar(0.5), tol);
+          success *= Math::saturationCoefficients(0.0, 0.0, 0.0, 0.0, type, a, b);
+          success *= (Math::saturation(scalar(2), a, b, type) == 0.0);
+          success *= !Math::saturationCoefficients(1.0, 0.2, 1.0, 0.3, type, a, b);
+          success *= !Math::saturationCoefficients(1.0, 0.2, 2.0, 0.1, type, a, b);
+          success *= !Math::saturationCoefficients(1.0, -0.1, 2.0, 0.1, type, a, b);
+          success *= !Math::saturationCoefficients(1.0, 0.1, 2.0, std::numeric_limits<RealT>::infinity(), type, a, b);
+        }
+        return success.report(__func__);
+      }
+
+      TestOutcome effectiveExciterGain()
+      {
+        TestStatus success  = true;
+        const auto ke       = Math::effectiveExciterGain(0.0, 10.0, 2.0, 0.5);
+        success            *= (ke && *ke == 0.25);
+        success            *= (Math::effectiveExciterGain(-0.1, 10.0, 0.0, 0.0) == -0.1);
+        success            *= !Math::effectiveExciterGain(0.0, 10.0, 0.0, 0.0);
+        return success.report(__func__);
+      }
+
       TestOutcome minMax()
       {
         TestStatus success = true;

@@ -122,19 +122,7 @@ namespace GridKit
         checks.check(Ispdlim_ == ZERO<RealT> || Ispdlim_ == ONE<RealT>,
                      "Ispdlim must be 0 or 1");
 
-        const bool saturation_disabled =
-            Se1_ == ZERO<RealT> && Se2_ == ZERO<RealT>;
-
-        if (!saturation_disabled)
-        {
-          checks.check(E1_ > ZERO<RealT>, "E1 must be positive when saturation is enabled");
-          checks.check(E2_ > ZERO<RealT>, "E2 must be positive when saturation is enabled");
-          checks.check(Se1_ >= ZERO<RealT>, "Se1 must be non-negative when saturation is enabled");
-          checks.check(Se2_ >= ZERO<RealT>, "Se2 must be non-negative when saturation is enabled");
-
-          const bool sat_ordered = (E2_ > E1_ && Se2_ > Se1_) || (E2_ < E1_ && Se2_ < Se1_);
-          checks.check(sat_ordered, "E1/E2 and Se1/Se2 must be ordered consistently");
-        }
+        checks.check(saturation_valid_, "SatFunc must be 1 or 2 and saturation points must be nonnegative and consistently ordered");
 
         auto check_attached_signal =
             [&]<Ieeet1SignalInputs input>(const char* name)
@@ -166,7 +154,7 @@ namespace GridKit
        *   - Bus voltage, used to form the sensed terminal voltage magnitude.
        *   - Attached external signals (omega, V_S, V_UEL, V_OEL)
        *
-       * Enabled saturation is included via ksat computed from efdp and SA, SB.
+       * The saturation contribution is evaluated at the pre-multiplier field voltage.
        * The resolved V_ref is written to an attached vref signal.
        *
        * @warning IEEE Std 421.5-2016 states: “In some programs, if
@@ -237,23 +225,21 @@ namespace GridKit
         ScalarT vimag = bus->Vi();
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
-        ScalarT efdp = efd0 / (ONE<RealT> + omega * Ispdlim_);
-        ScalarT ksat = SB_ * Math::qramp(efdp - SA_);
-        if (Ke_ == ZERO<RealT>)
+        const ScalarT speed_multiplier = ONE<RealT> + omega * Ispdlim_;
+        if (!std::isfinite(static_cast<RealT>(speed_multiplier)) || speed_multiplier <= ZERO<RealT>)
         {
-          Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(ksat))
-                    / static_cast<RealT>(efdp);
-          if (!std::isfinite(Ke_eff_))
-          {
-            Log::error() << "Ieeet1: derived effective Ke must be finite\n";
-            return 1;
-          }
-          Log::misc() << "Ieeet1: Ke is zero so effective Ke is derived during initialization\n";
+          Log::error() << "Ieeet1: initial speed multiplier must be finite and positive\n";
+          return 1;
         }
-        else
+        const ScalarT efdp = efd0 / speed_multiplier;
+        const ScalarT ksat = Math::saturationContribution(efdp, SA_, SB_, saturation_);
+        const auto    gain = Math::effectiveExciterGain(Ke_, Vrmax_, static_cast<RealT>(efdp), static_cast<RealT>(ksat));
+        if (!gain)
         {
-          Ke_eff_ = Ke_;
+          Log::error() << "Ieeet1: cannot derive Ke at the initial field voltage\n";
+          return 1;
         }
+        Ke_eff_ = *gain;
 
         ScalarT ve  = ksat;
         ScalarT vr  = Ke_eff_ * efdp + ve;
@@ -402,7 +388,7 @@ namespace GridKit
         f[5] = -Tf_ * (vf + vfx) + Kf_ * efdp;
         f[6] = -ve + ksat;
         f[7] = -efd + efdp + omega * efdp * Ispdlim_;
-        f[8] = -ksat + SB_ * Math::qramp(efdp - SA_);
+        f[8] = -ksat + Math::saturationContribution(efdp, SA_, SB_, saturation_);
 
         return 0;
       }
@@ -529,6 +515,10 @@ namespace GridKit
         Se1_     = reader.readReal(Parameter::Se1).value_or(Se1_);
         Se2_     = reader.readReal(Parameter::Se2).value_or(Se2_);
         Ispdlim_ = reader.readReal(Parameter::Ispdlim).value_or(Ispdlim_);
+        if (auto type = reader.readInteger(Parameter::SatFunc))
+        {
+          saturation_ = static_cast<Math::SaturationType>(*type);
+        }
 
         setDerivedParameters();
       }
@@ -568,46 +558,7 @@ namespace GridKit
         Te_ = std::max(Te_, TIME_CONSTANT_MINIMUM);
         Tf_ = std::max(Tf_, TIME_CONSTANT_MINIMUM);
 
-        SA_ = ZERO<RealT>;
-        SB_ = ZERO<RealT>;
-
-        const bool saturation_disabled =
-            Se1_ == ZERO<RealT> && Se2_ == ZERO<RealT>;
-
-        if (saturation_disabled)
-        {
-          return;
-        }
-
-        const bool sat_ordered = (E2_ > E1_ && Se2_ > Se1_) || (E2_ < E1_ && Se2_ < Se1_);
-        if (E1_ <= ZERO<RealT> || E2_ <= ZERO<RealT>
-            || Se1_ < ZERO<RealT> || Se2_ < ZERO<RealT>
-            || !sat_ordered)
-        {
-          return;
-        }
-
-        if (Se1_ == ZERO<RealT>)
-        {
-          const RealT dE = E2_ - E1_;
-          SA_            = E1_;
-          SB_            = Se2_ * E2_ / (dE * dE);
-          return;
-        }
-
-        if (Se2_ == ZERO<RealT>)
-        {
-          const RealT dE = E1_ - E2_;
-          SA_            = E2_;
-          SB_            = Se1_ * E1_ / (dE * dE);
-          return;
-        }
-
-        const RealT C = std::sqrt(Se2_ * E2_ / (Se1_ * E1_));
-
-        // Solution 1 (Aligned with PW)
-        SA_ = (C * E1_ - E2_) / (C - ONE<RealT>);
-        SB_ = Se1_ * E1_ / ((E1_ - SA_) * (E1_ - SA_));
+        saturation_valid_ = Math::saturationCoefficients(E1_, Se1_, E2_, Se2_, saturation_, SA_, SB_);
       }
 
       template <typename scalar_type, typename index_type>
@@ -623,7 +574,7 @@ namespace GridKit
         monitor_->set(Variable::efd, [this]
                       { return y_.getData()[7]; });
         monitor_->set(Variable::ksat, [this]
-                      { return SB_ * Math::qramp(y_.getData()[2] - SA_); });
+                      { return y_.getData()[static_cast<size_t>(Ieeet1InternalVariables::KSAT)]; });
       }
     } // namespace Exciter
   } // namespace PhasorDynamics

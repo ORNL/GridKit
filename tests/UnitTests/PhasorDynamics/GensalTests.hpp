@@ -116,6 +116,45 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// With no current the saturation input is the terminal voltage.
+      TestOutcome saturation()
+      {
+        using Parameter    = typename GensalDataT::Parameters;
+        using Initial      = typename GensalDataT::InitialValues;
+        using Internal     = PhasorDynamics::GensalInternalVariables;
+        TestStatus success = true;
+
+        auto data                           = makeGensalData();
+        data.initial_values[Initial::ir]    = RealT{0};
+        data.initial_values[Initial::ii]    = RealT{0};
+        data.parameters[Parameter::S12]     = RealT{0.04};
+        data.parameters[Parameter::SatFunc] = IdxT{1};
+
+        PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.15, 0.0);
+        PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<PhasorDynamics::GensalBuses::bus>().connect(&bus);
+        bus.allocate();
+        bus.initialize();
+        gen.allocate();
+        success *= (gen.initialize() == 0);
+
+        // x S(x) = 1.2 (x - 1)^2.
+        auto*      y    = gen.y().getData();
+        const auto row  = static_cast<size_t>(Internal::KSAT);
+        success        *= isEqual(y[row], 0.027 / 1.15, tol_);
+        gen.evaluateResidual();
+        success                               *= isEqual(gen.getResidual().getData()[row], 0.0, tol_);
+        y[static_cast<size_t>(Internal::EPQ)]  = 1.2;
+        gen.evaluateResidual();
+        success *= isEqual(gen.getResidual().getData()[row], y[row] - 0.04, tol_);
+
+        data.parameters[Parameter::SatFunc] = IdxT{3};
+        PhasorDynamics::Gensal<ScalarT, IdxT> invalid(data);
+        invalid.getBusPorts().template get<PhasorDynamics::GensalBuses::bus>().connect(&bus);
+        success *= !invalid.verify().passed();
+        return success.report(__func__);
+      }
+
       /**
        * @brief Checks initialized steady state with nonzero armature resistance.
        */
@@ -350,26 +389,37 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto tol = 10 * std::numeric_limits<RealT>::epsilon();
-
-        std::vector<DependencyTracking::Variable::DependencyMap> dependency_tracking_jacobian = DependencyTrackingJacobian();
-        std::vector<DependencyTracking::Variable::DependencyMap> enzyme_jacobian              = EnzymeJacobian();
-
-        for (size_t i = 0; i < dependency_tracking_jacobian.size(); ++i)
+        using Parameter = typename GensalDataT::Parameters;
+        auto       data = makeGensalData();
+        const auto tol  = 10 * std::numeric_limits<RealT>::epsilon();
+        for (const IdxT mode : {IdxT{0}, IdxT{1}, IdxT{2}})
         {
-          success *= (GridKit::Testing::isEqual(dependency_tracking_jacobian[i], enzyme_jacobian[i], tol));
+          // Start with saturation disabled and the default selector omitted.
+          if (mode != 0)
+          {
+            data.parameters[Parameter::SatFunc] = mode;
+            data.parameters[Parameter::S10]     = RealT{0.03};
+            data.parameters[Parameter::S12]     = RealT{0.4};
+          }
+          const auto tracked  = DependencyTrackingJacobian(data);
+          const auto enzyme   = EnzymeJacobian(data);
+          // Enzyme also includes the two bus rows after the machine rows.
+          success            *= (enzyme.size() == tracked.size() + 2);
+          for (size_t i = 0; i < tracked.size() && i < enzyme.size(); ++i)
+          {
+            success *= GridKit::Testing::isEqual(tracked[i], enzyme[i], tol);
+          }
         }
 
         return success.report(__func__);
       }
 
     private:
-      std::vector<DependencyTracking::Variable::DependencyMap> DependencyTrackingJacobian()
+      std::vector<DependencyTracking::Variable::DependencyMap> DependencyTrackingJacobian(const GensalDataT& data)
       {
         DependencyTracking::Variable                               Vr1{1.0};
         DependencyTracking::Variable                               Vi1{0.0};
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>    bus(Vr1, Vi1);
-        auto                                                       data = makeGensalData();
         PhasorDynamics::Gensal<DependencyTracking::Variable, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
@@ -400,12 +450,11 @@ namespace GridKit
         return GridKit::Testing::MapFromCsr(model_jacobian);
       }
 
-      std::vector<DependencyTracking::Variable::DependencyMap> EnzymeJacobian()
+      std::vector<DependencyTracking::Variable::DependencyMap> EnzymeJacobian(const GensalDataT& data)
       {
         ScalarT                               Vr1{1.0};
         ScalarT                               Vi1{0.0};
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
-        auto                                  data = makeGensalData();
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
