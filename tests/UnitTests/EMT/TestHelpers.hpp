@@ -8,14 +8,17 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <map>
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include <GridKit/LinearAlgebra/Vector/Vector.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZData.hpp>
+#include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -28,6 +31,8 @@ namespace GridKit
   {
     using SystemT       = EMT::SystemModel<double, size_t>;
     using SystemDataT   = EMT::SystemModelData<double, size_t>;
+    using StateDataT    = EMT::StateData<double, size_t>;
+    using DeviceStateT  = EMT::DeviceState<double>;
     using LoadZDataT    = EMT::LoadZData<double, size_t>;
     using VectorFitData = EMT::VectorFitData<double, size_t>;
     using InitialValue  = EMT::InitialValue<double>;
@@ -62,29 +67,30 @@ namespace GridKit
       return data;
     }
 
-    /// Load at bus 1 with impedance `Z` and one phase per entry of the current `i`
-    inline LoadZDataT makeLoadData(const char* id, const VectorFitData& Z, const InitialValue& i)
+    /// Load at bus 1 with impedance `Z`
+    inline LoadZDataT makeLoadData(const char*          id,
+                                   const VectorFitData& Z,
+                                   size_t               num_phases = 1)
     {
       LoadZDataT data;
       data.device_class          = "LoadZ";
       data.disambiguation_string = id;
-      data.parameters            = {{EMT::LoadZParameters::num_phases, i.values.size()},
+      data.parameters            = {{EMT::LoadZParameters::num_phases, num_phases},
                                     {EMT::LoadZParameters::Z, Z}};
       data.buses                 = {{EMT::LoadZBuses::bus, {1, {}}}};
-      data.initial_values        = {{EMT::LoadZInitialValues::i, i}};
       return data;
     }
 
-    /// Bus 1 with one phase per entry of the voltage `v`, and the given loads
-    inline SystemDataT makeSystemData(const InitialValue& v, const std::vector<LoadZDataT>& loads = {})
+    /// Bus 1 and the given loads
+    inline SystemDataT makeSystemData(size_t                         num_phases,
+                                      const std::vector<LoadZDataT>& loads = {})
     {
       EMT::BusData<double, size_t> bus;
       bus.device_class          = "Bus";
       bus.disambiguation_string = "1";
       bus.bus_id                = 1;
-      bus.parameters            = {{EMT::BusParameters::num_phases, v.values.size()},
+      bus.parameters            = {{EMT::BusParameters::num_phases, num_phases},
                                    {EMT::BusParameters::base_voltage_kv, 1.0}};
-      bus.initial_values        = {{EMT::BusInitialValues::v, v}};
 
       SystemDataT data;
       data.freq_base = 60.0;
@@ -97,10 +103,18 @@ namespace GridKit
       return data;
     }
 
+    /// State of bus 1 and of each device by ID
+    inline StateDataT makeState(const InitialValue&                        v,
+                                const std::map<std::string, DeviceStateT>& devices = {})
+    {
+      return {.buses = {{1, {v}}}, .devices = devices};
+    }
+
     /// Whether the system allocates and its initial values are a consistent state
-    inline bool initializes(const SystemDataT& data)
+    inline bool initializes(const SystemDataT& data, const StateDataT& state)
     {
       SystemT system(data);
+      system.applyState(state);
       return system.allocate() == 0 && system.initialize() == 0;
     }
 

@@ -13,7 +13,8 @@ add_subdirectory(PowerElectronics)
 add_subdirectory(OptimalPowerFlow)
 
 install(
-  FILES ComponentManifest.hpp
+  FILES ComponentIdentity.hpp
+        ComponentManifest.hpp
         ConfigurationChecks.hpp
         DataReader.hpp
         Evaluator.hpp

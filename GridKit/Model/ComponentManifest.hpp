@@ -135,26 +135,6 @@ namespace GridKit
       TableT<MonitorEntry<MonitorsT>, MonitorsT>                monitors;
       TableT<InitialValueEntry<InitialValuesT>, InitialValuesT> initial_values;
 
-      /// Each signal port has an initial value of the same name.
-      consteval bool signalsComplete() const
-      {
-        for (const auto& input : inputs)
-        {
-          if (!Utilities::enum_cast<InitialValuesT>(input.name()))
-          {
-            return false;
-          }
-        }
-        for (const auto& output : outputs)
-        {
-          if (!Utilities::enum_cast<InitialValuesT>(output.name()))
-          {
-            return false;
-          }
-        }
-        return true;
-      }
-
       /// All tables describe every entry in enumeration order.
       consteval bool complete() const
       {

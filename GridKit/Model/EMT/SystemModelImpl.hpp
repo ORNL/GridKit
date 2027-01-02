@@ -72,7 +72,7 @@ namespace GridKit
         {
           throw std::invalid_argument(std::format("Duplicate device label '{}'", label));
         }
-        component_labels_.push_back(label);
+        component_ids_.push_back(device);
         components_.push_back(std::move(component));
       }
       setSystemBase(data.freq_base, data.va_base);
@@ -80,6 +80,97 @@ namespace GridKit
 
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::~SystemModel() = default;
+
+    /**
+     * @brief Set the initial values of every bus and device.
+     *
+     * @param[in] state Operating point by bus number and device ID.
+     *
+     * @throws std::logic_error if the system is already allocated.
+     * @throws std::invalid_argument for a missing or unknown entry.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::applyState(
+        const StateData<RealT, IdxT>& state)
+    {
+      if (this->allocated_)
+      {
+        throw std::logic_error("Apply the operating point before allocating the system");
+      }
+      if (state.buses.size() != buses_.size())
+      {
+        throw std::invalid_argument("A state must contain each bus exactly once");
+      }
+
+      for (const auto& bus : buses_)
+      {
+        const auto it = state.buses.find(bus->busID());
+        if (it == state.buses.end())
+        {
+          throw std::invalid_argument(
+              std::format("Missing initial voltage for bus {}", bus->busID()));
+        }
+        bus->setInitialValues(it->second);
+      }
+
+      const DeviceState<RealT> empty;
+      size_t                   supplied = 0;
+      for (size_t i = 0; i < components_.size(); ++i)
+      {
+        const auto& identity = component_ids_[i];
+        const auto  it       = state.devices.find(identity.disambiguation_string);
+        const bool  present  = it != state.devices.end();
+        if (present)
+        {
+          ++supplied;
+        }
+        try
+        {
+          components_[i]->setInitialValues(present ? it->second : empty);
+        }
+        catch (const std::invalid_argument& error)
+        {
+          throw std::invalid_argument(identity.label() + ": " + error.what());
+        }
+      }
+      if (supplied != state.devices.size())
+      {
+        throw std::invalid_argument("Unknown device in operating point");
+      }
+    }
+
+    /**
+     * @brief Set an open input in terminal order after allocation.
+     * @return Whether any value changed.
+     * @throws std::invalid_argument for a connected or unknown port or invalid values.
+     */
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::set(
+        const std::string& label, const std::string& input, const std::vector<RealT>& values)
+    {
+      if (!this->allocated_)
+      {
+        throw std::logic_error("Allocate the system before setting inputs");
+      }
+      const auto block = getComponent(label)->openInput(input);
+      if (!block || block->size != values.size())
+      {
+        throw std::invalid_argument(std::format("{}: no open input '{}' of size {}", label, input, values.size()));
+      }
+      if (!std::ranges::all_of(values, [](RealT value)
+                               { return std::isfinite(value); }))
+      {
+        throw std::invalid_argument(std::format("{}: '{}' requires finite values", label, input));
+      }
+      auto* target = w_.getData() + block->offset;
+      if (std::equal(values.begin(), values.end(), target))
+      {
+        return false;
+      }
+      std::ranges::copy(values, target);
+      w_.setDataUpdated();
+      return true;
+    }
 
     /**
      * @brief Set the system bases for all devices.
@@ -107,6 +198,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::allocate()
     {
+      if (!this->verifyAndLog())
+      {
+        throw std::runtime_error("SystemModel allocation failed");
+      }
       computeSize();
       if (const int status = ComponentT::allocate())
       {
@@ -115,10 +210,6 @@ namespace GridKit
       if (const int status = bindChildren())
       {
         return status;
-      }
-      if (!this->verifyAndLog())
-      {
-        throw std::runtime_error("SystemModel allocation failed");
       }
 
       // Every source must have global indices before readers are mapped.
@@ -229,7 +320,7 @@ namespace GridKit
         const auto component_checks = components_[i]->verify();
         for (const auto& error : component_checks.errors())
         {
-          checks.fail(std::format("{}: {}", component_labels_[i], error));
+          checks.fail(std::format("{}: {}", component_ids_[i].label(), error));
         }
       }
       return checks;
@@ -274,7 +365,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the buses, then the devices, and check that the state is consistent.
+     * @brief Initialize source variables, gather inputs, then complete the operating point.
      *
      * @return 0 if successful, non-zero if the state is missing or inconsistent.
      */
@@ -295,15 +386,25 @@ namespace GridKit
       {
         if (const int status = components_[i]->initialize())
         {
-          Log::error() << "Failed to initialize " << component_labels_[i] << '\n';
+          Log::error() << "Failed to initialize " << component_ids_[i].label() << '\n';
           return status;
         }
       }
 
+      // Publish every output before any device reads a connected input.
       y_.setDataUpdated();
       yp_.setDataUpdated();
-      w_.setDataUpdated();
-
+      gather();
+      for (size_t i = 0; i < components_.size(); ++i)
+      {
+        if (const int status = components_[i]->initializeFromInputs())
+        {
+          Log::error() << "Failed to initialize " << component_ids_[i].label() << " from inputs\n";
+          return status;
+        }
+      }
+      y_.setDataUpdated();
+      yp_.setDataUpdated();
       return checkInitialResidual();
     }
 
@@ -315,13 +416,13 @@ namespace GridKit
      * variable, such as the current balance of a bus without a capacitor, also
      * constrains the derivatives, so its derivative must be zero too.
      *
-     * @pre All buses and devices have initialized their own variables.
+     * @pre Source variables are initialized and inputs have been gathered.
      * @return 0 on success, negative for inconsistent data, or a model error.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::checkInitialResidual()
     {
-      if (const int status = evaluateResidual())
+      if (const int status = assembleResidual())
       {
         return status;
       }
@@ -391,7 +492,7 @@ namespace GridKit
       }
       for (size_t i = 0; i < components_.size(); ++i)
       {
-        if (!check_rows(components_[i]->getResidualIndices(), component_labels_[i]))
+        if (!check_rows(components_[i]->getResidualIndices(), component_ids_[i].label()))
         {
           return -1;
         }
@@ -399,14 +500,14 @@ namespace GridKit
       return 0;
     }
 
-    /// Return the selected monitors in case order, buses first.
+    /// Return the monitor that writes the system's outputs.
     template <typename scalar_type, typename index_type>
     const Model::VariableMonitorBase* SystemModel<scalar_type, index_type>::getMonitor() const
     {
       return monitor_.get();
     }
 
-    /// Register each model once. Its getters follow the bound vectors.
+    /// Let each output select from the buses, then the devices, in case order.
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::initializeMonitor()
     {
@@ -420,17 +521,24 @@ namespace GridKit
       }
     }
 
-    /// Configure output before allocation starts the monitors.
+    /**
+     * @brief Add an output with its own selection of variables.
+     *
+     * @param[in] spec Destination and variables to write.
+     * @param[in,out] os Stream used when the destination has no file name. It
+     * must outlive the monitor.
+     * @return 0 on success, negative if the system is already allocated.
+     */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::addMonitorSink(
-        const Model::VariableMonitorBase::SinkSpec& spec)
+        const Model::MonitorSpec& spec, std::ostream& os)
     {
       if (this->allocated_)
       {
         Log::error() << "Monitor sinks must be added before allocate()\n";
         return -1;
       }
-      monitor_->addSink(spec);
+      monitor_->addSink(spec.sink, os, spec.monitors);
       return 0;
     }
 
@@ -554,6 +662,13 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {
       gather();
+      return assembleResidual();
+    }
+
+    /// Evaluate and scatter using the current gathered inputs.
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::assembleResidual()
+    {
       for (const auto& bus : buses_)
       {
         const int status = bus->evaluateResidual();

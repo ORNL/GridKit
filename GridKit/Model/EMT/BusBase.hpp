@@ -12,7 +12,7 @@
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
-#include <GridKit/Model/EMT/InitialValue.hpp>
+#include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -43,6 +43,8 @@ namespace GridKit
       virtual IdxT                       busID() const          = 0;
       virtual RealT                      baseVoltage() const    = 0;
       virtual const InitialValue<RealT>& initialVoltage() const = 0;
+
+      virtual void setInitialValues(const BusState<RealT>& state) = 0;
 
       IdxT numPhases() const
       {

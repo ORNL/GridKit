@@ -119,7 +119,7 @@ namespace GridKit
                            Input,
                            EmptyEnum,
                            EmptyEnum,
-                           Input>;
+                           EmptyEnum>;
 
     /// A signal-only device with no coupling kernel.
     template <typename scalar_type, typename index_type>
@@ -131,16 +131,14 @@ namespace GridKit
                                                 Input,
                                                 EmptyEnum,
                                                 EmptyEnum,
-                                                Input>
+                                                EmptyEnum>
           MANIFEST{
-              .class_name     = "Follower",
-              .description    = "Signal follower",
-              .inputs         = {{{Input::u, "Command"}}},
-              .initial_values = {{{Input::u, "-", "Command"}}},
+              .class_name  = "Follower",
+              .description = "Signal follower",
+              .inputs      = {{{Input::u, "Command"}}},
           };
 
-      explicit Follower(const FollowerData<scalar_type, index_type>& data)
-        : u_(EMT::requireInitialValue(data, Input::u, 1))
+      explicit Follower(const FollowerData<scalar_type, index_type>&)
       {
         this->size_             = 1;
         this->w_size_           = 1;
@@ -154,12 +152,13 @@ namespace GridKit
 
       int initialize() override
       {
-        if (!this->getPorts().in[Input::u].connected())
-        {
-          this->w_.getData()[0] = u_.values[0][0];
-          this->w_.setDataUpdated();
-        }
-        return this->initializeVariables(0, 1, u_);
+        return this->yp_.setToZero();
+      }
+
+      int initializeFromInputs() override
+      {
+        this->y_.getData()[0] = this->w_.getData()[0];
+        return this->y_.setDataUpdated();
       }
 
       int evaluateJacobian() override
@@ -177,9 +176,6 @@ namespace GridKit
         f[0] = w[0] - y[0];
         return 0;
       }
-
-    private:
-      EMT::InitialValue<scalar_type> u_;
     };
   } // namespace Testing
 } // namespace GridKit

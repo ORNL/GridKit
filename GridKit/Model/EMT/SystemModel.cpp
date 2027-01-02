@@ -31,14 +31,13 @@ namespace GridKit
     }
 
     /**
-     * @brief Evaluate the COO Jacobians of the devices, including bus coupling terms.
+     * @brief Evaluate device COO Jacobians using the current gathered inputs.
      *
      * @return The first nonzero status, or 0 on success.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateCooJacobians()
     {
-      gather();
       for (const auto& component : components_)
       {
         const int status = component->evaluateJacobian();
@@ -61,6 +60,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateJacobian()
     {
+      gather();
       const int status = evaluateCooJacobians();
       if (status != 0)
       {

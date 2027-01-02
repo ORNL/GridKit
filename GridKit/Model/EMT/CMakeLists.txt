@@ -8,6 +8,7 @@ gridkit_add_library(
           Component.hpp
           ComponentData.hpp
           InitialValue.hpp
+          StateData.hpp
           Device.hpp
   LINK_LIBRARIES
     INTERFACE
@@ -35,7 +36,7 @@ add_library(GridKit::emt_components ALIAS emt_components)
 
 gridkit_add_library(
   emt_systemmodel
-  SOURCES SystemModel.cpp SystemModelData.cpp
+  SOURCES SystemModel.cpp SystemModelData.cpp StateData.cpp
   HEADERS SystemModel.hpp
           SystemModelData.hpp
           ComponentRegistry.hpp

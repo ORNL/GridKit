@@ -18,7 +18,7 @@ namespace GridKit
   {
     /**
      * @brief Construct a polyphase bus.
-     * @param[in] data Bus identifier, phase data and requested monitors.
+     * @param[in] data Bus identifier and phase data.
      * @post Each phase has one voltage and one current balance.
      */
     template <typename scalar_type, typename index_type>
@@ -35,7 +35,7 @@ namespace GridKit
     Bus<scalar_type, index_type>::~Bus() = default;
 
     /**
-     * @brief Read the parameters and any supplied initial values.
+     * @brief Read the case parameters.
      * @param[in] data Model data in terminal order.
      */
     template <typename scalar_type, typename index_type>
@@ -47,11 +47,6 @@ namespace GridKit
 
       num_phases_      = reader.readInteger(ParameterT::num_phases).value_or(num_phases_);
       base_voltage_kv_ = reader.readReal(ParameterT::base_voltage_kv).value_or(base_voltage_kv_);
-
-      if (!data.initial_values.empty())
-      {
-        v_ = requireInitialValue(data, ModelDataT::InitialValues::v, num_phases_);
-      }
     }
 
     /// Register the instantaneous voltage of each phase.
@@ -64,7 +59,7 @@ namespace GridKit
                     { return y_.getData()[phase]; });
     }
 
-    /// Return the monitor configured by the case.
+    /// Return the monitor of the bus voltage.
     template <typename scalar_type, typename index_type>
     const Model::VariableMonitorBase* Bus<scalar_type, index_type>::getMonitor() const
     {

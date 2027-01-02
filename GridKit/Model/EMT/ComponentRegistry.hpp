@@ -56,9 +56,6 @@ namespace GridKit
         std::set<std::string_view> buses;
         std::set<std::string_view> inputs;
         std::set<std::string_view> outputs;
-        std::set<std::string_view> monitors;
-        std::set<std::string_view> initial_values;
-        std::set<std::string_view> required;
         CreateT                    create{nullptr};
       };
 
@@ -75,7 +72,7 @@ namespace GridKit
       void add()
       {
         constexpr const auto& manifest = model_type::MANIFEST;
-        static_assert(manifest.complete() && manifest.signalsComplete());
+        static_assert(manifest.complete());
         const auto names = [](const auto& entries)
         {
           std::set<std::string_view> result;
@@ -87,20 +84,11 @@ namespace GridKit
         };
 
         Entry entry;
-        entry.parameters     = names(manifest.parameters);
-        entry.buses          = names(manifest.buses);
-        entry.inputs         = names(manifest.inputs);
-        entry.outputs        = names(manifest.outputs);
-        entry.monitors       = names(manifest.monitors);
-        entry.initial_values = names(manifest.initial_values);
-        for (const auto& value : manifest.initial_values)
-        {
-          if (value.required)
-          {
-            entry.required.insert(value.name());
-          }
-        }
-        entry.create = &create<model_type>;
+        entry.parameters = names(manifest.parameters);
+        entry.buses      = names(manifest.buses);
+        entry.inputs     = names(manifest.inputs);
+        entry.outputs    = names(manifest.outputs);
+        entry.create     = &create<model_type>;
 
         if (!entries_.emplace(manifest.class_name, std::move(entry)).second)
         {

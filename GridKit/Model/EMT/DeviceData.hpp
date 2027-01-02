@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <format>
 #include <map>
-#include <set>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -29,14 +28,11 @@ namespace GridKit
      * @tparam index_type Integer parameter data type
      */
     template <typename real_type = double, typename index_type = size_t>
-    struct DeviceData
+    struct DeviceData : ComponentIdentity
     {
       using RealT  = real_type;
       using IdxT   = index_type;
       using ValueT = ParameterValue<RealT, IdxT>;
-
-      /// Class of device this is for
-      std::string device_class;
 
       /// Mapping of parameter names to parameter values
       std::map<std::string, ValueT, std::less<>> parameters;
@@ -49,20 +45,6 @@ namespace GridKit
 
       /// Mapping of signal output names to signal identifiers
       std::map<std::string, IdxT, std::less<>> signal_outputs;
-
-      /// Names of the variables being monitored
-      std::set<std::string, std::less<>> monitored_variables;
-
-      /// Mapping of initial value names to their values
-      std::map<std::string, InitialValue<RealT>, std::less<>> initial_values;
-
-      /// Device ID, unique across the case.
-      std::string disambiguation_string;
-
-      std::string label() const
-      {
-        return device_class + "_" + disambiguation_string;
-      }
     };
 
     /**
@@ -107,11 +89,6 @@ namespace GridKit
       copy(device.buses, data.buses);
       copy(device.signal_inputs, data.signal_inputs);
       copy(device.signal_outputs, data.signal_outputs);
-      copy(device.initial_values, data.initial_values);
-      for (const auto& name : device.monitored_variables)
-      {
-        data.monitored_variables.insert(key(data.monitored_variables, name));
-      }
       return data;
     }
 
@@ -144,11 +121,6 @@ namespace GridKit
       copy(data.buses, device.buses);
       copy(data.signal_inputs, device.signal_inputs);
       copy(data.signal_outputs, device.signal_outputs);
-      copy(data.initial_values, device.initial_values);
-      for (const auto& key : data.monitored_variables)
-      {
-        device.monitored_variables.emplace(Utilities::enum_name(key));
-      }
       return device;
     }
   } // namespace EMT

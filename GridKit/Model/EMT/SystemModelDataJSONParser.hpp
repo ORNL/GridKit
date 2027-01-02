@@ -1,25 +1,16 @@
 /**
  * @file SystemModelDataJSONParser.hpp
  * @author Luke Lowery (lukel@tamu.edu)
- * @brief JSON parsing of EMT cases and states.
+ * @brief JSON parsing of EMT cases.
  */
 
 #pragma once
-
-#include <cmath>
-#include <format>
-#include <numbers>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Model/EMT/ComponentDataJSONParser.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorDataJSONParser.hpp>
-#include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
 {
@@ -44,128 +35,6 @@ namespace GridKit
         j.at("signals").get_to(sm.signals);
       }
       sm.checkConnections();
-    }
-
-    /// Read a vector of constants or a vector of peak phasors of angular frequency `omega`.
-    template <typename real_type>
-    InitialValue<real_type> readInitialValue(const json&        entries,
-                                             real_type          omega,
-                                             const std::string& name)
-    {
-      using RealT       = real_type;
-      const auto number = [&name](const json& value)
-      {
-        if (!value.is_number() || !std::isfinite(value.get<RealT>()))
-        {
-          throw std::invalid_argument(std::format("{} needs finite numbers", name));
-        }
-        return value.get<RealT>();
-      };
-
-      InitialValue<RealT> result;
-      if (!entries.is_array() || entries.empty())
-      {
-        throw std::invalid_argument(std::format("{} needs a nonempty array", name));
-      }
-      if (entries.front().is_array())
-      {
-        result.omega = omega;
-        if (omega == ZERO<RealT>)
-        {
-          throw std::invalid_argument(
-              std::format("{} needs the frequency of the state", name));
-        }
-      }
-      for (const auto& entry : entries)
-      {
-        if (result.omega == ZERO<RealT>)
-        {
-          result.values.push_back({number(entry), ZERO<RealT>});
-        }
-        else if (entry.is_array() && entry.size() == 2)
-        {
-          result.values.push_back({number(entry[0]), number(entry[1])});
-        }
-        else
-        {
-          throw std::invalid_argument(
-              std::format("{} needs pairs of real and imaginary parts", name));
-        }
-      }
-      return result;
-    }
-
-    /// Set the initial values of every bus and device, keyed by case number and case id. A rejected state changes nothing.
-    template <typename real_type, typename index_type>
-    void applyState(const json& state, SystemModelData<real_type, index_type>& sm)
-    {
-      using RealT = real_type;
-      using IdxT  = index_type;
-      RealT omega = ZERO<RealT>;
-      if (state.contains("frequency"))
-      {
-        omega = TWO<RealT> * std::numbers::pi_v<RealT> * state.at("frequency").template get<RealT>();
-        if (!std::isfinite(omega) || omega <= ZERO<RealT>)
-        {
-          throw std::invalid_argument("State frequency must be finite and positive");
-        }
-      }
-
-      auto        applied = sm;
-      const auto& buses   = state.at("buses");
-      const auto& devices = state.at("devices");
-      if (!buses.is_object() || !devices.is_object()
-          || buses.size() != sm.bus.size() || devices.size() != sm.device.size())
-      {
-        throw std::invalid_argument("A state must contain each bus and device exactly once");
-      }
-      for (auto& bus : applied.bus)
-      {
-        const auto& values = buses.at(std::to_string(bus.bus_id));
-        if (!values.is_object() || values.size() != 1 || !values.contains("v"))
-        {
-          throw std::invalid_argument(
-              std::format("{}: expected initial voltage 'v'", bus.label()));
-        }
-        bus.initial_values[BusInitialValues::v] =
-            readInitialValue(values.at("v"), omega, bus.label() + ": 'v'");
-      }
-      const auto& registry = ComponentRegistry<RealT, IdxT>::instance();
-      for (auto& device : applied.device)
-      {
-        const auto& entry  = registry.at(device.device_class);
-        const auto& values = devices.at(device.disambiguation_string);
-        if (!values.is_object())
-        {
-          throw std::invalid_argument(
-              std::format("{}: expected initial values", device.label()));
-        }
-        device.initial_values.clear();
-        for (const auto& [name, value] : values.items())
-        {
-          if (!entry.initial_values.contains(name))
-          {
-            throw std::invalid_argument(
-                std::format("{}: invalid initial value '{}'", device.label(), name));
-          }
-          device.initial_values[name] =
-              readInitialValue(value,
-                               omega,
-                               std::format("{}: '{}'",
-                                           device.label(),
-                                           name));
-        }
-        for (const auto name : entry.required)
-        {
-          if (!device.initial_values.contains(name))
-          {
-            throw std::invalid_argument(
-                std::format("{}: missing initial value '{}'", device.label(), name));
-          }
-        }
-      }
-      applied.checkConnections();
-      sm = std::move(applied);
     }
   } // namespace EMT
 } // namespace GridKit

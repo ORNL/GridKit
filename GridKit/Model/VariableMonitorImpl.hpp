@@ -1,6 +1,7 @@
 #pragma once
 
 #include <format>
+#include <stdexcept>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -14,6 +15,7 @@ namespace GridKit
     template <typename scalar_type>
     class VariableMonitorController;
 
+    using magic_enum::enum_cast;
     using magic_enum::enum_count;
     using magic_enum::enum_integer;
     using magic_enum::enum_name;
@@ -68,13 +70,18 @@ namespace GridKit
       /**
        * @brief Construct from ObjData object
        *
+       * Data without `monitored_variables` leaves the choice to each output.
+       *
        * @param data Expected to be derived from ComponentData
        */
       VariableMonitor(const ObjData& data)
-        : VariableMonitor(data.device_class,
-                          data.disambiguation_string,
-                          data.monitored_variables)
+        : device_class_(data.device_class),
+          id_(data.disambiguation_string)
       {
+        if constexpr (requires { data.monitored_variables; })
+        {
+          std::ranges::copy(data.monitored_variables, std::back_inserter(variables_));
+        }
       }
 
       virtual ~VariableMonitor()
@@ -133,15 +140,51 @@ namespace GridKit
       }
 
     private:
-      void appendEntries(std::vector<Entry>& entries) const override
+      void appendEntries(std::vector<Entry>&     entries,
+                         const MonitorSelection* selection) const override
       {
-        for (auto v : variables_)
+        std::set<VariableEnum> variables(variables_.begin(), variables_.end());
+        if (selection)
+        {
+          variables.clear();
+          for (const auto& name : selectedNames(*selection))
+          {
+            const auto variable = enum_cast<VariableEnum>(name);
+            if (!variable)
+            {
+              throw std::invalid_argument(
+                  std::format("Unknown {} monitor '{}'", device_class_, name));
+            }
+            variables.insert(*variable);
+          }
+        }
+        for (auto v : variables)
         {
           for (const auto& [name, f] : f_[static_cast<size_t>(enum_integer(v))])
           {
             entries.emplace_back(device_class_, id_, name, f);
           }
         }
+      }
+
+      /// A list for this ID replaces the class default, even when empty.
+      std::vector<std::string> selectedNames(const MonitorSelection& selection) const
+      {
+        const auto devices = selection.find(device_class_);
+        if (devices == selection.end())
+        {
+          return {};
+        }
+        auto names = devices->second.find(id_);
+        if (names == devices->second.end())
+        {
+          names = devices->second.find("*");
+        }
+        if (names == devices->second.end())
+        {
+          return {};
+        }
+        return names->second;
       }
 
     private:

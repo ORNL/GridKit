@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <iostream>
 #include <map>
 #include <memory>
 #include <string>
@@ -13,6 +14,7 @@
 
 #include <GridKit/Model/EMT/BusBase.hpp>
 #include <GridKit/Model/EMT/Component.hpp>
+#include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -69,6 +71,9 @@ namespace GridKit
       explicit SystemModel(const ModelDataT& data);
       ~SystemModel() override;
 
+      void applyState(const StateData<RealT, IdxT>& state);
+      bool set(const std::string& label, const std::string& input, const std::vector<RealT>& values);
+
       int allocate() override;
       int initialize() override;
 
@@ -79,7 +84,7 @@ namespace GridKit
       const Model::VariableMonitorBase* getMonitor() const override;
 
       void initializeMonitor();
-      int  addMonitorSink(const Model::VariableMonitorBase::SinkSpec& spec);
+      int  addMonitorSink(const Model::MonitorSpec& spec, std::ostream& os = std::cout);
       void startMonitor() override;
       void stopMonitor() override;
       bool monitoring() const override;
@@ -110,13 +115,14 @@ namespace GridKit
     private:
       void computeSize();
       int  bindChildren();
+      int  assembleResidual();
       int  checkInitialResidual();
       int  evaluateCooJacobians();
       void constructCsr();
 
       std::vector<std::unique_ptr<BusT>>       buses_;
       std::vector<std::unique_ptr<ComponentT>> components_;
-      std::vector<std::string>                 component_labels_;
+      std::vector<ComponentIdentity>           component_ids_;
 
       std::map<IdxT, BusT*>              buses_by_id_;
       std::map<std::string, ComponentT*> devices_;

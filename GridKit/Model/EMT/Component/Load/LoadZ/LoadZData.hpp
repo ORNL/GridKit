@@ -95,6 +95,6 @@ namespace GridKit
         }},
     };
 
-    static_assert(LOADZ_MANIFEST.complete() && LOADZ_MANIFEST.signalsComplete());
+    static_assert(LOADZ_MANIFEST.complete());
   } // namespace EMT
 } // namespace GridKit

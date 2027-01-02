@@ -56,14 +56,25 @@ monitors no variables.
 }
 ```
 
-Call `applyMonitors` with that object and the case data before constructing
-the system. Add output sinks with `SystemModel::addMonitorSink` before
-allocation.
+Add each output before allocation. Each `MonitorSpec` selects its own
+variables, and an output that selects none is not written. For example, to
+record every bus voltage in a CSV file,
+
+```cpp
+GridKit::Model::MonitorSpec output;
+output.sink.file_name = "voltages.csv";
+output.monitors["Bus"]["*"] = {"v"};
+if (system.addMonitorSink(output) != 0)
+{
+  return 1;
+}
+```
 
 ## State File
 
-The `.state.json` file gives every bus by number and every device by id,
-including zero values. Each vector contains either real values
+The `.state.json` file gives bus voltages by number and device initial
+values by ID. Include all required fields, including zeros. Omit devices
+with no initial values. Each vector contains either real values
 or peak phasors `[re, im]` at the initial time. Phasors require a positive
 `frequency` $f$ in Hz. For each phasor $\hat{x}$ the initial value is
 $\operatorname{Re}\hat{x}$ and its derivative is $-2\pi f\operatorname{Im}\hat{x}$.
@@ -71,11 +82,10 @@ $\operatorname{Re}\hat{x}$ and its derivative is $-2\pi f\operatorname{Im}\hat{x
 See the **Initial Values** tables for [Bus](Bus/README.md#initial-values)
 and [LoadZ](Component/Load/LoadZ/README.md#initial-values).
 
-Supply each signal input and output under its port name, even when the case
-leaves the port open. Real values are constants unless the model specifies
-an instantaneous output whose derivative follows from its equations. Open
-inputs are constant. Connected ports must agree on the supplied values,
-including the imaginary part of each phasor.
+Connecting a port does not change the state file. For example, `LoadZ`
+requires the initial current `i` whether or not it publishes that current
+on a signal. Readers receive it directly from the load. Set open inputs
+through the [system](README.md#initialization).
 
 For an inductive and a capacitive load with reactances of 1 ohm at 60 Hz at
 the same bus, a consistent state is

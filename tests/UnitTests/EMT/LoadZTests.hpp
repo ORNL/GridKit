@@ -20,31 +20,30 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto v    = constant({1.0, 2.0});
-        const auto load = makeLoadData("LD1", IMPEDANCE, constant({0.0, 0.0}));
+        const auto load = makeLoadData("LD1", IMPEDANCE, 2);
 
-        success *= !rejects(makeSystemData(v, {load}));
-        success *= rejects(makeSystemData(constant({1.0}), {load}));
+        success *= !rejects(makeSystemData(2, {load}));
+        success *= rejects(makeSystemData(1, {load}));
 
         auto invalid = load;
         invalid.buses.clear();
-        success *= rejects(makeSystemData(v, {invalid}));
+        success *= rejects(makeSystemData(2, {invalid}));
 
         invalid = load;
         invalid.parameters.erase(EMT::LoadZParameters::num_phases);
-        success *= rejects(makeSystemData(v, {invalid}));
+        success *= rejects(makeSystemData(2, {invalid}));
 
         invalid = load;
         invalid.parameters.erase(EMT::LoadZParameters::Z);
-        success *= rejects(makeSystemData(v, {invalid}));
+        success *= rejects(makeSystemData(2, {invalid}));
 
         // The impedance is N by N, and its own data are checked.
         invalid.parameters[EMT::LoadZParameters::Z]  = makeImpedance(2.0);
-        success                                     *= rejects(makeSystemData(v, {invalid}));
+        success                                     *= rejects(makeSystemData(2, {invalid}));
         auto misshaped                               = IMPEDANCE;
         misshaped.E                                  = {{0.25}};
         invalid.parameters[EMT::LoadZParameters::Z]  = misshaped;
-        success                                     *= rejects(makeSystemData(v, {invalid}));
+        success                                     *= rejects(makeSystemData(2, {invalid}));
 
         return success.report(__func__);
       }
@@ -55,9 +54,11 @@ namespace GridKit
         TestStatus success = true;
 
         // At 4 rad/s the impedance is [3 - j, 0; j, 3 - j].
-        const auto         load = makeLoadData("LD1", IMPEDANCE, {.omega = 4.0, .values = {{1.0, 0.0}, {0.0, 1.0}}});
+        const auto         load = makeLoadData("LD1", IMPEDANCE, 2);
+        const InitialValue i{.omega = 4.0, .values = {{1.0, 0.0}, {0.0, 1.0}}};
         const InitialValue v{.omega = 4.0, .values = {{-3.0, 1.0}, {-1.0, -4.0}}};
-        SystemT            system(makeSystemData(v, {load}));
+        SystemT            system(makeSystemData(2, {load}));
+        system.applyState(makeState(v, {{"LD1", {{"i", i}}}}));
         success         *= system.allocate() == 0;
         auto* component  = system.getComponent("LoadZ_LD1");
         success         *= system.getBus(1)->initialize() == 0;
@@ -67,17 +68,48 @@ namespace GridKit
         success         *= system.evaluateResidual() == 0;
         success         *= matches("f", component->getResidual(), {0.0, 0.0, 0.0, 0.0});
 
+        // The first and second phase of the load connect to phases 3 and 1 of the bus.
+        auto reversed = load;
+
+        reversed.buses[EMT::LoadZBuses::bus].phases = {3, 1};
+
+        const auto accepts = [&reversed, &i](const InitialValue& voltage)
+        {
+          SystemT mapped(makeSystemData(3, {reversed}));
+          mapped.applyState(makeState(voltage, {{"LD1", {{"i", i}}}}));
+          return mapped.allocate() == 0
+                 && mapped.getComponent("LoadZ_LD1")->initialize() == 0;
+        };
+        const InitialValue swapped{.omega  = 4.0,
+                                   .values = {{-1.0, -4.0}, {0.0, 0.0}, {-3.0, 1.0}}};
+        const InitialValue wrong{.omega  = 4.0,
+                                 .values = {{-1.0, -3.0}, {0.0, 0.0}, {-3.0, 1.0}}};
+        success *= accepts(swapped);
+        success *= !accepts(wrong);
+
         // The instantaneous voltages and currents all vanish, but the phasors disagree.
         const InitialValue imaginary{.omega = 4.0, .values = {{0.0, 1.0}}};
-        const auto         resistor  = makeLoadData("LD1", makeImpedance(2.0), constant({0.0}));
-        success                     *= !initializes(makeSystemData(imaginary, {resistor}));
+        const DeviceStateT no_current{{"i", constant({0.0})}};
+        const auto         load_r   = makeLoadData("LD1", makeImpedance(2.0));
+        const auto         resistor = makeSystemData(1, {load_r});
+
+        success *= !initializes(resistor, makeState(imaginary, {{"LD1", no_current}}));
 
         // A capacitor of 0.25 F at 1 V has no current and a charge of -0.25 C.
-        auto capacitor                                        = makeLoadData("C1", makePoleImpedance(4.0, 0.0), constant({0.0}));
-        success                                              *= !initializes(makeSystemData(constant({1.0}), {capacitor}));
-        capacitor.initial_values[EMT::LoadZInitialValues::q]  = constant({-0.25});
-        success                                              *= initializes(makeSystemData(constant({1.0}), {capacitor}));
-        success                                              *= !initializes(makeSystemData(constant({2.0}), {capacitor}));
+        const auto         load_c    = makeLoadData("C1", makePoleImpedance(4.0, 0.0));
+        const auto         capacitor = makeSystemData(1, {load_c});
+        const auto         v1        = constant({1.0});
+        const auto         v2        = constant({2.0});
+        const DeviceStateT charged{{"i", constant({0.0})}, {"q", constant({-0.25})}};
+        success *= !initializes(capacitor, makeState(v1, {{"C1", no_current}}));
+        success *= initializes(capacitor, makeState(v1, {{"C1", charged}}));
+        success *= !initializes(capacitor, makeState(v2, {{"C1", charged}}));
+
+        // A state replaces every value of the previous one, including those it omits.
+        SystemT replaced(capacitor);
+        replaced.applyState(makeState(v1, {{"C1", charged}}));
+        replaced.applyState(makeState(v1, {{"C1", no_current}}));
+        success *= replaced.allocate() == 0 && replaced.initialize() != 0;
 
         return success.report(__func__);
       }
@@ -87,7 +119,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        SystemT system(makeSystemData(constant({0.0, 0.0}), {makeLoadData("LD1", IMPEDANCE, constant({0.0, 0.0}))}));
+        SystemT system(makeSystemData(2, {makeLoadData("LD1", IMPEDANCE, 2)}));
         success *= system.allocate() == 0;
 
         auto& bus  = *system.getBus(1);
@@ -128,7 +160,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        SystemT system(makeSystemData(constant({0.0, 0.0}), {makeLoadData("LD1", IMPEDANCE, constant({0.0, 0.0}))}));
+        SystemT system(makeSystemData(2, {makeLoadData("LD1", IMPEDANCE, 2)}));
         success *= system.allocate() == 0;
 
         auto& bus        = *system.getBus(1);

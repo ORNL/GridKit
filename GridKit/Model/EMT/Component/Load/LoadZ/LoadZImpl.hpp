@@ -21,7 +21,7 @@ namespace GridKit
   {
     /**
      * @brief Construct a polyphase impedance load.
-     * @param[in] data Impedance, phase data and requested monitors.
+     * @param[in] data Impedance and phase data.
      * @post The currents precede the impedance memory states.
      */
     template <typename scalar_type, typename index_type>
@@ -47,27 +47,33 @@ namespace GridKit
     LoadZ<scalar_type, index_type>::~LoadZ() = default;
 
     /**
-     * @brief Read the parameters and any supplied initial values.
+     * @brief Read the case parameters.
      * @param[in] data Model data in terminal order.
      */
     template <typename scalar_type, typename index_type>
     void LoadZ<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using ParameterT    = typename ModelDataT::Parameters;
-      using InitialValueT = typename ModelDataT::InitialValues;
+      using ParameterT = typename ModelDataT::Parameters;
 
       const Model::ParameterReader reader(data, "LoadZ");
 
       num_phases_ = reader.readInteger(ParameterT::num_phases).value_or(num_phases_);
+    }
 
-      if (!data.initial_values.empty())
-      {
-        i_ = requireInitialValue(data, InitialValueT::i, num_phases_);
-        if (data.initial_values.contains(InitialValueT::q))
-        {
-          q_ = data.initial_values.at(InitialValueT::q);
-        }
-      }
+    /**
+     * @brief Set the current injections and the DC integrals.
+     * @param[in] state Initial values by name.
+     * @throws std::invalid_argument for missing required or unknown state fields.
+     */
+    template <typename scalar_type, typename index_type>
+    void LoadZ<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      using InitialValueT = typename ModelDataT::InitialValues;
+
+      const Model::InitialValueReader<ModelDataT, DeviceState<RealT>> values(state, MANIFEST);
+
+      i_ = values.read(InitialValueT::i).value();
+      q_ = values.read(InitialValueT::q).value_or(InitialValue<RealT>{});
     }
 
     /// Check the terminal width, impedance dimensions and coefficients.
@@ -178,7 +184,7 @@ namespace GridKit
       return 0;
     }
 
-    /// Return the monitor configured by the case.
+    /// Return the monitor of the phase currents.
     template <typename scalar_type, typename index_type>
     const Model::VariableMonitorBase* LoadZ<scalar_type, index_type>::getMonitor() const
     {

@@ -9,7 +9,6 @@
 #include <cstddef>
 #include <filesystem>
 #include <istream>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -43,22 +42,10 @@ namespace GridKit
       void checkConnections() const;
     };
 
-    /// Lists of variables by model class and bus number or device ID.
-    using MonitorSelection =
-        std::map<std::string, std::map<std::string, std::vector<std::string>>>;
-
-    bool applyMonitors(const MonitorSelection& monitors, SystemModelData<>& model);
-
     /**
      * @brief Generate system model data from a JSON input file
      */
     SystemModelData<double, size_t> parseSystemModelData(std::istream& stream);
     SystemModelData<double, size_t> parseSystemModelData(const std::filesystem::path& file);
-
-    /**
-     * @brief Apply a JSON state file to system model data
-     */
-    void applyState(std::istream& stream, SystemModelData<double, size_t>& data);
-    void applyState(const std::filesystem::path& file, SystemModelData<double, size_t>& data);
   } // namespace EMT
 } // namespace GridKit

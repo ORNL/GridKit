@@ -9,13 +9,14 @@
 #include <algorithm>
 #include <numeric>
 #include <optional>
+#include <stdexcept>
 #include <string_view>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
-#include <GridKit/Model/EMT/InitialValue.hpp>
+#include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -104,8 +105,14 @@ namespace GridKit
           std::iota(f_indices_.getData(), f_indices_.getData() + size_, IdxT{0});
           f_indices_.setDataUpdated();
         }
-        w_indices_.setToConst(INVALID_INDEX<IdxT>);
-        h_indices_.setToConst(INVALID_INDEX<IdxT>);
+        if (w_size_ > 0)
+        {
+          w_indices_.setToConst(INVALID_INDEX<IdxT>);
+        }
+        if (h_size_ > 0)
+        {
+          h_indices_.setToConst(INVALID_INDEX<IdxT>);
+        }
         tag_.assign(size_, false);
         w_tag_.assign(w_size_, false);
         coo_           = {};
@@ -117,11 +124,27 @@ namespace GridKit
       /// Report configuration problems.
       virtual Model::ConfigurationChecks verify() const = 0;
 
+      /// Replace the initial values. A model that declares some overrides this.
+      virtual void setInitialValues(const DeviceState<RealT>& state)
+      {
+        if (!state.empty())
+        {
+          throw std::invalid_argument("This component does not accept initial values");
+        }
+      }
+
+      /// Complete local variables and derivatives after all sources have initialized.
+      /// Published signal values must already be available before the gather.
+      virtual int initializeFromInputs()
+      {
+        return 0;
+      }
+
       /**
        * @brief Map external inputs and coupling terms to their assembly indices.
        *
        * Called by SystemModel::allocate() after verify(). Unconnected inputs
-       * keep INVALID_INDEX and the values that initialize() gives them.
+       * keep INVALID_INDEX and retain the command supplied by the application.
        */
       virtual int setIndices()
       {

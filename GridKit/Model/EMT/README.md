@@ -43,10 +43,11 @@ inject currents. A current in one phase can depend on the voltage derivative
 of another. `tagDifferentiable` tags variables whose derivatives enter the
 assembled residual. EMT does not require Hessenberg form.
 
-A [signal](../Signals/README.md) exposes one or more internal variables
-to any number of readers of the same width. Readers receive values only.
-An open input retains its state-file value. `openInput(name)` identifies its
-offset and width in the system's `w`.
+A [signal](../Signals/README.md) exposes a block of the source's `y` to
+readers of the same width. Each gather copies the current values into `w`.
+An open input starts at zero and retains its command across gathers and
+reinitialization. After allocation, use `system.set(label, input, values)`
+to set an open input in terminal order. Connected inputs reject writes.
 
 The Jacobian is $F_y + \alpha F_{y'}$. Each device keeps its COO entries
 in the same order until rebinding, including entries that evaluate to zero.
@@ -54,29 +55,32 @@ The system sums repeated entries at the same row and column.
 
 ## Initialization
 
-Apply the [state file](INPUT_FORMAT.md#state-file) to the case before
-constructing the system.
+Construct the system from the case and apply the [state file](INPUT_FORMAT.md#state-file)
+before allocation.
 
 ```cpp
-auto data = GridKit::EMT::parseSystemModelData(case_file);
-GridKit::EMT::applyState(state_file, data);
+const auto data = GridKit::EMT::parseSystemModelData(case_file);
 GridKit::EMT::SystemModel<double, size_t> system(data);
+system.applyState(GridKit::EMT::parseState(state_file));
 if (system.allocate() != 0 || system.initialize() != 0)
 {
   return 1;
 }
 ```
 
-`applyState` checks that each bus and device has finite values and that
-connected ports agree before replacing the previous values. Constructors check
-the dimensions and retain the values. `SystemModel::initialize` resets time to
-zero. Each component restores its own variables and history from its saved
-values and the saved voltages of its buses. Initialization order is immaterial.
+`applyState` reads the operating point independently of the signal connections.
+To specify an open command at time zero, call `set` between `allocate` and
+`initialize`.
 
-The system then checks that each residual is zero. An equation with neither a
-derivative nor its own variable, such as the current balance of a bus without
-a capacitor, also constrains the derivatives, so its derivative must be zero
-too.
+`initialize` resets time to zero. Buses and devices first initialize their
+own variables, histories and published outputs. The system gathers inputs
+once all sources are ready. Each device can then set local variables and
+derivatives that depend on the inputs in `initializeFromInputs`.
+
+The residual and Jacobian checks use those same inputs. Each equation must
+have zero residual. An equation with neither a derivative nor its own
+variable, such as a bus current balance without a capacitor, must also
+have zero time derivative.
 
 ## Modeling checklist
 
@@ -90,6 +94,10 @@ too.
 - Declare the offsets of the quantities used at each bus port. A local
   phase map can repeat a terminal phase for multiple conductors. Declare
   the offset and width of each signal input in `w` and output in `y`.
+- Read the model's declared fields in `setInitialValues` with
+  `Model::InitialValueReader`. Signal ports impose no state fields.
+  Publish outputs in `initialize`. In `initializeFromInputs`, leave
+  published values unchanged. Register monitors in `initializeMonitor`.
 - Define `verify`, `initialize`, `evaluateInternalResidual` and, for devices
   with injections, `evaluateCouplingResidual` in `MyModelImpl.hpp`. The
   system gathers inputs, sums injections and checks the initial residual.

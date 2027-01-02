@@ -80,6 +80,11 @@ namespace GridKit
         return v_;
       }
 
+      void setInitialValues(const BusState<RealT>& state) override
+      {
+        v_ = state.v;
+      }
+
       const Model::VariableMonitorBase* getMonitor() const override;
 
     private:

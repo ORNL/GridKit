@@ -8,6 +8,8 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
+#include <map>
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
@@ -19,9 +21,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Model/EMT/StateJSONParser.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelDataJSONParser.hpp>
-#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/Tokenizer.hpp>
 
 #include "PortModels.hpp"
@@ -70,8 +72,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto load = makeLoadData("LD1", makeImpedance(2.0), constant({0.0}));
-        const auto data = makeSystemData(constant({0.0}), {load});
+        const auto data = makeSystemData(1, {makeLoadData("LD1", makeImpedance(2.0))});
 
         success *= !rejects(data);
 
@@ -87,7 +88,7 @@ namespace GridKit
         invalid.bus[0].parameters.erase(EMT::BusParameters::base_voltage_kv);
         success *= rejects(invalid);
 
-        success *= rejects(makeSystemData(constant({})));
+        success *= rejects(makeSystemData(0));
 
         invalid = data;
         invalid.bus.push_back(invalid.bus[0]);
@@ -105,11 +106,18 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto inductance  = makeLoadData("L1", makeImpedance(0.0, 0.25), {.omega = 4.0, .values = {{1.0, 1.0}}});
-        const auto capacitance = makeLoadData("C1", makePoleImpedance(4.0, 0.0), {.omega = 4.0, .values = {{-1.0, -1.0}}});
+        const auto inductance  = makeLoadData("L1", makeImpedance(0.0, 0.25));
+        const auto capacitance = makeLoadData("C1", makePoleImpedance(4.0, 0.0));
+        const auto data        = makeSystemData(1, {inductance, capacitance});
 
         InitialValue v{.omega = 4.0, .values = {{1.0, -1.0}}};
-        TimedSystem  system(makeSystemData(v, {inductance, capacitance}));
+
+        const std::map<std::string, DeviceStateT> currents{
+            {"L1", {{"i", {.omega = 4.0, .values = {{1.0, 1.0}}}}}},
+            {"C1", {{"i", {.omega = 4.0, .values = {{-1.0, -1.0}}}}}}};
+
+        TimedSystem system(data);
+        system.applyState(makeState(v, currents));
         success *= system.allocate() == 0;
         success *= system.initialize() == 0;
         success *= matches("f", system.getResidual(), {0.0, 0.0, 0.0, 0.0});
@@ -131,15 +139,18 @@ namespace GridKit
 
         // Frequencies can differ by roundoff when converting Hz to rad/s.
         v.omega  = std::nextafter(4.0, 5.0);
-        success *= initializes(makeSystemData(v, {inductance, capacitance}));
+        success *= initializes(data, makeState(v, currents));
 
         // The voltage has the same value but not the same frequency.
         v.omega  = 2.0;
-        success *= !initializes(makeSystemData(v, {inductance, capacitance}));
+        success *= !initializes(data, makeState(v, currents));
 
-        auto missing = makeSystemData(v);
-        missing.bus[0].initial_values.clear();
-        success *= !initializes(missing);
+        // A system without a state allocates, and then accepts none.
+        SystemT uninitialized(makeSystemData(1));
+        success *= uninitialized.allocate() == 0;
+        success *= uninitialized.initialize() != 0;
+        success *= throws<std::logic_error>([&]
+                                            { uninitialized.applyState(makeState(v)); });
 
         return success.report(__func__);
       }
@@ -153,14 +164,29 @@ namespace GridKit
         const auto         SHORT = makeImpedance(0.0);
         const InitialValue sinusoid{.omega = 4.0, .values = {{-1.0, 1.0}}};
 
-        const auto one  = makeLoadData("LD1", SHORT, constant({1.0}));
-        success        *= initializes(makeSystemData(constant({0.0}), {one, makeLoadData("LD2", SHORT, constant({-1.0}))}));
-        success        *= !initializes(makeSystemData(constant({0.0}), {one}));
-        success        *= !initializes(makeSystemData(constant({0.0}), {one, makeLoadData("LD2", SHORT, sinusoid)}));
+        const auto LD1 = makeLoadData("LD1", SHORT);
+        const auto LD2 = makeLoadData("LD2", SHORT);
+        const auto one = makeSystemData(1, {LD1});
+        const auto two = makeSystemData(1, {LD1, LD2});
+        const auto v   = constant({0.0});
+
+        const DeviceStateT injected{{"i", constant({1.0})}};
+        const DeviceStateT drawn{{"i", constant({-1.0})}};
+        const DeviceStateT mixed{{"i", sinusoid}};
+        success *= initializes(two, makeState(v, {{"LD1", injected}, {"LD2", drawn}}));
+        success *= !initializes(one, makeState(v, {{"LD1", injected}}));
+        success *= !initializes(two, makeState(v, {{"LD1", injected}, {"LD2", mixed}}));
 
         // Roundoff counts relative to the terms of an equation, here 1e-7 of 1e9.
-        const auto LAG  = makePoleImpedance(7.0, -7.0);
-        success        *= initializes(makeSystemData(constant({-1.0e9}), {makeLoadData("LD1", LAG, constant({1.0e9})), makeLoadData("LD2", makeImpedance(-1.0), constant({-1.0e9}))}));
+        const auto lag        = makeLoadData("LD1", makePoleImpedance(7.0, -7.0));
+        const auto resistance = makeLoadData("LD2", makeImpedance(-1.0));
+        const auto large      = makeSystemData(1, {lag, resistance});
+
+        const DeviceStateT positive{{"i", constant({1.0e9})}};
+        const DeviceStateT negative{{"i", constant({-1.0e9})}};
+        success *= initializes(large,
+                               makeState(constant({-1.0e9}),
+                                         {{"LD1", positive}, {"LD2", negative}}));
 
         return success.report(__func__);
       }
@@ -170,11 +196,11 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto load = makeLoadData("LD1", makeImpedance(2.0), constant({-2.0}));
+        auto load = makeLoadData("LD1", makeImpedance(2.0));
 
         load.buses[EMT::LoadZBuses::bus].phases = {3};
 
-        SystemT system(makeSystemData(constant({1.0, 2.0, 4.0}), {load}));
+        SystemT system(makeSystemData(3, {load}));
         success *= system.allocate() == 0;
 
         auto& bus    = *system.getBus(1);
@@ -195,10 +221,10 @@ namespace GridKit
         {
           load.buses[EMT::LoadZBuses::bus].phases = {phase};
 
-          success *= rejects(makeSystemData(constant({1.0, 2.0, 4.0}), {load}));
+          success *= rejects(makeSystemData(3, {load}));
         }
         load.buses[EMT::LoadZBuses::bus]  = {2, {}};
-        success                          *= rejects(makeSystemData(constant({1.0}), {load}));
+        success                          *= rejects(makeSystemData(1, {load}));
 
         return success.report(__func__);
       }
@@ -218,14 +244,15 @@ namespace GridKit
                       {"class": "Follower", "id": "F"}]
         })")
                         .get<SystemDataT>();
-        EMT::applyState(json::parse(R"({
+        auto state = json::parse(R"({
           "frequency": 60,
           "buses": {"1": {"v": [[1, 2], [3, 4], [5, 6]]}},
-          "devices": {"T": {}, "F": {"u": [7]}}
-        })"),
-                        data);
+          "devices": {}
+        })")
+                         .get<StateDataT>();
 
         SystemT system(data);
+        system.applyState(state);
         success *= system.allocate() == 0;
 
         auto& bus      = *system.getBus(1);
@@ -275,7 +302,16 @@ namespace GridKit
         // The follower alone needs neither bus variables nor coupling rows.
         data.bus.clear();
         data.device.erase(data.device.begin());
-        success *= initializes(data);
+        state.buses.clear();
+        SystemT standalone(data);
+        standalone.applyState(state);
+        success *= standalone.allocate() == 0;
+        success *= standalone.set("Follower_F", "u", {7.0});
+        success *= standalone.initialize() == 0;
+        success *= matches("follower", standalone.y(), {7.0});
+        success *= standalone.set("Follower_F", "u", {3.0});
+        success *= standalone.initialize() == 0;
+        success *= matches("follower", standalone.y(), {3.0});
 
         return success.report(__func__);
       }
@@ -285,8 +321,12 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto capacitor = makeCapacitorData("C1", constant({0.5, 1.5}), constant({0.25, 2.25}));
-        SystemT    system(withCapacitors(makeSystemData(constant({1.0, 2.0})), {capacitor}));
+        SystemT system(withCapacitors(makeSystemData(2), {makeCapacitorData("C1", 2)}));
+
+        const DeviceStateT c1{{"x", constant({0.5, 1.5})}};
+        system.applyState(makeState(constant({1.0, 2.0}), {{"C1", c1}}));
+        success *= throws<std::logic_error>([&]
+                                            { system.set("VariableCapacitor_C1", "u", {0.5, 1.5}); });
         success *= system.allocate() == 0;
         success *= system.initialize() == 0;
 
@@ -294,6 +334,17 @@ namespace GridKit
         auto*       model = static_cast<CapacitorT*>(system.getComponent("VariableCapacitor_C1"));
         const auto* v     = bus.getVariableIndices().getData();
         const auto* y     = model->getVariableIndices().getData();
+
+        // Until commanded, an open input is zero. A rejected change leaves every phase intact.
+        success *= matches("unforced", model->yp(), {-0.5, -4.5, -0.5, -1.5});
+        success *= system.set("VariableCapacitor_C1", "u", {0.5, 1.5});
+        success *= !system.set("VariableCapacitor_C1", "u", {0.5, 1.5});
+        success *= throws<std::invalid_argument>([&]
+                                                 { system.set("VariableCapacitor_C1", "u", {0.0}); });
+        success *= throws<std::invalid_argument>([&]
+                                                 { system.set("VariableCapacitor_C1", "u", {4.0, std::numeric_limits<double>::infinity()}); });
+        success *= system.initialize() == 0;
+        success *= matches("at rest", model->yp(), {0.0, 0.0, 0.0, 0.0});
 
         success         *= system.tagDifferentiable() == 0;
         const auto& tag  = system.tag();
@@ -332,11 +383,14 @@ namespace GridKit
         success                *= system.evaluateJacobian() == -1;
         success                *= system.initialize() == -1;
 
-        // The capacitance must be the square of its command.
-        const auto invalid = makeCapacitorData("C1", constant({0.5}), constant({0.5}));
-        SystemT    inconsistent(withCapacitors(makeSystemData(constant({1.0})), {invalid}));
-        success *= inconsistent.allocate() == 0;
-        success *= inconsistent.initialize() != 0;
+        // An input and an output do not belong to the capacitor's state.
+        const auto single = withCapacitors(makeSystemData(1), {makeCapacitorData("C1", 1)});
+        for (const auto* port : {"u", "c"})
+        {
+          const DeviceStateT invalid{{"x", constant({0.5})}, {port, constant({1.0})}};
+          success *= throws<std::invalid_argument>([&]
+                                                   { SystemT(single).applyState(makeState(constant({1.0}), {{"C1", invalid}})); });
+        }
 
         return success.report(__func__);
       }
@@ -350,16 +404,16 @@ namespace GridKit
         resistance.D = {{2.0, 0.0}, {0.0, 2.0}};
 
         // The load current commands C2, whose capacitance commands C1.
-        auto load   = makeLoadData("LD1", resistance, constant({0.5, 1.0}));
-        auto reader = makeCapacitorData("C1", constant({0.25, 1.0}), constant({0.0625, 1.0}));
-        auto source = makeCapacitorData("C2", constant({0.5, 1.0}), constant({0.25, 1.0}));
+        auto load   = makeLoadData("LD1", resistance, 2);
+        auto reader = makeCapacitorData("C1", 2);
+        auto source = makeCapacitorData("C2", 2);
 
         load.signal_outputs[EMT::LoadZSignalOutputs::i] = 8;
         source.signal_inputs[SignalInputs::u]           = 8;
         source.signal_outputs[SignalOutputs::c]         = 7;
         reader.signal_inputs[SignalInputs::u]           = 7;
 
-        const auto data = makeSystemData(constant({0.0, 0.0}), {load});
+        const auto data = makeSystemData(2, {load});
         SystemT    system(withCapacitors(data, {reader, source}));
         success *= system.allocate() == 0;
 
@@ -397,16 +451,50 @@ namespace GridKit
         };
         auto second                   = source;
         second.disambiguation_string  = "C3";
-        auto single                   = makeCapacitorData("C1", constant({0.25}), constant({0.0625}));
+        auto single                   = makeCapacitorData("C1", 1);
         single.signal_inputs          = reader.signal_inputs;
         single.buses.begin()->second  = {1, {1}};
         success                      *= disconnected({reader});
         success                      *= disconnected({reader, source, second});
         success                      *= disconnected({single, source});
 
-        // The state gives both ends of a signal the same waveform.
-        reader.initial_values[EMT::VariableCapacitorInitialValues::u]  = constant({0.25, 0.5});
-        success                                                       *= disconnected({reader, source});
+        // Use the same physical state with an open input, a connection, and feedback.
+        source.signal_inputs.clear();
+        const auto state = makeState(constant({0.0, 0.0}),
+                                     {{"C1", {{"x", constant({0.5, 3.0})}}},
+                                      {"C2", {{"x", constant({1.0, 2.0})}}}});
+        auto       open  = reader;
+        open.signal_inputs.clear();
+        SystemT commanded(withCapacitors(makeSystemData(2), {open, source}));
+        commanded.applyState(state);
+        success *= commanded.allocate() == 0;
+        success *= commanded.set("VariableCapacitor_C1", "u", {1.0, 4.0});
+        success *= commanded.set("VariableCapacitor_C2", "u", {1.0, 2.0});
+        success *= commanded.initialize() == 0;
+        success *= matches("commanded", commanded.getComponent("VariableCapacitor_C1")->yp(), {0.5, 6.0, 0.5, 1.0});
+
+        for (const auto& order : {std::vector{reader, source}, std::vector{source, reader}})
+        {
+          SystemT connected(withCapacitors(makeSystemData(2), order));
+          connected.applyState(state);
+          success     *= connected.allocate() == 0;
+          success     *= throws<std::invalid_argument>([&]
+                                                   { connected.set("VariableCapacitor_C1", "u", {0.0, 0.0}); });
+          success     *= connected.set("VariableCapacitor_C2", "u", {1.0, 2.0});
+          success     *= connected.initialize() == 0;
+          auto* model  = connected.getComponent("VariableCapacitor_C1");
+          success     *= matches("c and x", model->y(), {0.25, 9.0, 0.5, 3.0});
+          success     *= matches("dc and dx", model->yp(), {0.5, 6.0, 0.5, 1.0});
+          success     *= matches("connected", model->getResidual(), {0.0, 0.0, 0.0, 0.0});
+        }
+
+        reader.signal_outputs[SignalOutputs::c] = 9;
+        source.signal_inputs[SignalInputs::u]   = 9;
+        SystemT feedback(withCapacitors(makeSystemData(2), {reader, source}));
+        feedback.applyState(state);
+        success *= feedback.allocate() == 0;
+        success *= feedback.initialize() == 0;
+        success *= matches("feedback", feedback.getComponent("VariableCapacitor_C2")->yp(), {-1.5, 28.0, -0.75, 7.0});
 
         return success.report(__func__);
       }
@@ -416,56 +504,79 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto load      = makeLoadData("LD1", makeImpedance(2.0), constant({0.0}));
-        auto capacitor = makeCapacitorData("C1", constant({0.5}), constant({0.25}));
+        auto load      = makeLoadData("LD1", makeImpedance(2.0));
+        auto capacitor = makeCapacitorData("C1", 1);
 
         load.buses[EMT::LoadZBuses::bus].phases                  = {2};
         capacitor.buses[EMT::VariableCapacitorBuses::bus].phases = {2};
 
-        auto data             = withCapacitors(makeSystemData(constant({0.0, 0.0}), {load}), {capacitor});
-        success              *= !SystemT(data).monitoring();
-        const auto selection  = json::parse(R"({
-          "Bus": {"*": ["v"]},
-          "LoadZ": {"*": ["i"], "LD1": []},
-          "VariableCapacitor": {"C1": ["i"]}
-        })");
-        success              *= EMT::applyMonitors(selection, data);
-        success              *= data.device[0].monitored_variables.empty();
-        success              *= data.device[1].monitored_variables.contains("i");
-        success              *= !EMT::applyMonitors(json::object(), data);
-        success              *= throws<std::invalid_argument>([&]
-                                                 { EMT::applyMonitors(json::parse(R"({"LoadZ":{"*":["v"]}})"), data); });
+        const auto data = withCapacitors(makeSystemData(2, {load}), {capacitor});
 
-        auto all = selection;
-        all["LoadZ"].erase("LD1");
-        success *= EMT::applyMonitors(all, data);
-        SystemT system(data);
+        Model::MonitorSpec all;
+        all.monitors = json::parse(R"({
+          "Bus": {"*": ["v"]},
+          "LoadZ": {"*": ["i"]},
+          "VariableCapacitor": {"C1": ["i"]}
+        })")
+                           .get<Model::MonitorSelection>();
+
+        // An empty list for a device replaces the default of its class.
+        auto subset                     = all;
+        subset.monitors["LoadZ"]["LD1"] = {};
+
+        std::ostringstream all_output;
+        std::ostringstream subset_output;
+        std::ostringstream empty_output;
+        SystemT            system(data);
+        success *= system.addMonitorSink(all, all_output) == 0;
+        success *= system.addMonitorSink(subset, subset_output) == 0;
+        success *= system.addMonitorSink({}, empty_output) == 0;
         success *= system.allocate() == 0;
         success *= system.monitoring();
         // Rebinding must preserve each selected column exactly once.
         success *= system.allocate() == 0;
-        success *= system.addMonitorSink({Model::VariableMonitorFormat::CSV}) != 0;
+        success *= system.addMonitorSink(all, all_output) != 0;
 
         assign(system.getBus(1)->y(), {1.0, 2.0});
         assign(system.getBus(1)->yp(), {4.0, -2.0});
         assign(system.getComponent("LoadZ_LD1")->y(), {3.0});
         assign(system.getComponent("VariableCapacitor_C1")->y(), {0.25, 0.5});
+        system.updateTime(0.5, 0.0);
+        system.printMonitoredVariables();
+        system.stopMonitor();
 
-        const double                             time = 0.5;
-        std::ostringstream                       output;
-        Model::VariableMonitorController<double> controller(time);
-        controller.addMonitor(system.getMonitor());
-        controller.addSink({Model::VariableMonitorFormat::CSV}, output);
-        controller.start();
-        controller.print();
+        const auto writes = [](const std::ostringstream&  output,
+                               const std::string&         names,
+                               const std::vector<double>& values)
+        {
+          std::istringstream lines(output.str());
+          std::string        header;
+          std::string        row;
+          std::getline(lines, header);
+          std::getline(lines, row);
+          return header == names && Tokenizer<double>(row, ',')() == values
+                 && !std::getline(lines, row);
+        };
+        success *= writes(all_output,
+                          "t,Bus_1_v[1],Bus_1_v[2],LoadZ_LD1_i,VariableCapacitor_C1_i",
+                          {0.5, 1.0, 2.0, 3.0, 0.5});
+        success *= writes(subset_output,
+                          "t,Bus_1_v[1],Bus_1_v[2],VariableCapacitor_C1_i",
+                          {0.5, 1.0, 2.0, 0.5});
+        success *= empty_output.str().empty();
 
-        std::istringstream lines(output.str());
-        std::string        names;
-        std::string        values;
-        std::getline(lines, names);
-        std::getline(lines, values);
-        success *= names == "t,Bus_1_v[1],Bus_1_v[2],LoadZ_LD1_i,VariableCapacitor_C1_i";
-        success *= Tokenizer<double>(values, ',')() == std::vector<double>{0.5, 1.0, 2.0, 3.0, 0.5};
+        // A system monitors nothing by default.
+        SystemT unmonitored(data);
+        success *= unmonitored.allocate() == 0;
+        success *= !unmonitored.monitoring();
+
+        auto unknown                     = all;
+        unknown.monitors["LoadZ"]["LD1"] = {"v"};
+        SystemT invalid(data);
+        success *= invalid.addMonitorSink(unknown, empty_output) == 0;
+        success *= throws<std::invalid_argument>([&invalid]
+                                                 { invalid.allocate(); });
+        success *= empty_output.str().empty();
 
         return success.report(__func__);
       }
@@ -485,29 +596,17 @@ namespace GridKit
         devices.insert(devices.begin(), capacitor);
         model["signals"] = json::parse(R"([{"name":"current","signal_id":8}])");
         std::istringstream input(model.dump());
-        auto               data  = EMT::parseSystemModelData(input);
-        auto               state = json::parse(R"({
+        auto               data   = EMT::parseSystemModelData(input);
+        auto               state  = json::parse(R"({
           "buses":{"1":{"v":[2.0,0.0]}},
-          "devices":{"C1":{"u":[0.0],"c":[0.0]},"LD1":{"i":[0.0]}}
+          "devices":{"C1":{"x":[0.5]},"LD1":{"i":[0.0]}}
         })");
-        EMT::applyState(state, data);
-        success *= initializes(data);
+        success                  *= initializes(data, state.get<StateDataT>());
 
-        // Reject an empty state, a missing open output and a mismatched input.
-        const auto rejected = [&]
-        {
-          return throws<std::invalid_argument>([&]
-                                               { EMT::applyState(state, data); });
-        };
-        auto& values  = state["devices"]["C1"];
-        values        = json::object();
-        success      *= rejected();
-        values["u"]   = {0.0};
-        success      *= rejected();
-        values["c"]   = {0.0};
-        values["u"]   = {0.5};
-        success      *= rejected();
-        success      *= initializes(data);
+        // Required fields belong to the device even if its input is connected.
+        state["devices"]["C1"]  = json::object();
+        success                *= throws<std::invalid_argument>([&]
+                                                 { SystemT(data).applyState(state.get<StateDataT>()); });
 
         // IDs are shared across classes in state and event files.
         devices[0]["id"] = "LD1";
@@ -530,8 +629,7 @@ namespace GridKit
         const auto         load = EMT::componentData<LoadZDataT>(data.device.at(0));
 
         success              *= isEqual(data.freq_base, 60.0) && isEqual(data.va_base, 1.0e6);
-        success              *= bus.bus_id == 1 && bus.monitored_variables.empty();
-        success              *= load.monitored_variables.empty();
+        success              *= bus.bus_id == 1;
         success              *= load.label() == "LoadZ_LD1";
         const auto& terminal  = load.buses.at(EMT::LoadZBuses::bus);
         success              *= terminal.number == 1 && terminal.phases == std::vector<size_t>{2};
@@ -567,7 +665,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// A state file gives each bus and device its initial values, and a rejected one changes nothing.
+      /// A state file gives the values of each bus and device, or is rejected.
       TestOutcome stateFile()
       {
         TestStatus success = true;
@@ -580,22 +678,19 @@ namespace GridKit
 
         std::istringstream case_input(CASE);
         std::istringstream state_input(STATE);
-        auto               data = EMT::parseSystemModelData(case_input);
-        EMT::applyState(state_input, data);
+        const auto         data  = EMT::parseSystemModelData(case_input);
+        const auto         state = EMT::parseState(state_input);
 
-        const auto applied = [&data]
-        {
-          const auto& v = data.bus[0].initial_values.at(EMT::BusInitialValues::v);
-          const auto& i = data.device[0].initial_values.at("i");
-          return v.matches(constant({1.0, 2.0})) && i.matches({.omega = std::numbers::pi, .values = {{3.0, 4.0}}});
-        };
-        success *= applied();
+        success *= state.buses.at(1).v.matches(constant({1.0, 2.0}));
+        success *= state.devices.at("LD1").at("i").matches(
+            {.omega = std::numbers::pi, .values = {{3.0, 4.0}}});
 
         const std::vector<std::pair<const char*, json>> invalid_entries{
             {"/frequency", 0.0},
             {"/buses/1", json::object()},
             {"/buses/2", {{"v", {5.0}}}},
             {"/devices", {{"LD2", {{"i", {5.0}}}}}},
+            {"/devices/extra", json::object()},
             {"/devices/LD1", json::object()},
             {"/devices/LD1/z", {5.0}},
             {"/devices/LD1/i", 5.0},
@@ -605,16 +700,19 @@ namespace GridKit
         for (const auto& [entry, value] : invalid_entries)
         {
           auto invalid                        = json::parse(STATE);
-          invalid["buses"]["1"]["v"]          = {5.0, 6.0};
           invalid[json::json_pointer(entry)]  = value;
           success                            *= throws([&]
-                            { EMT::applyState(invalid, data); });
+                            { SystemT(data).applyState(invalid.get<StateDataT>()); });
         }
         auto no_frequency = json::parse(STATE);
         no_frequency.erase("frequency");
         success *= throws([&]
-                          { EMT::applyState(no_frequency, data); });
-        success *= applied();
+                          { no_frequency.get<StateDataT>(); });
+
+        // One phase, but a current for two
+        auto misshaped                       = state;
+        misshaped.devices.at("LD1").at("i")  = constant({1.0, 2.0});
+        success                             *= !initializes(data, misshaped);
 
         return success.report(__func__);
       }
@@ -641,15 +739,15 @@ namespace GridKit
         return data;
       }
 
-      /// Variable capacitor at bus 1 with one phase per entry of the command `u`
-      static CapacitorDataT makeCapacitorData(const char* id, const InitialValue& u, const InitialValue& c)
+      /// Variable capacitor at bus 1
+      static CapacitorDataT makeCapacitorData(const char* id, size_t num_phases)
       {
         CapacitorDataT data;
         data.device_class          = "VariableCapacitor";
         data.disambiguation_string = id;
-        data.parameters            = {{EMT::VariableCapacitorParameters::num_phases, u.values.size()}};
         data.buses                 = {{EMT::VariableCapacitorBuses::bus, {1, {}}}};
-        data.initial_values        = {{EMT::VariableCapacitorInitialValues::u, u}, {EMT::VariableCapacitorInitialValues::c, c}};
+
+        data.parameters[EMT::VariableCapacitorParameters::num_phases] = num_phases;
         return data;
       }
     };

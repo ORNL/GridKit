@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <variant>
 
 #include <GridKit/Constants.hpp>
@@ -33,14 +34,13 @@ namespace GridKit
         }
         && Utilities::SizedEnum<typename T::Parameters>;
 
-    /// Model data container with a map from each initial value to its value
+    /// A model declares its own initial values independently of its ports.
     template <typename T>
     concept InitialValueData =
-        requires(const T& data) {
+        requires {
           typename T::RealT;
           typename T::IdxT;
           typename T::InitialValues;
-          data.initial_values;
         }
         && Utilities::SizedEnum<typename T::InitialValues>;
 
@@ -56,20 +56,20 @@ namespace GridKit
      * @tparam key_type Enumeration over the entries of the map.
      * @tparam real_type Real value type.
      * @tparam index_type Integer value type.
-     * @tparam value_type Variant of the value types of the map.
+     * @tparam map_type Values indexed by the enumeration or by its names.
      */
     template <Utilities::SizedEnum key_type,
               typename real_type,
               typename index_type,
-              typename value_type = std::variant<std::string, bool, real_type, index_type>>
+              typename map_type = std::map<key_type, std::variant<std::string, bool, real_type, index_type>>>
     class DataReader
     {
     private:
       using KeyT   = key_type;
       using RealT  = real_type;
       using IdxT   = index_type;
-      using ValueT = value_type;
-      using MapT   = std::map<KeyT, ValueT>;
+      using MapT   = map_type;
+      using ValueT = typename MapT::mapped_type;
 
     public:
       /**
@@ -77,7 +77,7 @@ namespace GridKit
        * @param[in] model Model name used in rejection messages.
        * @param[in] kind Kind of entry used in rejection messages.
        */
-      DataReader(const MapT& values, const char* model, const char* kind)
+      DataReader(const MapT& values, std::string_view model, const char* kind)
         : values_(values),
           model_(model),
           kind_(kind)
@@ -139,23 +139,35 @@ namespace GridKit
       }
 
       /**
-       * @brief Read a parameter without numeric conversion.
-       * @tparam entry_type One of the types in the stored variant.
-       * @param[in] key Parameter to look up.
+       * @brief Read a value without numeric conversion.
+       * @tparam entry_type Stored value or an alternative in a variant.
+       * @param[in] key Entry to look up.
        * @return The stored value, or std::nullopt if omitted.
        * @throws std::invalid_argument if the stored type differs.
        */
-      template <typename entry_type>
+      template <typename entry_type = ValueT>
       [[nodiscard]] std::optional<entry_type> read(KeyT key) const
       {
         return readExact<entry_type>(key, "has the wrong type");
       }
 
     private:
+      static auto mapKey(KeyT key)
+      {
+        if constexpr (std::is_same_v<typename MapT::key_type, KeyT>)
+        {
+          return key;
+        }
+        else
+        {
+          return Utilities::enum_name(key);
+        }
+      }
+
       /// The provided value, or nullptr when the entry is omitted.
       const ValueT* find(KeyT key) const
       {
-        const auto entry = values_.find(key);
+        const auto entry = values_.find(mapKey(key));
         if (entry == values_.end())
         {
           return nullptr;
@@ -174,13 +186,19 @@ namespace GridKit
           return std::nullopt;
         }
 
-        const auto* exact_value = std::get_if<entry_type>(value);
-        if (exact_value == nullptr)
+        if constexpr (std::is_same_v<entry_type, ValueT>)
         {
-          reject(key, reason);
+          return *value;
         }
-
-        return *exact_value;
+        else
+        {
+          const auto* exact_value = std::get_if<entry_type>(value);
+          if (!exact_value)
+          {
+            reject(key, reason);
+          }
+          return *exact_value;
+        }
       }
 
       /// Reject the model data with a message naming the model and the entry.
@@ -190,9 +208,9 @@ namespace GridKit
             std::format("{}: {} '{}' {}", model_, kind_, Utilities::enum_name(key), reason));
       }
 
-      const MapT& values_;
-      const char* model_;
-      const char* kind_;
+      const MapT&      values_;
+      std::string_view model_;
+      const char*      kind_;
     };
 
     /**
@@ -205,7 +223,7 @@ namespace GridKit
       : public DataReader<typename ModelDataT::Parameters,
                           typename ModelDataT::RealT,
                           typename ModelDataT::IdxT,
-                          typename decltype(ModelDataT::parameters)::mapped_type>
+                          decltype(ModelDataT::parameters)>
     {
     public:
       /**
@@ -218,23 +236,38 @@ namespace GridKit
       }
     };
 
-    /**
-     * @brief Reads typed initial values out of a model data container.
-     *
-     * @tparam ModelDataT A model data container satisfying InitialValueData.
-     */
-    template <InitialValueData ModelDataT>
+    /// Initial values may be part of the model data or supplied as a named operating point.
+    template <InitialValueData ModelDataT, typename MapT = decltype(ModelDataT::initial_values)>
     class InitialValueReader
-      : public DataReader<typename ModelDataT::InitialValues, typename ModelDataT::RealT, typename ModelDataT::IdxT>
+      : public DataReader<typename ModelDataT::InitialValues, typename ModelDataT::RealT, typename ModelDataT::IdxT, MapT>
     {
     public:
-      /**
-       * @param[in] data Model data container to read from.
-       * @param[in] model Model name used in rejection messages.
-       */
       InitialValueReader(const ModelDataT& data, const char* model)
         : InitialValueReader::DataReader(data.initial_values, model, "initial value")
       {
+      }
+
+      /// Only the declared state fields determine which values are required.
+      template <typename manifest_type>
+      InitialValueReader(const MapT& values, const manifest_type& manifest)
+        : InitialValueReader::DataReader(values, manifest.class_name, "initial value")
+      {
+        for (const auto& [name, value] : values)
+        {
+          if (!Utilities::enum_cast<typename ModelDataT::InitialValues>(name))
+          {
+            throw std::invalid_argument(
+                std::format("{}: unknown initial value '{}'", manifest.class_name, name));
+          }
+        }
+        for (const auto& entry : manifest.initial_values)
+        {
+          if (entry.required && !values.contains(entry.name()))
+          {
+            throw std::invalid_argument(
+                std::format("{}: missing initial value '{}'", manifest.class_name, entry.name()));
+          }
+        }
       }
     };
   } // namespace Model

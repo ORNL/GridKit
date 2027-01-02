@@ -46,8 +46,7 @@ namespace GridKit
 
     enum class VariableCapacitorInitialValues : size_t
     {
-      u, ///< Command for the square root of the capacitance
-      c, ///< Capacitance [F]
+      x, ///< Filter state
     };
 
     template <typename real_type, typename index_type>
@@ -75,13 +74,10 @@ namespace GridKit
             .inputs         = {{{VariableCapacitorSignalInputs::u, "Command"}}},
             .outputs        = {{{VariableCapacitorSignalOutputs::c, "Capacitance"}}},
             .monitors       = {{{VariableCapacitorMonitorableVariables::i, "A", "Current injection"}}},
-            .initial_values = {{
-                {VariableCapacitorInitialValues::u, "-", "Command"},
-                {VariableCapacitorInitialValues::c, "F", "Capacitance"},
-            }},
+            .initial_values = {{{VariableCapacitorInitialValues::x, "-", "Filter state"}}},
         };
 
-    /// Capacitor with `dw/dt = u - w` and `c = w^2`, which injects `-c dv/dt` into each phase
+    /// Capacitor with `dx/dt = u - x` and `c = x^2`, which injects `-c dv/dt` into each phase
     template <typename scalar_type, typename index_type>
     class VariableCapacitor : public Device<scalar_type, index_type, VariableCapacitor, VariableCapacitorData>
     {
@@ -110,11 +106,9 @@ namespace GridKit
       {
         const Model::ParameterReader reader(data, "VariableCapacitor");
         num_phases_ = reader.readInteger(ModelDataT::Parameters::num_phases).value_or(num_phases_);
-        u_          = requireInitialValue(data, ModelDataT::InitialValues::u, num_phases_);
-        c_          = requireInitialValue(data, ModelDataT::InitialValues::c, num_phases_);
 
-        w_offset_ = num_phases_;
-        size_     = w_offset_ + num_phases_;
+        x_offset_ = num_phases_;
+        size_     = x_offset_ + num_phases_;
 
         u_offset_ = dv_offset_ + num_phases_;
         w_size_   = u_offset_ + num_phases_;
@@ -131,6 +125,12 @@ namespace GridKit
                         return -y_.getData()[c_offset_ + phase] * bus.voltageDerivative(phase); });
       }
 
+      void setInitialValues(const DeviceState<RealT>& state) override
+      {
+        const Model::InitialValueReader<ModelDataT, DeviceState<RealT>> values(state, MANIFEST);
+        x_ = values.read(ModelDataT::InitialValues::x).value();
+      }
+
       Model::ConfigurationChecks verify() const override
       {
         Model::ConfigurationChecks checks("VariableCapacitor");
@@ -138,22 +138,39 @@ namespace GridKit
         return checks;
       }
 
-      /// The filter is at rest, so the command must be constant.
+      /// The filter state determines the capacitance published to other devices.
       int initialize() override
       {
-        if (!this->getPorts().in[VariableCapacitorSignalInputs::u].connected())
+        if (x_.omega != ZERO<RealT>)
         {
-          for (IdxT phase = 0; phase < num_phases_; ++phase)
-          {
-            w_.getData()[u_offset_ + phase] = u_.values[phase][0];
-          }
-          w_.setDataUpdated();
+          return -1;
         }
-        if (const int status = this->initializeVariables(c_offset_, num_phases_, c_))
+        if (const int status = this->initializeVariables(x_offset_, num_phases_, x_))
         {
           return status;
         }
-        return this->initializeVariables(w_offset_, num_phases_, u_);
+        auto* y = y_.getData();
+        for (IdxT phase = 0; phase < num_phases_; ++phase)
+        {
+          const auto x         = y[x_offset_ + phase];
+          y[c_offset_ + phase] = x * x;
+        }
+        return y_.setDataUpdated();
+      }
+
+      int initializeFromInputs() override
+      {
+        const auto* y  = y_.getData();
+        const auto* w  = w_.getData();
+        auto*       yp = this->yp_.getData();
+        for (IdxT phase = 0; phase < num_phases_; ++phase)
+        {
+          const auto x          = y[x_offset_ + phase];
+          const auto dx         = w[u_offset_ + phase] - x;
+          yp[x_offset_ + phase] = dx;
+          yp[c_offset_ + phase] = TWO<RealT> * x * dx;
+        }
+        return this->yp_.setDataUpdated();
       }
 
       // Test both recoverable and unrecoverable evaluation failures.
@@ -168,8 +185,8 @@ namespace GridKit
       {
         for (IdxT phase = 0; phase < num_phases_; ++phase)
         {
-          f[c_offset_ + phase] = -y[c_offset_ + phase] + y[w_offset_ + phase] * y[w_offset_ + phase];
-          f[w_offset_ + phase] = -yp[w_offset_ + phase] - y[w_offset_ + phase] + w[u_offset_ + phase];
+          f[c_offset_ + phase] = -y[c_offset_ + phase] + y[x_offset_ + phase] * y[x_offset_ + phase];
+          f[x_offset_ + phase] = -yp[x_offset_ + phase] - y[x_offset_ + phase] + w[u_offset_ + phase];
         }
         return internal_status;
       }
@@ -202,11 +219,10 @@ namespace GridKit
     private:
       IdxT num_phases_{0};
 
-      InitialValue<RealT> u_;
-      InitialValue<RealT> c_;
+      InitialValue<RealT> x_;
 
       IdxT c_offset_{0};
-      IdxT w_offset_{0};
+      IdxT x_offset_{0};
       IdxT dv_offset_{0};
       IdxT u_offset_{0};
       IdxT i_offset_{0};
