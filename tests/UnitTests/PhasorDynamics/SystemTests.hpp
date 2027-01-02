@@ -13,10 +13,13 @@
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -256,6 +259,65 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// Reconnecting an input can change columns without resizing the system.
+      TestOutcome reconnectSignal()
+      {
+        using namespace GridKit::PhasorDynamics;
+        using Output = FunctionSignalSourceSignalOutputs;
+
+        TestStatus success = true;
+
+        Signals::SignalConnector<ScalarT, IdxT> vr, vi, zero, si;
+        FunctionSignalSource<ScalarT, IdxT>     source;
+        BusSignalVoltageOut<ScalarT, IdxT>      output(0.75, 0.25);
+        Bus<ScalarT, IdxT>                      bus(1.0, 0.0);
+        source.setFunction(Output::si, [](RealT t)
+                           { return 1.0 - t; });
+        source.getPorts().out[Output::sr].connect(&zero);
+        source.getPorts().out[Output::si].connect(&si);
+        output.getPorts().in[BusSignalInputs::ir].connect(&zero);
+        output.getPorts().in[BusSignalInputs::ii].connect(&zero);
+        output.getPorts().out[BusSignalOutputs::vr].connect(&vr);
+        output.getPorts().out[BusSignalOutputs::vi].connect(&vi);
+        output.setBusID(1);
+        bus.setFaultImpedance(1.0, 1.0);
+
+        SystemModel<ScalarT, IdxT> system;
+        system.addBus(&bus);
+        system.addBus(&output);
+        system.addComponent(&source);
+        for (auto* signal : {&vr, &vi, &si})
+        {
+          bus.getPorts().in[BusSignalInputs::fault].connect(signal);
+          success *= system.allocate() == 0;
+          success *= isEqual(si.read(), 1.0);
+
+#ifdef GRIDKIT_ENABLE_ENZYME
+          // I = -u V / (1 + j). Only a solver variable adds a column for u.
+          using DependencyMap = DependencyTracking::Variable::DependencyMap;
+          const auto    rows  = MapFromCsr(system.getCsrJacobian());
+          const auto    u     = signal->read();
+          DependencyMap ir{{0, -0.5 * u}, {1, -0.5 * u}};
+          DependencyMap ii{{0, 0.5 * u}, {1, -0.5 * u}};
+          if (signal != &si)
+          {
+            ir[signal->getVariableIndex()] = -0.5;
+            ii[signal->getVariableIndex()] = 0.5;
+          }
+          success *= isEqual(rows[0], ir);
+          success *= isEqual(rows[1], ii);
+#endif
+        }
+
+        // The solver can retry an earlier time.
+        for (const RealT t : {0.5, 0.25})
+        {
+          system.updateTime(t, 0.0);
+          success *= isEqual(si.read(), 1.0 - t);
+        }
+        return success.report(__func__);
+      }
+
 #ifdef GRIDKIT_ENABLE_ENZYME
       TestOutcome isolatedBusJacobian()
       {
@@ -455,6 +517,19 @@ namespace GridKit
             [&]()
             { sys.allocate(); });
         Log::setVerbosity(previous_verbosity);
+
+        // A bus input must have a linked source.
+        SystemModelData<RealT, IdxT> unlinked;
+        unlinked.signal.push_back({"fault", 1});
+        auto& bus_data    = unlinked.bus.emplace_back();
+        bus_data.bus_type = BusData<RealT, IdxT>::BusType::DEFAULT;
+
+        bus_data.signal_inputs[BusSignalInputs::fault] = 1;
+        SystemModel<ScalarT, IdxT> system(unlinked);
+
+        auto& bus  = dynamic_cast<Bus<ScalarT, IdxT>&>(*system.getBus(bus_data.bus_id));
+        status    *= bus.setFaultImpedance(1.0, 1.0) == 0;
+        status    *= !system.verify().passed();
 
         return status.report(__func__);
       }

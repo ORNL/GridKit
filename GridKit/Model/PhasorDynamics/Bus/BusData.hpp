@@ -30,6 +30,7 @@ namespace GridKit
       vi,
       ir,
       ii,
+      fault, ///< Fault admittance multiplier, zero by default
     };
 
     enum class BusSignalOutputs : size_t

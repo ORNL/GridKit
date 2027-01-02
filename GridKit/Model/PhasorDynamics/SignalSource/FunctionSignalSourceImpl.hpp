@@ -1,4 +1,6 @@
 
+#include <utility>
+
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSourceData.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -61,6 +63,21 @@ namespace GridKit
       }
     }
 
+    /// Set an output as a function of time.
+    template <typename scalar_type, typename index_type>
+    void FunctionSignalSource<scalar_type, index_type>::setFunction(SignalOut output, FuncT f)
+    {
+      switch (output)
+      {
+      case SignalOut::sr:
+        f_real_ = std::move(f);
+        break;
+      case SignalOut::si:
+        f_imag_ = std::move(f);
+        break;
+      }
+    }
+
     template <typename scalar_type, typename index_type>
     void FunctionSignalSource<scalar_type, index_type>::updateTime(RealT t, RealT a)
     {
@@ -85,8 +102,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int FunctionSignalSource<scalar_type, index_type>::allocate()
     {
-      using SignalOut = FunctionSignalSourceSignalOutputs;
-
       if (auto sr_port = ports_.out[SignalOut::sr])
       {
         sr_port.link(&s_real_, &sr_index_);
@@ -96,6 +111,8 @@ namespace GridKit
         si_port.link(&s_imag_, &si_index_);
       }
 
+      // Publish both values before connected components initialize.
+      updateTime(this->time_, this->alpha_);
       allocated_ = true;
       return 0;
     }

@@ -1,8 +1,8 @@
 # Bus
 
 A bus owns the terminal voltage components $V_r$ and $V_i$ and the
-current-balance residuals. Each connected device adds its current injection
-after the bus resets the residuals to zero.
+current-balance residuals. The bus sets the residuals to the fault current
+before connected devices add their current injections.
 
 ## Notes
 
@@ -24,15 +24,19 @@ $V_\mathrm{base}$ | [kV]  | `kv` | Nominal bus voltage |               | Unused
 
 ### Parameter Validation
 
-None.
+A connected `fault` input requires a finite, nonzero impedance $R_f + jX_f$
+in per unit. Set it with `setFaultImpedance(R, X)` before allocation.
 
 ### Model Derived Parameters
 
-None.
+The fault admittance is $G_f + jB_f = 1/(R_f + jX_f)$ when a fault
+impedance is configured and zero otherwise.
 
 ## Model Ports
 
-None.
+Name    | Port  | Init  | Description
+--------|-------|-------|---------------------------------
+`fault` | Input | Known | Fault admittance multiplier $u_f$
 
 ## Model Variables
 
@@ -57,7 +61,9 @@ None.
 
 #### Algebraic
 
-None.
+Symbol | Units | Description                    | Note
+-------|-------|--------------------------------|-----
+$u_f$  | [-]   | Fault signal from port `fault` | Defaults to zero
 
 ## Model Equations
 
@@ -69,12 +75,13 @@ None.
 
 #### Algebraic
 
-Let $\mathcal{D}$ denote the set of components connected to the bus, and let $G_f$, $B_f$ be the conductance and susceptance of a fault applied to the Bus, respectively, with $G_f + jB_f = 1/(R_f + jX_f)$, both zero when no fault is applied.
+Let $\mathcal{D}$ denote the components connected to the bus. The input $u_f$
+scales the fault admittance.
 
 ```math
 \begin{aligned}
-0 &= -(G_f V_r - B_f V_i) + \sum_{d \in \mathcal{D}} I_{r,d} \\
-0 &= -(B_f V_r + G_f V_i) + \sum_{d \in \mathcal{D}} I_{i,d}
+0 &= -u_f (G_f V_r - B_f V_i) + \sum_{d \in \mathcal{D}} I_{r,d} \\
+0 &= -u_f (B_f V_r + G_f V_i) + \sum_{d \in \mathcal{D}} I_{i,d}
 \end{aligned}
 ```
 
@@ -90,6 +97,12 @@ Symbol | Units  | JSON | Description           | Default
 -------|--------|------|-----------------------|--------
 $V_r$  | [p.u.] | `Vr` | Real bus voltage      | 1.0
 $V_i$  | [p.u.] | `Vi` | Imaginary bus voltage | 0.0
+
+### Input Initialization
+
+The connected source supplies $u_f$. With no connection, $u_f$ defaults
+to zero. `setFault(true, R, X)` sets it to one and `clearFault()` resets
+it to zero. Both calls reject a connected input.
 
 ### Internal Initialization
 

@@ -2,18 +2,20 @@
 #pragma once
 
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
+#include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
+    enum class BusExternalVariables : size_t
+    {
+      FAULT, ///< \f$u_f\f$ Fault admittance multiplier
+    };
+
     /*!
-     * @brief Implementation of a PQ bus.
-     *
-     * Voltage _V_ and phase _theta_ are variables in PQ bus model.
-     * Active and reactive power, _P_ and _Q_, are residual components.
-     *
-     *
+     * @brief Bus with rectangular voltage variables and current balance equations.
      */
     template <typename scalar_type, typename index_type>
     class Bus : public BusBase<scalar_type, index_type>
@@ -41,6 +43,8 @@ namespace GridKit
       using ModelDataT = BusData<RealT, IdxT>;
       using BusTypeT   = typename BusData<RealT, IdxT>::BusType;
 
+      using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
+
     public:
       Bus();
       Bus(ScalarT Vr, ScalarT Vi);
@@ -49,12 +53,16 @@ namespace GridKit
 
       virtual int setBusID(IdxT) override final;
       virtual int setFault(bool status, RealT R, RealT X) override final;
+      int         setFaultImpedance(RealT R, RealT X);
       virtual int allocate() override final;
+      virtual int setSignalIndices() override final;
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT rel_tol) override final;
       virtual int initialize() override final;
       virtual int evaluateResidual() override final;
       virtual int evaluateJacobian() override final;
+
+      virtual Model::ConfigurationChecks verify() const override final;
 
       virtual BusTypeT BusType() const override final
       {
@@ -100,6 +108,18 @@ namespace GridKit
       {
         return f_.getData()[1];
       }
+
+      SignalPortsT& getPorts()
+      {
+        return ports_;
+      }
+
+      __attribute__((always_inline)) inline int evaluateInternalResidual(
+          const ScalarT* y,
+          const ScalarT* yp,
+          const ScalarT* wb,
+          const ScalarT* ws,
+          ScalarT*       f);
 
     protected:
       int constructCoo()
@@ -155,17 +175,30 @@ namespace GridKit
         return 0;
       }
 
-      IdxT*  J_rows_buffer_{nullptr};
-      IdxT*  J_cols_buffer_{nullptr};
-      RealT* J_vals_buffer_{nullptr};
-
     private:
+      static constexpr auto FAULT = static_cast<size_t>(BusExternalVariables::FAULT);
+
+      static constexpr auto NUM_SIGNALS = Utilities::enum_size<BusExternalVariables>();
+
+      // Two current balances, differentiated against both voltages and the inputs.
+      static constexpr size_t MAX_NNZ = 2 * (2 + NUM_SIGNALS);
+
+      IdxT  J_rows_buffer_[MAX_NNZ];
+      IdxT  J_cols_buffer_[MAX_NNZ];
+      RealT J_vals_buffer_[MAX_NNZ];
+
       ScalarT Vr_{0.0};
       ScalarT Vi_{0.0};
+      ScalarT fault_{0.0};
 
       /* Fault admittance */
       RealT fault_g_{0.0};
       RealT fault_b_{0.0};
+
+      IdxT ws_indices_[NUM_SIGNALS]{INVALID_INDEX<IdxT>};
+
+      /// Signal ports (inlets and outlets)
+      SignalPortsT ports_;
     };
 
   } // namespace PhasorDynamics

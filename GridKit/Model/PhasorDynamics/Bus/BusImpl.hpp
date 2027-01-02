@@ -1,4 +1,5 @@
 
+#include <cmath>
 #include <iostream>
 
 #include <GridKit/Model/DataReader.hpp>
@@ -87,21 +88,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::~Bus()
     {
-      if (J_rows_buffer_ != nullptr)
-      {
-        delete[] J_rows_buffer_;
-        delete[] J_cols_buffer_;
-        delete[] J_vals_buffer_;
-        J_rows_buffer_ = nullptr;
-        J_cols_buffer_ = nullptr;
-        J_vals_buffer_ = nullptr;
-      }
-
-      if (coo_jac_ != nullptr)
-      {
-        delete coo_jac_;
-        coo_jac_ = nullptr;
-      }
+      delete coo_jac_;
     }
 
     /*!
@@ -132,6 +119,33 @@ namespace GridKit
       return 0;
     }
 
+    template <typename scalar_type, typename index_type>
+    Model::ConfigurationChecks Bus<scalar_type, index_type>::verify() const
+    {
+      Model::ConfigurationChecks checks("Bus");
+      const auto&                port = ports_.in[BusSignalInputs::fault];
+      if (port.connected())
+      {
+        checks.check(port.linked(), "fault signal attached with no linked source");
+        checks.check(fault_g_ != 0.0 || fault_b_ != 0.0,
+                     "fault input requires a nonzero fault impedance");
+      }
+      return checks;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Bus<scalar_type, index_type>::setSignalIndices()
+    {
+      // Rebinding can change the global voltage and signal indices.
+      delete coo_jac_;
+      coo_jac_ = nullptr;
+      nnz_     = 0;
+
+      const auto& port   = ports_.in[BusSignalInputs::fault];
+      ws_indices_[FAULT] = port ? port.signalVariableIndex() : INVALID_INDEX<IdxT>;
+      return 0;
+    }
+
     /**
      * @brief Set the bus ID
      */
@@ -143,7 +157,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Apply or clear a fault to ground
+     * @brief Apply or clear a fault to ground when the fault input is unconnected.
      *
      * @param[in] status - true applies the fault, false clears it
      * @param[in] R - fault resistance [p.u.]
@@ -152,19 +166,38 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::setFault(bool status, RealT R, RealT X)
     {
-      if (status && !(ZERO<RealT> < R * R + X * X))
+      if (ports_.in[BusSignalInputs::fault].connected())
       {
-        Log::error() << "Bus: fault impedance R + jX must be nonzero\n";
+        Log::error() << "Bus: the fault input is controlled by a signal\n";
         return 1;
       }
 
-      fault_g_ = 0.0;
-      fault_b_ = 0.0;
-      if (status)
+      if (!status)
       {
-        fault_g_ = R / (X * X + R * R);
-        fault_b_ = -X / (X * X + R * R);
+        fault_ = 0.0;
+        return 0;
       }
+
+      const int result = setFaultImpedance(R, X);
+      if (result == 0)
+      {
+        fault_ = 1.0;
+      }
+      return result;
+    }
+
+    /// Configure the fault impedance R + jX [p.u.] without changing its activation.
+    template <typename scalar_type, typename index_type>
+    int Bus<scalar_type, index_type>::setFaultImpedance(RealT R, RealT X)
+    {
+      const RealT z2 = R * R + X * X;
+      if (z2 == 0.0 || !std::isfinite(z2))
+      {
+        Log::error() << "Bus: fault impedance R + jX must be finite and nonzero\n";
+        return 1;
+      }
+      fault_g_ = R / z2;
+      fault_b_ = -X / z2;
       return 0;
     }
 
@@ -227,6 +260,8 @@ namespace GridKit
     /*!
      * @brief Reset the current balance to the fault current.
      *
+     * A connected `fault` signal scales the fault admittance.
+     *
      * @warning This implementation assumes bus residuals are always evaluated
      * _before_ component model residuals.
      *
@@ -234,11 +269,28 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::evaluateResidual()
     {
-      auto* f = f_.getData();
+      const auto&   port = ports_.in[BusSignalInputs::fault];
+      const auto*   y    = y_.getData();
+      const ScalarT ws[] = {port ? port.readSignal() : fault_};
+      auto*         f    = f_.getData();
 
-      f[0] = -(fault_g_ * Vr() - fault_b_ * Vi());
-      f[1] = -(fault_b_ * Vr() + fault_g_ * Vi());
+      evaluateInternalResidual(y, nullptr, nullptr, ws, f);
       f_.setDataUpdated();
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Bus<scalar_type, index_type>::evaluateInternalResidual(
+        const ScalarT* y,
+        const ScalarT* /* yp */,
+        const ScalarT* /* wb */,
+        const ScalarT* ws,
+        ScalarT*       f)
+    {
+      const ScalarT& fault = ws[FAULT];
+
+      f[0] = -fault * (fault_g_ * y[0] - fault_b_ * y[1]);
+      f[1] = -fault * (fault_b_ * y[0] + fault_g_ * y[1]);
       return 0;
     }
   } // namespace PhasorDynamics

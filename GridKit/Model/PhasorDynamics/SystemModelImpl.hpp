@@ -353,14 +353,6 @@ namespace GridKit
       // Allocate global vectors
       if (!allocated_)
       {
-        // Topology changes invalidate the Jacobian sparsity pattern and COO-to-CSR map.
-        delete csr_jac_;
-        csr_jac_ = nullptr;
-
-        delete[] map_to_csr_;
-        map_to_csr_ = nullptr;
-
-        nnz_ = 0;
         this->allocateVectors(size_);
       }
 
@@ -449,17 +441,13 @@ namespace GridKit
     {
       offset_ = global_offset;
 
-      // New indices invalidate a subsystem's Jacobian.
-      if (is_subsystem_)
-      {
-        delete csr_jac_;
-        csr_jac_ = nullptr;
+      // Rebinding can change signal columns even when the system size is unchanged.
+      delete csr_jac_;
+      csr_jac_ = nullptr;
 
-        delete[] map_to_csr_;
-        map_to_csr_ = nullptr;
-
-        nnz_ = 0;
-      }
+      delete[] map_to_csr_;
+      map_to_csr_ = nullptr;
+      nnz_        = 0;
 
       tag_.resize(size_);
       variable_indices_.resize(size_);
@@ -543,10 +531,10 @@ namespace GridKit
     }
 
     /**
-     * @brief Verify all components are configured correctly and IDs are unique
+     * @brief Verify all buses and components are configured correctly and IDs are unique
      *
-     * Collects every problem reported by the components, each prefixed with
-     * the component ID. passed() is true when all is well.
+     * Collects every problem reported by the buses and components, each prefixed
+     * with its ID. passed() is true when all is well.
      */
     template <typename scalar_type, typename index_type>
     Model::ConfigurationChecks SystemModel<scalar_type, index_type>::verify() const
@@ -557,6 +545,16 @@ namespace GridKit
       if (!is_subsystem_)
       {
         checkUniqueIds(checks);
+      }
+
+      // Verify buses
+      for (const auto& bus : buses_)
+      {
+        const auto bus_checks = bus->verify();
+        for (const auto& error : bus_checks.errors())
+        {
+          checks.fail(std::format("bus {}: {}", bus->busID(), error));
+        }
       }
 
       // Verify components
@@ -582,8 +580,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Set signal input indices of all components, including those
-     * in subsystems.
+     * @brief Set bus and component input indices throughout the system.
      *
      * @pre All variable indices are assigned and the configuration is verified.
      *
@@ -594,6 +591,15 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::setSignalIndices()
     {
       int status = 0;
+
+      for (const auto& bus : buses_)
+      {
+        if (bus->setSignalIndices() != 0)
+        {
+          Log::error() << "Failed to set signal indices of bus " << bus->busID() << '\n';
+          status = 1;
+        }
+      }
 
       for (const auto& component : components_)
       {
@@ -882,8 +888,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::updateTime(RealT t, RealT a)
     {
-      time_  = t;
-      alpha_ = a;
+      ComponentT::updateTime(t, a);
+
       for (const auto& component : components_)
       {
         component->updateTime(t, a);
