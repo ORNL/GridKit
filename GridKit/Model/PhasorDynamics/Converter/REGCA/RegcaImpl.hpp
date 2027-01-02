@@ -260,11 +260,6 @@ namespace GridKit
         h_.resize(2);
         h_.setToZero();
 
-        auto signal_size = Utilities::enum_size<RegcaExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         for (IdxT j = 0; j < size_; ++j)
         {
           this->setVariableIndex(j, j);
@@ -627,7 +622,7 @@ namespace GridKit
         constexpr auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
 
         auto* wb = wb_.getData();
-        auto* ws = ws_.getData();
+        auto* ws = ws_.data();
 
         wb[0] = Vr();
         wb[1] = Vi();
@@ -656,7 +651,7 @@ namespace GridKit
         readInputs();
 
         const auto* wb = wb_.getData();
-        const auto* ws = ws_.getData();
+        const auto* ws = ws_.data();
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
         auto*       f  = f_.getData();

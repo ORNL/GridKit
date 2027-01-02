@@ -61,6 +61,11 @@ namespace GridKit
           {
             for (size_t var_i = 0; var_i < n_var; ++var_i)
             {
+              if (var_indices[var_i] == INVALID_INDEX<IdxT>)
+              {
+                continue;
+              }
+
               // Sparse storage. @see LowerSparseStorage.hpp
               ScalarT* output   = __enzyme_todense<ScalarT*>((void*) ident_load<ScalarT, IdxT>,
                                                            (void*) ident_store<ScalarT, IdxT>,

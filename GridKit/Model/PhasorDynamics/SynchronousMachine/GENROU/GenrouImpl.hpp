@@ -135,10 +135,6 @@ namespace GridKit
       wb_.resize(2);
       h_.resize(2);
 
-      // Resize signal variable data
-      ws_.resize(static_cast<IdxT>(ports_.in.size()));
-      ws_indices_.assign(ports_.in.size(), INVALID_INDEX<IdxT>);
-
       // Set output signals
       if (auto speed_port = ports_.out.template get<GenrouSignalOutputs::speed>())
       {
@@ -408,7 +404,7 @@ namespace GridKit
     void Genrou<scalar_type, index_type>::readInputs()
     {
       auto* wb = wb_.getData();
-      auto* ws = ws_.getData();
+      auto* ws = ws_.data();
 
       wb[0] = Vr();
       wb[1] = Vi();
@@ -432,7 +428,7 @@ namespace GridKit
       readInputs();
 
       const auto* wb = wb_.getData();
-      const auto* ws = ws_.getData();
+      const auto* ws = ws_.data();
       const auto* y  = y_.getData();
       const auto* yp = yp_.getData();
       auto*       f  = f_.getData();

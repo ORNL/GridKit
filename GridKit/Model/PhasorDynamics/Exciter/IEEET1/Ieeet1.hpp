@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include <array>
+
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -41,8 +43,6 @@ namespace GridKit
       enum class Ieeet1ExternalVariables : size_t
       {
         OMEGA, ///< Generator speed deviation
-        VREAL, ///< Real bus voltage
-        VIMAG, ///< Imaginary bus voltage
         VREF,  ///< Voltage reference
         VS,    ///< Stabilizer output signal
         VUEL,  ///< Under-excitation limiter signal
@@ -63,7 +63,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
         using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
         using Component<scalar_type, index_type>::J_cols_buffer_;
@@ -106,7 +105,11 @@ namespace GridKit
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+
+        int setSignalIndices() override final
+        {
+          return this->setInputIndices(ports_);
+        }
 
         SignalPortsT& getPorts()
         {
@@ -160,6 +163,8 @@ namespace GridKit
 
         /// Component ports
         SignalPortsT ports_;
+
+        std::array<ScalarT, Utilities::enum_size<Ieeet1SignalInputs>()> ws_{};
 
         /// Variable monitor
         std::unique_ptr<MonitorT> monitor_;

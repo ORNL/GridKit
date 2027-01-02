@@ -16,6 +16,7 @@ int main()
   result += test.hard_coded_residual();
 #ifdef GRIDKIT_ENABLE_ENZYME
   result += test.jacobian();
+  result += test.tripJacobian();
 #endif
 
   return result.summary();

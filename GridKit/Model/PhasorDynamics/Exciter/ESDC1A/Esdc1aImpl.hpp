@@ -92,11 +92,6 @@ namespace GridKit
         wb_.resize(2);
         wb_.setToZero();
 
-        const auto signal_size = Utilities::enum_size<Esdc1aExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         for (IdxT j = 0; j < size_; ++j)
         {
           this->setVariableIndex(j, j);
@@ -410,39 +405,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
-       *
-       */
-      template <typename scalar_type, typename index_type>
-      int Esdc1a<scalar_type, index_type>::setSignalIndices()
-      {
-        const auto OMEGA = static_cast<size_t>(Esdc1aExternalVariables::OMEGA);
-        const auto VREF  = static_cast<size_t>(Esdc1aExternalVariables::VREF);
-        const auto VS    = static_cast<size_t>(Esdc1aExternalVariables::VS);
-        const auto VUEL  = static_cast<size_t>(Esdc1aExternalVariables::VUEL);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto speed_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = speed_port.signalVariableIndex();
-        }
-        if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
-        }
-        if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
-        {
-          ws_indices_[VS] = vs_port.signalVariableIndex();
-        }
-        if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = vuel_port.signalVariableIndex();
-        }
-
-        return 0;
-      }
-
-      /**
        * @brief Residuals of system equations
        *
        * Refreshes the bus and signal interface buffers and evaluates the
@@ -460,7 +422,7 @@ namespace GridKit
         const auto VS    = static_cast<size_t>(Esdc1aExternalVariables::VS);
         const auto VUEL  = static_cast<size_t>(Esdc1aExternalVariables::VUEL);
 
-        auto* ws = ws_.getData();
+        auto* ws = ws_.data();
 
         ws[OMEGA] = omega_set_;
         ws[VREF]  = vref_set_;

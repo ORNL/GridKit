@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <array>
+
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/IEEEST/IeeestData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
@@ -55,7 +57,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
         using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::h_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
@@ -87,7 +88,11 @@ namespace GridKit
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+
+        int setSignalIndices() override final
+        {
+          return this->setInputIndices(ports_);
+        }
 
         SignalPortsT& getPorts()
         {
@@ -146,6 +151,8 @@ namespace GridKit
         RealT bypass_T6_block_{0};
 
         SignalPortsT ports_;
+
+        std::array<ScalarT, Utilities::enum_size<IeeestSignalInputs>()> ws_{};
 
         std::unique_ptr<MonitorT> monitor_;
 

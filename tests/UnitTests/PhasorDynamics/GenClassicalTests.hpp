@@ -439,6 +439,45 @@ namespace GridKit
       }
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+      /// Only the last input, trip, depends on a solver variable.
+      TestOutcome tripJacobian()
+      {
+        using namespace GridKit::PhasorDynamics;
+        TestStatus                  success = true;
+        Bus<ScalarT, IdxT>          bus(1.0, 0.0);
+        GenClassical<ScalarT, IdxT> gen(makeGenClassicalData());
+        gen.getBusPorts()[GenClassicalBuses::bus].connect(&bus);
+        bus.allocate();
+        gen.allocate();
+        bus.setVariableIndex(0, gen.size());
+        bus.setVariableIndex(1, gen.size() + 1);
+        bus.initialize();
+        gen.initialize();
+        gen.setSignalIndices();
+        gen.evaluateJacobian();
+        const auto nnz = gen.nnz();
+
+        ScalarT                                 trip   = 0.25;
+        IdxT                                    column = gen.size() + bus.size();
+        Signals::SignalConnector<ScalarT, IdxT> signal;
+        signal.link(&trip, &column);
+        gen.getPorts().in[GenClassicalSignalInputs::trip].connect(&signal);
+        gen.setSignalIndices();
+        gen.evaluateJacobian();
+        gen.constructCsr();
+        const auto rows  = MapFromCsr(gen.getCsrJacobian());
+        success         *= isEqual(rows[3].at(column), 1.0, tol_);
+        success         *= isEqual(rows[3].at(gen.size() + 1), 1.5, tol_);
+
+        column = INVALID_INDEX<IdxT>;
+        gen.setSignalIndices();
+        gen.evaluateJacobian();
+        success *= gen.nnz() == nnz;
+        gen.constructCsr();
+        success *= isEqual(MapFromCsr(gen.getCsrJacobian())[3].at(gen.size() + 1), 1.5, tol_);
+        return success.report(__func__);
+      }
+
       /**
        * @brief Checks Jacobian evaluation.
        */

@@ -443,12 +443,7 @@ namespace GridKit
       offset_ = global_offset;
 
       // Rebinding can change signal columns even when the system size is unchanged.
-      delete csr_jac_;
-      csr_jac_ = nullptr;
-
-      delete[] map_to_csr_;
-      map_to_csr_ = nullptr;
-      nnz_        = 0;
+      this->resetJacobian();
 
       tag_.resize(size_);
       variable_indices_.resize(size_);

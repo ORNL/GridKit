@@ -68,11 +68,6 @@ namespace GridKit
 
         wb_.resize(2);
 
-        const auto signal_size = Utilities::enum_size<SexsPtiExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         if (auto efd_port = ports_.out.template get<SexsPtiSignalOutputs::efd>())
         {
           efd_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
@@ -274,39 +269,6 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       *
-       */
-      template <typename scalar_type, typename index_type>
-      int SexsPti<scalar_type, index_type>::setSignalIndices()
-      {
-        const auto VREF = static_cast<size_t>(SexsPtiExternalVariables::VREF);
-        const auto VS   = static_cast<size_t>(SexsPtiExternalVariables::VS);
-        const auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
-        const auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
-        }
-        if (auto vs_port = ports_.in.template get<SexsPtiSignalInputs::vs>())
-        {
-          ws_indices_[VS] = vs_port.signalVariableIndex();
-        }
-        if (auto vuel_port = ports_.in.template get<SexsPtiSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = vuel_port.signalVariableIndex();
-        }
-        if (auto voel_port = ports_.in.template get<SexsPtiSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = voel_port.signalVariableIndex();
-        }
-
-        return 0;
-      }
-
       template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::evaluateResidual()
       {
@@ -315,7 +277,7 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
 
-        auto* ws = ws_.getData();
+        auto* ws = ws_.data();
 
         // Attached signals are read live; unattached ones keep the latched value.
         ws[VREF] = vref_set_;

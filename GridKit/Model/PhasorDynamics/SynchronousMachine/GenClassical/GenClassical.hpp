@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <array>
+
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -53,7 +55,6 @@ namespace GridKit
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::ws_;
       using Component<scalar_type, index_type>::ws_indices_;
       using Component<scalar_type, index_type>::h_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
@@ -154,6 +155,8 @@ namespace GridKit
 
       /// Component signal ports
       SignalPortsT ports_;
+
+      std::array<ScalarT, Utilities::enum_size<GenClassicalSignalInputs>()> ws_{};
 
       /* Initial terminal current on system base */
       RealT ir_{0.0};

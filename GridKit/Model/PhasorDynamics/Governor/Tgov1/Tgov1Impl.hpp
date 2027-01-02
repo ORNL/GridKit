@@ -130,12 +130,6 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        // Resize signal variable data
-        const auto signal_size = Utilities::enum_size<Tgov1ExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         // Set output signals
         if (auto pmech_port = ports_.out.template get<Tgov1SignalOutputs::pmech>())
         {
@@ -309,31 +303,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
-       *
-       */
-      template <typename scalar_type, typename index_type>
-      int Tgov1<scalar_type, index_type>::setSignalIndices()
-      {
-        const auto DELTAOMEGA = static_cast<size_t>(Tgov1ExternalVariables::DELTAOMEGA);
-        const auto PREF       = static_cast<size_t>(Tgov1ExternalVariables::PREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-
-        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
-        {
-          ws_indices_[DELTAOMEGA] = speed_port.signalVariableIndex();
-        }
-
-        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
-
-        return 0;
-      }
-
-      /**
        * @brief Residuals of system equations
        *
        */
@@ -343,7 +312,7 @@ namespace GridKit
         const auto DELTAOMEGA = static_cast<size_t>(Tgov1ExternalVariables::DELTAOMEGA);
         const auto PREF       = static_cast<size_t>(Tgov1ExternalVariables::PREF);
 
-        auto* ws = ws_.getData();
+        auto* ws = ws_.data();
 
         ws[DELTAOMEGA] = ScalarT{ZERO<RealT>};
         ws[PREF]       = pref_set_;

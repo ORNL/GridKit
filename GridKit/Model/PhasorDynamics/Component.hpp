@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -34,33 +36,7 @@ namespace GridKit
 
       virtual ~Component()
       {
-        if (J_rows_buffer_ != nullptr)
-        {
-          delete[] J_rows_buffer_;
-          delete[] J_cols_buffer_;
-          delete[] J_vals_buffer_;
-          J_rows_buffer_ = nullptr;
-          J_cols_buffer_ = nullptr;
-          J_vals_buffer_ = nullptr;
-        }
-
-        if (coo_jac_ != nullptr)
-        {
-          delete coo_jac_;
-          coo_jac_ = nullptr;
-        }
-
-        if (csr_jac_ != nullptr)
-        {
-          delete csr_jac_;
-          csr_jac_ = nullptr;
-        }
-
-        if (map_to_csr_ != nullptr)
-        {
-          delete[] map_to_csr_;
-          map_to_csr_ = nullptr;
-        }
+        resetJacobian();
       }
 
       /// Report configuration problems.
@@ -70,7 +46,7 @@ namespace GridKit
        * @brief Set the system variable indices of the connected signal inputs.
        *
        * Called by SystemModel::allocate() after verify(), once all variable
-       * indices are assigned. Unconnected inputs keep INVALID_INDEX.
+       * indices are assigned.
        */
       virtual int setSignalIndices()
       {
@@ -309,22 +285,49 @@ namespace GridKit
         return checks.passed();
       }
 
-      // For models whose signal slots follow the input enum.
+      void resetJacobian()
+      {
+        delete coo_jac_;
+        delete csr_jac_;
+        delete[] map_to_csr_;
+        delete[] J_rows_buffer_;
+        delete[] J_cols_buffer_;
+        delete[] J_vals_buffer_;
+        coo_jac_       = nullptr;
+        csr_jac_       = nullptr;
+        map_to_csr_    = nullptr;
+        J_rows_buffer_ = nullptr;
+        J_cols_buffer_ = nullptr;
+        J_vals_buffer_ = nullptr;
+        nnz_           = 0;
+      }
+
+      // Keep the residual's input order up to the last solver variable.
       template <typename PortsT>
       int setInputIndices(const PortsT& ports)
       {
-        // Reconnecting an inlet can change the number of columns.
-        delete coo_jac_;
-        coo_jac_ = nullptr;
-        nnz_     = 0;
+        resetJacobian();
 
-        for (auto input : Utilities::enum_values<typename PortsT::SignalInletEnumT>())
+        using Input = typename PortsT::SignalInletEnumT;
+        std::array<IdxT, Utilities::enum_size<Input>()> indices;
+        size_t                                          n = 0;
+        for (auto input : Utilities::enum_values<Input>())
         {
           const auto& port = ports.in[input];
-          ws_indices_[static_cast<size_t>(input)] =
-              port ? port.signalVariableIndex() : INVALID_INDEX<IdxT>;
+          const auto  i    = static_cast<size_t>(input);
+          indices[i]       = port ? port.signalVariableIndex() : INVALID_INDEX<IdxT>;
+          if (indices[i] != INVALID_INDEX<IdxT>)
+          {
+            n = i + 1;
+          }
         }
+        ws_indices_.assign(indices.begin(), indices.begin() + n);
         return 0;
+      }
+
+      size_t numSignalColumns() const
+      {
+        return ws_indices_.size() - static_cast<size_t>(std::ranges::count(ws_indices_, INVALID_INDEX<IdxT>));
       }
 
       void setComponentBase(RealT va_component_base)
@@ -622,9 +625,7 @@ namespace GridKit
       VectorT           wb_;
       /// External residual equations vector
       VectorT           h_;
-      /// External signal values seen by the internal residual
-      VectorT           ws_;
-      /// Global indices of attached external signals
+      /// Global signal columns. Gaps keep their local input slot.
       std::vector<IdxT> ws_indices_;
 
       RealT time_{0};

@@ -72,7 +72,6 @@ namespace GridKit
 
       variable_indices_.resize(size);
       residual_indices_.resize(size);
-      ws_indices_.assign(ports_.in.size(), INVALID_INDEX<IdxT>);
 
       allocated_ = true;
       return 0;
@@ -173,9 +172,23 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
+    auto Branch<scalar_type, index_type>::closedCurrents(const ScalarT* w) const -> std::array<ScalarT, 4>
+    {
+      return {(g11_ * w[VR1] - b11_ * w[VI1]) + (g12_ * w[VR2] - b12_ * w[VI2]),
+              (b11_ * w[VR1] + g11_ * w[VI1]) + (b12_ * w[VR2] + g12_ * w[VI2]),
+              (g21_ * w[VR1] - b21_ * w[VI1]) + (g22_ * w[VR2] - b22_ * w[VI2]),
+              (b21_ * w[VR1] + g21_ * w[VI1]) + (b22_ * w[VR2] + g22_ * w[VI2])};
+    }
+
+    template <typename scalar_type, typename index_type>
     auto Branch<scalar_type, index_type>::terminalCurrents() -> std::array<ScalarT, 4>
     {
-      const auto             w = terminalInputs();
+      const auto w = terminalInputs();
+      if (!ports_.in[BranchSignalInputs::trip1] && !ports_.in[BranchSignalInputs::trip2] && trip1_ == 0.0 && trip2_ == 0.0)
+      {
+        return closedCurrents(w.data());
+      }
+
       std::array<ScalarT, 4> h;
       evaluateBusResidual(nullptr, nullptr, w.data(), h.data());
       return h;
@@ -191,10 +204,7 @@ namespace GridKit
       const ScalarT u1o = u1 * w[TRIP2];
       const ScalarT u2o = u2 * w[TRIP1];
 
-      const ScalarT ir1 = (g11_ * w[VR1] - b11_ * w[VI1]) + (g12_ * w[VR2] - b12_ * w[VI2]);
-      const ScalarT ii1 = (b11_ * w[VR1] + g11_ * w[VI1]) + (b12_ * w[VR2] + g12_ * w[VI2]);
-      const ScalarT ir2 = (g21_ * w[VR1] - b21_ * w[VI1]) + (g22_ * w[VR2] - b22_ * w[VI2]);
-      const ScalarT ii2 = (b21_ * w[VR1] + g21_ * w[VI1]) + (b22_ * w[VR2] + g22_ * w[VI2]);
+      const auto [ir1, ii1, ir2, ii2] = closedCurrents(w);
 
       h[IR1] = u12 * ir1 + u1o * (g1o_ * w[VR1] - b1o_ * w[VI1]);
       h[II1] = u12 * ii1 + u1o * (b1o_ * w[VR1] + g1o_ * w[VI1]);
@@ -359,6 +369,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::setDerivedParams()
     {
+      this->resetJacobian();
       const RealT denom = R_ * R_ + X_ * X_;
       if (in_service_ == 0.0 || denom == 0.0 || tap_ <= 0.0)
       {

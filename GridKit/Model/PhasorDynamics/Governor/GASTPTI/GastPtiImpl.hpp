@@ -87,11 +87,6 @@ namespace GridKit
         variable_indices_.resize(size);
         residual_indices_.resize(size);
 
-        const auto signal_size = Utilities::enum_size<GastPtiExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         for (IdxT j = 0; j < size_; ++j)
         {
           this->setVariableIndex(j, j);
@@ -408,29 +403,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
-       *
-       */
-      template <typename scalar_type, typename index_type>
-      int GastPti<scalar_type, index_type>::setSignalIndices()
-      {
-        const auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
-        const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto speed_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = speed_port.signalVariableIndex();
-        }
-        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
-
-        return 0;
-      }
-
-      /**
        * @brief Evaluate the seven GASTPTI-owned residual rows
        *
        * Refreshes the signal interface buffers and evaluates the internal
@@ -445,7 +417,7 @@ namespace GridKit
         const auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
         const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
 
-        auto* ws = ws_.getData();
+        auto* ws = ws_.data();
 
         ws[OMEGA] = ZERO<RealT>;
         ws[PREF]  = pref_set_;

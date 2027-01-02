@@ -115,11 +115,6 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        ws_.resize(1);
-        ws_.setToZero();
-        ws_indices_.resize(1);
-        ws_indices_[0] = INVALID_INDEX<IdxT>;
-
         if (auto output_port = ports_.out.template get<IeeestSignalOutputs::output>())
         {
           output_port.link(&y_.getData()[11], &(this->getVariableIndex(11)));
@@ -173,7 +168,7 @@ namespace GridKit
           yp[static_cast<size_t>(i)] = 0.0;
         }
 
-        ws_.getData()[0] = u;
+        ws_[0] = u;
 
         y[0] = use_notch_ * u;
         y[4] = u;
@@ -291,26 +286,10 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set the system variable index of the connected input signal
-       *
-       */
-      template <typename scalar_type, typename index_type>
-      int Ieeest<scalar_type, index_type>::setSignalIndices()
-      {
-        ws_indices_[0] = INVALID_INDEX<IdxT>;
-        if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
-        {
-          ws_indices_[0] = input_port.signalVariableIndex();
-        }
-
-        return 0;
-      }
-
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::evaluateResidual()
       {
-        auto* ws = ws_.getData();
+        auto* ws = ws_.data();
 
         if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
         {

@@ -88,11 +88,6 @@ namespace GridKit
         wb_.resize(2);
         wb_.setToZero();
 
-        const auto signal_size = Utilities::enum_size<RepcaExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         for (IdxT j = 0; j < size_; ++j)
         {
           this->setVariableIndex(j, j);
@@ -523,52 +518,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
-       *
-       */
-      template <typename scalar_type, typename index_type>
-      int Repca<scalar_type, index_type>::setSignalIndices()
-      {
-        const auto IR      = static_cast<size_t>(RepcaExternalVariables::IR);
-        const auto II      = static_cast<size_t>(RepcaExternalVariables::II);
-        const auto P       = static_cast<size_t>(RepcaExternalVariables::P);
-        const auto Q       = static_cast<size_t>(RepcaExternalVariables::Q);
-        const auto FREQ    = static_cast<size_t>(RepcaExternalVariables::FREQ);
-        const auto VREF    = static_cast<size_t>(RepcaExternalVariables::VREF);
-        const auto PREF    = static_cast<size_t>(RepcaExternalVariables::PREF);
-        const auto QREF    = static_cast<size_t>(RepcaExternalVariables::QREF);
-        const auto FREQREF = static_cast<size_t>(RepcaExternalVariables::FREQREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        ws_indices_[IR] = ports_.in.template get<RepcaSignalInputs::ir>().signalVariableIndex();
-        ws_indices_[II] = ports_.in.template get<RepcaSignalInputs::ii>().signalVariableIndex();
-        ws_indices_[P]  = ports_.in.template get<RepcaSignalInputs::p>().signalVariableIndex();
-        ws_indices_[Q]  = ports_.in.template get<RepcaSignalInputs::q>().signalVariableIndex();
-        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = freq_port.signalVariableIndex();
-        }
-        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
-        }
-        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
-        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = qref_port.signalVariableIndex();
-        }
-        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = freqref_port.signalVariableIndex();
-        }
-
-        return 0;
-      }
-
-      /**
        * @brief Evaluate the REPCA-owned residual rows
        *
        * Refreshes required bus and measurement inputs, starts optional
@@ -588,7 +537,7 @@ namespace GridKit
         const auto QREF    = static_cast<size_t>(RepcaExternalVariables::QREF);
         const auto FREQREF = static_cast<size_t>(RepcaExternalVariables::FREQREF);
 
-        auto* ws = ws_.getData();
+        auto* ws = ws_.data();
 
         ws[VREF]    = vref_set_;
         ws[PREF]    = pref_set_;

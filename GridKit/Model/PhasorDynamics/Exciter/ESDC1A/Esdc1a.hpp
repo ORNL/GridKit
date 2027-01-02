@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <memory>
 
@@ -74,7 +75,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::variable_indices_;
         using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
@@ -116,7 +116,11 @@ namespace GridKit
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+
+        int setSignalIndices() override final
+        {
+          return this->setInputIndices(ports_);
+        }
 
         SignalPortsT& getPorts()
         {
@@ -183,6 +187,8 @@ namespace GridKit
         ScalarT vref_set_{0};
         ScalarT vs_set_{0};
         ScalarT vuel_set_{0};
+
+        std::array<ScalarT, Utilities::enum_size<Esdc1aSignalInputs>()> ws_{};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

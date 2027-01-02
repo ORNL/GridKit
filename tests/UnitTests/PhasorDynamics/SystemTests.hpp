@@ -275,15 +275,12 @@ namespace GridKit
         source.getPorts().out[FunctionSignalSourceSignalOutputs::sr].connect(&zero);
         commands.getPorts().in[BusSignalInputs::ir].connect(&zero);
         commands.getPorts().in[BusSignalInputs::ii].connect(&zero);
-        commands.getPorts().out[BusSignalOutputs::vr].connect(&s1);
-        commands.getPorts().out[BusSignalOutputs::vi].connect(&s2);
 
-        Branch<ScalarT, IdxT> line(branchData(1.0, 0.0, 2.0, 0.0));
+        auto data                                       = branchData(1.0, 0.0, 2.0, 0.0);
+        data.initial_values[BranchInitialValues::trip1] = 1.0;
+        Branch<ScalarT, IdxT> line(data);
         line.getBusPorts()[BranchBuses::bus1].connect(&a);
         line.getBusPorts()[BranchBuses::bus2].connect(&b);
-        line.getPorts().in[BranchSignalInputs::trip1].connect(&s1);
-        line.getPorts().in[BranchSignalInputs::trip2].connect(&s2);
-        success *= !line.verify().passed();
 
         SystemModel<ScalarT, IdxT> sys;
         sys.addBus(&a);
@@ -304,6 +301,20 @@ namespace GridKit
         };
 
         // Y11 = Y22 = -2, Y12 = Y21 = 1. Each open-end admittance is -1.5.
+        // With no signal connected, the initial trip keeps terminal 1 open.
+        check(0, 0, 0, 0, -4.5, 0);
+#ifdef GRIDKIT_ENABLE_ENZYME
+        success *= isEqual(MapFromCsr(sys.getCsrJacobian())[2].at(2), -1.5);
+#endif
+
+        commands.getPorts().out[BusSignalOutputs::vr].connect(&s1);
+        commands.getPorts().out[BusSignalOutputs::vi].connect(&s2);
+        line.getPorts().in[BranchSignalInputs::trip1].connect(&s1);
+        line.getPorts().in[BranchSignalInputs::trip2].connect(&s2);
+        success *= !line.verify().passed();
+        success *= sys.allocate() == 0;
+        success *= sys.initialize() == 0;
+
         check(0, 0, 1, -2, -5, 1);
         check(1, 0, 0, 0, -4.5, 0);
         check(0, 1, -1.5, -1.5, 0, 0);
@@ -312,14 +323,41 @@ namespace GridKit
 #ifdef GRIDKIT_ENABLE_ENZYME
         sys.evaluateJacobian();
         const auto rows  = MapFromCsr(sys.getCsrJacobian());
+        success         *= line.nnz() == 24;
         success         *= isEqual(rows[0].at(4), 0.25);
         success         *= isEqual(rows[0].at(5), -1.875);
         success         *= isEqual(rows[2].at(4), 0.25);
         success         *= isEqual(rows[2].at(5), 4.875);
 
         line.getPorts().in[BranchSignalInputs::trip1].connect(&zero);
+        success             *= sys.allocate() == 0;
+        success             *= line.nnz() == 20;
+        const auto one_trip  = MapFromCsr(sys.getCsrJacobian());
+        success             *= !one_trip[0].contains(4);
+        success             *= isEqual(one_trip[0].at(5), -2.5);
+
+        // A time-only trip still changes the voltage derivatives.
+        Signals::SignalConnector<ScalarT, IdxT> ramp;
+        source.setFunction(FunctionSignalSourceSignalOutputs::si, [](RealT t)
+                           { return t; });
+        source.getPorts().out[FunctionSignalSourceSignalOutputs::si].connect(&ramp);
+        line.getPorts().in[BranchSignalInputs::trip2].connect(&ramp);
         success *= sys.allocate() == 0;
-        success *= !MapFromCsr(sys.getCsrJacobian())[0].contains(4);
+        success *= line.nnz() == 16;
+        for (RealT t : {1.0, 0.25})
+        {
+          sys.updateTime(t, 0.0);
+          sys.evaluateJacobian();
+          const auto jac  = MapFromCsr(sys.getCsrJacobian());
+          success        *= isEqual(jac[0].at(0), -2.0 + 0.5 * t);
+          success        *= isEqual(jac[2].at(2), -2.0 * (1.0 - t));
+        }
+
+        line.getPorts().in[BranchSignalInputs::trip1].connect(&s1);
+        line.getPorts().in[BranchSignalInputs::trip2].connect(&s2);
+        success *= sys.allocate() == 0;
+        success *= line.nnz() == 24;
+        success *= isEqual(MapFromCsr(sys.getCsrJacobian())[0].at(5), -1.875);
 #endif
 
         return success.report(__func__);
@@ -404,7 +442,12 @@ namespace GridKit
 
         const IdxT nnz  = system.getCsrJacobian()->getNnz();
         success        *= system.size() == 2;
-        success        *= nnz > 0;
+        success        *= branch.nnz() == 4;
+        success        *= isEqual(MapFromCsr(system.getCsrJacobian())[0].at(0), -2.0);
+
+        branch.setG(1.0);
+        success *= system.evaluateJacobian() == 0;
+        success *= isEqual(MapFromCsr(system.getCsrJacobian())[0].at(0), -2.5);
 
         success *= branch.setInService(false) == 0;
         success *= system.evaluateResidual() == 0;

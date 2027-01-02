@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include <array>
+
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/IEEEST/IeeestData.hpp>
@@ -51,7 +53,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
         using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::h_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
@@ -83,7 +84,11 @@ namespace GridKit
         int evaluateResidual() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+
+        int setSignalIndices() override final
+        {
+          return this->setInputIndices(ports_);
+        }
 
         // Still to be implemented
         int evaluateJacobian() override final;
@@ -113,6 +118,8 @@ namespace GridKit
 
         // Component ports
         SignalPortsT ports_;
+
+        std::array<ScalarT, Utilities::enum_size<Tgov1SignalInputs>()> ws_{};
 
         // Parameter initialization function
         void initializeParameters(const ModelDataT& data);

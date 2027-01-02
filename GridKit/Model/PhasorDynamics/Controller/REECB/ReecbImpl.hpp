@@ -101,11 +101,6 @@ namespace GridKit
         wb_.resize(2);
         wb_.setToZero();
 
-        const auto signal_size = Utilities::enum_size<ReecbExternalVariables>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
-
         for (IdxT j = 0; j < size_; ++j)
         {
           this->setVariableIndex(j, j);
@@ -682,44 +677,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
-       *
-       */
-      template <typename scalar_type, typename index_type>
-      int Reecb<scalar_type, index_type>::setSignalIndices()
-      {
-        const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
-        const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
-        const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
-        const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
-        const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
-        {
-          ws_indices_[PE] = pe_port.signalVariableIndex();
-        }
-        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
-        {
-          ws_indices_[QGEN] = qgen_port.signalVariableIndex();
-        }
-        if (auto qext_port = ports_.in.template get<ReecbSignalInputs::qext>())
-        {
-          ws_indices_[QEXT] = qext_port.signalVariableIndex();
-        }
-        if (auto pfaref_port = ports_.in.template get<ReecbSignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = pfaref_port.signalVariableIndex();
-        }
-        if (auto pref_port = ports_.in.template get<ReecbSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
-
-        return 0;
-      }
-
-      /**
        * @brief Evaluate the model residuals
        *
        * Starts from latched values, refreshes attached signals,
@@ -735,7 +692,7 @@ namespace GridKit
         const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
         const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
 
-        auto* ws = ws_.getData();
+        auto* ws = ws_.data();
 
         ws[PE]     = pe_set_;
         ws[QGEN]   = qgen_set_;

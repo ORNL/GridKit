@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <memory>
@@ -81,7 +82,6 @@ namespace GridKit
         using Component<scalar_type, index_type>::tag_;
         using Component<scalar_type, index_type>::variable_indices_;
         using Component<scalar_type, index_type>::wb_;
-        using Component<scalar_type, index_type>::ws_;
         using Component<scalar_type, index_type>::ws_indices_;
         using Component<scalar_type, index_type>::y_;
         using Component<scalar_type, index_type>::yp_;
@@ -256,6 +256,8 @@ namespace GridKit
         // Unattached command setpoints
         ScalarT ipcmd_set_{0};
         ScalarT iqcmd_set_{0};
+
+        std::array<ScalarT, Utilities::enum_size<RegcaSignalInputs>()> ws_{};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

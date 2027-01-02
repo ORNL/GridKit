@@ -158,6 +158,7 @@ namespace GridKit
       };
 
       std::array<ScalarT, 6> terminalInputs();
+      std::array<ScalarT, 4> closedCurrents(const ScalarT* w) const;
       std::array<ScalarT, 4> terminalCurrents();
 
       RealT trip1_{0.0}, trip2_{0.0};

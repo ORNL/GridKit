@@ -84,11 +84,7 @@ namespace GridKit
 
         wb_.resize(2);
         wb_.setToZero();
-
-        const auto signal_size = Utilities::enum_size<ExternalVariablesT>();
-        ws_.resize(static_cast<IdxT>(signal_size));
-        ws_.setToZero();
-        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        ws_.fill(ScalarT{0.0});
 
         if (auto port = ports_.out.template get<ScrxSignalOutputs::efd>())
         {
@@ -172,7 +168,7 @@ namespace GridKit
 
         auto*         y    = y_.getData();
         const auto*   wb   = wb_.getData();
-        const auto*   ws   = ws_.getData();
+        const auto*   ws   = ws_.data();
         const ScalarT vt   = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
         const ScalarT ec   = ws[static_cast<size_t>(ExternalVariablesT::EC)] + ec_from_bus_ * vt;
         const ScalarT et   = ws[static_cast<size_t>(ExternalVariablesT::ET)] + et_from_bus_ * vt;
@@ -283,23 +279,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
-       *
-       * @return Zero on success.
-       * @pre allocate() has completed and the system has numbered its variables.
-       */
-      template <typename scalar_type, typename index_type>
-      int Scrx<scalar_type, index_type>::setSignalIndices()
-      {
-        for (auto input : Utilities::enum_values<ScrxSignalInputs>())
-        {
-          const auto& port                        = ports_.in[input];
-          ws_indices_[static_cast<size_t>(input)] = port ? port.signalVariableIndex() : INVALID_INDEX<IdxT>;
-        }
-        return 0;
-      }
-
-      /**
        * @brief Evaluate the residual at the current bus voltage and signals
        *
        * @return Zero on success.
@@ -309,7 +288,7 @@ namespace GridKit
       int Scrx<scalar_type, index_type>::evaluateResidual()
       {
         readInputs();
-        evaluateInternalResidual(y_.getData(), yp_.getData(), wb_.getData(), ws_.getData(), f_.getData());
+        evaluateInternalResidual(y_.getData(), yp_.getData(), wb_.getData(), ws_.data(), f_.getData());
         f_.setDataUpdated();
         return 0;
       }
@@ -390,7 +369,7 @@ namespace GridKit
         }
 
         const auto VREF = static_cast<size_t>(ExternalVariablesT::VREF);
-        auto*      ws   = ws_.getData();
+        auto*      ws   = ws_.data();
         ws[VREF]        = vref_;
         for (auto input : Utilities::enum_values<ScrxSignalInputs>())
         {
