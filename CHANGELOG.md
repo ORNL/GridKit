@@ -10,7 +10,7 @@
 - Added `BusSignalVoltageIn` bus model with voltage signal inlets and current signal outlets.
 - Removed `BusToSignalAdapter`. Prefer `BusSignalVoltageOut` or `BusSignalVoltageIn`.
 - Replaced `BusFault` with a `fault` input on `Bus` and `Bus::setFaultImpedance`.
-- Added `in_service` and `out_of_service` solver events for branches.
+- Added smooth `in_service` and `out_of_service` events and trip inputs for individual branch terminals, synchronous machines and REGCA.
 - `verify()` returns `Model::ConfigurationChecks` listing every configuration problem instead of an error count.
 - Added `Model::ParameterReader`
 - Added the `OptimalPowerFlow` model family, the `SteadyState::IpoptInterface`, and the `EconomicDispatch` example.

@@ -113,6 +113,7 @@ namespace GridKit
         auto* branch = new BranchT(branchdata);
         addComponent(branch, branchdata.label());
         branch->getBusPorts().connect(branchdata, lookup_bus);
+        branch->getPorts().connect(branchdata, signal_connectors_);
       }
 
       // Add loads
@@ -1233,7 +1234,7 @@ namespace GridKit
     SystemModel<scalar_type, index_type>::BranchT*
     SystemModel<scalar_type, index_type>::getBranch(const std::string& id)
     {
-      BranchT* branch = dynamic_cast<BranchT*>(findComponent("Branch_" + id));
+      BranchT* branch = dynamic_cast<BranchT*>(findComponent("Branch_" + id).second);
       if (branch == nullptr)
       {
         Log::error() << "Unknown branch " << id << "\n";
@@ -1250,7 +1251,7 @@ namespace GridKit
     SystemModel<scalar_type, index_type>::ComponentT*
     SystemModel<scalar_type, index_type>::getComponent(const std::string& label)
     {
-      ComponentT* component = findComponent(label);
+      ComponentT* component = findComponent(label).second;
       if (component == nullptr)
       {
         Log::error() << "Unknown component " << label << "\n";
@@ -1260,25 +1261,27 @@ namespace GridKit
     }
 
     /**
-     * @brief Return pointer to a component of this system or its subsystems by
-     * label, or nullptr if there is none
+     * @brief Find a component by label and return it with its owning system.
+     * Both pointers are null if the label is unknown.
      */
     template <typename scalar_type, typename index_type>
-    SystemModel<scalar_type, index_type>::ComponentT*
-    SystemModel<scalar_type, index_type>::findComponent(const std::string& label)
+    auto SystemModel<scalar_type, index_type>::findComponent(const std::string& label)
+        -> std::pair<SystemModel*, ComponentT*>
     {
-      ComponentT* component = nullptr;
-      const auto  it        = gridkit_component_indices_.find(label);
+      const auto it = gridkit_component_indices_.find(label);
       if (it != gridkit_component_indices_.end())
       {
-        component = components_[it->second];
+        return {this, components_[it->second]};
       }
-
-      for (IdxT subsystem = 0; component == nullptr && subsystem < numSubsystems(); ++subsystem)
+      for (auto* subsystem : subsystems_)
       {
-        component = subsystems_[subsystem]->findComponent(label);
+        const auto result = subsystem->findComponent(label);
+        if (result.second)
+        {
+          return result;
+        }
       }
-      return component;
+      return {nullptr, nullptr};
     }
 
   } // namespace PhasorDynamics

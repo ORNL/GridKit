@@ -89,6 +89,7 @@ Name       | Port   | Description
 `bus`      | Bus    | Terminal bus voltage
 `ipcmd`    | Input  | Optional active current command
 `iqcmd`    | Input  | Optional reactive current command
+`trip`     | Input  | Optional breaker trip command, constant when unconnected
 `ir`       | Output | Real terminal current
 `ii`       | Output | Imaginary terminal current
 `pbranch`  | Output | Branch active power
@@ -131,8 +132,11 @@ $V_r$              | [p.u.] | Terminal voltage, real component                  
 $V_i$              | [p.u.] | Terminal voltage, imaginary component                            | Bus input
 $I_p^\mathrm{cmd}$ | [p.u.] | Active-current command in the terminal-voltage reference frame   | Optional signal port `ipcmd`; system base
 $I_q^\mathrm{cmd}$ | [p.u.] | Reactive-current command in the terminal-voltage reference frame | Optional signal port `iqcmd`; system base
+$s$                | [-]    | Breaker trip command                                             | `trip`
 
 ## Model Equations
+
+The trip command $s$ ranges from 0 (closed) to 1 (open). The closed weight is $u = 1 - s$.
 
 Smooth functions: [`clamp`](../../../../CommonMath.md#clamp), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [`ramp`](../../../../CommonMath.md#ramp).
 
@@ -183,11 +187,11 @@ The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values
 \begin{aligned}
   0 &= -V_T^2 + V_r^2 + V_i^2 \\
   0 &= -k_\mathrm{base} V_T I_r
-       + V_i(I_q - I_q^\mathrm{extra})
-       + V_r I_p\,\text{linseg}(V_T; V_{A0}, V_{A1}, 1) \\
+       + u\left[V_i(I_q - I_q^\mathrm{extra})
+       + V_r I_p\,\text{linseg}(V_T; V_{A0}, V_{A1}, 1)\right] \\
   0 &= -k_\mathrm{base} V_T I_i
-       - V_r(I_q - I_q^\mathrm{extra})
-       + V_i I_p\,\text{linseg}(V_T; V_{A0}, V_{A1}, 1) \\
+       + u\left[-V_r(I_q - I_q^\mathrm{extra})
+       + V_i I_p\,\text{linseg}(V_T; V_{A0}, V_{A1}, 1)\right] \\
   0 &= -\text{min}(I_q^\mathrm{extra}, V_\mathrm{hv}^{\max}-V_T) \\
   0 &= -I_L
        + \text{linseg}(V_M; V_{L0}, V_{L1}, I_{L1})
@@ -221,8 +225,11 @@ $I_p^\mathrm{cmd}$ | [p.u.]    | `ipcmd`      | Active current command         |
 $I_q^\mathrm{cmd}$ | [p.u.]    | `iqcmd`      | Reactive current command       |
 $P^\mathrm{br}$    | [p.u.]    | `pbranch`    | Branch active power            |
 $Q^\mathrm{br}$    | [p.u.]    | `qbranch`    | Branch reactive power          |
+$s$                | [-]       | `trip`       | Breaker trip command (0 or 1)  | 0.0
 
 ### Input Initialization
+
+An initially open breaker requires zero terminal current.
 
 ```math
 \begin{aligned}

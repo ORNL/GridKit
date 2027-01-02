@@ -9,9 +9,11 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -20,8 +22,8 @@
 
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Constants.hpp>
-#include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
@@ -68,10 +70,17 @@ namespace GridKit
       double      R{0.0};
       /// Fault reactance [p.u.]
       double      X{0.0};
-      /// Case-file `id` of the branch to put in or out of service
+      /// Case device and optional breaker input
       std::string device;
+      std::string device_class{"Branch"};
+      std::string port;
       /// Signal rise or fall time [s]
       double      transition_time{1.0e-3};
+
+      bool rising() const
+      {
+        return type == Type::FAULT_ON || type == Type::OUT_OF_SERVICE;
+      }
     };
 
     /**
@@ -180,8 +189,7 @@ namespace GridKit
       {
         auto& event = c.events.emplace_back();
         raw_event.at("time").get_to(event.time);
-        event.bus    = raw_event.value("bus", INVALID_INDEX<std::size_t>);
-        event.device = raw_event.value("device", std::string{});
+        event.bus = raw_event.value("bus", INVALID_INDEX<std::size_t>);
 
         auto type_str   = raw_event.at("type").get<std::string>();
         using EventType = SystemEvent::Type;
@@ -195,12 +203,14 @@ namespace GridKit
         {
           raw_event.at("R").get_to(event.R);
           raw_event.at("X").get_to(event.X);
-          event.transition_time = raw_event.value("rise_time", event.transition_time);
         }
-        else if (event.type == EventType::FAULT_OFF)
+        if (event.type == EventType::OUT_OF_SERVICE || event.type == EventType::IN_SERVICE)
         {
-          event.transition_time = raw_event.value("fall_time", event.transition_time);
+          raw_event.at("device").get_to(event.device);
+          event.device_class = raw_event.value("class", event.device_class);
+          event.port         = raw_event.value("port", std::string{});
         }
+        event.transition_time = raw_event.value(event.rising() ? "rise_time" : "fall_time", event.transition_time);
       }
 
       if (j.contains("output_file"))
@@ -409,29 +419,6 @@ namespace GridKit
       return parseStudyData(file_path, json::parse(openFile(file_path)));
     }
 
-    /**
-     * @brief Apply a discrete event to the system.
-     *
-     * @param[in,out] sys System to apply the event to.
-     * @param[in] event Event to apply to the system.
-     */
-    template <typename system>
-    void applyEvent(system& sys, const SystemEvent& event)
-    {
-      using EventType = SystemEvent::Type;
-      switch (event.type)
-      {
-      case EventType::IN_SERVICE:
-        sys.getBranch(event.device)->setInService(true);
-        break;
-      case EventType::OUT_OF_SERVICE:
-        sys.getBranch(event.device)->setInService(false);
-        break;
-      default:
-        throw std::logic_error("Expected a discrete event");
-      }
-    }
-
     void checkCommandLine(int argc, const std::string& appName)
     {
       if (argc < 2)
@@ -501,22 +488,24 @@ namespace GridKit
     struct EventSchedule
     {
       std::deque<Signals::SignalConnector<double, std::size_t>> signals;
-      std::map<double, std::vector<const SystemEvent*>>         stops;
+      std::set<double>                                          stops;
       std::vector<double>                                       transition_times;
     };
 
-    /// Connect signal sources and group discrete events before allocation.
+    /// Connect scheduled fault and trip inputs before allocating the system.
     inline void configureEvents(const StudyData&                  study,
                                 SystemModel<double, std::size_t>& sys,
                                 EventSchedule&                    events)
     {
       using ScalarT   = double;
       using IdxT      = std::size_t;
+      using SystemT   = SystemModel<ScalarT, IdxT>;
+      using BusT      = Bus<ScalarT, IdxT>;
+      using BranchT   = Branch<ScalarT, IdxT>;
       using InletT    = Signals::SignalInlet<ScalarT, IdxT>;
       using Output    = FunctionSignalSourceSignalOutputs;
-      using BusT      = Bus<ScalarT, IdxT>;
       using EventType = SystemEvent::Type;
-      using Target    = std::pair<SystemModel<ScalarT, IdxT>*, InletT*>;
+      using Target    = std::pair<SystemT*, InletT*>;
 
       struct SignalChange
       {
@@ -529,37 +518,36 @@ namespace GridKit
 
       std::map<Target, std::map<double, SignalChange>> changes;
       std::map<BusT*, std::pair<double, double>>       impedances;
+
       for (const auto& event : study.events)
       {
-        if (event.time < 0.0 || event.time > study.tmax)
+        if (!(0.0 <= event.time && event.time <= study.tmax))
         {
           throw std::invalid_argument(std::format(
               "Event time {} is outside [0, {}]", event.time, study.tmax));
         }
-
-        // Stop once per time point. Only discrete events require a restart.
-        auto& actions = events.stops[event.time];
-        switch (event.type)
+        if (!(event.transition_time > 0.0) || !std::isfinite(event.transition_time))
         {
-        case EventType::IN_SERVICE:
-        case EventType::OUT_OF_SERVICE:
-          actions.push_back(&event);
-          break;
-        case EventType::FAULT_ON:
-        case EventType::FAULT_OFF:
+          throw std::invalid_argument("Transition time must be positive and finite");
+        }
+
+        events.stops.insert(event.time);
+        auto schedule = [&](SystemT* owner, InletT& input)
+        {
+          if (input.connected())
+          {
+            throw std::invalid_argument(std::format("Event at t = {} targets an already connected input", event.time));
+          }
+          changes[{owner, &input}][event.time] = {event.rising() ? 1.0 : 0.0, width / event.transition_time};
+        };
+
+        if (event.type == EventType::FAULT_ON || event.type == EventType::FAULT_OFF)
         {
           if (event.bus == INVALID_INDEX<IdxT>)
           {
-            throw std::invalid_argument(std::format(
-                "Fault event at time {} requires a bus number", event.time));
+            throw std::invalid_argument(std::format("Fault event at time {} requires a bus number", event.time));
           }
-
-          const auto context = std::format("Bus {} at t = {}: ", event.bus, event.time);
-          if (!(event.transition_time > 0.0))
-          {
-            throw std::invalid_argument(context + "transition time must be positive");
-          }
-
+          const auto context       = std::format("Bus {} at t = {}: ", event.bus, event.time);
           const auto [owner, base] = sys.findBus(event.bus);
           if (!base)
           {
@@ -569,44 +557,78 @@ namespace GridKit
           {
             throw std::invalid_argument(context + "cannot schedule a fault on an external bus");
           }
-
           auto* bus = dynamic_cast<BusT*>(base);
           if (!bus)
           {
             throw std::invalid_argument(context + "no fault input");
           }
 
-          auto& input = bus->getPorts().in[BusSignalInputs::fault];
-          if (input.connected())
+          schedule(owner, bus->getPorts().in[BusSignalInputs::fault]);
+          if (event.rising())
           {
-            throw std::invalid_argument(context + "fault input already connected");
-          }
-
-          const bool on                        = event.type == EventType::FAULT_ON;
-          changes[{owner, &input}][event.time] = {on ? 1.0 : 0.0, width / event.transition_time};
-
-          if (!on)
-          {
-            break;
-          }
-
-          const auto impedance   = std::pair{event.R, event.X};
-          const auto [it, first] = impedances.emplace(bus, impedance);
-          if (first)
-          {
-            const int status = bus->setFaultImpedance(event.R, event.X);
-            if (status != 0)
+            const auto impedance   = std::pair{event.R, event.X};
+            const auto [it, first] = impedances.emplace(bus, impedance);
+            if (first && bus->setFaultImpedance(event.R, event.X) != 0)
             {
               throw std::invalid_argument(context + "invalid fault impedance");
             }
+            if (it->second != impedance)
+            {
+              throw std::invalid_argument(context + "inconsistent fault impedance");
+            }
           }
-          else if (it->second != impedance)
+          continue;
+        }
+
+        const auto label           = event.device_class + "_" + event.device;
+        const auto [owner, device] = sys.findComponent(label);
+        if (!device)
+        {
+          throw std::invalid_argument("Unknown device " + label);
+        }
+
+        if (auto* branch = dynamic_cast<BranchT*>(device))
+        {
+          using Input = BranchSignalInputs;
+          if (!event.port.empty() && event.port != "trip1" && event.port != "trip2")
           {
-            throw std::invalid_argument(context + "inconsistent fault impedance");
+            throw std::invalid_argument(label + " expects trip1 or trip2");
           }
-          break;
+          if (event.port.empty() || event.port == "trip1")
+          {
+            schedule(owner, branch->getPorts().in[Input::trip1]);
+          }
+          if (event.port.empty() || event.port == "trip2")
+          {
+            schedule(owner, branch->getPorts().in[Input::trip2]);
+          }
+          continue;
         }
+
+        if (!event.port.empty() && event.port != "trip")
+        {
+          throw std::invalid_argument(label + " expects trip");
         }
+
+        InletT* trip = nullptr;
+        ComponentLibrary<>::forEach(
+            [&trip, component = device]<typename ModelT, typename DataT>(
+                std::type_identity<ModelT>, std::type_identity<DataT>, const auto&)
+            {
+              using Input = typename DataT::SignalInputs;
+              if constexpr (requires { Input::trip; })
+              {
+                if (auto* model = dynamic_cast<ModelT*>(component))
+                {
+                  trip = &model->getPorts().in[Input::trip];
+                }
+              }
+            });
+        if (!trip)
+        {
+          throw std::invalid_argument(label + " has no trip input");
+        }
+        schedule(owner, *trip);
       }
 
       for (auto& [target, steps] : changes)
@@ -630,15 +652,8 @@ namespace GridKit
         input->connect(&signal);
       }
 
-      // Only transitions without discrete events have a single monitor sample.
-      for (const auto& [time, actions] : events.stops)
-      {
-        if (actions.empty())
-        {
-          events.transition_times.push_back(time);
-        }
-      }
-      events.stops.try_emplace(study.tmax);
+      events.transition_times.assign(events.stops.begin(), events.stops.end());
+      events.stops.insert(study.tmax);
     }
 
     /// Run one study with IDA and compare against the reference, if supplied.
@@ -673,21 +688,12 @@ namespace GridKit
       const auto start = std::clock();
       ida.initializeSimulation(0.0);
 
-      for (const auto& [time, actions] : events.stops)
+      for (double time : events.stops)
       {
         if (time > 0.0)
         {
           ida.setStopTime(time);
           ida.runSimulation(time, study.dt_monitor);
-        }
-
-        for (const auto* event : actions)
-        {
-          applyEvent(sys, *event);
-        }
-        if (!actions.empty())
-        {
-          ida.initializeSimulation(time);
         }
       }
       const auto elapsed = static_cast<double>(std::clock() - start) / CLOCKS_PER_SEC;

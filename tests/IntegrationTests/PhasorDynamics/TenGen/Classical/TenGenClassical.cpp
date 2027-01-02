@@ -174,6 +174,15 @@ int main()
   bus10.getPorts().in[BusSignalInputs::fault].connect(&signal);
   success *= bus10.setFaultImpedance(0.0, 1e-5) == 0;
 
+  GridKit::Signals::SignalConnector<scalar_type, index_type> trip;
+  source.setFunction(Output::si, [](real_type t)
+                     {
+                       const auto x = std::clamp((t - 10.0) / 1e-3, 0.0, 1.0);
+                       return x * x * (3.0 - 2.0 * x); });
+  source.getPorts().out[Output::si].connect(&trip);
+  branch56.getPorts().in[BranchSignalInputs::trip1].connect(&trip);
+  branch56.getPorts().in[BranchSignalInputs::trip2].connect(&trip);
+
   /* Connect everything together */
   SystemModel<scalar_type, index_type> sys;
 
@@ -298,6 +307,7 @@ int main()
   success                     *= isEqual(gen10.y().getData()[omega_index], omega_ref, 5e-5);
 
   // Run through recovery.
+  ida.setStopTime(10.0);
   ida.runSimulation(10.0, dt, output_cb);
   real_type stop = static_cast<real_type>(clock());
 
@@ -322,9 +332,11 @@ int main()
   }
 
   // Check that the generator-supported island remains solvable.
-  success *= branch56.setInService(false) == 0;
-  success *= ida.initializeSimulation(10.0) == 0;
+  ida.setStopTime(10.0005);
+  ida.runSimulation(10.0005);
+  success *= isEqual(trip.read(), 0.5, 1e-10);
   success *= ida.runSimulation(10.1) == 0;
+  success *= isEqual(trip.read(), 1.0);
   success *= sys.evaluateResidual() == 0;
   // Check algebraic consistency at the output time; IDA controls differential solution error.
   for (index_type i = 0; i < sys.size(); ++i)

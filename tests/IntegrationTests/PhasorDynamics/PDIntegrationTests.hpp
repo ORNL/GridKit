@@ -21,6 +21,8 @@
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
+#include <application/PhasorDynamics/AnalysisUtilities.hpp>
+
 namespace GridKit
 {
   namespace Testing
@@ -259,6 +261,84 @@ namespace GridKit
 
         // Return error set
         return compareCSV("mon.csv", ref_file, ErrorType::RELATIVE, DEFAULT_ABS_ERROR_THRESHOLD, times);
+      }
+
+      TestOutcome scheduledTrips()
+      {
+        TestStatus success = true;
+
+        auto input = json::parse(R"({
+          "system_model_file":"unused", "tmax":3,
+          "events":[
+            {"time":1,"type":"out_of_service","device":"L","port":"trip1"},
+            {"time":2,"type":"in_service","device":"L","port":"trip1"}
+          ]
+        })");
+        for (const auto* name : {"GenClassical", "Genrou", "Gensal", "Regca"})
+        {
+          input.at("events").push_back({{"time", 1}, {"type", "out_of_service"}, {"class", name}, {"device", name}, {"rise_time", 0.02}});
+          input.at("events").push_back({{"time", 2}, {"type", "in_service"}, {"class", name}, {"device", name}});
+        }
+        auto study = input.get<StudyData>();
+        parseSystemContents(json::parse(R"({
+          "buses":[], "devices":[], "subsystems":[{
+            "id":"area","level":1,
+            "buses":[{"number":1,"class":"Bus","name":"A","params":{}},
+                     {"number":2,"class":"Bus","name":"B","params":{}}],
+            "signals":[{"signal_id":1,"name":"closed"}],
+            "devices":[
+              {"class":"ConstantSignalSource","id":"S","ports":{"sr":1},"params":{"Sr":0.0}},
+              {"class":"Branch","id":"L","ports":{"bus1":1,"bus2":2,"trip2":1},"params":{}},
+              {"class":"GenClassical","id":"GenClassical","ports":{"bus":1},"params":{}},
+              {"class":"Genrou","id":"Genrou","ports":{"bus":1},"params":{}},
+              {"class":"Gensal","id":"Gensal","ports":{"bus":1},"params":{}},
+              {"class":"Regca","id":"Regca","ports":{"bus":1},
+               "params":{"mva":100,"Tg":0.02,"TM":0.02,"Rpmax":10,"IL1":1.2,
+                         "VL0":0.4,"VL1":0.9,"VA0":0.4,"VA1":0.8,"Vhvmax":1.2}}
+            ]
+          }]
+        })"),
+                            study.model_data);
+        applyState(json::parse(R"({
+          "buses":{"1":{"Vr":1,"Vi":0},"2":{"Vr":1,"Vi":0}},
+          "devices":{"GenClassical":{"ir":0.25},"Genrou":{"ir":0.25},
+                     "Gensal":{"ir":0.25},"Regca":{"ir":0.25}}
+        })"),
+                   study.model_data);
+
+        EventSchedule               events;
+        SystemModel<double, size_t> sys(study.model_data);
+        configureEvents(study, sys, events);
+        success *= sys.numComponents() == 0;
+        success *= events.transition_times == std::vector<double>{1, 2};
+        success *= sys.allocate() == 0;
+        success *= sys.initialize() == 0;
+
+        auto& ports  = sys.getBranch("L")->getPorts().in;
+        success     *= ports[BranchSignalInputs::trip2].linked();
+        auto check   = [&](double t, double trip)
+        {
+          sys.updateTime(t, 0.0);
+          sys.evaluateResidual();
+          // Hold the initial currents fixed and test the changed driving terms.
+          auto row = [&](const char* name, size_t index)
+          {
+            return sys.getComponent(std::string(name) + "_" + name)->getResidual().getData()[index];
+          };
+          success *= isEqual(row("GenClassical", 2), 0.25 * trip, 1e-10);
+          success *= isEqual(row("GenClassical", 3), 0.25 * trip, 1e-10);
+          success *= isEqual(row("Genrou", 15), 0.25 * trip, 1e-10);
+          success *= isEqual(row("Gensal", 12), 0.25 * trip, 1e-10);
+          success *= isEqual(row("Regca", 4), -0.25 * trip, 1e-10);
+        };
+        check(0.0, 0.0);
+        check(1.0, 0.5);
+        check(1.5, 1.0);
+        success *= isEqual(ports[BranchSignalInputs::trip1].readSignal(), 1.0);
+        check(0.99, 0.1);
+        check(2.5, 0.0);
+        success *= isEqual(ports[BranchSignalInputs::trip1].readSignal(), 0.0);
+        return success.report(__func__);
       }
 
       TestOutcome twoBusBasic()

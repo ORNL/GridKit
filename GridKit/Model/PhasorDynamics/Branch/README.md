@@ -48,8 +48,8 @@ A valid Branch parameter set must satisfy the following conditions:
 \end{aligned}
 ```
 
-For each attached trip input at terminal $k$, the in-service admittance must
-satisfy $Y_{kk} \ne 0$.
+An attached trip input or initially open breaker at terminal $k$ requires
+$Y_{kk} \ne 0$ for the in-service branch.
 
 ### Model Derived Parameters
 
@@ -127,8 +127,6 @@ service status $u$ scales the whole branch:
 
 Write each entry as $Y_{mn} = G_{mn} + jB_{mn}$. The admittance seen at
 terminal $k$ with the opposite end open is $Y_k^\mathrm{o} = G_k^\mathrm{o} + jB_k^\mathrm{o}$.
-Compute $Y_k^\mathrm{o}$ only when the branch is in service and the opposite
-terminal has a trip input. Otherwise, use $Y_k^\mathrm{o} = 0$.
 
 ```math
 \begin{aligned}
@@ -146,7 +144,8 @@ Name    | Port  | Description
 `trip1` | Input | Optional bus-1 breaker trip command
 `trip2` | Input | Optional bus-2 breaker trip command
 
-Trip commands range from 0 (closed) to 1 (open).
+Trip commands range from 0 (closed) to 1 (open). Each unconnected input
+retains its initial value.
 
 ## Model Variables
 
@@ -179,18 +178,15 @@ $s_2$    | [-]    | Bus-2 breaker trip command                   | `trip2`
 
 ## Model Equations
 
-Smooth function: [`below`](../../../CommonMath.md#below).
-
-For readability, define the closed weights for $k \in \{1,2\}$:
+The closed weights for $k \in \{1,2\}$ are
 
 ```math
 \begin{aligned}
-  u_k &= \text{below}(s_k; 1/2) \\
+  u_k &= 1 - s_k \\
   u_{12} &= u_1 u_2
 \end{aligned}
 ```
 
-Use $u_k = 1$ for an unattached input.
 At a closed terminal, $\mathrm{c}$ and $\mathrm{o}$ indicate whether the
 opposite end is closed or open.
 
@@ -239,6 +235,8 @@ $I_{i2}$ | [p.u.]    | `ii2`        | Imaginary current into bus 2       |
 —        | [boolean] | `in_service` | Service status                     | `true`
 $\tau$   | [p.u.]    | `tap`        | Off-nominal tap magnitude at bus 1 | 1.0
 $\theta$ | [rad]     | `phase`      | Phase shift                        | 0.0
+$s_1$    | [-]       | `trip1`      | Bus-1 breaker command (0 or 1)     | 0.0
+$s_2$    | [-]       | `trip2`      | Bus-2 breaker command (0 or 1)     | 0.0
 
 ### Input Initialization
 

@@ -7,6 +7,7 @@ int main()
   GridKit::Testing::TestingResults                     result;
   GridKit::Testing::PDIntegrationTests<double, size_t> test;
 
+  result += test.scheduledTrips();
   result += test.twoBusBasic();
   result += test.twoBusIeeet1();
   result += test.twoBusTgov1();

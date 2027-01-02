@@ -20,7 +20,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::evaluateJacobian()
     {
-      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      readInputs();
+      const auto& bus     = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const auto  voltage = bus->voltageIndices();
 
       if (J_rows_buffer_ == nullptr)
       {
@@ -30,7 +32,7 @@ namespace GridKit
         auto size        = static_cast<size_t>(size_);
         auto bus_size    = static_cast<size_t>(bus->size());
         auto signal_size = static_cast<size_t>(ws_.getSize());
-        auto buffer_size = 2 * size * size + size * signal_size + 2 * size * bus_size;
+        auto buffer_size = size * (2 * size + signal_size + bus_size + static_cast<size_t>(wb_.getSize()));
         J_rows_buffer_   = new IdxT[buffer_size];
         J_cols_buffer_   = new IdxT[buffer_size];
         J_vals_buffer_   = new RealT[buffer_size];
@@ -72,9 +74,9 @@ namespace GridKit
       GridKit::Enzyme::Sparse::DfDwb<GridKit::PhasorDynamics::Genrou<ScalarT, IdxT>,
                                      GridKit::Enzyme::Sparse::MemberFunctions::InternalResidualWithSignal>::eval(this,
                                                                                                                  static_cast<size_t>(f_.getSize()),
-                                                                                                                 static_cast<size_t>(bus->size()),
+                                                                                                                 static_cast<size_t>(wb_.getSize()),
                                                                                                                  (this->getResidualIndices()).data(),
-                                                                                                                 (bus->getVariableIndices()).data(),
+                                                                                                                 voltage.data(),
                                                                                                                  y_.getData(),
                                                                                                                  yp_.getData(),
                                                                                                                  wb_.getData(),

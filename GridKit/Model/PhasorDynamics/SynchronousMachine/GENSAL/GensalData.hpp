@@ -42,6 +42,7 @@ namespace GridKit
     {
       pmech, ///< \f$P_m\f$ Unique ID of the signal providing mechanical power
       efd,   ///< \f$E_{fd}\f$ Unique ID of the signal providing exciter field voltage
+      trip,  ///< Breaker trip command
     };
 
     /// Signal outputs for a Gensal generator model
@@ -80,6 +81,7 @@ namespace GridKit
       pmech,      ///< \f$P_m\f$ Mechanical power on system base
       efd,        ///< \f$E_{fd}\f$ Field voltage
       speed,      ///< \f$\omega\f$ Machine speed deviation
+      trip,       ///< Breaker trip command
     };
 
     /**
@@ -135,6 +137,7 @@ namespace GridKit
         .inputs         = {{
             {GensalSignalInputs::pmech, "Mechanical-power input on system base, held constant when unconnected"},
             {GensalSignalInputs::efd, "Field-voltage input on machine base, held constant when unconnected"},
+            {GensalSignalInputs::trip, "Breaker trip command"},
         }},
         .outputs        = {{
             {GensalSignalOutputs::speed, "Machine speed-deviation output"},
@@ -164,6 +167,7 @@ namespace GridKit
             {GensalInitialValues::pmech, "p.u.", "Mechanical power on system base"},
             {GensalInitialValues::efd, "p.u.", "Field voltage"},
             {GensalInitialValues::speed, "p.u.", "Machine speed deviation"},
+            {GensalInitialValues::trip, "-", "Breaker trip command, defaults to zero"},
         }},
     };
 

@@ -69,6 +69,7 @@ Name    | Port   | Description
 `bus`   | Bus    | Terminal bus voltage and current-balance residuals
 `pmech` | Input  | Optional mechanical power input, constant when unconnected
 `efd`   | Input  | Optional field voltage input, constant when unconnected
+`trip`  | Input  | Optional breaker trip command, constant when unconnected
 `speed` | Output | Machine speed-deviation output
 
 ## Model Variables
@@ -113,10 +114,22 @@ $V_r$             | [p.u.] | Terminal voltage, real component on network referen
 $V_i$             | [p.u.] | Terminal voltage, imaginary component on network reference frame | owned by bus object
 $P_\mathrm{m}$             | [p.u.] | Mechanical power from the prime mover                            | System base
 $E_{\mathrm{fd}}$ | [p.u.] | Field winding voltage from the excitation system                 | Machine base
+$s$               | [-]    | Breaker trip command                                             | `trip`
 
 ## Model Equations
 
+The trip command $s$ ranges from 0 (closed) to 1 (open). The closed weight is $u = 1 - s$.
+
 Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
+
+Define the voltage difference in the network reference frame.
+
+```math
+\begin{aligned}
+  d_r &= V_d \sin(\delta) + V_q \cos(\delta) - V_r \\
+  d_i &= -V_d \cos(\delta) + V_q \sin(\delta) - V_i
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -156,8 +169,8 @@ Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
   0 &= -T_\mathrm{e} +(\psi''_{d} - I_dX''_d)I_q-(\psi''_{q} - I_qX''_d)I_d \\
   0 &= -I_d + I_r \sin(\delta) - I_i \cos(\delta) \\
   0 &= -I_q + I_r \cos(\delta) + I_i \sin(\delta) \\
-  0 &= -I_r + G (V_d \sin(\delta) + V_q \cos(\delta) - V_r) - B (-V_d \cos(\delta) + V_q \sin(\delta) - V_i) \\
-  0 &= -I_i + B (V_d \sin(\delta) + V_q \cos(\delta) - V_r) + G (-V_d \cos(\delta) + V_q \sin(\delta) - V_i)
+  0 &= -I_r + u (G d_r - B d_i) \\
+  0 &= -I_i + u (B d_r + G d_i)
 \end{aligned}
 ```
 
@@ -188,8 +201,11 @@ $I_i$             | [p.u.]    | `ii`         | Imaginary current into the bus | 
 $P_\mathrm{m}$    | [p.u.]    | `pmech`      | Mechanical power               |
 $E_{\mathrm{fd}}$ | [p.u.]    | `efd`        | Field voltage (machine base)   |
 $\omega$          | [p.u.]    | `speed`      | Machine speed deviation        | 0.0
+$s$               | [-]       | `trip`       | Breaker trip command (0 or 1)  | 0.0
 
 ### Input Initialization
+
+An initially open breaker requires zero terminal current.
 
 Read $V_r$ and $V_i$ from the bus and convert `ir` and `ii` from system
 base to machine base for $I_r$ and $I_i$.

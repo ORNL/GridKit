@@ -259,6 +259,72 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome branchTrips()
+      {
+        using namespace GridKit::PhasorDynamics;
+        TestStatus success = true;
+
+        Bus<ScalarT, IdxT>                 a(1.0, 1.0), b(3.0, 0.0);
+        BusSignalVoltageOut<ScalarT, IdxT> commands(0.25, 0.5);
+        a.setBusID(1);
+        b.setBusID(2);
+        commands.setBusID(3);
+
+        Signals::SignalConnector<ScalarT, IdxT> zero, s1, s2;
+        FunctionSignalSource<ScalarT, IdxT>     source;
+        source.getPorts().out[FunctionSignalSourceSignalOutputs::sr].connect(&zero);
+        commands.getPorts().in[BusSignalInputs::ir].connect(&zero);
+        commands.getPorts().in[BusSignalInputs::ii].connect(&zero);
+        commands.getPorts().out[BusSignalOutputs::vr].connect(&s1);
+        commands.getPorts().out[BusSignalOutputs::vi].connect(&s2);
+
+        Branch<ScalarT, IdxT> line(branchData(1.0, 0.0, 2.0, 0.0));
+        line.getBusPorts()[BranchBuses::bus1].connect(&a);
+        line.getBusPorts()[BranchBuses::bus2].connect(&b);
+        line.getPorts().in[BranchSignalInputs::trip1].connect(&s1);
+        line.getPorts().in[BranchSignalInputs::trip2].connect(&s2);
+        success *= !line.verify().passed();
+
+        SystemModel<ScalarT, IdxT> sys;
+        sys.addBus(&a);
+        sys.addBus(&b);
+        sys.addBus(&commands);
+        sys.addComponent(&line);
+        sys.addComponent(&source);
+        success *= sys.allocate() == 0;
+        success *= sys.initialize() == 0;
+
+        auto check = [&](double t1, double t2, double ar, double ai, double br, double bi)
+        {
+          commands.Vr() = t1;
+          commands.Vi() = t2;
+          sys.evaluateResidual();
+          success *= isEqual(a.Ir(), ar) && isEqual(a.Ii(), ai);
+          success *= isEqual(b.Ir(), br) && isEqual(b.Ii(), bi);
+        };
+
+        // Y11 = Y22 = -2, Y12 = Y21 = 1. Each open-end admittance is -1.5.
+        check(0, 0, 1, -2, -5, 1);
+        check(1, 0, 0, 0, -4.5, 0);
+        check(0, 1, -1.5, -1.5, 0, 0);
+        check(1, 1, 0, 0, 0, 0);
+        check(0.25, 0.5, -0.1875, -1.3125, -2.4375, 0.375);
+#ifdef GRIDKIT_ENABLE_ENZYME
+        sys.evaluateJacobian();
+        const auto rows  = MapFromCsr(sys.getCsrJacobian());
+        success         *= isEqual(rows[0].at(4), 0.25);
+        success         *= isEqual(rows[0].at(5), -1.875);
+        success         *= isEqual(rows[2].at(4), 0.25);
+        success         *= isEqual(rows[2].at(5), 4.875);
+
+        line.getPorts().in[BranchSignalInputs::trip1].connect(&zero);
+        success *= sys.allocate() == 0;
+        success *= !MapFromCsr(sys.getCsrJacobian())[0].contains(4);
+#endif
+
+        return success.report(__func__);
+      }
+
       /// Reconnecting an input can change columns without resizing the system.
       TestOutcome reconnectSignal()
       {

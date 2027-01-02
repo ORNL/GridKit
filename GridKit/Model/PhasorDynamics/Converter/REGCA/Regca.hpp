@@ -54,6 +54,7 @@ namespace GridKit
       {
         IPCMD, ///< \f$I_p^\mathrm{cmd}\f$ Active-current command on system base
         IQCMD, ///< \f$I_q^\mathrm{cmd}\f$ Reactive-current command on system base
+        TRIP,  ///< Breaker trip command
       };
 
       /**
@@ -122,7 +123,11 @@ namespace GridKit
         int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+
+        int setSignalIndices() override final
+        {
+          return this->setInputIndices(ports_);
+        }
 
         SignalPortsT& getPorts()
         {
@@ -138,6 +143,10 @@ namespace GridKit
             const ScalarT* y, const ScalarT* yp, const ScalarT* wb, ScalarT* h);
 
       private:
+        using Input                  = typename ModelDataT::SignalInputs;
+        static constexpr size_t TRIP = static_cast<size_t>(Input::trip);
+
+        void readInputs();
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
         void setDerivedParameters();
@@ -219,6 +228,7 @@ namespace GridKit
         // Initial terminal current on system base
         RealT ir_{0};
         RealT ii_{0};
+        RealT trip_{0.0};
 
         // Input parameters
         RealT mva_base_{0};

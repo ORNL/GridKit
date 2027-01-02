@@ -54,6 +54,7 @@ namespace GridKit
 
       ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
       ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      trip_     = initial_values.readReal(InitialValue::trip).value_or(trip_);
       H_        = parameters.readReal(Parameter::H).value_or(H_);
       D_        = parameters.readReal(Parameter::D).value_or(D_);
       Ra_       = parameters.readReal(Parameter::Ra).value_or(Ra_);
@@ -125,10 +126,8 @@ namespace GridKit
       h_.resize(2);
 
       // Resize signal variable data
-      ws_.resize(2);
-      ws_indices_.resize(2);
-      ws_indices_[0] = INVALID_INDEX<IdxT>;
-      ws_indices_[1] = INVALID_INDEX<IdxT>;
+      ws_.resize(static_cast<IdxT>(ports_.in.size()));
+      ws_indices_.assign(ports_.in.size(), INVALID_INDEX<IdxT>);
 
       // Set output signals
       if (auto speed_port = ports_.out.template get<GenClassicalSignalOutputs::speed>())
@@ -149,6 +148,12 @@ namespace GridKit
       Model::ConfigurationChecks checks("GenClassical");
 
       bus_ports_.verify(checks);
+
+      const auto& trip = ports_.in[Input::trip];
+      checks.check(!trip || trip.linked(), "trip signal attached with no linked source");
+      checks.check(trip_ == 0.0 || trip_ == 1.0, "initial trip must be zero or one");
+      checks.check(trip_ == 0.0 || (ir_ == 0.0 && ii_ == 0.0),
+                   "an initially tripped device requires zero terminal current");
 
       auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>();
       if (pmech_port.connected() && !pmech_port.linked())
@@ -183,7 +188,7 @@ namespace GridKit
       ScalarT omega = static_cast<ScalarT>(0.0);
 
       ScalarT efd = std::sqrt(Er * Er + Ei * Ei);
-      ScalarT Te  = G_ * efd * efd - efd * ((G_ * vr - B_ * vi) * std::cos(delta) + (B_ * vr + G_ * vi) * std::sin(delta));
+      ScalarT Te  = efd * (ir * std::cos(delta) + ii * std::sin(delta));
 
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
@@ -269,6 +274,7 @@ namespace GridKit
         ScalarT*       f)
     {
       // Set variable aliases for better readability.
+      const ScalarT u     = ONE<RealT> - ws[TRIP];
       const ScalarT delta = y[0];
       const ScalarT omega = y[1];
       const ScalarT telec = y[2];
@@ -294,9 +300,9 @@ namespace GridKit
       f[1] = omega_dot - (ONE<RealT> / (TWO<RealT> * H_)) * ((pmech - D_ * omega) / (ONE<RealT> + omega) - telec);
 
       // GenClassical algebraic equations
-      f[2] = telec - (G_ * efd * efd - efd * ((G_ * vr - B_ * vi) * std::cos(delta) + (B_ * vr + G_ * vi) * std::sin(delta)));
-      f[3] = ir - (efd * (G_ * std::cos(delta) - B_ * std::sin(delta)) - G_ * vr + B_ * vi);
-      f[4] = ii - (efd * (B_ * std::cos(delta) + G_ * std::sin(delta)) - B_ * vr - G_ * vi);
+      f[2] = telec - u * (G_ * efd * efd - efd * ((G_ * vr - B_ * vi) * std::cos(delta) + (B_ * vr + G_ * vi) * std::sin(delta)));
+      f[3] = ir - u * (efd * (G_ * std::cos(delta) - B_ * std::sin(delta)) - G_ * vr + B_ * vi);
+      f[4] = ii - u * (efd * (B_ * std::cos(delta) + G_ * std::sin(delta)) - B_ * vr - G_ * vi);
 
       return 0;
     }
@@ -320,26 +326,22 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * \brief Set the system variable indices of the connected signal inputs
-     *
-     */
     template <typename scalar_type, typename index_type>
-    int GenClassical<scalar_type, index_type>::setSignalIndices()
+    void GenClassical<scalar_type, index_type>::readInputs()
     {
-      ws_indices_[0] = INVALID_INDEX<IdxT>;
-      if (auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>())
-      {
-        ws_indices_[0] = pmech_port.signalVariableIndex();
-      }
+      auto* wb = wb_.getData();
+      auto* ws = ws_.getData();
 
-      ws_indices_[1] = INVALID_INDEX<IdxT>;
-      if (auto efd_port = ports_.in.template get<GenClassicalSignalInputs::efd>())
-      {
-        ws_indices_[1] = efd_port.signalVariableIndex();
-      }
+      wb[0] = Vr();
+      wb[1] = Vi();
 
-      return 0;
+      const auto& pmech = ports_.in[Input::pmech];
+      const auto& efd   = ports_.in[Input::efd];
+      const auto& trip  = ports_.in[Input::trip];
+
+      ws[0]    = pmech ? pmech.readSignal() : pmech_set_;
+      ws[1]    = efd ? efd.readSignal() : efd_set_;
+      ws[TRIP] = trip ? trip.readSignal() : ScalarT{trip_};
     }
 
     /**
@@ -349,24 +351,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int GenClassical<scalar_type, index_type>::evaluateResidual()
     {
-      auto* ws = ws_.getData();
+      readInputs();
 
-      ws[0] = pmech_set_;
-      if (auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>())
-      {
-        ws[0] = pmech_port.readSignal();
-      }
-
-      ws[1] = efd_set_;
-      if (auto efd_port = ports_.in.template get<GenClassicalSignalInputs::efd>())
-      {
-        ws[1] = efd_port.readSignal();
-      }
-
-      auto* wb = wb_.getData();
-      wb[0]    = Vr();
-      wb[1]    = Vi();
-
+      const auto* wb = wb_.getData();
+      const auto* ws = ws_.getData();
       const auto* y  = y_.getData();
       const auto* yp = yp_.getData();
       auto*       f  = f_.getData();

@@ -79,6 +79,12 @@ namespace GridKit
 
       virtual Model::ConfigurationChecks verify() const override final;
 
+      std::array<IdxT, 2> voltageIndices() const override
+      {
+        return {ports_.in[BusSignalInputs::vr].signalVariableIndex(),
+                ports_.in[BusSignalInputs::vi].signalVariableIndex()};
+      }
+
       virtual BusTypeT BusType() const override final
       {
         return BusTypeT::SIGNAL_VOLTAGE_IN;

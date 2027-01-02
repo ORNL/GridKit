@@ -169,6 +169,7 @@ namespace GridKit
 
         ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
         ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        trip_     = initial_values.readReal(InitialValue::trip).value_or(trip_);
         mva_base_ = parameters.readReal(Params::mva).value_or(mva_base_);
         Tg_       = parameters.readNonNegative(Params::Tg).value_or(Tg_);
         TM_       = parameters.readNonNegative(Params::TM).value_or(TM_);
@@ -315,6 +316,12 @@ namespace GridKit
         Model::ConfigurationChecks checks("Regca");
 
         bus_ports_.verify(checks);
+
+        const auto& trip = ports_.in[Input::trip];
+        checks.check(!trip || trip.linked(), "trip signal attached with no linked source");
+        checks.check(trip_ == 0.0 || trip_ == 1.0, "initial trip must be zero or one");
+        checks.check(trip_ == 0.0 || (ir_ == 0.0 && ii_ == 0.0),
+                     "an initially tripped device requires zero terminal current");
 
         checks.check(mva_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Rpmax_ >= ZERO<RealT>, "Rpmax must be non-negative");
@@ -548,6 +555,7 @@ namespace GridKit
         const ScalarT vr = wb[0];
         const ScalarT vi = wb[1];
 
+        const ScalarT u     = ONE<RealT> - ws[TRIP];
         const ScalarT ipcmd = this->toComponentBase(ws[IPCMD]);
         const ScalarT iqcmd = this->toComponentBase(ws[IQCMD]);
 
@@ -576,8 +584,8 @@ namespace GridKit
         f[IP] = -ip_dot + bypass_lvpl_ * fp_limited
                 + use_lvpl_ * awmax(ip, fp_limited, il, il_rate);
         f[VT]      = -vt * vt + vr * vr + vi * vi;
-        f[IR]      = -this->toComponentBase(vt * ir) + vi * qnet + vr * ip * lvacm;
-        f[II]      = -this->toComponentBase(vt * ii) - vr * qnet + vi * ip * lvacm;
+        f[IR]      = -this->toComponentBase(vt * ir) + u * (vi * qnet + vr * ip * lvacm);
+        f[II]      = -this->toComponentBase(vt * ii) + u * (-vr * qnet + vi * ip * lvacm);
         f[IQEXTRA] = -Math::min(iqextra, Vhvmax_ - vt);
         f[IL]      = -il + Math::linseg(vm, VL0_, VL1_, IL1_)
                 + KL_ * Math::ramp(vm - VL1_);
@@ -612,27 +620,25 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief Set the system variable indices of the connected signal inputs
-       *
-       */
       template <typename scalar_type, typename index_type>
-      int Regca<scalar_type, index_type>::setSignalIndices()
+      void Regca<scalar_type, index_type>::readInputs()
       {
-        const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
+        constexpr auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
+        constexpr auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
-        {
-          ws_indices_[IPCMD] = ipcmd_port.signalVariableIndex();
-        }
-        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
-        {
-          ws_indices_[IQCMD] = iqcmd_port.signalVariableIndex();
-        }
+        auto* wb = wb_.getData();
+        auto* ws = ws_.getData();
 
-        return 0;
+        wb[0] = Vr();
+        wb[1] = Vi();
+
+        const auto& ipcmd = ports_.in[Input::ipcmd];
+        const auto& iqcmd = ports_.in[Input::iqcmd];
+        const auto& trip  = ports_.in[Input::trip];
+
+        ws[IPCMD] = ipcmd ? ipcmd.readSignal() : ipcmd_set_;
+        ws[IQCMD] = iqcmd ? iqcmd.readSignal() : iqcmd_set_;
+        ws[TRIP]  = trip ? trip.readSignal() : ScalarT{trip_};
       }
 
       /**
@@ -647,28 +653,10 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::evaluateResidual()
       {
-        const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
-        const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
+        readInputs();
 
-        auto* ws = ws_.getData();
-
-        ws[IPCMD] = ipcmd_set_;
-        ws[IQCMD] = iqcmd_set_;
-
-        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
-        {
-          ws[IPCMD] = ipcmd_port.readSignal();
-        }
-
-        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
-        {
-          ws[IQCMD] = iqcmd_port.readSignal();
-        }
-
-        auto* wb = wb_.getData();
-        wb[0]    = Vr();
-        wb[1]    = Vi();
-
+        const auto* wb = wb_.getData();
+        const auto* ws = ws_.getData();
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
         auto*       f  = f_.getData();

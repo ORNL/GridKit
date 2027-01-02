@@ -48,6 +48,7 @@ namespace GridKit
       {
         ipcmd, ///< Optional active-current command signal ID
         iqcmd, ///< Optional reactive-current command signal ID
+        trip,  ///< Breaker trip command
       };
 
       /// Signal outputs for the REGCA converter model.
@@ -78,6 +79,7 @@ namespace GridKit
         iqcmd,      ///< Reactive-current command on system base
         pbranch,    ///< Branch active power on system base
         qbranch,    ///< Branch reactive power on system base
+        trip,       ///< Breaker trip command
       };
 
       /**
@@ -137,6 +139,7 @@ namespace GridKit
           .inputs         = {{
               {RegcaSignalInputs::ipcmd, "Active-current command input, system base"},
               {RegcaSignalInputs::iqcmd, "Reactive-current command input, system base"},
+              {RegcaSignalInputs::trip, "Breaker trip command"},
           }},
           .outputs        = {{
               {RegcaSignalOutputs::ir, "Terminal-current real-component output, system base"},
@@ -158,6 +161,7 @@ namespace GridKit
               {RegcaInitialValues::iqcmd, "p.u.", "Reactive-current command on system base"},
               {RegcaInitialValues::pbranch, "p.u.", "Branch active power on system base"},
               {RegcaInitialValues::qbranch, "p.u.", "Branch reactive power on system base"},
+              {RegcaInitialValues::trip, "-", "Breaker trip command, defaults to zero"},
           }},
       };
 

@@ -8,10 +8,13 @@
  */
 #pragma once
 
+#include <array>
+
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
+#include <GridKit/Model/Signals/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -37,8 +40,7 @@ namespace GridKit
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::ws_indices_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
@@ -47,12 +49,13 @@ namespace GridKit
       using Component<scalar_type, index_type>::allocated_;
 
     private:
-      using ScalarT    = scalar_type;
-      using IdxT       = index_type;
-      using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using BusT       = BusBase<ScalarT, IdxT>;
-      using ModelDataT = BranchData<RealT, IdxT>;
-      using MonitorT   = Model::VariableMonitor<Branch, BranchData>;
+      using ScalarT      = scalar_type;
+      using IdxT         = index_type;
+      using RealT        = typename Component<ScalarT, IdxT>::RealT;
+      using BusT         = BusBase<ScalarT, IdxT>;
+      using ModelDataT   = BranchData<RealT, IdxT>;
+      using SignalPortsT = Signals::SignalPorts<ScalarT, ModelDataT>;
+      using MonitorT     = Model::VariableMonitor<Branch, BranchData>;
 
     public:
       explicit Branch(const ModelDataT& data);
@@ -65,6 +68,16 @@ namespace GridKit
       const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
       {
         return bus_ports_;
+      }
+
+      SignalPortsT& getPorts()
+      {
+        return ports_;
+      }
+
+      int setSignalIndices() override final
+      {
+        return this->setInputIndices(ports_);
       }
 
       virtual ~Branch();
@@ -126,17 +139,30 @@ namespace GridKit
       void terminalCurrent1(ScalarT& Ir, ScalarT& Ii);
       void terminalCurrent2(ScalarT& Ir, ScalarT& Ii);
 
-      static __attribute__((always_inline)) inline void addAdmittanceContribution(const RealT   G,
-                                                                                  const RealT   B,
-                                                                                  const ScalarT Vr,
-                                                                                  const ScalarT Vi,
-                                                                                  ScalarT&      Ir,
-                                                                                  ScalarT&      Ii);
+      enum TerminalInput : size_t
+      {
+        VR1,
+        VI1,
+        VR2,
+        VI2,
+        TRIP1,
+        TRIP2
+      };
 
-      static __attribute__((always_inline)) inline void evaluateAdmittanceBlock(const RealT    G,
-                                                                                const RealT    B,
-                                                                                const ScalarT* wb,
-                                                                                ScalarT*       h);
+      enum TerminalCurrent : size_t
+      {
+        IR1,
+        II1,
+        IR2,
+        II2
+      };
+
+      std::array<ScalarT, 6> terminalInputs();
+      std::array<ScalarT, 4> terminalCurrents();
+
+      RealT trip1_{0.0}, trip2_{0.0};
+      RealT g1o_{0.0}, b1o_{0.0};
+      RealT g2o_{0.0}, b2o_{0.0};
 
       ScalarT& Vr1()
       {
@@ -179,17 +205,12 @@ namespace GridKit
       }
 
     public:
-      __attribute__((always_inline)) inline int evaluateBusResidual11(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual12(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual21(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual22(
+      __attribute__((always_inline)) inline int evaluateBusResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:
       BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
+      SignalPortsT                        ports_;
       RealT                               R_{0.0};
       RealT                               X_{0.01};
       RealT                               G_{0.0};

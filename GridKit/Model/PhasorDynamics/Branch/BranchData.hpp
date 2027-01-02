@@ -33,6 +33,8 @@ namespace GridKit
     /// Signal inputs supported for a branch
     enum class BranchSignalInputs : size_t
     {
+      trip1, ///< Breaker trip command
+      trip2, ///< Breaker trip command
     };
 
     /// Signal outputs supported for a branch
@@ -65,6 +67,8 @@ namespace GridKit
       in_service, ///< Initial service status; defaults to true
       tap,        ///< Initial off-nominal tap magnitude on the bus-1 side [p.u.]; defaults to one
       phase,      ///< Initial phase-shift angle [rad]; defaults to zero
+      trip1,      ///< Breaker trip command
+      trip2,      ///< Breaker trip command
     };
 
     /**
@@ -110,7 +114,10 @@ namespace GridKit
             {BranchBuses::bus1, "Required bus-1 terminal, the tapped side"},
             {BranchBuses::bus2, "Required bus-2 terminal"},
         }},
-        .inputs         = {},
+        .inputs         = {{
+            {BranchSignalInputs::trip1, "Bus-1 breaker trip command"},
+            {BranchSignalInputs::trip2, "Bus-2 breaker trip command"},
+        }},
         .outputs        = {},
         .monitors       = {{
             {BranchMonitorableVariables::ir1, "p.u.", "Terminal current into bus 1, real component"},
@@ -132,6 +139,8 @@ namespace GridKit
             {BranchInitialValues::in_service, "binary", "Initial service status, defaults to true"},
             {BranchInitialValues::tap, "p.u.", "Initial off-nominal tap magnitude on the bus-1 side, defaults to one"},
             {BranchInitialValues::phase, "rad", "Initial phase-shift angle, defaults to zero"},
+            {BranchInitialValues::trip1, "-", "Bus-1 breaker trip command, defaults to zero"},
+            {BranchInitialValues::trip2, "-", "Bus-2 breaker trip command, defaults to zero"},
         }},
     };
 

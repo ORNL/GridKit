@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <set>
 #include <vector>
@@ -234,6 +235,15 @@ namespace GridKit
       void updateTime(RealT /* t */, RealT /* a */) override
       {
         // No time to update in bus models
+      }
+
+      virtual std::array<IdxT, 2> voltageIndices() const
+      {
+        if (variable_indices_.empty())
+        {
+          return {INVALID_INDEX<IdxT>, INVALID_INDEX<IdxT>};
+        }
+        return {variable_indices_[0], variable_indices_[1]};
       }
 
       virtual ScalarT&       Vr()       = 0;

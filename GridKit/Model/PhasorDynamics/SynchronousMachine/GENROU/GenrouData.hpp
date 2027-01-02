@@ -45,6 +45,7 @@ namespace GridKit
     {
       pmech, ///< Unique ID of the signal providing mechanical power
       efd,   ///< Unique ID of the signal providing exciter field signal
+      trip,  ///< Breaker trip command
     };
 
     /// Signal outputs for a Genrou generator model
@@ -74,6 +75,7 @@ namespace GridKit
       pmech,      ///< Mechanical power on system base
       efd,        ///< Field voltage
       speed,      ///< Machine speed deviation
+      trip,       ///< Breaker trip command
     };
 
     /**
@@ -132,6 +134,7 @@ namespace GridKit
         .inputs         = {{
             {GenrouSignalInputs::pmech, "Mechanical-power input"},
             {GenrouSignalInputs::efd, "Field-voltage input"},
+            {GenrouSignalInputs::trip, "Breaker trip command"},
         }},
         .outputs        = {{
             {GenrouSignalOutputs::speed, "Machine speed-deviation output"},
@@ -152,6 +155,7 @@ namespace GridKit
             {GenrouInitialValues::pmech, "p.u.", "Mechanical power on system base"},
             {GenrouInitialValues::efd, "p.u.", "Field voltage"},
             {GenrouInitialValues::speed, "p.u.", "Machine speed deviation"},
+            {GenrouInitialValues::trip, "-", "Breaker trip command, defaults to zero"},
         }},
     };
 

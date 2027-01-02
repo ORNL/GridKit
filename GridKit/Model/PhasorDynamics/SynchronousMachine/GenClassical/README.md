@@ -49,6 +49,7 @@ Name    | Port   | Description
 `bus`   | Bus    | Terminal bus voltage
 `pmech` | Input  | Optional mechanical power input, constant when unconnected
 `efd`   | Input  | Optional field voltage input, constant when unconnected
+`trip`  | Input  | Optional breaker trip command, constant when unconnected
 `speed` | Output | Machine speed deviation
 
 ## Model Variables
@@ -84,8 +85,11 @@ $V_\mathrm{r}$  | [p.u.] | Terminal voltage, real component      | Bus input
 $V_\mathrm{i}$  | [p.u.] | Terminal voltage, imaginary component | Bus input
 $P_\mathrm{m}$  | [p.u.] | Mechanical power                      | Optional signal port `pmech`; system base
 $E_\mathrm{fd}$ | [p.u.] | Field voltage                         | Optional signal port `efd`; component base
+$s$             | [-]    | Breaker trip command                  | `trip`
 
 ## Model Equations
+
+The trip command $s$ ranges from 0 (closed) to 1 (open). The closed weight is $u = 1 - s$.
 
 ### Internal Equations
 
@@ -102,9 +106,9 @@ $E_\mathrm{fd}$ | [p.u.] | Field voltage                         | Optional sign
 
 ```math
 \begin{aligned}
-  0 &= -T_\mathrm{e} + GE_\mathrm{fd}^2 - E_\mathrm{fd}[(GV_\mathrm{r}-BV_\mathrm{i})\cos(\delta)+(BV_\mathrm{r}+GV_\mathrm{i})\sin(\delta)] \\
-  0 &= -I_\mathrm{r} + E_\mathrm{fd}(G\cos(\delta)-B\sin(\delta)) - GV_\mathrm{r} + BV_\mathrm{i} \\
-  0 &= -I_\mathrm{i} + E_\mathrm{fd}(B\cos(\delta)+G\sin(\delta)) - BV_\mathrm{r} - GV_\mathrm{i}
+  0 &= -T_\mathrm{e} + u\left(GE_\mathrm{fd}^2 - E_\mathrm{fd}[(GV_\mathrm{r}-BV_\mathrm{i})\cos(\delta)+(BV_\mathrm{r}+GV_\mathrm{i})\sin(\delta)]\right) \\
+  0 &= -I_\mathrm{r} + u\left(E_\mathrm{fd}(G\cos(\delta)-B\sin(\delta)) - GV_\mathrm{r} + BV_\mathrm{i}\right) \\
+  0 &= -I_\mathrm{i} + u\left(E_\mathrm{fd}(B\cos(\delta)+G\sin(\delta)) - BV_\mathrm{r} - GV_\mathrm{i}\right)
 \end{aligned}
 ```
 
@@ -129,8 +133,11 @@ $I_\mathrm{i}$  | [p.u.]    | `ii`         | Imaginary current into the bus     
 $P_\mathrm{m}$  | [p.u.]    | `pmech`      | Mechanical power                      |
 $E_\mathrm{fd}$ | [p.u.]    | `efd`        | Internal transient EMF (machine base) |
 $\omega$        | [p.u.]    | `speed`      | Machine speed deviation               | 0.0
+$s$             | [-]       | `trip`       | Breaker trip command (0 or 1)         | 0.0
 
 ### Input Initialization
+
+An initially open breaker requires zero terminal current.
 
 ```math
 \begin{aligned}

@@ -6,6 +6,7 @@
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -306,6 +307,24 @@ namespace GridKit
           Log::error() << error << '\n';
         }
         return checks.passed();
+      }
+
+      // For models whose signal slots follow the input enum.
+      template <typename PortsT>
+      int setInputIndices(const PortsT& ports)
+      {
+        // Reconnecting an inlet can change the number of columns.
+        delete coo_jac_;
+        coo_jac_ = nullptr;
+        nnz_     = 0;
+
+        for (auto input : Utilities::enum_values<typename PortsT::SignalInletEnumT>())
+        {
+          const auto& port = ports.in[input];
+          ws_indices_[static_cast<size_t>(input)] =
+              port ? port.signalVariableIndex() : INVALID_INDEX<IdxT>;
+        }
+        return 0;
       }
 
       void setComponentBase(RealT va_component_base)

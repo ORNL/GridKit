@@ -29,6 +29,13 @@ gridkit_add_library(
   SOURCES BranchDependencyTracking.cpp
   LINK_LIBRARIES PUBLIC GridKit::phasor_dynamics_core)
 
+target_link_libraries(
+  phasor_dynamics_branch
+  PUBLIC GridKit::signals)
+target_link_libraries(
+  phasor_dynamics_branch_dependency_tracking
+  PUBLIC GridKit::signals_dependency_tracking)
+
 # Link to interface target for all components
 target_link_libraries(
   phasor_dynamics_components

@@ -117,7 +117,8 @@ namespace GridKit
 
       void setSystemBase(RealT freq_system_base, RealT va_system_base);
 
-      std::pair<SystemModel*, BusT*> findBus(IdxT bus_id);
+      std::pair<SystemModel*, BusT*>       findBus(IdxT bus_id);
+      std::pair<SystemModel*, ComponentT*> findComponent(const std::string& label);
 
       BusT*             getBus(IdxT bus_id);
       SignalConnectorT* getSignalConnector(IdxT signal_id);
@@ -137,7 +138,6 @@ namespace GridKit
 
     private:
       SignalConnectorT* findSignalConnector(IdxT signal_id);
-      ComponentT*       findComponent(const std::string& label);
       void              checkUniqueIds(Model::ConfigurationChecks& checks) const;
       IdxT              computeSize();
       void              bindChildren(IdxT global_offset);

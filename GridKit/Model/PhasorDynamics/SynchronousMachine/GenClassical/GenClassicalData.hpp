@@ -33,6 +33,7 @@ namespace GridKit
     {
       pmech, ///< \f$P_m\f$ Unique ID of the signal providing mechanical power
       efd,   ///< \f$E_{fd}\f$ Unique ID of the signal providing exciter field voltage
+      trip,  ///< Breaker trip command
     };
 
     /// Signal outputs for a classical generator model
@@ -62,6 +63,7 @@ namespace GridKit
       pmech,      ///< \f$P_m\f$ Mechanical power on system base
       efd,        ///< \f$E_{fd}\f$ Internal transient EMF
       speed,      ///< \f$\omega\f$ Machine speed deviation
+      trip,       ///< Breaker trip command
     };
 
     /**
@@ -108,6 +110,7 @@ namespace GridKit
         .inputs         = {{
             {GenClassicalSignalInputs::pmech, "Mechanical-power input, system base"},
             {GenClassicalSignalInputs::efd, "Internal transient EMF input on machine base"},
+            {GenClassicalSignalInputs::trip, "Breaker trip command"},
         }},
         .outputs        = {{
             {GenClassicalSignalOutputs::speed, "Speed-deviation output"},
@@ -128,6 +131,7 @@ namespace GridKit
             {GenClassicalInitialValues::pmech, "p.u.", "Mechanical power on system base"},
             {GenClassicalInitialValues::efd, "p.u.", "Internal transient EMF"},
             {GenClassicalInitialValues::speed, "p.u.", "Machine speed deviation"},
+            {GenClassicalInitialValues::trip, "-", "Breaker trip command, defaults to zero"},
         }},
     };
 

@@ -7,6 +7,8 @@
  *
  */
 
+#include <complex>
+
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
@@ -70,9 +72,7 @@ namespace GridKit
 
       variable_indices_.resize(size);
       residual_indices_.resize(size);
-
-      wb_.resize(2);
-      h_.resize(2);
+      ws_indices_.assign(ports_.in.size(), INVALID_INDEX<IdxT>);
 
       allocated_ = true;
       return 0;
@@ -115,6 +115,21 @@ namespace GridKit
       checks.check(R_ * R_ + X_ * X_ > RealT{0.0}, "R and X cannot both be zero");
       checks.check(tap_ > RealT{0.0}, "tap must be positive");
 
+      const auto& trip1 = ports_.in[BranchSignalInputs::trip1];
+      const auto& trip2 = ports_.in[BranchSignalInputs::trip2];
+
+      checks.check(!trip1 || trip1.linked(), "trip1 signal attached with no linked source");
+      checks.check(!trip2 || trip2.linked(), "trip2 signal attached with no linked source");
+      checks.check(trip1_ == 0.0 || trip1_ == 1.0, "initial trip1 must be zero or one");
+      checks.check(trip2_ == 0.0 || trip2_ == 1.0, "initial trip2 must be zero or one");
+      if (in_service_ != 0.0 && (trip1 || trip1_ != 0.0))
+      {
+        checks.check(g11_ != 0.0 || b11_ != 0.0, "trip1 requires nonzero Y11");
+      }
+      if (in_service_ != 0.0 && (trip2 || trip2_ != 0.0))
+      {
+        checks.check(g22_ != 0.0 || b22_ != 0.0, "trip2 requires nonzero Y22");
+      }
       return checks;
     }
 
@@ -129,33 +144,6 @@ namespace GridKit
       }
       setDerivedParams();
       return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::addAdmittanceContribution(
-        const RealT   G,
-        const RealT   B,
-        const ScalarT Vr,
-        const ScalarT Vi,
-        ScalarT&      Ir,
-        ScalarT&      Ii)
-    {
-      Ir += G * Vr - B * Vi;
-      Ii += B * Vr + G * Vi;
-    }
-
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::evaluateAdmittanceBlock(
-        const RealT    G,
-        const RealT    B,
-        const ScalarT* wb,
-        ScalarT*       h)
-    {
-      const ScalarT Vr = wb[0];
-      const ScalarT Vi = wb[1];
-
-      h[0] = G * Vr - B * Vi;
-      h[1] = B * Vr + G * Vi;
     }
 
     /**
@@ -176,67 +164,42 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * @brief Bus 1 residual contribution from bus 1 variables
-     *
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual11(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
+    auto Branch<scalar_type, index_type>::terminalInputs() -> std::array<ScalarT, 6>
     {
-      evaluateAdmittanceBlock(g11_, b11_, wb, h);
-
-      return 0;
+      const auto& trip1 = ports_.in[BranchSignalInputs::trip1];
+      const auto& trip2 = ports_.in[BranchSignalInputs::trip2];
+      return {Vr1(), Vi1(), Vr2(), Vi2(), trip1 ? trip1.readSignal() : ScalarT{trip1_}, trip2 ? trip2.readSignal() : ScalarT{trip2_}};
     }
 
-    /**
-     * @brief Bus 1 residual contribution from bus 2 variables
-     *
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual12(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
+    auto Branch<scalar_type, index_type>::terminalCurrents() -> std::array<ScalarT, 4>
     {
-      evaluateAdmittanceBlock(g12_, b12_, wb, h);
-
-      return 0;
+      const auto             w = terminalInputs();
+      std::array<ScalarT, 4> h;
+      evaluateBusResidual(nullptr, nullptr, w.data(), h.data());
+      return h;
     }
 
-    /**
-     * @brief Bus 2 residual contribution from bus 1 variables
-     *
-     */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int Branch<scalar_type, index_type>::evaluateBusResidual21(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
+    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual(
+        const ScalarT*, const ScalarT*, const ScalarT* w, ScalarT* h)
     {
-      evaluateAdmittanceBlock(g21_, b21_, wb, h);
+      const ScalarT u1  = ONE<RealT> - w[TRIP1];
+      const ScalarT u2  = ONE<RealT> - w[TRIP2];
+      const ScalarT u12 = u1 * u2;
+      const ScalarT u1o = u1 * w[TRIP2];
+      const ScalarT u2o = u2 * w[TRIP1];
 
-      return 0;
-    }
+      const ScalarT ir1 = (g11_ * w[VR1] - b11_ * w[VI1]) + (g12_ * w[VR2] - b12_ * w[VI2]);
+      const ScalarT ii1 = (b11_ * w[VR1] + g11_ * w[VI1]) + (b12_ * w[VR2] + g12_ * w[VI2]);
+      const ScalarT ir2 = (g21_ * w[VR1] - b21_ * w[VI1]) + (g22_ * w[VR2] - b22_ * w[VI2]);
+      const ScalarT ii2 = (b21_ * w[VR1] + g21_ * w[VI1]) + (b22_ * w[VR2] + g22_ * w[VI2]);
 
-    /**
-     * @brief Bus 2 residual contribution from bus 2 variables
-     *
-     */
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int Branch<scalar_type, index_type>::evaluateBusResidual22(
-        [[maybe_unused]] const ScalarT* y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        h)
-    {
-      evaluateAdmittanceBlock(g22_, b22_, wb, h);
-
+      h[IR1] = u12 * ir1 + u1o * (g1o_ * w[VR1] - b1o_ * w[VI1]);
+      h[II1] = u12 * ii1 + u1o * (b1o_ * w[VR1] + g1o_ * w[VI1]);
+      h[IR2] = u12 * ir2 + u2o * (g2o_ * w[VR2] - b2o_ * w[VI2]);
+      h[II2] = u12 * ii2 + u2o * (b2o_ * w[VR2] + g2o_ * w[VI2]);
       return 0;
     }
 
@@ -250,13 +213,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::evaluateResidual()
     {
-      ScalarT ir1{0.0};
-      ScalarT ii1{0.0};
-      ScalarT ir2{0.0};
-      ScalarT ii2{0.0};
-
-      terminalCurrent1(ir1, ii1);
-      terminalCurrent2(ir2, ii2);
+      const auto [ir1, ii1, ir2, ii2] = terminalCurrents();
 
       Ir1() += ir1;
       Ii1() += ii1;
@@ -278,21 +235,17 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::terminalCurrent1(ScalarT& Ir, ScalarT& Ii)
     {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
-
-      addAdmittanceContribution(g11_, b11_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g12_, b12_, Vr2(), Vi2(), Ir, Ii);
+      const auto h = terminalCurrents();
+      Ir           = h[IR1];
+      Ii           = h[II1];
     }
 
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::terminalCurrent2(ScalarT& Ir, ScalarT& Ii)
     {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
-
-      addAdmittanceContribution(g21_, b21_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g22_, b22_, Vr2(), Vi2(), Ir, Ii);
+      const auto h = terminalCurrents();
+      Ir           = h[IR2];
+      Ii           = h[II2];
     }
 
     template <typename scalar_type, typename index_type>
@@ -313,6 +266,8 @@ namespace GridKit
       Bmag_  = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
       tap_   = initial_values.readReal(InitialValue::tap).value_or(tap_);
       phase_ = initial_values.readReal(InitialValue::phase).value_or(phase_);
+      trip1_ = initial_values.readReal(InitialValue::trip1).value_or(0.0);
+      trip2_ = initial_values.readReal(InitialValue::trip2).value_or(0.0);
 
       if (data.buses.contains(Buses::bus1))
       {
@@ -404,51 +359,45 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::setDerivedParams()
     {
-      g11_ = RealT{0.0};
-      b11_ = RealT{0.0};
-      g12_ = RealT{0.0};
-      b12_ = RealT{0.0};
-      g21_ = RealT{0.0};
-      b21_ = RealT{0.0};
-      g22_ = RealT{0.0};
-      b22_ = RealT{0.0};
-
       const RealT denom = R_ * R_ + X_ * X_;
-      if (denom == RealT{0.0} || tap_ == RealT{0.0})
+      if (in_service_ == 0.0 || denom == 0.0 || tap_ <= 0.0)
       {
+        g11_ = b11_ = g12_ = b12_ = 0.0;
+        g21_ = b21_ = g22_ = b22_ = 0.0;
+        g1o_ = b1o_ = g2o_ = b2o_ = 0.0;
         return;
       }
 
-      const RealT g_br    = R_ / denom;
-      const RealT b_br    = -X_ / denom;
-      const RealT inv_tap = RealT{1.0} / tap_;
-      const RealT cos_ph  = std::cos(phase_);
-      const RealT sin_ph  = std::sin(phase_);
+      using ComplexT = std::complex<RealT>;
 
-      const RealT g_diag = -g_br;
-      const RealT b_diag = -b_br;
+      const RealT    a = ONE<RealT> / tap_;
+      const ComplexT y{R_ / denom, -X_ / denom};
+      const ComplexT sh2{HALF<RealT> * G_, HALF<RealT> * B_};
+      const ComplexT sh1 = sh2 + ComplexT{Gmag_, Bmag_};
+      const ComplexT shift{std::cos(phase_), std::sin(phase_)};
 
-      g11_ = g_diag * inv_tap * inv_tap - RealT{0.5} * G_ - Gmag_;
-      b11_ = b_diag * inv_tap * inv_tap - RealT{0.5} * B_ - Bmag_;
+      const auto y11 = -y * a * a - sh1;
+      const auto y12 = y * shift * a;
+      const auto y21 = y * std::conj(shift) * a;
+      const auto y22 = -y - sh2;
 
-      g12_ = (g_br * cos_ph - b_br * sin_ph) * inv_tap;
-      b12_ = (b_br * cos_ph + g_br * sin_ph) * inv_tap;
+      // Expand det(Y) to cancel the series-only terms exactly.
+      const auto det = y * (sh1 + sh2 * a * a) + sh1 * sh2;
+      const auto y1o = y22 == ComplexT{} ? ComplexT{} : det / y22;
+      const auto y2o = y11 == ComplexT{} ? ComplexT{} : det / y11;
 
-      g21_ = (g_br * cos_ph + b_br * sin_ph) * inv_tap;
-      b21_ = (b_br * cos_ph - g_br * sin_ph) * inv_tap;
-
-      g22_ = g_diag - RealT{0.5} * G_;
-      b22_ = b_diag - RealT{0.5} * B_;
-
-      // An out-of-service branch has zero admittance
-      g11_ *= in_service_;
-      b11_ *= in_service_;
-      g12_ *= in_service_;
-      b12_ *= in_service_;
-      g21_ *= in_service_;
-      b21_ *= in_service_;
-      g22_ *= in_service_;
-      b22_ *= in_service_;
+      g11_ = y11.real();
+      b11_ = y11.imag();
+      g12_ = y12.real();
+      b12_ = y12.imag();
+      g21_ = y21.real();
+      b21_ = y21.imag();
+      g22_ = y22.real();
+      b22_ = y22.imag();
+      g1o_ = y1o.real();
+      b1o_ = y1o.imag();
+      g2o_ = y2o.real();
+      b2o_ = y2o.imag();
     }
 
   } // namespace PhasorDynamics

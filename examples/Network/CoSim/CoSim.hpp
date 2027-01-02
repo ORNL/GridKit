@@ -300,42 +300,19 @@ namespace GridKit
               t = end;
             }
           };
-          auto apply = [&]()
+          while (stop != events.stops.end() && *stop < target - epsilon)
           {
-            const auto& actions = stop->second;
-            ++stop;
-            for (const auto* event : actions)
-            {
-              applyEvent(sys, *event);
-            }
-            if (!actions.empty())
-            {
-              ida.initializeSimulation(t);
-              sys.evaluateResidual();
-            }
-          };
-          while (stop != events.stops.end() && stop->first < target - epsilon)
-          {
-            advance(stop->first);
-            apply();
+            advance(*stop++);
           }
           advance(target);
-          // The client sends its voltage before applying events at the
-          // exchange time, while the server returns its current after applying
-          // them. This way a disturbance on either side takes effect at the
-          // exchange where it occurs, and not one exchange later.
+          while (stop != events.stops.end() && *stop <= target + epsilon)
+          {
+            ++stop;
+          }
+          send(target);
           if (!server)
           {
-            send(target);
             receive(target);
-          }
-          while (stop != events.stops.end() && stop->first <= target + epsilon)
-          {
-            apply();
-          }
-          if (server)
-          {
-            send(target);
           }
         }
         sys.stopMonitor();

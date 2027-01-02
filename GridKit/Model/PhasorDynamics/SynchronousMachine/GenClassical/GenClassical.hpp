@@ -32,10 +32,11 @@ namespace GridKit
     /// External variables of a `GenClassical`
     enum class GenClassicalExternalVariables : size_t
     {
-      VR,  ///< \f$V_r\f$ network real voltage
-      VI,  ///< \f$V_i\f$ network imaginary voltage
-      PM,  ///< \f$P_m\f$ mechanical power
-      EFD, ///< \f$E_{fd}\f$ field voltage
+      VR,   ///< \f$V_r\f$ network real voltage
+      VI,   ///< \f$V_i\f$ network imaginary voltage
+      PM,   ///< \f$P_m\f$ mechanical power
+      EFD,  ///< \f$E_{fd}\f$ field voltage
+      TRIP, ///< Breaker trip command
     };
 
     template <typename scalar_type, typename index_type>
@@ -95,7 +96,11 @@ namespace GridKit
       int evaluateResidual() override final;
 
       Model::ConfigurationChecks verify() const override final;
-      int                        setSignalIndices() override final;
+
+      int setSignalIndices() override final
+      {
+        return this->setInputIndices(ports_);
+      }
 
       // Still to be implemented
       int evaluateJacobian() override final;
@@ -108,6 +113,10 @@ namespace GridKit
       const Model::VariableMonitorBase* getMonitor() const override;
 
     private:
+      using Input                  = typename ModelDataT::SignalInputs;
+      static constexpr size_t TRIP = static_cast<size_t>(Input::trip);
+
+      void readInputs();
       void initializeParameters(const ModelDataT& data);
       /// Associate variable getter functions with enum values
       void initializeMonitor();
@@ -149,6 +158,7 @@ namespace GridKit
       /* Initial terminal current on system base */
       RealT ir_{0.0};
       RealT ii_{0.0};
+      RealT trip_{0.0};
 
       /* Input parameters */
       RealT H_{3.0};

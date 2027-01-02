@@ -104,23 +104,12 @@ int runApplication(int argc, const char* argv[])
     // Start timer
     real_type start = static_cast<real_type>(clock());
 
-    bool restarted = false;
     solver.initializeSimulation(0.0);
-    for (const auto& [time, actions] : events.stops)
+    for (double time : events.stops)
     {
       if (time > 0.0)
       {
         solver.runSimulation(time, study.dt_monitor);
-      }
-
-      for (const auto* event : actions)
-      {
-        applyEvent(sys, *event);
-      }
-      if (!actions.empty())
-      {
-        solver.initializeSimulation(time);
-        restarted = true;
       }
     }
 
@@ -147,10 +136,6 @@ int runApplication(int argc, const char* argv[])
                    << std::setw(stat_width) << stats.num_coupling_nonlinear_iters_ << '\n';
     Log::summary() << std::setw(label_width) << "Coupling nonlinear failures" << " : "
                    << std::setw(stat_width) << stats.num_coupling_nonlinear_failures_ << '\n';
-    if (restarted)
-    {
-      Log::summary() << "These counts cover the run after the last discrete event\n";
-    }
     if (study.output_file.empty() || study.reference_file.empty())
     {
       Log::summary() << "The solution was not compared to a reference\n";

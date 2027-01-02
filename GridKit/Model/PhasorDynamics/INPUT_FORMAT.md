@@ -117,7 +117,11 @@ represent a device and has the following fields:
   `params`          | An object mapping initialization parameters to Boolean or numerical values
   `extension`       | Optional field containing an object with implementation-defined keys
 
-For more information, see the detailed documentation for each device class containing equations, electrical bus configuration, and signal inlets/outlets specifications.
+Use `ports` to wire optional breaker commands. For example,
+`{"bus1":1,"bus2":2,"trip1":101,"trip2":102}` connects the two ends of a
+`Branch` independently. `{"bus":1,"trip":101}` connects a `GenClassical`,
+`Genrou`, `Gensal` or `Regca` to the same command as the first end.
+Leave inputs driven by [scheduled events](../../../application/PhasorDynamics/README.md#events) unconnected.
 
 #### Device classes
 
