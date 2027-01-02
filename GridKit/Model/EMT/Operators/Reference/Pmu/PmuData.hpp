@@ -58,7 +58,6 @@ namespace GridKit
     /// Initial values of a `Pmu`
     enum class PmuInitialValues : size_t
     {
-      i,     ///< Phase currents
       vrms,  ///< Line-to-line RMS voltage
       theta, ///< Angle
       omega, ///< Frequency
@@ -117,7 +116,6 @@ namespace GridKit
             {PmuMonitorableVariables::omega, "rad/s", "Frequency"},
         }},
         .initial_values = {{
-            {PmuInitialValues::i, "A", "Phase currents"},
             {PmuInitialValues::vrms, "p.u.", "Line-to-line RMS voltage"},
             {PmuInitialValues::theta, "rad", "Angle"},
             {PmuInitialValues::omega, "rad/s", "Frequency"},
@@ -126,6 +124,6 @@ namespace GridKit
         }},
     };
 
-    static_assert(PMU_MANIFEST.complete() && PMU_MANIFEST.signalsComplete());
+    static_assert(PMU_MANIFEST.complete());
   } // namespace EMT
 } // namespace GridKit

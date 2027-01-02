@@ -22,7 +22,7 @@ namespace GridKit
   {
     /**
      * @brief Construct a three-phase phasor measurement unit.
-     * @param[in] data Gains, operating point and requested monitors.
+     * @param[in] data Loop gains and device identity.
      */
     template <typename scalar_type, typename index_type>
     Pmu<scalar_type, index_type>::Pmu(const ModelDataT& data)
@@ -47,29 +47,32 @@ namespace GridKit
     Pmu<scalar_type, index_type>::~Pmu() = default;
 
     /**
-     * @brief Read the loop gains and any supplied initial values.
+     * @brief Read the loop gains.
      * @param[in] data Model data in terminal order.
      */
     template <typename scalar_type, typename index_type>
     void Pmu<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using ParameterT    = typename ModelDataT::Parameters;
-      using InitialValueT = typename ModelDataT::InitialValues;
+      using ParameterT = typename ModelDataT::Parameters;
 
       const Model::ParameterReader reader(data, "Pmu");
 
       kp_ = reader.readReal(ParameterT::Kp).value_or(kp_);
       ki_ = reader.readReal(ParameterT::Ki).value_or(ki_);
+    }
 
-      if (!data.initial_values.empty())
-      {
-        i_     = requireInitialValue(data, InitialValueT::i, 3);
-        vrms_  = requireInitialReal(data, InitialValueT::vrms);
-        theta_ = requireInitialReal(data, InitialValueT::theta);
-        omega_ = requireInitialReal(data, InitialValueT::omega);
-        p_     = requireInitialReal(data, InitialValueT::p);
-        q_     = requireInitialReal(data, InitialValueT::q);
-      }
+    /// Read the supplied measurements before allocation.
+    template <typename scalar_type, typename index_type>
+    void Pmu<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      using InitialValueT = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader<ModelDataT, DeviceState<RealT>> values(state, MANIFEST);
+
+      vrms_  = requireInitialReal(values, InitialValueT::vrms);
+      theta_ = requireInitialReal(values, InitialValueT::theta);
+      omega_ = requireInitialReal(values, InitialValueT::omega);
+      p_     = requireInitialReal(values, InitialValueT::p);
+      q_     = requireInitialReal(values, InitialValueT::q);
     }
 
     /// Check the terminal width and loop gains.
@@ -91,25 +94,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Pmu<scalar_type, index_type>::initialize()
     {
-      if (i_.values.empty())
+      if (!theta_)
       {
         Log::error() << "Pmu: missing initial values\n";
         return -1;
-      }
-
-      if (!this->getPorts().in[PmuSignalInputs::i].connected())
-      {
-        if (i_.omega != ZERO<RealT>)
-        {
-          Log::error() << "Pmu: an open current input requires constant values\n";
-          return -1;
-        }
-        auto* w = this->w_.getData();
-        for (IdxT phase = 0; phase < 3; ++phase)
-        {
-          w[IA + phase] = i_.values[phase][0];
-        }
-        this->w_.setDataUpdated();
       }
 
       const RealT omega_base = TWO<RealT> * std::numbers::pi_v<RealT> * this->freq_system_base_;
@@ -121,7 +109,7 @@ namespace GridKit
       y[VMS]    = vrms_ * vrms_;
       y[P]      = p_;
       y[Q]      = q_;
-      y[THETA]  = theta_;
+      y[THETA]  = *theta_;
       y[X]      = omega_ - omega_base;
       y[VRMS]   = vrms_;
       y[OMEGA]  = omega_;

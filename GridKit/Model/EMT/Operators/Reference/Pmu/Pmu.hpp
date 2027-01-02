@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 
 #include <GridKit/Model/EMT/Device.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pmu/PmuData.hpp>
@@ -85,9 +86,10 @@ namespace GridKit
 
       Model::ConfigurationChecks verify() const override;
 
-      int initialize() override;
-      int setAbsoluteTolerance(RealT rel_tol) override;
-      int evaluateJacobian() override;
+      void setInitialValues(const DeviceState<RealT>& state) override;
+      int  initialize() override;
+      int  setAbsoluteTolerance(RealT rel_tol) override;
+      int  evaluateJacobian() override;
 
       template <typename value_type>
       [[gnu::always_inline]] inline int evaluateInternalResidual(
@@ -102,12 +104,11 @@ namespace GridKit
       RealT kp_{0.0}; ///< Proportional gain of the phase-locked loop [rad/(V s)]
       RealT ki_{0.0}; ///< Integral gain of the phase-locked loop [rad/(V s^2)]
 
-      InitialValue<RealT> i_;
-      RealT               vrms_{0.0};
-      RealT               theta_{0.0};
-      RealT               omega_{0.0};
-      RealT               p_{0.0};
-      RealT               q_{0.0};
+      RealT                vrms_{0.0};
+      std::optional<RealT> theta_;
+      RealT                omega_{0.0};
+      RealT                p_{0.0};
+      RealT                q_{0.0};
 
       std::unique_ptr<MonitorT> monitor_;
     };

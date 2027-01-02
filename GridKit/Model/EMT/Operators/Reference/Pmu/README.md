@@ -129,7 +129,6 @@ None.
 
 Symbol | Units | JSON | Description | Default
 ------ | ----- | ---- | ----------- | -------
-$\mathbf{i}$ | [A] | `i` | Three currents in terminal order | Required
 $v_\mathrm{rms}$ | [p.u.] | `vrms` | Line-to-line RMS voltage on the bus base | Required
 $\theta$ | [rad] | `theta` | Angle of the d axis | Required
 $\omega$ | [rad/s] | `omega` | Angular frequency | Required
@@ -138,9 +137,9 @@ $q$ | [p.u.] | `q` | Reactive power on the system base | Required
 
 ### Initialization Validation
 
-Supply the five outputs as real scalars. A connected `i` must match the
-source in all three phases, including any imaginary parts. An open `i`
-requires three real constants.
+Supply the five outputs as real scalars. The system gathers the three
+currents from the source in terminal order. An open `i` starts at zero.
+Use `system.set` after allocation to supply three constant currents.
 
 At the initial time $v_q = 0$. The RMS voltage must be nonnegative and the
 three filter derivatives must be zero. These checks apply at the initial

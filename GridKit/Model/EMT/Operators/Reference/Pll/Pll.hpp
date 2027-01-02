@@ -70,9 +70,10 @@ namespace GridKit
 
       Model::ConfigurationChecks verify() const override;
 
-      int initialize() override;
-      int setAbsoluteTolerance(RealT rel_tol) override;
-      int evaluateJacobian() override;
+      void setInitialValues(const DeviceState<RealT>& state) override;
+      int  initialize() override;
+      int  setAbsoluteTolerance(RealT rel_tol) override;
+      int  evaluateJacobian() override;
 
       template <typename value_type>
       [[gnu::always_inline]] inline int evaluateInternalResidual(

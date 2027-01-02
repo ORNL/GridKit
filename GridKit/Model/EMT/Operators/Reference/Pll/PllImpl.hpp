@@ -21,7 +21,7 @@ namespace GridKit
   {
     /**
      * @brief Construct a three-phase phase-locked loop.
-     * @param[in] data Gains, operating point and requested monitors.
+     * @param[in] data Loop gains and device identity.
      */
     template <typename scalar_type, typename index_type>
     Pll<scalar_type, index_type>::Pll(const ModelDataT& data)
@@ -42,25 +42,29 @@ namespace GridKit
     Pll<scalar_type, index_type>::~Pll() = default;
 
     /**
-     * @brief Read the loop gains and any supplied initial values.
+     * @brief Read the loop gains.
      * @param[in] data Model data in terminal order.
      */
     template <typename scalar_type, typename index_type>
     void Pll<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using ParameterT    = typename ModelDataT::Parameters;
-      using InitialValueT = typename ModelDataT::InitialValues;
+      using ParameterT = typename ModelDataT::Parameters;
 
       const Model::ParameterReader reader(data, "Pll");
 
       kp_ = reader.readReal(ParameterT::Kp).value_or(kp_);
       ki_ = reader.readReal(ParameterT::Ki).value_or(ki_);
+    }
 
-      if (!data.initial_values.empty())
-      {
-        theta_ = requireInitialReal(data, InitialValueT::theta);
-        omega_ = requireInitialReal(data, InitialValueT::omega);
-      }
+    /// Read the supplied measurements before allocation.
+    template <typename scalar_type, typename index_type>
+    void Pll<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      using InitialValueT = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader<ModelDataT, DeviceState<RealT>> values(state, MANIFEST);
+
+      theta_ = requireInitialReal(values, InitialValueT::theta);
+      omega_ = requireInitialReal(values, InitialValueT::omega);
     }
 
     /// Check the terminal width and loop gains.

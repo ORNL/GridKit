@@ -29,7 +29,7 @@ namespace GridKit
      * @tparam model_type Fixed-size device implementing the residual kernels.
      * @param[in] model This component as its derived type.
      *
-     * @return 0 on success, negative for a size or sparsity mismatch.
+     * @return The first failing kernel status, negative for invalid dimensions or sparsity, or zero.
      * @pre The system has bound this component and gathered its inputs.
      */
     template <typename scalar_type, typename index_type>
@@ -54,6 +54,13 @@ namespace GridKit
       std::copy_n(y_.getData(), size_, x.data());
       std::copy_n(yp_.getData(), size_, x.data() + size_);
       std::copy_n(w_.getData(), w_size_, x.data() + 2 * size_);
+
+      // The differentiated wrapper cannot return a failing kernel status.
+      std::array<ScalarT, WrapperT::NUM_OUTPUTS> residual;
+      if (const int status = evaluateKernels(model, x.data(), x.data() + size_, x.data() + 2 * size_, residual.data(), residual.data() + size_))
+      {
+        return status;
+      }
 
       std::array<IdxT, WrapperT::NUM_OUTPUTS> row_indices;
       std::copy_n(f_indices_.getData(), size_, row_indices.data());

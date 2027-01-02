@@ -21,9 +21,8 @@ namespace GridKit
   {
     class PmuTests
     {
-      using PmuT          = EMT::Pmu<double, size_t>;
-      using PmuDataT      = PmuT::ModelDataT;
-      using InitialValueT = PmuDataT::InitialValues;
+      using PmuT     = EMT::Pmu<double, size_t>;
+      using PmuDataT = PmuT::ModelDataT;
 
     public:
       /// Require positive gains, three terminal phases and real scalar outputs.
@@ -31,35 +30,36 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto v   = constant({0.0, 0.0, 0.0});
-        const auto pmu = makePmuData();
-
-        success *= !rejects(makePmuSystem(v, pmu));
-        success *= rejects(makePmuSystem(constant({0.0, 0.0}), pmu));
-
-        auto invalid = pmu;
+        const auto pmu   = makePmuData();
+        const auto data  = makePmuSystem(3, pmu);
+        success         *= !rejects(data);
+        success         *= rejects(makePmuSystem(2, pmu));
+        auto invalid     = pmu;
         invalid.buses.clear();
-        success *= rejects(makePmuSystem(v, invalid));
+        success *= rejects(makePmuSystem(3, invalid));
 
-        invalid                                     = pmu;
-        invalid.parameters[EMT::PmuParameters::Kp]  = 0.0;
-        success                                    *= rejects(makePmuSystem(v, invalid));
+        for (const auto key : {EMT::PmuParameters::Kp, EMT::PmuParameters::Ki})
+        {
+          invalid                  = pmu;
+          invalid.parameters[key]  = 0.0;
+          success                 *= rejects(makePmuSystem(3, invalid));
+        }
 
-        invalid                                     = pmu;
-        invalid.parameters[EMT::PmuParameters::Ki]  = 0.0;
-        success                                    *= rejects(makePmuSystem(v, invalid));
-
-        invalid = pmu;
-        invalid.initial_values[InitialValueT::omega] =
-            {.omega = OMEGA_BASE, .values = {{OMEGA_BASE, 0.0}}};
-        success *= rejects(makePmuSystem(v, invalid));
-
-        invalid                                   = pmu;
-        invalid.initial_values[InitialValueT::i]  = constant({0.0, 0.0});
-        success                                  *= rejects(makePmuSystem(v, invalid));
-
-        invalid.initial_values.clear();
-        success *= !initializes(makePmuSystem(v, invalid));
+        const auto v      = constant({0.0, 0.0, 0.0});
+        auto       state  = makeState(v, {{"PMU1", measurements(0.0, 0.0, 0.0, 0.0)}});
+        success          *= initializes(data, state);
+        SystemT system(data);
+        auto&   values  = state.devices.at("PMU1");
+        values["i"]     = v;
+        success        *= throws<std::invalid_argument>([&]
+                                                 { system.applyState(state); });
+        values.erase("i");
+        values["omega"]  = {.omega = OMEGA_BASE, .values = {{OMEGA_BASE, 0.0}}};
+        success         *= throws<std::invalid_argument>([&]
+                                                 { system.applyState(state); });
+        values.erase("omega");
+        success *= throws<std::invalid_argument>([&]
+                                                 { system.applyState(state); });
 
         return success.report(__func__);
       }
@@ -73,16 +73,10 @@ namespace GridKit
         const auto   i                             = balanced(OMEGA_BASE, 1000.0, 0.0);
         auto         pmu                           = makePmuData();
         pmu.signal_inputs[EMT::PmuSignalInputs::i] = 8;
-        pmu.initial_values[InitialValueT::i]       = i;
-        pmu.initial_values[InitialValueT::vrms]    = constant({std::sqrt(7.5)});
-        pmu.initial_values[InitialValueT::theta]   = constant({angle});
-        pmu.initial_values[InitialValueT::p]       = constant({1.5});
-        pmu.initial_values[InitialValueT::q]       = constant({3.0});
 
         // Put the reader before its source in the case.
-        auto data   = makePmuSystem(balanced(OMEGA_BASE, 1000.0, 2000.0), pmu);
-        auto source = makeSourceData(i);
-
+        auto data                                                 = makePmuSystem(3, pmu);
+        auto source                                               = makeSourceData();
         source.signal_outputs[EMT::VoltageSourceSignalOutputs::i] = 8;
         data.device.push_back(EMT::deviceData(EMT::VOLTAGESOURCE_MANIFEST, source));
 
@@ -90,11 +84,16 @@ namespace GridKit
         VectorFitData    impedance;
         impedance.D     = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
         impedance.E     = {{L, 0.0, 0.0}, {0.0, L, 0.0}, {0.0, 0.0, L}};
-        const auto load = makeLoadData("LD1", impedance, balanced(OMEGA_BASE, -1000.0, 0.0));
+        const auto load = makeLoadData("LD1", impedance, 3);
         data.device.push_back(EMT::deviceData(EMT::LOADZ_MANIFEST, load));
 
-        SystemT system(data);
+        const auto v     = balanced(OMEGA_BASE, 1000.0, 2000.0);
+        const auto state = makeState(v, {{"PMU1", measurements(std::sqrt(7.5), angle, 1.5, 3.0)}, {"VS1", {{"i", i}}}, {"LD1", {{"i", balanced(OMEGA_BASE, -1000.0, 0.0)}}}});
+        SystemT    system(data);
+        system.applyState(state);
         success *= system.allocate() == 0;
+        success *= throws<std::invalid_argument>([&]
+                                                 { system.set("Pmu_PMU1", "i", {0.0, 0.0, 0.0}); });
         system.yp().setToConst(1.0);
         success    *= system.initialize() == 0;
         auto& unit  = *system.getComponent("Pmu_PMU1");
@@ -104,14 +103,16 @@ namespace GridKit
 
         for (const auto* name : {"vrms", "theta", "p", "q"})
         {
-          auto invalid                                    = data;
-          invalid.device.front().initial_values.at(name)  = constant({-0.5});
-          success                                        *= !initializes(invalid);
+          auto invalid                         = state;
+          invalid.devices.at("PMU1").at(name)  = constant({-0.5});
+          success                             *= !initializes(data, invalid);
         }
-
-        // The instantaneous currents still agree, but their derivatives differ.
-        data.device.front().initial_values.at("i").values[0][1]  = 1.0;
-        success                                                 *= rejects(data);
+        // Current is read directly from the source. Check its contribution to both filters.
+        const auto jacobian  = evaluateJacobian(system);
+        const auto ia        = system.getComponent("VoltageSource_VS1")->getVariableIndex(3);
+        success             *= isEqual(jacobian[unit.getVariableIndex(1)].at(ia), 0.12);
+        success             *= isEqual(jacobian[unit.getVariableIndex(2)].at(ia), 0.24);
+        success             *= isEqual(jacobian[unit.getVariableIndex(5)].at(unit.getVariableIndex(0)), 0.5 / std::sqrt(7.5));
 
         return success.report(__func__);
       }
@@ -121,25 +122,22 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto v                            = constant({2000.0, -1000.0, -1000.0});
-        auto       pmu                          = makePmuData();
-        pmu.initial_values[InitialValueT::i]    = constant({1000.0, -500.0, -500.0});
-        pmu.initial_values[InitialValueT::vrms] = constant({std::sqrt(6.0)});
-        pmu.initial_values[InitialValueT::p]    = constant({3.0});
+        const auto v = constant({2000.0, -1000.0, -1000.0});
+        SystemT    system(makePmuSystem(3, makePmuData()));
+        system.applyState(makeState(v, {{"PMU1", measurements(std::sqrt(6.0), 0.0, 3.0, 0.0)}}));
+        success *= system.allocate() == 0;
+        success *= throws<std::invalid_argument>([&]
+                                                 { system.set("Pmu_PMU1", "i", {1.0, 2.0}); });
+        success *= system.set("Pmu_PMU1", "i", {1000.0, -500.0, -500.0});
+        success *= system.initialize() == 0;
+        success *= jacobianMatchesResidual(system);
 
-        SystemT system(makePmuSystem(v, pmu));
-        success            *= system.allocate() == 0;
-        success            *= system.initialize() == 0;
-        auto&      unit     = *system.getComponent("Pmu_PMU1");
-        const auto current  = unit.openInput("i");
-        success            *= current && current->size == 3;
-        success            *= jacobianMatchesResidual(system);
-        success            *= system.initialize() == 0;
-        success            *= matches("balance", system.getBus(1)->getResidual(), {0.0, 0.0, 0.0});
-
-        // The same real parts cannot supply a sinusoid without a source.
-        pmu.initial_values[InitialValueT::i]  = balanced(OMEGA_BASE, 1000.0, 0.0);
-        success                              *= !initializes(makePmuSystem(v, pmu));
+        // A common-mode current leaves the measured powers unchanged.
+        const std::vector<double> command{1100.0, -400.0, -400.0};
+        success *= system.set("Pmu_PMU1", "i", command);
+        success *= system.initialize() == 0;
+        success *= !system.set("Pmu_PMU1", "i", command);
+        success *= matches("balance", system.getBus(1)->getResidual(), {0.0, 0.0, 0.0});
 
         return success.report(__func__);
       }
@@ -151,9 +149,8 @@ namespace GridKit
 
         VectorFitData resistance;
         resistance.D = {{2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}, {0.0, 0.0, 2.0}};
-        auto load    = makeLoadData("LD1", resistance, constant({0.0, 0.0, 0.0}));
+        auto load    = makeLoadData("LD1", resistance, 3);
         auto pmu     = makePmuData();
-        monitorAll(pmu);
 
         using OutputT  = EMT::PmuSignalOutputs;
         success       *= outputsMatch<PmuT>(pmu,
@@ -165,11 +162,15 @@ namespace GridKit
 
         load.signal_outputs[EMT::LoadZSignalOutputs::i] = 8;
         pmu.signal_inputs[EMT::PmuSignalInputs::i]      = 8;
-        pmu.initial_values[InitialValueT::theta]        = constant({0.25});
-
-        auto data = makeSystemData(constant({0.0, 0.0, 0.0}), {load});
+        auto data                                       = makeSystemData(3, {load});
         data.device.push_back(EMT::deviceData(PmuT::MANIFEST, pmu));
-        SystemT system(data);
+        Model::MonitorSpec selection;
+        selection.monitors["Pmu"]["*"] = {"vms", "p", "q", "theta", "x", "vrms", "omega"};
+        std::ostringstream output;
+        SystemT            system(data);
+        success         *= system.addMonitorSink(selection, output) == 0;
+        const auto zero  = constant({0.0, 0.0, 0.0});
+        system.applyState(makeState(zero, {{"PMU1", measurements(0.0, 0.25, 0.0, 0.0)}, {"LD1", {{"i", zero}}}}));
         success *= system.allocate() == 0;
         success *= system.initialize() == 0;
 
@@ -189,8 +190,9 @@ namespace GridKit
         success *= matches("Pmu",
                            unit.getResidual(),
                            {239.0, 58.0, reactive, -1.75, -750.5, 1.5, frequency});
-        success *= monitorsMatch(system,
-                                 0.0,
+        system.printMonitoredVariables();
+        system.stopMonitor();
+        success *= monitorsMatch(output,
                                  "t,Pmu_PMU1_vms,Pmu_PMU1_p,Pmu_PMU1_q,Pmu_PMU1_theta,"
                                  "Pmu_PMU1_x,Pmu_PMU1_vrms,Pmu_PMU1_omega",
                                  {0.0, 4.0, 1.0, 0.0, ANGLE, 0.5, 0.5, 0.25});
@@ -211,7 +213,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        SystemT system(makePmuSystem(constant({0.0, 0.0, 0.0}), makePmuData()));
+        SystemT system(makePmuSystem(3, makePmuData()));
         success    *= system.allocate() == 0;
         auto& unit  = *system.getComponent("Pmu_PMU1");
         success    *= system.tagDifferentiable() == 0;
@@ -232,15 +234,15 @@ namespace GridKit
     private:
       static constexpr double OMEGA_BASE = 120.0 * std::numbers::pi;
 
-      static SystemDataT makePmuSystem(const InitialValue& v, const PmuDataT& pmu)
+      static SystemDataT makePmuSystem(size_t num_phases, const PmuDataT& pmu)
       {
-        auto data = makeSystemData(v);
+        auto data = makeSystemData(num_phases);
         data.device.push_back(EMT::deviceData(PmuT::MANIFEST, pmu));
         return data;
       }
 
       /// A 2 kV RMS source behind a 1 ohm resistance per phase.
-      static EMT::VoltageSourceData<double, size_t> makeSourceData(const InitialValue& i)
+      static EMT::VoltageSourceData<double, size_t> makeSourceData()
       {
         using ParameterT       = EMT::VoltageSourceParameters;
         constexpr double SHIFT = 2.0 * std::numbers::pi / 3.0;
@@ -251,17 +253,20 @@ namespace GridKit
         EMT::VoltageSourceData<double, size_t> source;
         source.device_class          = "VoltageSource";
         source.disambiguation_string = "VS1";
-        source.parameters            = {{ParameterT::num_phases, i.values.size()},
+        source.parameters            = {{ParameterT::num_phases, size_t{3}},
                                         {ParameterT::E, std::vector{2000.0, 2000.0, 2000.0}},
                                         {ParameterT::phi, std::vector{PHI, PHI - SHIFT, PHI + SHIFT}},
                                         {ParameterT::omega, OMEGA_BASE},
                                         {ParameterT::Y, admittance}};
         source.buses                 = {{EMT::VoltageSourceBuses::bus, {1, {}}}};
-        source.initial_values        = {{EMT::VoltageSourceInitialValues::i, i}};
         return source;
       }
 
-      /// Unit on bus 1 without a voltage or a current
+      static DeviceStateT measurements(double vrms, double theta, double p, double q)
+      {
+        return {{"vrms", constant({vrms})}, {"theta", constant({theta})}, {"omega", constant({OMEGA_BASE})}, {"p", constant({p})}, {"q", constant({q})}};
+      }
+
       static PmuDataT makePmuData()
       {
         PmuDataT data;
@@ -270,12 +275,6 @@ namespace GridKit
         data.parameters            = {{EMT::PmuParameters::Kp, 0.75},
                                       {EMT::PmuParameters::Ki, 0.375}};
         data.buses                 = {{EMT::PmuBuses::bus, {1, {}}}};
-        data.initial_values        = {{InitialValueT::i, constant({0.0, 0.0, 0.0})},
-                                      {InitialValueT::vrms, constant({0.0})},
-                                      {InitialValueT::theta, constant({0.0})},
-                                      {InitialValueT::omega, constant({OMEGA_BASE})},
-                                      {InitialValueT::p, constant({0.0})},
-                                      {InitialValueT::q, constant({0.0})}};
         return data;
       }
     };

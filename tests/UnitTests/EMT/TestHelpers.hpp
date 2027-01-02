@@ -25,7 +25,6 @@
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
-#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Testing/Tokenizer.hpp>
 #include <GridKit/Utilities/EnumMap.hpp>
@@ -181,29 +180,11 @@ namespace GridKit
       return matches(label, std::span(actual.getData(), actual.getSize()), expected);
     }
 
-    /// Monitor every monitorable variable of a model.
-    template <typename data_type>
-    void monitorAll(data_type& data)
-    {
-      for (const auto variable : Utilities::enum_values<typename data_type::MonitorableVariables>())
-      {
-        data.monitored_variables.insert(variable);
-      }
-    }
-
-    /// Check selected monitor columns and one sample in case order.
-    inline bool monitorsMatch(const SystemT&             system,
-                              double                     time,
+    /// Check the header and first sample of a selected output.
+    inline bool monitorsMatch(const std::ostringstream&  output,
                               const std::string&         expected_names,
                               const std::vector<double>& expected_values)
     {
-      std::ostringstream                       output;
-      Model::VariableMonitorController<double> controller(time);
-      controller.addMonitor(system.getMonitor());
-      controller.addSink({Model::VariableMonitorFormat::CSV}, output);
-      controller.start();
-      controller.print();
-
       std::istringstream lines(output.str());
       std::string        names;
       std::string        values;

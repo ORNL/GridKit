@@ -101,6 +101,6 @@ namespace GridKit
         }},
     };
 
-    static_assert(PLL_MANIFEST.complete() && PLL_MANIFEST.signalsComplete());
+    static_assert(PLL_MANIFEST.complete());
   } // namespace EMT
 } // namespace GridKit

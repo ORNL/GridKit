@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <limits>
 #include <numbers>
 
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
@@ -27,31 +28,36 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto v   = constant({0.0, 0.0, 0.0});
-        const auto pll = makePllData(0.0, OMEGA_BASE);
-
-        success *= !rejects(makePllSystem(v, pll));
-        success *= rejects(makePllSystem(constant({0.0, 0.0}), pll));
+        const auto pll   = makePllData();
+        const auto data  = makePllSystem(3, pll);
+        success         *= !rejects(data);
+        success         *= rejects(makePllSystem(2, pll));
 
         auto invalid = pll;
         invalid.buses.clear();
-        success *= rejects(makePllSystem(v, invalid));
+        success *= rejects(makePllSystem(3, invalid));
+        for (const auto key : {EMT::PllParameters::Kp, EMT::PllParameters::Ki})
+        {
+          invalid                  = pll;
+          invalid.parameters[key]  = 0.0;
+          success                 *= rejects(makePllSystem(3, invalid));
+        }
 
-        invalid                                     = pll;
-        invalid.parameters[EMT::PllParameters::Kp]  = 0.0;
-        success                                    *= rejects(makePllSystem(v, invalid));
-
-        invalid                                     = pll;
-        invalid.parameters[EMT::PllParameters::Ki]  = 0.0;
-        success                                    *= rejects(makePllSystem(v, invalid));
-
-        invalid = pll;
-        invalid.initial_values[EMT::PllInitialValues::omega] =
-            {.omega = OMEGA_BASE, .values = {{OMEGA_BASE, 0.0}}};
-        success *= rejects(makePllSystem(v, invalid));
-
-        invalid.initial_values.clear();
-        success *= !initializes(makePllSystem(v, invalid));
+        const auto v = constant({0.0, 0.0, 0.0});
+        SystemT    system(data);
+        auto       state  = makeState(v, {{"PLL1", {{"theta", constant({0.0})}}}});
+        success          *= throws<std::invalid_argument>([&]
+                                                 { system.applyState(state); });
+        auto& frequency   = state.devices.at("PLL1")["omega"];
+        frequency         = {.omega = OMEGA_BASE, .values = {{OMEGA_BASE, 0.0}}};
+        success          *= throws<std::invalid_argument>([&]
+                                                 { system.applyState(state); });
+        frequency         = constant({OMEGA_BASE, OMEGA_BASE});
+        success          *= throws<std::invalid_argument>([&]
+                                                 { system.applyState(state); });
+        frequency         = constant({std::numeric_limits<double>::infinity()});
+        success          *= throws<std::invalid_argument>([&]
+                                                 { system.applyState(state); });
 
         return success.report(__func__);
       }
@@ -65,7 +71,10 @@ namespace GridKit
         constexpr double OMEGA = OMEGA_BASE - 1.0;
         const auto       v     = balanced(OMEGA, 2.0, 0.0);
 
-        SystemT system(makePllSystem(v, makePllData(0.0, OMEGA)));
+        const auto data  = makePllSystem(3, makePllData());
+        auto       state = makeState(v, {{"PLL1", {{"theta", constant({0.0})}, {"omega", constant({OMEGA})}}}});
+        SystemT    system(data);
+        system.applyState(state);
         success *= system.allocate() == 0;
         system.yp().setToConst(1.0);
         success *= system.initialize() == 0;
@@ -75,7 +84,8 @@ namespace GridKit
         success *= matches("y", component->y(), {0.0, -1.0, OMEGA});
         success *= matches("yp", component->yp(), {OMEGA, 0.0, 0.0});
 
-        success *= !initializes(makePllSystem(v, makePllData(0.25, OMEGA)));
+        state.devices.at("PLL1").at("theta")  = constant({0.25});
+        success                              *= !initializes(data, state);
 
         return success.report(__func__);
       }
@@ -85,14 +95,17 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto pll                             = makePllData(0.0, OMEGA_BASE);
+        auto pll                             = makePllData();
         pll.buses[EMT::PllBuses::bus].phases = {3, 1, 4};
-        monitorAll(pll);
 
         using OutputT  = EMT::PllSignalOutputs;
         success       *= outputsMatch<PllT>(pll, {{OutputT::theta, 0}, {OutputT::omega, 2}});
 
-        SystemT system(makePllSystem(constant({0.0, 0.0, 0.0, 0.0}), pll));
+        Model::MonitorSpec selection;
+        selection.monitors["Pll"]["*"] = {"theta", "x", "omega"};
+        std::ostringstream output;
+        SystemT            system(makePllSystem(4, pll));
+        success    *= system.addMonitorSink(selection, output) == 0;
         success    *= system.allocate() == 0;
         auto& bus   = *system.getBus(1);
         auto& loop  = *system.getComponent("Pll_PLL1");
@@ -106,8 +119,9 @@ namespace GridKit
         success *= system.evaluateResidual() == 0;
         success *= matches("balance", bus.getResidual(), {0.0, 0.0, 0.0, 0.0});
         success *= matches("Pll", loop.getResidual(), {OMEGA_BASE + 1.0, -1.25, -4.0});
-        success *= monitorsMatch(system,
-                                 0.0,
+        system.printMonitoredVariables();
+        system.stopMonitor();
+        success *= monitorsMatch(output,
                                  "t,Pll_PLL1_theta,Pll_PLL1_x,Pll_PLL1_omega",
                                  {0.0, ANGLE, 0.5, OMEGA_BASE + 3.0});
 
@@ -134,7 +148,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        SystemT system(makePllSystem(constant({0.0, 0.0, 0.0}), makePllData(0.0, OMEGA_BASE)));
+        SystemT system(makePllSystem(3, makePllData()));
         success    *= system.allocate() == 0;
         auto& loop  = *system.getComponent("Pll_PLL1");
 
@@ -155,15 +169,14 @@ namespace GridKit
       static constexpr double SQRT3      = std::numbers::sqrt3;
       static constexpr double OMEGA_BASE = 120.0 * std::numbers::pi;
 
-      static SystemDataT makePllSystem(const InitialValue& v, const PllDataT& pll)
+      static SystemDataT makePllSystem(size_t num_phases, const PllDataT& pll)
       {
-        auto data = makeSystemData(v);
+        auto data = makeSystemData(num_phases);
         data.device.push_back(EMT::deviceData(PllT::MANIFEST, pll));
         return data;
       }
 
-      /// Loop on bus 1 at the angle `theta` and the frequency `omega`
-      static PllDataT makePllData(double theta, double omega)
+      static PllDataT makePllData()
       {
         PllDataT data;
         data.device_class          = "Pll";
@@ -171,8 +184,6 @@ namespace GridKit
         data.parameters            = {{EMT::PllParameters::Kp, 0.75},
                                       {EMT::PllParameters::Ki, 0.375}};
         data.buses                 = {{EMT::PllBuses::bus, {1, {}}}};
-        data.initial_values        = {{EMT::PllInitialValues::theta, constant({theta})},
-                                      {EMT::PllInitialValues::omega, constant({omega})}};
         return data;
       }
     };
