@@ -109,7 +109,7 @@ namespace GridKit
       }
 
     private:
-      ComponentRegistry() = default;
+      ComponentRegistry();
 
       /// Create the model of a device and connect its ports
       template <typename model_type>

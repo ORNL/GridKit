@@ -7,8 +7,10 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <map>
+#include <random>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -17,6 +19,7 @@
 #include <vector>
 
 #include <GridKit/LinearAlgebra/Vector/Vector.hpp>
+#include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZData.hpp>
 #include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
@@ -28,12 +31,14 @@ namespace GridKit
 {
   namespace Testing
   {
-    using SystemT      = EMT::SystemModel<double, size_t>;
-    using SystemDataT  = EMT::SystemModelData<double, size_t>;
-    using StateDataT   = EMT::StateData<double, size_t>;
-    using DeviceStateT = EMT::DeviceState<double>;
-    using InitialValue = EMT::InitialValue<double>;
-    using VectorT      = LinearAlgebra::Vector<double, size_t>;
+    using SystemT       = EMT::SystemModel<double, size_t>;
+    using SystemDataT   = EMT::SystemModelData<double, size_t>;
+    using StateDataT    = EMT::StateData<double, size_t>;
+    using DeviceStateT  = EMT::DeviceState<double>;
+    using LoadZDataT    = EMT::LoadZData<double, size_t>;
+    using VectorFitData = EMT::VectorFitData<double, size_t>;
+    using InitialValue  = EMT::InitialValue<double>;
+    using VectorT       = LinearAlgebra::Vector<double, size_t>;
 
     /// Constant initial value
     inline InitialValue constant(const std::vector<double>& entries)
@@ -46,20 +51,61 @@ namespace GridKit
       return result;
     }
 
-    /// A system with one polyphase bus.
-    inline SystemDataT makeSystemData(size_t num_phases)
+    /// Impedance `D + E s` of one phase
+    inline VectorFitData makeImpedance(double D, double E = 0.0)
     {
-      EMT::BusData<double, size_t> bus;
+      VectorFitData data;
+      data.D = {{D}};
+      data.E = {{E}};
+      return data;
+    }
+
+    /// Impedance `residue / (s - pole)` of one phase
+    inline VectorFitData makePoleImpedance(double residue, double pole)
+    {
+      VectorFitData data;
+      data.poles    = {{pole, 0.0}};
+      data.residues = {{{{residue, 0.0}}}};
+      return data;
+    }
+
+    /// Load at bus 1 with impedance `Z`
+    inline LoadZDataT makeLoadData(const char*          id,
+                                   const VectorFitData& Z,
+                                   size_t               num_phases = 1)
+    {
+      LoadZDataT data;
+      data.device_class          = "LoadZ";
+      data.disambiguation_string = id;
+      data.parameters            = {{EMT::LoadZParameters::num_phases, num_phases},
+                                    {EMT::LoadZParameters::Z, Z}};
+      data.buses                 = {{EMT::LoadZBuses::bus, {1, {}}}};
+      return data;
+    }
+
+    /// Bus data in phase order.
+    inline SystemDataT::BusDataT makeBusData(size_t bus_id, size_t num_phases)
+    {
+      SystemDataT::BusDataT bus;
       bus.device_class          = "Bus";
-      bus.disambiguation_string = "1";
-      bus.bus_id                = 1;
+      bus.disambiguation_string = std::to_string(bus_id);
+      bus.bus_id                = bus_id;
       bus.parameters            = {{EMT::BusParameters::num_phases, num_phases},
                                    {EMT::BusParameters::base_voltage_kv, 1.0}};
+      return bus;
+    }
 
+    /// Bus 1 and the given loads
+    inline SystemDataT makeSystemData(size_t num_phases, const std::vector<LoadZDataT>& loads = {})
+    {
       SystemDataT data;
       data.freq_base = 60.0;
       data.va_base   = 1.0e6;
-      data.bus       = {bus};
+      data.bus       = {makeBusData(1, num_phases)};
+      for (const auto& load : loads)
+      {
+        data.device.push_back(EMT::deviceData(EMT::LOADZ_MANIFEST, load));
+      }
       return data;
     }
 
@@ -128,6 +174,75 @@ namespace GridKit
         throw std::runtime_error("EMT Jacobian evaluation failed");
       }
       return MapFromCsr(system.getCsrJacobian());
+    }
+
+    /// Compare each Jacobian entry with a central difference of the residual at random states.
+    inline bool jacobianMatchesResidual(SystemT& system)
+    {
+      constexpr size_t STATES    = 20;
+      constexpr double STEP      = 1.0e-4;
+      constexpr double TOLERANCE = 1.0e-6;
+
+      std::mt19937                           generator;
+      std::uniform_real_distribution<double> distribution(-2.0, 2.0);
+
+      auto*               y    = system.y().getData();
+      auto*               yp   = system.yp().getData();
+      const auto*         f    = system.getResidual().getData();
+      const auto          size = system.size();
+      std::vector<double> after(size);
+
+      for (size_t state = 0; state < STATES; ++state)
+      {
+        std::generate_n(y, size, [&]
+                        { return distribution(generator); });
+        std::generate_n(yp, size, [&]
+                        { return distribution(generator); });
+
+        system.y().setDataUpdated();
+        system.yp().setDataUpdated();
+
+        // Vary alpha to check the state and derivative partials independently.
+        const double alpha    = state % 2 == 0 ? 0.0 : 0.5;
+        auto         jacobian = evaluateJacobian(system, alpha);
+        for (size_t column = 0; column < size; ++column)
+        {
+          const double value   = y[column];
+          const double rate    = yp[column];
+          const auto   perturb = [&](double step)
+          {
+            y[column]  = value + step;
+            yp[column] = rate + alpha * step;
+            system.y().setDataUpdated();
+            system.yp().setDataUpdated();
+            if (system.evaluateResidual() != 0)
+            {
+              throw std::runtime_error("EMT residual evaluation failed");
+            }
+          };
+
+          perturb(STEP);
+          std::copy_n(f, size, after.begin());
+          perturb(-STEP);
+          y[column]  = value;
+          yp[column] = rate;
+          system.y().setDataUpdated();
+          system.yp().setDataUpdated();
+          for (size_t row = 0; row < size; ++row)
+          {
+            const double expected = (after[row] - f[row]) / (2.0 * STEP);
+            const double actual   = jacobian[row][column];
+            if (!std::isfinite(actual) || !std::isfinite(expected)
+                || std::abs(actual - expected) > TOLERANCE * (1.0 + std::abs(expected)))
+            {
+              Utilities::Logger::error() << "Jacobian entry " << row << ", " << column
+                                         << " is " << actual << ", expected " << expected << '\n';
+              return false;
+            }
+          }
+        }
+      }
+      return true;
     }
   } // namespace Testing
 } // namespace GridKit

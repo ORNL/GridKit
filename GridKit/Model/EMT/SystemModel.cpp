@@ -7,12 +7,25 @@
 #include <algorithm>
 #include <memory>
 
+#include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
+#include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
+
 #include "SystemModelImpl.hpp"
 
 namespace GridKit
 {
   namespace EMT
   {
+    /// Register the built-in devices once for each evaluator type.
+    template <typename scalar_type, typename index_type>
+    ComponentRegistry<scalar_type, index_type>::ComponentRegistry()
+    {
+      add<LineLumped<ScalarT, IdxT>>();
+      add<LoadZ<ScalarT, IdxT>>();
+      add<VoltageSource<ScalarT, IdxT>>();
+    }
+
     template <typename scalar_type, typename index_type>
     ComponentRegistry<scalar_type, index_type>&
     ComponentRegistry<scalar_type, index_type>::instance()
@@ -22,13 +35,14 @@ namespace GridKit
     }
 
     /**
-     * @brief Evaluate device COO Jacobians using the current gathered inputs.
+     * @brief Evaluate the COO Jacobians of the devices, including bus coupling terms.
      *
      * @return The first nonzero status, or 0 on success.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateCooJacobians()
     {
+      gather();
       for (const auto& component : components_)
       {
         const int status = component->evaluateJacobian();
@@ -51,7 +65,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateJacobian()
     {
-      gather();
       const int status = evaluateCooJacobians();
       if (status != 0)
       {

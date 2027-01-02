@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <GridKit/Model/ComponentManifest.hpp>
+#include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFitData.hpp>
 
 namespace GridKit
 {
@@ -35,7 +36,13 @@ namespace GridKit
     };
 
     template <typename real_type, typename index_type>
-    using ParameterValue = std::variant<std::string, bool, real_type, index_type>;
+    using ParameterValue = std::variant<std::string,
+                                        bool,
+                                        real_type,
+                                        index_type,
+                                        std::vector<real_type>,
+                                        std::vector<index_type>,
+                                        VectorFitData<real_type, index_type>>;
 
     /// Bus number and optional phase selection in terminal order.
     template <typename index_type>

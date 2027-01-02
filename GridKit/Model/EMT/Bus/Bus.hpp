@@ -8,10 +8,12 @@
 
 #include <cstddef>
 #include <format>
+#include <memory>
 #include <stdexcept>
 
 #include <GridKit/Model/EMT/Bus/BusData.hpp>
 #include <GridKit/Model/EMT/BusBase.hpp>
+#include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
@@ -30,6 +32,7 @@ namespace GridKit
       using IdxT       = index_type;
       using RealT      = typename Model::Evaluator<ScalarT, IdxT>::RealT;
       using ModelDataT = BusData<RealT, IdxT>;
+      using MonitorT   = Model::VariableMonitor<Bus, BusData>;
 
     public:
       explicit Bus(const ModelDataT& data);
@@ -82,14 +85,19 @@ namespace GridKit
         v_ = state.v;
       }
 
+      const Model::VariableMonitorBase* getMonitor() const override;
+
     private:
       void initializeParameters(const ModelDataT& data);
+      void initializeMonitor();
 
       IdxT  bus_id_{0};
       IdxT  num_phases_{0};                ///< Number of phases, typically three
       RealT base_voltage_kv_{ZERO<RealT>}; ///< Base voltage [kV]
 
       InitialValue<RealT> v_;
+
+      std::unique_ptr<MonitorT> monitor_;
     };
   } // namespace EMT
 } // namespace GridKit

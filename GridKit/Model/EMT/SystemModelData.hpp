@@ -7,6 +7,8 @@
 #pragma once
 
 #include <cstddef>
+#include <filesystem>
+#include <istream>
 #include <string>
 #include <vector>
 
@@ -36,8 +38,14 @@ namespace GridKit
       std::vector<DeviceDataT> device;  ///< Devices in case order
       std::vector<SignalDataT> signals; ///< Optional connector names and IDs
 
-      /// Check the keys used by operating points and the sources of connected inputs.
+      /// Check the keys used by state files and the sources of connected inputs.
       void checkConnections() const;
     };
+
+    /**
+     * @brief Generate system model data from a JSON input file
+     */
+    SystemModelData<double, size_t> parseSystemModelData(std::istream& stream);
+    SystemModelData<double, size_t> parseSystemModelData(const std::filesystem::path& file);
   } // namespace EMT
 } // namespace GridKit

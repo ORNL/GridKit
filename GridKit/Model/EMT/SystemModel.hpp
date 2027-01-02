@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <iostream>
 #include <map>
 #include <memory>
 #include <string>
@@ -16,9 +17,16 @@
 #include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorSet.hpp>
+#include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
+  namespace Model
+  {
+    template <typename scalar_type>
+    class VariableMonitorController;
+  }
+
   namespace EMT
   {
     /**
@@ -34,6 +42,7 @@ namespace GridKit
       using Component<scalar_type, index_type>::size_;
       using Component<scalar_type, index_type>::w_size_;
       using Component<scalar_type, index_type>::h_size_;
+      using Component<scalar_type, index_type>::time_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::w_;
@@ -56,6 +65,7 @@ namespace GridKit
       using ModelDataT = SystemModelData<RealT, IdxT>;
       using BusT       = BusBase<ScalarT, IdxT>;
       using ComponentT = Component<ScalarT, IdxT>;
+      using MonitorT   = Model::VariableMonitorController<ScalarT>;
 
     public:
       explicit SystemModel(const ModelDataT& data);
@@ -70,6 +80,15 @@ namespace GridKit
       Model::ConfigurationChecks verify() const override;
       int                        setIndices() override;
       void                       setSystemBase(RealT freq, RealT va) override;
+
+      const Model::VariableMonitorBase* getMonitor() const override;
+
+      void initializeMonitor();
+      int  addMonitorSink(const Model::MonitorSpec& spec, std::ostream& os = std::cout);
+      void startMonitor() override;
+      void stopMonitor() override;
+      bool monitoring() const override;
+      void printMonitoredVariables() const override;
 
       int tagDifferentiable() override;
       int setAbsoluteTolerance(RealT rel_tol) override;
@@ -114,6 +133,9 @@ namespace GridKit
       Signals::SignalConnectorSet<ScalarT, IdxT> signals_;
 
       std::vector<IdxT> map_to_csr_; ///< CSR value of each COO entry, in component order
+
+      /// Variable monitor
+      std::unique_ptr<MonitorT> monitor_;
     };
   } // namespace EMT
 } // namespace GridKit

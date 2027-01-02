@@ -29,12 +29,14 @@ target_link_libraries(
   INTERFACE GridKit::emt_core)
 
 add_subdirectory(Bus)
+add_subdirectory(Component)
+add_subdirectory(Operators)
 
 add_library(GridKit::emt_components ALIAS emt_components)
 
 gridkit_add_library(
   emt_systemmodel
-  SOURCES SystemModel.cpp SystemModelData.cpp
+  SOURCES SystemModel.cpp SystemModelData.cpp StateData.cpp
   HEADERS SystemModel.hpp
           SystemModelData.hpp
           ComponentRegistry.hpp
@@ -45,6 +47,7 @@ gridkit_add_library(
     PUBLIC
     GridKit::dense_vector
     PUBLIC
-    GridKit::sparse_matrix)
+    GridKit::sparse_matrix
+  INCLUDE_DIRECTORIES PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
 install(TARGETS emt_components EXPORT gridkit-targets)

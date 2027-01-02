@@ -17,9 +17,8 @@ positive number of phases.
 - $\mathrm{j}$ denotes the imaginary unit and is not used as an index.
 - Per-unit power signals use the system power base. Each model documents
   its signal units.
-
-Monitor tables give the names and units of model quantities.
-This C++ interface exposes the live solution through `y()` and `yp()`.
+- A monitor reads live variables or computes a value from them. The work
+  vectors `f`, `w` and `h` belong to the last residual evaluation.
 
 ## Assembly
 
@@ -58,14 +57,14 @@ The system sums repeated entries at the same row and column.
 
 ## Initialization
 
-Keep the case in `SystemModelData` and the operating point in `StateData`.
-Key bus voltages by bus number and device values by ID. Each entry
-stores constants or peak phasors in local order. A peak phasor $a+\mathrm{j}b$ at
-angular frequency $\omega$ gives $y(0)=a$ and $y'(0)=-\omega b$.
+The C++ case and operating point use `SystemModelData` and `StateData`.
+Construct the system from the case and apply the [state file](INPUT_FORMAT.md#state-file)
+before allocation.
 
 ```cpp
+const auto data = GridKit::EMT::parseSystemModelData(case_file);
 GridKit::EMT::SystemModel<double, size_t> system(data);
-system.applyState(state);
+system.applyState(GridKit::EMT::parseState(state_file));
 if (system.allocate() != 0 || system.initialize() != 0)
 {
   return 1;
@@ -97,22 +96,25 @@ models check their own waveforms, including explicit time dependence.
   `MANIFEST`. Declare the internal variables and their equations in the same
   order.
 - Declare the offsets of the quantities used at each bus port. A local
-  phase map can repeat a terminal phase for multiple conductors. Declare
-  the offset and width of each signal input in `w` and output in `y`.
+  phase map can repeat a terminal phase for multiple conductors, as in
+  [LineLumped](Component/Line/LineLumped/README.md#model-ports).
+  Declare the offset and width of each signal input in `w` and output in `y`.
 - Read the model's declared fields in `setInitialValues` with
   `Model::InitialValueReader`. Signal ports impose no state fields.
   Publish outputs in `initialize`. In `initializeFromInputs`, leave
-  published values unchanged.
+  published values unchanged. Register monitors in `initializeMonitor`.
 - Define `verify`, `initialize`, `evaluateInternalResidual` and, for devices
   with injections, `evaluateCouplingResidual` in `MyModelImpl.hpp`. The
   system gathers inputs, sums injections and checks the initial residual.
 - Instantiate the model and implement `evaluateJacobian` in `MyModel.cpp`.
   Use `evaluatePartials` for runtime dimensions. A linear model can reuse
   its partials until rebinding.
-- Test the equations and Jacobian at a nontrivial state in `tests/UnitTests/EMT`.
+- Register built-in devices in the `ComponentRegistry` constructor in
+  `SystemModel.cpp`. Test the equations and Jacobian at a nontrivial state
+  in `tests/UnitTests/EMT`.
 
-The system constructs buses directly. Register device classes by manifest
-name before constructing a system. The registry starts empty.
+An application can register a model before reading a case. The case names
+the class given by its manifest.
 
 ```cpp
 using Registry = GridKit::EMT::ComponentRegistry<double, size_t>;
@@ -120,10 +122,12 @@ Registry::instance().add<MyModel<double, size_t>>();
 ```
 
 For a case built in C++, append `deviceData(MYMODEL_MANIFEST, data)` to
-`SystemModelData::device`. See the [capacitor test](../../../tests/UnitTests/EMT/VariableCapacitor.hpp).
+`SystemModelData::device`. See the [LoadZ implementation](Component/Load/LoadZ/LoadZImpl.hpp)
+and the [custom capacitor test](../../../tests/UnitTests/EMT/VariableCapacitor.hpp).
 
 ## Contents
 
+- [Input Format](INPUT_FORMAT.md)
 - [Bus](Bus/README.md)
 - [Components](Component/README.md)
 - [Operators](Operators/README.md)

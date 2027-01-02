@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -75,6 +76,10 @@ namespace GridKit
       LONG  ///< One record per sample and variable
     };
 
+    /// Variable names by device class and case ID, or "*" for the whole class
+    using MonitorSelection =
+        std::map<std::string, std::map<std::string, std::vector<std::string>>>;
+
     /**
      * @brief Abstract class for managing output of monitored variables
      *
@@ -135,8 +140,22 @@ namespace GridKit
       };
 
     protected:
-      /// Append one entry per monitored variable
-      virtual void appendEntries(std::vector<Entry>&) const = 0;
+      /**
+       * @brief Append one entry per monitored variable
+       *
+       * @param[in,out] entries Variables to write.
+       * @param[in] selection Variables chosen for one output, or null for
+       * those chosen in the model data.
+       */
+      virtual void appendEntries(std::vector<Entry>&     entries,
+                                 const MonitorSelection* selection) const = 0;
+    };
+
+    /// One output and the variables it selects
+    struct MonitorSpec
+    {
+      VariableMonitorBase::SinkSpec sink{};
+      MonitorSelection              monitors;
     };
 
     template <typename eval_type, template <typename, typename> typename model_data_type>
