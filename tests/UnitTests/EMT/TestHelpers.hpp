@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <GridKit/LinearAlgebra/Vector/Vector.hpp>
+#include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZData.hpp>
 #include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
@@ -30,12 +31,14 @@ namespace GridKit
 {
   namespace Testing
   {
-    using SystemT      = EMT::SystemModel<double, size_t>;
-    using SystemDataT  = EMT::SystemModelData<double, size_t>;
-    using StateDataT   = EMT::StateData<double, size_t>;
-    using DeviceStateT = EMT::DeviceState<double>;
-    using InitialValue = EMT::InitialValue<double>;
-    using VectorT      = LinearAlgebra::Vector<double, size_t>;
+    using SystemT       = EMT::SystemModel<double, size_t>;
+    using SystemDataT   = EMT::SystemModelData<double, size_t>;
+    using StateDataT    = EMT::StateData<double, size_t>;
+    using DeviceStateT  = EMT::DeviceState<double>;
+    using LoadZDataT    = EMT::LoadZData<double, size_t>;
+    using VectorFitData = EMT::VectorFitData<double, size_t>;
+    using InitialValue  = EMT::InitialValue<double>;
+    using VectorT       = LinearAlgebra::Vector<double, size_t>;
 
     /// Constant initial value
     inline InitialValue constant(const std::vector<double>& entries)
@@ -48,20 +51,61 @@ namespace GridKit
       return result;
     }
 
-    /// A system with one polyphase bus.
-    inline SystemDataT makeSystemData(size_t num_phases)
+    /// Impedance `D + E s` of one phase
+    inline VectorFitData makeImpedance(double D, double E = 0.0)
     {
-      EMT::BusData<double, size_t> bus;
+      VectorFitData data;
+      data.D = {{D}};
+      data.E = {{E}};
+      return data;
+    }
+
+    /// Impedance `residue / (s - pole)` of one phase
+    inline VectorFitData makePoleImpedance(double residue, double pole)
+    {
+      VectorFitData data;
+      data.poles    = {{pole, 0.0}};
+      data.residues = {{{{residue, 0.0}}}};
+      return data;
+    }
+
+    /// Load at bus 1 with impedance `Z`
+    inline LoadZDataT makeLoadData(const char*          id,
+                                   const VectorFitData& Z,
+                                   size_t               num_phases = 1)
+    {
+      LoadZDataT data;
+      data.device_class          = "LoadZ";
+      data.disambiguation_string = id;
+      data.parameters            = {{EMT::LoadZParameters::num_phases, num_phases},
+                                    {EMT::LoadZParameters::Z, Z}};
+      data.buses                 = {{EMT::LoadZBuses::bus, {1, {}}}};
+      return data;
+    }
+
+    /// Bus data in phase order.
+    inline SystemDataT::BusDataT makeBusData(size_t bus_id, size_t num_phases)
+    {
+      SystemDataT::BusDataT bus;
       bus.device_class          = "Bus";
-      bus.disambiguation_string = "1";
-      bus.bus_id                = 1;
+      bus.disambiguation_string = std::to_string(bus_id);
+      bus.bus_id                = bus_id;
       bus.parameters            = {{EMT::BusParameters::num_phases, num_phases},
                                    {EMT::BusParameters::base_voltage_kv, 1.0}};
+      return bus;
+    }
 
+    /// Bus 1 and the given loads
+    inline SystemDataT makeSystemData(size_t num_phases, const std::vector<LoadZDataT>& loads = {})
+    {
       SystemDataT data;
       data.freq_base = 60.0;
       data.va_base   = 1.0e6;
-      data.bus       = {bus};
+      data.bus       = {makeBusData(1, num_phases)};
+      for (const auto& load : loads)
+      {
+        data.device.push_back(EMT::deviceData(EMT::LOADZ_MANIFEST, load));
+      }
       return data;
     }
 

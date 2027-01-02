@@ -16,6 +16,7 @@
 #include <GridKit/Model/EMT/Bus/Bus.hpp>
 #include <GridKit/Model/EMT/ComponentRegistry.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 
 namespace GridKit
 {
@@ -28,6 +29,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel(const ModelDataT& data)
+      : monitor_(std::make_unique<MonitorT>(time_))
     {
       data.checkConnections();
 
@@ -220,6 +222,12 @@ namespace GridKit
       if (const int status = evaluateJacobian())
       {
         return status;
+      }
+
+      if (!monitoring())
+      {
+        initializeMonitor();
+        startMonitor();
       }
 
       return 0;
@@ -498,6 +506,72 @@ namespace GridKit
         }
       }
       return 0;
+    }
+
+    /// Return the monitor that writes the system's outputs.
+    template <typename scalar_type, typename index_type>
+    const Model::VariableMonitorBase* SystemModel<scalar_type, index_type>::getMonitor() const
+    {
+      return monitor_.get();
+    }
+
+    /// Let each output select from the buses, then the devices, in case order.
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::initializeMonitor()
+    {
+      for (const auto& bus : buses_)
+      {
+        monitor_->addMonitor(bus->getMonitor());
+      }
+      for (const auto& component : components_)
+      {
+        monitor_->addMonitor(component->getMonitor());
+      }
+    }
+
+    /**
+     * @brief Add an output with its own selection of variables.
+     *
+     * @param[in] spec Destination and variables to write.
+     * @param[in,out] os Stream used when the destination has no file name. It
+     * must outlive the monitor.
+     * @return 0 on success, negative if the system is already allocated.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::addMonitorSink(
+        const Model::MonitorSpec& spec, std::ostream& os)
+    {
+      if (this->allocated_)
+      {
+        Log::error() << "Monitor sinks must be added before allocate()\n";
+        return -1;
+      }
+      monitor_->addSink(spec.sink, os, spec.monitors);
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::startMonitor()
+    {
+      monitor_->start();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::stopMonitor()
+    {
+      monitor_->stop();
+    }
+
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::monitoring() const
+    {
+      return !monitor_->empty();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::printMonitoredVariables() const
+    {
+      monitor_->print();
     }
 
     /// A variable is differential if a residual depends on its derivative.

@@ -30,11 +30,10 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto v    = constant({0.0, 0.0});
-        const auto line = makeLineData(constant({0.0, 0.0, 0.0}));
+        const auto line = makeLineData();
 
-        success *= !rejects(makeLineSystem(v, v, line));
-        success *= rejects(makeLineSystem(v, constant({0.0}), line));
+        success *= !rejects(makeLineSystem(2, 2, line));
+        success *= rejects(makeLineSystem(2, 1, line));
 
         const std::vector<std::pair<ParametersT, ParameterValueT>> invalid_values{
             {ParametersT::conductors, std::vector<size_t>{2, 1}},
@@ -51,7 +50,7 @@ namespace GridKit
         {
           auto invalid                   = line;
           invalid.parameters[parameter]  = value;
-          success                       *= rejects(makeLineSystem(v, v, invalid));
+          success                       *= rejects(makeLineSystem(2, 2, invalid));
         }
 
         for (const auto parameter : {ParametersT::num_phases,
@@ -62,19 +61,19 @@ namespace GridKit
         {
           auto invalid = line;
           invalid.parameters.erase(parameter);
-          success *= rejects(makeLineSystem(v, v, invalid));
+          success *= rejects(makeLineSystem(2, 2, invalid));
         }
         for (const auto bus : {EMT::LineLumpedBuses::bus1, EMT::LineLumpedBuses::bus2})
         {
           auto invalid = line;
           invalid.buses.erase(bus);
-          success *= rejects(makeLineSystem(v, v, invalid));
+          success *= rejects(makeLineSystem(2, 2, invalid));
         }
 
         // A line can have no shunt admittance.
         auto series = line;
         series.parameters.erase(ParametersT::Yp);
-        success *= !rejects(makeLineSystem(v, v, series));
+        success *= !rejects(makeLineSystem(2, 2, series));
 
         return success.report(__func__);
       }
@@ -90,7 +89,8 @@ namespace GridKit
         const InitialValue v2{.omega = 4.0, .values = {{1.0, 0.0}, {0.0, 2.0}}};
         auto               terminal2 = v2;
         terminal2.omega              = std::nextafter(v2.omega, 5.0);
-        SystemT system(makeLineSystem(v1, terminal2, makeLineData(i12)));
+        SystemT system(makeLineSystem(2, 2, makeLineData()));
+        system.applyState(makeLineState(v1, terminal2, i12));
         success *= system.allocate() == 0;
 
         // The line reads saved voltages even when initialized before the buses.
@@ -104,21 +104,35 @@ namespace GridKit
         success    *= matches("line", line.getResidual(), std::vector<double>(12, 0.0));
 
         terminal2.omega = 5.0;
-        SystemT different(makeLineSystem(v1, terminal2, makeLineData(i12)));
+        SystemT different(makeLineSystem(2, 2, makeLineData()));
+        different.applyState(makeLineState(v1, terminal2, i12));
         success *= different.allocate() == 0;
         success *= different.getComponent("LineLumped_L1")->initialize() < 0;
 
         // An incorrect imaginary part leaves the instantaneous voltage unchanged.
         auto wrong          = v1;
         wrong.values[1][1] += 1.0;
-        SystemT inconsistent(makeLineSystem(wrong, v2, makeLineData(i12)));
+        SystemT inconsistent(makeLineSystem(2, 2, makeLineData()));
+        inconsistent.applyState(makeLineState(wrong, v2, i12));
         success *= inconsistent.allocate() == 0;
         success *= inconsistent.getComponent("LineLumped_L1")->initialize() < 0;
 
-        // A current that circulates through both conductors of a phase needs a voltage.
-        const auto v  = constant({0.0, 0.0});
-        success      *= initializes(makeLineSystem(v, v, makeLineData(constant({0.0, 0.0, 0.0}))));
-        success      *= !initializes(makeLineSystem(v, v, makeLineData(constant({1.0, 0.0, -1.0}))));
+        // With zero series current the AC voltages must match in local phase order.
+        auto series = makeLineData();
+        series.parameters.erase(ParametersT::Yp);
+        series.buses[EMT::LineLumpedBuses::bus2].phases = {2, 1};
+        auto reversed                                   = v1;
+        std::swap(reversed.values[0], reversed.values[1]);
+        const auto no_current  = constant({0.0, 0.0, 0.0});
+        const auto pair        = makeLineSystem(2, 2, series);
+        success               *= initializes(pair, makeLineState(v1, reversed, no_current));
+        success               *= !initializes(pair, makeLineState(v1, v1, no_current));
+
+        // A circulating current requires a voltage drop.
+        const auto dc    = constant({0.0, 0.0});
+        const auto data  = makeLineSystem(2, 2, makeLineData());
+        success         *= initializes(data, makeLineState(dc, dc, no_current));
+        success         *= !initializes(data, makeLineState(dc, dc, constant({1.0, 0.0, -1.0})));
 
         return success.report(__func__);
       }
@@ -129,11 +143,10 @@ namespace GridKit
         TestStatus success = true;
 
         // Local phases [2, 1, 2] select [1, 3, 1] and [3, 2, 3] at the two buses.
-        auto data                                     = makeLineData(constant({0.0, 0.0, 0.0}));
+        auto data                                     = makeLineData();
         data.buses[EMT::LineLumpedBuses::bus1].phases = {3, 1};
         data.buses[EMT::LineLumpedBuses::bus2].phases = {2, 3};
-        const auto v                                  = constant({0.0, 0.0, 0.0});
-        SystemT    system(makeLineSystem(v, v, data));
+        SystemT system(makeLineSystem(3, 3, data));
         success *= system.allocate() == 0;
 
         auto& bus1 = *system.getBus(1);
@@ -162,8 +175,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto v                                                = constant({0.0, 0.0});
-        auto       data                                             = makeLineSystem(v, v, makeLineData(constant({0.0, 0.0, 0.0})));
+        auto data                                                   = makeLineSystem(2, 2, makeLineData());
         data.bus[1].parameters[EMT::BusParameters::base_voltage_kv] = 2.0;
         data.va_base                                                = 2.0e6;
         SystemT system(data);
@@ -193,18 +205,25 @@ namespace GridKit
       }
 
     private:
-      static SystemDataT makeLineSystem(const InitialValue& v1, const InitialValue& v2, const LineLumpedDataT& line)
+      static SystemDataT makeLineSystem(size_t phases1, size_t phases2, const LineLumpedDataT& line)
       {
-        auto data = makeSystemData(v1);
-        data.bus.push_back(makeBusData(2, v2));
+        auto data = makeSystemData(phases1);
+        data.bus.push_back(makeBusData(2, phases2));
         data.device.push_back(EMT::deviceData(EMT::LINELUMPED_MANIFEST, line));
         return data;
+      }
+
+      static StateDataT makeLineState(const InitialValue& v1, const InitialValue& v2, const InitialValue& i12)
+      {
+        auto state       = makeState(v1, {{"L1", {{"i12", i12}}}});
+        state.buses[2].v = v2;
+        return state;
       }
 
       /// Line of 2 m from bus 1 to bus 2 with the series current `i12`. Its three conductors are on phases 2, 1 and 2. Over the
       /// length, each has the impedance 1 + 4/(s + 4) and at each terminal the admittance 0.25 + 1/(s + 4). The first one has a
       /// mutual inductance of 0.25 H to the second and a capacitance of 0.125 F at each terminal.
-      static LineLumpedDataT makeLineData(const InitialValue& i12)
+      static LineLumpedDataT makeLineData()
       {
         const VectorFitData impedance{
             .D        = {{0.5, 0.0, 0.0}, {0.0, 0.5, 0.0}, {0.0, 0.0, 0.5}},
@@ -228,7 +247,6 @@ namespace GridKit
                                       {ParametersT::Zp, impedance},
                                       {ParametersT::Yp, admittance}};
         data.buses                 = {{EMT::LineLumpedBuses::bus1, {1, {}}}, {EMT::LineLumpedBuses::bus2, {2, {}}}};
-        data.initial_values        = {{EMT::LineLumpedInitialValues::i12, i12}};
         return data;
       }
     };

@@ -32,11 +32,10 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto v      = constant({0.0, 0.0});
-        const auto source = makeSourceData(constant({0.0, 0.0}));
+        const auto source = makeSourceData();
 
-        success *= !rejects(makeSourceSystem(v, source));
-        success *= rejects(makeSourceSystem(constant({0.0}), source));
+        success *= !rejects(makeSourceSystem(2, source));
+        success *= rejects(makeSourceSystem(1, source));
 
         const std::vector<std::pair<ParametersT, ParameterValueT>> invalid_values{
             {ParametersT::E, std::vector{1.0}},
@@ -50,18 +49,18 @@ namespace GridKit
         {
           auto invalid                   = source;
           invalid.parameters[parameter]  = value;
-          success                       *= rejects(makeSourceSystem(v, invalid));
+          success                       *= rejects(makeSourceSystem(2, invalid));
         }
         for (const auto parameter : {ParametersT::num_phases, ParametersT::E, ParametersT::Y})
         {
           auto invalid = source;
           invalid.parameters.erase(parameter);
-          success *= rejects(makeSourceSystem(v, invalid));
+          success *= rejects(makeSourceSystem(2, invalid));
         }
 
         auto invalid = source;
         invalid.buses.clear();
-        success *= rejects(makeSourceSystem(v, invalid));
+        success *= rejects(makeSourceSystem(2, invalid));
 
         return success.report(__func__);
       }
@@ -74,7 +73,8 @@ namespace GridKit
         // At 4 rad/s the admittance is [0.75 - 0.25j, 0; j, 0.75 - 0.25j] and the voltage across it [4, 4j].
         const InitialValue v{.omega = 4.0, .values = {{-2.0, 0.0}, {0.0, -3.0}}};
         const InitialValue i{.omega = 4.0, .values = {{3.0, -1.0}, {1.0, 7.0}}};
-        SystemT            system(makeSourceSystem(v, makeSourceData(i)));
+        SystemT            system(makeSourceSystem(2, makeSourceData()));
+        system.applyState(makeState(v, {{"VS1", {{"i", i}}}}));
         success         *= system.allocate() == 0;
         auto* component  = system.getComponent("VoltageSource_VS1");
         success         *= system.getBus(1)->initialize() == 0;
@@ -87,28 +87,31 @@ namespace GridKit
         // The real part alone does not determine the current waveform.
         auto wrong          = i;
         wrong.values[1][1] += 1.0;
-        SystemT inconsistent(makeSourceSystem(v, makeSourceData(wrong)));
+        SystemT inconsistent(makeSourceSystem(2, makeSourceData()));
+        inconsistent.applyState(makeState(v, {{"VS1", {{"i", wrong}}}}));
         success *= inconsistent.allocate() == 0;
         success *= inconsistent.getComponent("VoltageSource_VS1")->initialize() < 0;
 
         // Without a current the bus has the voltage of the source.
         const InitialValue e{.omega = 4.0, .values = {{2.0, 0.0}, {0.0, 1.0}}};
         const InitialValue zero{.omega = 4.0, .values = {{0.0, 0.0}, {0.0, 0.0}}};
-        success *= initializes(makeSourceSystem(e, makeSourceData(zero)));
-        success *= !initializes(makeSourceSystem(v, makeSourceData(zero)));
+        const auto         data = makeSourceSystem(2, makeSourceData());
+        const DeviceStateT unloaded{{"i", zero}};
+        success *= initializes(data, makeState(e, {{"VS1", unloaded}}));
+        success *= !initializes(data, makeState(v, {{"VS1", unloaded}}));
 
         auto other   = e;
         other.omega  = std::nextafter(e.omega, 5.0);
-        success     *= initializes(makeSourceSystem(other, makeSourceData(zero)));
-
+        success     *= initializes(data, makeState(other, {{"VS1", unloaded}}));
         other.omega  = 5.0;
-        success     *= !initializes(makeSourceSystem(other, makeSourceData(zero)));
+        success     *= !initializes(data, makeState(other, {{"VS1", unloaded}}));
 
         // A source of zero voltage is an admittance to ground at any frequency.
-        auto source                           = makeSourceData(i);
+        auto source                           = makeSourceData();
         source.parameters[ParametersT::E]     = std::vector{0.0, 0.0};
         source.parameters[ParametersT::omega] = 0.0;
-        SystemT ground(makeSourceSystem({.omega = 4.0, .values = {{-4.0, 0.0}, {0.0, -4.0}}}, source));
+        SystemT ground(makeSourceSystem(2, source));
+        ground.applyState(makeState({4.0, {{-4.0, 0.0}, {0.0, -4.0}}}, {{"VS1", {{"i", i}}}}));
         success   *= ground.allocate() == 0;
         component  = ground.getComponent("VoltageSource_VS1");
         success   *= ground.getBus(1)->initialize() == 0;
@@ -124,9 +127,9 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto data                                       = makeSourceData(constant({0.0, 0.0}));
+        auto data                                       = makeSourceData();
         data.buses[EMT::VoltageSourceBuses::bus].phases = {3, 1};
-        SystemT system(makeSourceSystem(constant({0.0, 0.0, 0.0}), data));
+        SystemT system(makeSourceSystem(3, data));
         success *= system.allocate() == 0;
 
         // At a quarter period the source voltages are 0 and -1 in terminal order.
@@ -150,8 +153,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto zero = constant({0.0, 0.0});
-        SystemT    system(makeSourceSystem(zero, makeSourceData(zero)));
+        SystemT system(makeSourceSystem(2, makeSourceData()));
         success *= system.allocate() == 0;
 
         auto& bus        = *system.getBus(1);
@@ -173,16 +175,16 @@ namespace GridKit
       }
 
     private:
-      static SystemDataT makeSourceSystem(const InitialValue& v, const VoltageSourceDataT& source)
+      static SystemDataT makeSourceSystem(size_t num_phases, const VoltageSourceDataT& source)
       {
-        auto data = makeSystemData(v);
+        auto data = makeSystemData(num_phases);
         data.device.push_back(EMT::deviceData(EMT::VOLTAGESOURCE_MANIFEST, source));
         return data;
       }
 
-      /// Source of 2 V and 1 V peak, a quarter period apart, at 4 rad/s that injects `i` into bus 1. Its admittance is
+      /// Source of 2 V and 1 V peak, a quarter period apart, at 4 rad/s at bus 1. Its admittance is
       /// 0.5 + 2/(s + 4) in each phase, with a mutual capacitance from the first phase to the second.
-      static VoltageSourceDataT makeSourceData(const InitialValue& i)
+      static VoltageSourceDataT makeSourceData()
       {
         const VectorFitData admittance{
             .D        = {{0.5, 0.0}, {0.0, 0.5}},
@@ -193,13 +195,12 @@ namespace GridKit
         VoltageSourceDataT data;
         data.device_class          = "VoltageSource";
         data.disambiguation_string = "VS1";
-        data.parameters            = {{ParametersT::num_phases, i.values.size()},
+        data.parameters            = {{ParametersT::num_phases, size_t{2}},
                                       {ParametersT::E, std::vector{2.0 / std::numbers::sqrt2, 1.0 / std::numbers::sqrt2}},
                                       {ParametersT::phi, std::vector{0.0, 0.5 * std::numbers::pi}},
                                       {ParametersT::omega, 4.0},
                                       {ParametersT::Y, admittance}};
         data.buses                 = {{EMT::VoltageSourceBuses::bus, {1, {}}}};
-        data.initial_values        = {{EMT::VoltageSourceInitialValues::i, i}};
         return data;
       }
     };

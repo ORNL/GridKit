@@ -20,4 +20,5 @@ install(
         OptimizationEvaluator.hpp
         VariableMonitor.hpp
         VariableMonitorController.hpp
+        VariableMonitorImpl.hpp
   DESTINATION include/GridKit/Model)

@@ -23,7 +23,7 @@ namespace GridKit
   {
     /**
      * @brief Construct a polyphase lumped line.
-     * @param[in] data Model parameters, initial values and monitor selection.
+     * @param[in] data Model parameters and identity.
      * @post The two shunts have separate memory and share their coefficients.
      */
     template <typename scalar_type, typename index_type>
@@ -68,14 +68,13 @@ namespace GridKit
     LineLumped<scalar_type, index_type>::~LineLumped() = default;
 
     /**
-     * @brief Read the parameters and any supplied initial values.
+     * @brief Read the case parameters.
      * @param[in] data Model data in local order.
      */
     template <typename scalar_type, typename index_type>
     void LineLumped<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using ParameterT    = typename ModelDataT::Parameters;
-      using InitialValueT = typename ModelDataT::InitialValues;
+      using ParameterT = typename ModelDataT::Parameters;
 
       const Model::ParameterReader reader(data, "LineLumped");
 
@@ -88,11 +87,14 @@ namespace GridKit
       {
         shunt_.emplace(*shunt, -HALF<RealT> * dx_);
       }
+    }
 
-      if (!data.initial_values.empty())
-      {
-        i12_ = requireInitialValue(data, InitialValueT::i12, num_conductors_);
-      }
+    /// Read the initial current in local order.
+    template <typename scalar_type, typename index_type>
+    void LineLumped<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      const Model::InitialValueReader<ModelDataT, DeviceState<RealT>> values(state, MANIFEST);
+      i12_ = values.read(ModelDataT::InitialValues::i12).value();
     }
 
     /// Check terminal widths, conductor assignments and operator dimensions.
@@ -310,7 +312,7 @@ namespace GridKit
       return 0;
     }
 
-    /// Return the monitor configured by the case.
+    /// Return the monitor of this device.
     template <typename scalar_type, typename index_type>
     const Model::VariableMonitorBase* LineLumped<scalar_type, index_type>::getMonitor() const
     {

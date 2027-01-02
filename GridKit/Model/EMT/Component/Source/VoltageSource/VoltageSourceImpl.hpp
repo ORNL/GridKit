@@ -23,7 +23,7 @@ namespace GridKit
   {
     /**
      * @brief Construct a polyphase voltage source.
-     * @param[in] data Model parameters, initial values and monitor selection.
+     * @param[in] data Model parameters and identity.
      * @post Admittance voltages precede injected currents and memory states.
      */
     template <typename scalar_type, typename index_type>
@@ -50,14 +50,13 @@ namespace GridKit
     VoltageSource<scalar_type, index_type>::~VoltageSource() = default;
 
     /**
-     * @brief Read the parameters and any supplied initial values.
+     * @brief Read the case parameters.
      * @param[in] data Model data in local order.
      */
     template <typename scalar_type, typename index_type>
     void VoltageSource<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using ParameterT    = typename ModelDataT::Parameters;
-      using InitialValueT = typename ModelDataT::InitialValues;
+      using ParameterT = typename ModelDataT::Parameters;
 
       const Model::ParameterReader reader(data, "VoltageSource");
 
@@ -65,11 +64,14 @@ namespace GridKit
       E_          = reader.readReals(ParameterT::E).value_or(E_);
       phi_        = reader.readReals(ParameterT::phi).value_or(std::vector<RealT>(num_phases_));
       omega_      = reader.readReal(ParameterT::omega).value_or(omega_);
+    }
 
-      if (!data.initial_values.empty())
-      {
-        i_ = requireInitialValue(data, InitialValueT::i, num_phases_);
-      }
+    /// Read the initial current in local order.
+    template <typename scalar_type, typename index_type>
+    void VoltageSource<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      const Model::InitialValueReader<ModelDataT, DeviceState<RealT>> values(state, MANIFEST);
+      i_ = values.read(ModelDataT::InitialValues::i).value();
     }
 
     /// Check phase data, the terminal width and the admittance dimensions.
@@ -222,7 +224,7 @@ namespace GridKit
       return 0;
     }
 
-    /// Return the monitor configured by the case.
+    /// Return the monitor of this device.
     template <typename scalar_type, typename index_type>
     const Model::VariableMonitorBase* VoltageSource<scalar_type, index_type>::getMonitor() const
     {
