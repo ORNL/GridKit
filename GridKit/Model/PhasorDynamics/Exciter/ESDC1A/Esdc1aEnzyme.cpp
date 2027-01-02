@@ -35,7 +35,7 @@ namespace GridKit
         {
           auto size        = static_cast<size_t>(size_);
           auto bus_size    = static_cast<size_t>(bus->size());
-          auto signal_size = static_cast<size_t>(ws_.getSize());
+          auto signal_size = this->numSignalColumns();
           auto buffer_size = 2 * size * size + size * bus_size + size * signal_size;
           J_rows_buffer_   = new IdxT[buffer_size];
           J_cols_buffer_   = new IdxT[buffer_size];

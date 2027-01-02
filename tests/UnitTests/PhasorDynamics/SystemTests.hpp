@@ -14,9 +14,12 @@
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassical.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -276,7 +279,13 @@ namespace GridKit
 
         const IdxT nnz  = system.getCsrJacobian()->getNnz();
         success        *= system.size() == 2;
-        success        *= nnz > 0;
+        success        *= branch.nnz() == 4;
+        success        *= isEqual(MapFromCsr(system.getCsrJacobian())[0].at(0), -2.0);
+
+        branch.setG(1.0);
+        success *= system.evaluateJacobian() == 0;
+        success *= system.getCsrJacobian()->getNnz() == nnz;
+        success *= isEqual(MapFromCsr(system.getCsrJacobian())[0].at(0), -2.5);
 
         success *= branch.setInService(false) == 0;
         success *= system.evaluateResidual() == 0;
@@ -292,6 +301,52 @@ namespace GridKit
           success *= isEqual(jacobian->getValues()[i], RealT{0.0});
         }
 
+        return success.report(__func__);
+      }
+
+      /// Reconnecting a signal can change the Jacobian without resizing the system.
+      TestOutcome reconnectSignal()
+      {
+        using namespace GridKit::PhasorDynamics;
+        TestStatus success = true;
+
+        BusInfinite<ScalarT, IdxT>       bus(1.0, 0.0);
+        GenClassical<ScalarT, IdxT>      gen(GenClassicalData<RealT, IdxT>{});
+        Governor::Tgov1Data<RealT, IdxT> data;
+        data.parameters[Governor::Tgov1Parameters::Dt] = 2.0;
+        Governor::Tgov1<ScalarT, IdxT>          gov(data);
+        Signals::SignalConnector<ScalarT, IdxT> pmech, speed;
+        gen.getBusPorts()[GenClassicalBuses::bus].connect(&bus);
+        gen.getPorts().in[GenClassicalSignalInputs::pmech].connect(&pmech);
+        gen.getPorts().out[GenClassicalSignalOutputs::speed].connect(&speed);
+        gov.getPorts().out[Governor::Tgov1SignalOutputs::pmech].connect(&pmech);
+
+        SystemModel<ScalarT, IdxT> system;
+        system.addBus(&bus);
+        system.addComponent(&gen);
+        system.addComponent(&gov);
+        success         *= system.allocate() == 0;
+        const auto size  = system.size();
+        const auto row   = pmech.getVariableIndex();
+        const auto col   = speed.getVariableIndex();
+        success         *= !MapFromCsr(system.getCsrJacobian())[row].contains(col);
+
+        gov.getPorts().in[Governor::Tgov1SignalInputs::speed].connect(&speed);
+        success *= system.allocate() == 0;
+        success *= system.size() == size;
+        success *= isEqual(MapFromCsr(system.getCsrJacobian())[row].at(col), -2.0);
+
+        // An external speed has a value but no solver column.
+        ScalarT                                 omega = 0.01;
+        IdxT                                    index = INVALID_INDEX<IdxT>;
+        Signals::SignalConnector<ScalarT, IdxT> external;
+        external.link(&omega, &index);
+        gov.getPorts().in[Governor::Tgov1SignalInputs::speed].connect(&external);
+        success *= system.setSignalIndices() == 0;
+        success *= system.evaluateResidual() == 0;
+        success *= isEqual(system.getResidual().getData()[row], -2.0 * omega);
+        success *= system.evaluateJacobian() == 0;
+        success *= !MapFromCsr(system.getCsrJacobian())[row].contains(col);
         return success.report(__func__);
       }
 #endif

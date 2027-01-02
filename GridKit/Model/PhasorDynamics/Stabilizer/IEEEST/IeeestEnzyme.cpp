@@ -30,7 +30,7 @@ namespace GridKit
           // The size of the buffer is the sum of maximum capacities of the blocks.
           // Enzyme will compute the appropriate nnz from sparsification.
           auto size        = static_cast<size_t>(size_);
-          auto signal_size = static_cast<size_t>(ws_.getSize());
+          auto signal_size = this->numSignalColumns();
           auto buffer_size = 2 * size * size + size * signal_size;
           J_rows_buffer_   = new IdxT[buffer_size];
           J_cols_buffer_   = new IdxT[buffer_size];

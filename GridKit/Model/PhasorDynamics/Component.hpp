@@ -1,9 +1,11 @@
 #pragma once
 
+#include <algorithm>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/CommonMath.hpp>
+#include <GridKit/Constants.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Utilities/Errors.hpp>
@@ -33,33 +35,7 @@ namespace GridKit
 
       virtual ~Component()
       {
-        if (J_rows_buffer_ != nullptr)
-        {
-          delete[] J_rows_buffer_;
-          delete[] J_cols_buffer_;
-          delete[] J_vals_buffer_;
-          J_rows_buffer_ = nullptr;
-          J_cols_buffer_ = nullptr;
-          J_vals_buffer_ = nullptr;
-        }
-
-        if (coo_jac_ != nullptr)
-        {
-          delete coo_jac_;
-          coo_jac_ = nullptr;
-        }
-
-        if (csr_jac_ != nullptr)
-        {
-          delete csr_jac_;
-          csr_jac_ = nullptr;
-        }
-
-        if (map_to_csr_ != nullptr)
-        {
-          delete[] map_to_csr_;
-          map_to_csr_ = nullptr;
-        }
+        resetJacobian();
       }
 
       /// Report configuration problems.
@@ -306,6 +282,33 @@ namespace GridKit
           Log::error() << error << '\n';
         }
         return checks.passed();
+      }
+
+      /// Release the Jacobian and its storage.
+      void resetJacobian()
+      {
+        delete coo_jac_;
+        delete csr_jac_;
+        delete[] map_to_csr_;
+        delete[] J_rows_buffer_;
+        delete[] J_cols_buffer_;
+        delete[] J_vals_buffer_;
+
+        coo_jac_       = nullptr;
+        csr_jac_       = nullptr;
+        map_to_csr_    = nullptr;
+        J_rows_buffer_ = nullptr;
+        J_cols_buffer_ = nullptr;
+        J_vals_buffer_ = nullptr;
+        nnz_           = 0;
+      }
+
+      /// Number of signal inputs associated with solver variables.
+      size_t numSignalColumns() const
+      {
+        return static_cast<size_t>(std::ranges::count_if(
+            ws_indices_, [](IdxT index)
+            { return index != INVALID_INDEX<IdxT>; }));
       }
 
       void setComponentBase(RealT va_component_base)

@@ -41,8 +41,6 @@ namespace GridKit
       enum class Ieeet1ExternalVariables : size_t
       {
         OMEGA, ///< Generator speed deviation
-        VREAL, ///< Real bus voltage
-        VIMAG, ///< Imaginary bus voltage
         VREF,  ///< Voltage reference
         VS,    ///< Stabilizer output signal
         VUEL,  ///< Under-excitation limiter signal

@@ -619,6 +619,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::setSignalIndices()
       {
+        this->resetJacobian();
+
         const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
         const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
 

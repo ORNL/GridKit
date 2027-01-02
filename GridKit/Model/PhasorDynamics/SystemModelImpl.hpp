@@ -353,14 +353,6 @@ namespace GridKit
       // Allocate global vectors
       if (!allocated_)
       {
-        // Topology changes invalidate the Jacobian sparsity pattern and COO-to-CSR map.
-        delete csr_jac_;
-        csr_jac_ = nullptr;
-
-        delete[] map_to_csr_;
-        map_to_csr_ = nullptr;
-
-        nnz_ = 0;
         this->allocateVectors(size_);
       }
 
@@ -448,18 +440,6 @@ namespace GridKit
     void SystemModel<scalar_type, index_type>::bindChildren(IdxT global_offset)
     {
       offset_ = global_offset;
-
-      // New indices invalidate a subsystem's Jacobian.
-      if (is_subsystem_)
-      {
-        delete csr_jac_;
-        csr_jac_ = nullptr;
-
-        delete[] map_to_csr_;
-        map_to_csr_ = nullptr;
-
-        nnz_ = 0;
-      }
 
       tag_.resize(size_);
       variable_indices_.resize(size_);
@@ -593,6 +573,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::setSignalIndices()
     {
+      // Rebinding can change signal columns even when the system size is unchanged.
+      this->resetJacobian();
+
       int status = 0;
 
       for (const auto& component : components_)

@@ -529,6 +529,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Repca<scalar_type, index_type>::setSignalIndices()
       {
+        this->resetJacobian();
+
         const auto IR      = static_cast<size_t>(RepcaExternalVariables::IR);
         const auto II      = static_cast<size_t>(RepcaExternalVariables::II);
         const auto P       = static_cast<size_t>(RepcaExternalVariables::P);

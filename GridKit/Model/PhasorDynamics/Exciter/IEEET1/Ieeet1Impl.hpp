@@ -414,6 +414,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeet1<scalar_type, index_type>::setSignalIndices()
       {
+        this->resetJacobian();
+
         const auto OMEGA = static_cast<size_t>(Ieeet1ExternalVariables::OMEGA);
         const auto VREF  = static_cast<size_t>(Ieeet1ExternalVariables::VREF);
         const auto VS    = static_cast<size_t>(Ieeet1ExternalVariables::VS);

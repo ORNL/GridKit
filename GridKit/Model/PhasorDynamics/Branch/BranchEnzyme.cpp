@@ -13,13 +13,18 @@ namespace GridKit
   namespace PhasorDynamics
   {
     /**
-     * @brief Jacobian evaluation experimental
+     * @brief Reuse the branch Jacobian until the admittance or bus indices change.
      *
      * @return int - error code, 0 = success
      */
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::evaluateJacobian()
     {
+      if (this->coo_jac_ != nullptr)
+      {
+        return 0;
+      }
+
       const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
       const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
 
