@@ -15,7 +15,7 @@ $S_i$  | unspecified | `Si` | Constant imaginary output value | 0.0           |
 
 ### Parameter Validation
 
-Each of `Fr` and `Fi` must be `sin` or `cos`.
+Case files accept `sin` or `cos` for `Fr` and `Fi`. An omitted output defaults to zero.
 
 ### Model Derived Parameters
 
@@ -79,6 +79,10 @@ $S_i$  | [p.u.] | `si` | Imaginary signal component |
 
 `ConstantSignalSource` uses `Sr` and `Si`. `FunctionSignalSource` evaluates
 `Fr` and `Fi` at the initial time.
+
+Call `setFunction(output, f)` before allocation to set a time-dependent
+output in C++. `FunctionSignalSource` evaluates it at allocation and at each
+`updateTime()`, including repeated or earlier times.
 
 ## Monitors
 

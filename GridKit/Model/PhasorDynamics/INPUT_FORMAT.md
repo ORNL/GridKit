@@ -72,6 +72,7 @@ a bus and has the following fields:
   `class`            | A string indicating the class of node. See the table below for more information
   `name`             | String containing the name of the node. This may be empty or non-unique. Only ASCII letters, digits, spaces, `_`, `.` and `-` are allowed
   `params`           | Object mapping bus parameter names to values. Supported parameter: `kv`, the bus voltage base in kV.
+  `ports_in`         | Optional map of input names to signal IDs. For `Bus`, `{"fault": 12}` connects signal 12 to the fault input.
   `extension`        | Optional field containing an object with implementation-defined keys
 
 #### Bus classes
@@ -87,6 +88,10 @@ specified:
 Set initial bus voltages in the [state file](STATE.md#bus).
 Without a state file, these buses start at `Vr = 1.0`, `Vi = 0.0`.
 
+When wiring `fault` in the case file, configure its impedance in C++ with
+`Bus::setFaultImpedance(R, X)` before allocation. Leave the input unconnected
+for [solver events](../../../application/PhasorDynamics/README.md#events).
+
 ### Signals
 
 Contained in the `signals` key is an array of objects, each of which represent
@@ -97,7 +102,7 @@ a signal and has the following fields:
   `signal_id`        | Unique non-negative integer identifying the signal
   `name`             | String containing the name or description of the signal. This may be empty or non-unique
 
-All interactions with signals are handled by `devices`, which reference signals via `signal_id`
+Buses and devices reference signals by `signal_id`.
 
 ### Devices
 
@@ -139,6 +144,7 @@ are specified:
   [SexsPti](Exciter/SEXS-PTI/README.md) | the SEXS-PTI simplified exciter model
   [Ieeest](Stabilizer/IEEEST/README.md) | the IEEEST stabilizer model
   [ConstantSignalSource](SignalSource/README.md) | Constant complex signal source
+  [FunctionSignalSource](SignalSource/README.md) | Time-dependent complex signal source
 
 ### Subsystems
 

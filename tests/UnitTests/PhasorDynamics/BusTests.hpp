@@ -7,6 +7,7 @@
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -111,7 +112,7 @@ namespace GridKit
         TestStatus success = true;
 
         ScalarT Vr{1.0};
-        ScalarT Vi{2.0};
+        ScalarT Vi{3.0};
         RealT   R{1.0};
         RealT   X{2.0};
 
@@ -139,6 +140,28 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus_inf;
         success *= bus_inf.setFault(true, R, X) != 0;
         success *= bus_inf.clearFault() != 0;
+
+        // A connected signal supplies the activation independently of impedance.
+        PhasorDynamics::Bus<ScalarT, IdxT>      driven(Vr, Vi);
+        ScalarT                                 value{0.0};
+        IdxT                                    index{INVALID_INDEX<IdxT>};
+        Signals::SignalConnector<ScalarT, IdxT> signal;
+        driven.getPorts().in[PhasorDynamics::BusSignalInputs::fault].connect(&signal);
+        signal.link(&value, &index);
+        success *= !driven.verify().passed();
+        success *= driven.setFaultImpedance(R, X) == 0;
+        success *= driven.verify().passed();
+        success *= driven.setFault(true, R, X) != 0;
+        success *= driven.clearFault() != 0;
+        driven.allocate();
+        driven.initialize();
+        for (const RealT multiplier : {0.0, 0.25, 1.0, 0.0})
+        {
+          value = multiplier;
+          driven.evaluateResidual();
+          success *= isEqual(driven.Ir(), multiplier * current.real());
+          success *= isEqual(driven.Ii(), multiplier * current.imag());
+        }
 
         return success.report(__func__);
       }

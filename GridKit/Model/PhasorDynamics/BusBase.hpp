@@ -47,6 +47,12 @@ namespace GridKit
         return {};
       }
 
+      /// Map connected inputs after all system variable indices are assigned.
+      virtual int setSignalIndices()
+      {
+        return 0;
+      }
+
       IdxT size() override final
       {
         return size_;

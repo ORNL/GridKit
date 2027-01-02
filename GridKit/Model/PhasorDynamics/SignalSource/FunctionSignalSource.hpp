@@ -24,8 +24,8 @@ namespace GridKit
     /**
      * @brief Function signal source component
      *
-     * This class emits a constant complex value on two output signals (real and
-     * imaginary).
+     * This class emits the real and imaginary parts of a complex value as
+     * functions of time.
      */
     template <typename scalar_type, typename index_type>
     class FunctionSignalSource : public Component<scalar_type, index_type>
@@ -41,10 +41,11 @@ namespace GridKit
       using FuncT               = std::function<ScalarT(RealT)>;
       using ModelDataT          = FunctionSignalSourceData<RealT, IdxT>;
       using SignalConnectorSetT = Signals::SignalConnectorSet<ScalarT, IdxT>;
+      using SignalOut           = FunctionSignalSourceSignalOutputs;
       using SignalPortsT        = Signals::SignalPorts<ScalarT, ModelDataT>;
 
     public:
-      FunctionSignalSource(const ModelDataT& data);
+      FunctionSignalSource(const ModelDataT& data = {});
       ~FunctionSignalSource();
 
       int setGridKitComponentID(IdxT) override final;
@@ -58,6 +59,8 @@ namespace GridKit
       Model::ConfigurationChecks verify() const override final;
 
       void updateTime(RealT t, RealT a) override;
+
+      void setFunction(SignalOut output, FuncT f);
 
       SignalPortsT& getPorts()
       {
