@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cassert>
+#include <span>
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/Signals/SignalConnector/SignalConnectorData.hpp>
@@ -13,7 +14,7 @@ namespace GridKit
     /*!
      * @brief SignalConnector model implementation base class.
      *
-     * A signal connector conceptually carries a signal (scalar value) from an
+     * A signal connector conceptually carries a scalar or vector signal from an
      * output port of one component to an input port of another component (or
      * multiple components).
      *
@@ -64,10 +65,11 @@ namespace GridKit
       }
 
       [[gnu::always_inline]]
-      void link(ScalarT* signal_in, IdxT* global_index) noexcept
+      void link(ScalarT* signal_in, IdxT* global_index, IdxT size = 1) noexcept
       {
         signal_         = signal_in;
         variable_index_ = global_index;
+        size_           = size;
       }
 
       [[gnu::always_inline]]
@@ -90,6 +92,13 @@ namespace GridKit
         return *variable_index_;
       }
 
+      /// Global indices in the order of the source variables.
+      std::span<const IdxT> variableIndices() const noexcept
+      {
+        assert(linked());
+        return {variable_index_, static_cast<size_t>(size_)};
+      }
+
       [[gnu::always_inline]]
       void init(ScalarT signal_in) noexcept
       {
@@ -101,6 +110,7 @@ namespace GridKit
       ScalarT* signal_{nullptr};
       IdxT     signal_id_{0};
       IdxT*    variable_index_{nullptr};
+      IdxT     size_{0};
       bool     assigned_{false};
     };
 

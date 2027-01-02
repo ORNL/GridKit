@@ -1,0 +1,50 @@
+add_library(emt_components INTERFACE)
+
+gridkit_add_library(
+  emt_core
+  INTERFACE_TARGET
+  HEADERS BusBase.hpp
+          BusPorts.hpp
+          Component.hpp
+          ComponentData.hpp
+          InitialValue.hpp
+          StateData.hpp
+          Device.hpp
+  LINK_LIBRARIES
+    INTERFACE
+    GridKit::definitions
+    INTERFACE
+    GridKit::Utilities
+    INTERFACE
+    GridKit::dense_vector
+    INTERFACE
+    GridKit::sparse_matrix
+    INTERFACE
+    GridKit::signals
+    INTERFACE
+    GridKit::utilities_logger)
+
+target_link_libraries(
+  emt_components
+  INTERFACE GridKit::emt_core)
+
+add_subdirectory(Bus)
+
+add_library(GridKit::emt_components ALIAS emt_components)
+
+gridkit_add_library(
+  emt_systemmodel
+  SOURCES SystemModel.cpp SystemModelData.cpp
+  HEADERS SystemModel.hpp
+          SystemModelData.hpp
+          ComponentRegistry.hpp
+          DeviceData.hpp
+  LINK_LIBRARIES
+    PUBLIC
+    GridKit::emt_components
+    PUBLIC
+    GridKit::dense_vector
+    PUBLIC
+    GridKit::sparse_matrix)
+
+install(TARGETS emt_components EXPORT gridkit-targets)

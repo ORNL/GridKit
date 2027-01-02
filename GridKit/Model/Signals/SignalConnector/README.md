@@ -1,12 +1,12 @@
 # SignalConnector
 
-Signal connectors provide scalar connection points between phasor-dynamics
+Signal connectors provide scalar and vector connections between model
 components. Components attach external inputs to signal connectors and assign
 internal outputs to signal connectors through `SignalPorts`.
 
-A linked signal connector stores a pointer to the component variable that owns the
-signal value, so other connected components can read or initialize that value
-without owning the producing model.
+The source owns the variables and their global indices. A vector outlet links
+a contiguous block of both. An inlet requests the indices for its expected
+width when the system assembles its input map.
 
 ## Model Parameters
 

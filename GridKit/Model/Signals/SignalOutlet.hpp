@@ -21,11 +21,11 @@ namespace GridKit
       using IdxT             = index_type;
       using SignalConnectorT = SignalConnector<ScalarT, IdxT>;
 
-      /// Link a signal variable, providing its index to the signal connector.
-      void link(ScalarT* signal_var, IdxT* global_index)
+      /// Link one variable or a contiguous block of variables and their indices.
+      void link(ScalarT* signal_var, IdxT* global_index, IdxT size = 1)
       {
         assert(this->connected());
-        this->signal_connector_->link(signal_var, global_index);
+        this->signal_connector_->link(signal_var, global_index, size);
       }
 
     protected:

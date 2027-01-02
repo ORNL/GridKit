@@ -1,0 +1,43 @@
+/**
+ * @file SystemModelData.hpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief Data of an EMT system.
+ */
+
+#pragma once
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include <GridKit/Constants.hpp>
+#include <GridKit/Model/EMT/Bus/BusData.hpp>
+#include <GridKit/Model/EMT/DeviceData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnectorData.hpp>
+
+namespace GridKit
+{
+  namespace EMT
+  {
+    /// A structure containing all of the data needed to reproduce a system model
+    template <typename real_type = double, typename index_type = size_t>
+    struct SystemModelData
+    {
+      using RealT       = real_type;
+      using IdxT        = index_type;
+      using BusDataT    = BusData<RealT, IdxT>;
+      using DeviceDataT = DeviceData<RealT, IdxT>;
+      using SignalDataT = Signals::SignalConnectorData<RealT, IdxT>;
+
+      RealT freq_base{ZERO<RealT>}; ///< System frequency base in Hz
+      RealT va_base{ZERO<RealT>};   ///< System power base in VA
+
+      std::vector<BusDataT>    bus;     ///< Buses in case order
+      std::vector<DeviceDataT> device;  ///< Devices in case order
+      std::vector<SignalDataT> signals; ///< Optional connector names and IDs
+
+      /// Check the keys used by operating points and the sources of connected inputs.
+      void checkConnections() const;
+    };
+  } // namespace EMT
+} // namespace GridKit

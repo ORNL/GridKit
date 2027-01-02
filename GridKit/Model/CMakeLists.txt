@@ -6,13 +6,15 @@
 #]]
 
 add_subdirectory(Signals)
+add_subdirectory(EMT)
 add_subdirectory(PhasorDynamics)
 add_subdirectory(PowerFlow)
 add_subdirectory(PowerElectronics)
 add_subdirectory(OptimalPowerFlow)
 
 install(
-  FILES ConfigurationChecks.hpp
+  FILES ComponentManifest.hpp
+        ConfigurationChecks.hpp
         DataReader.hpp
         Evaluator.hpp
         OptimizationEvaluator.hpp
