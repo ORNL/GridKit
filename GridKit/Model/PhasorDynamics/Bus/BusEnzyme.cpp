@@ -46,7 +46,7 @@ namespace GridKit
       }
 
       const auto& port  = ports_.in[BusSignalInputs::fault];
-      const auto  fault = port ? port.readSignal() : fault_;
+      const auto  fault = port ? port.readSignal() : ScalarT{0.0};
       const auto  g     = fault * fault_g_;
       const auto  b     = fault * fault_b_;
 

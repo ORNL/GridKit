@@ -210,7 +210,8 @@ namespace AnalysisManager
       SUNLinearSolver linearSolver_{};
       SUNLinearSolver linearSolverB_{};
 
-      RealT t_init_{};
+      RealT t_init_{};  ///< Time passed to initializeSimulation
+      RealT t_start_{}; ///< Start of the current simulation interval
 
       N_Vector yy_{};  ///< Solution vector
       N_Vector yp_{};  ///< Solution derivatives vector

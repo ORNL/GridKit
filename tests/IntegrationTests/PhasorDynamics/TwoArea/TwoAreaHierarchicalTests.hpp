@@ -6,15 +6,19 @@
  */
 #pragma once
 
+#include <cmath>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Definitions.hpp>
-#include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -55,8 +59,9 @@ namespace GridKit
         applyState("TwoArea.state.json", flat_data);
         applyState("TwoArea.state.json", hierarchical_data);
 
-        SystemT flat(flat_data);
-        SystemT hierarchical(hierarchical_data);
+        Signals::SignalConnector<ScalarT, IdxT> flat_signal, area_signal;
+        SystemT                                 flat(flat_data);
+        SystemT                                 hierarchical(hierarchical_data);
 
         success *= hierarchical.numSubsystems() == 2;
         if (hierarchical.numSubsystems() == 2)
@@ -68,8 +73,23 @@ namespace GridKit
           success *= area1->numSubsystems() == 0;
           success *= area2->numSubsystems() == 0;
 
-          for (auto* system : {&flat, &hierarchical})
+          using Output     = FunctionSignalSourceSignalOutputs;
+          const auto fault = [](RealT t)
           {
+            const RealT rate = std::log(9.0) / 1e-3;
+            return 0.5 * (std::tanh(rate * (t - 0.1)) - std::tanh(rate * (t - 0.2)));
+          };
+          for (auto [system, signal] : {std::pair{&flat, &flat_signal},
+                                        std::pair{&hierarchical, &area_signal}})
+          {
+            const auto [owner, base] = system->findBus(7);
+            auto& bus                = dynamic_cast<Bus<ScalarT, IdxT>&>(*base);
+            auto* source             = new FunctionSignalSource<ScalarT, IdxT>();
+            owner->addComponent(source, "FunctionSignalSource_fault");
+            source->setFunction(Output::sr, fault);
+            source->getPorts().out[Output::sr].connect(signal);
+            bus.getPorts().in[BusSignalInputs::fault].connect(signal);
+            success *= bus.setFaultImpedance(0.0, 0.01) == 0;
             success *= system->allocate() == 0;
             success *= system->initialize() == 0;
             success *= system->evaluateResidual() == 0;
@@ -214,7 +234,6 @@ namespace GridKit
             const RealT dt_monitor   = 1.0 / 240.0;
             const RealT relative_tol = 1.0e-7;
             const RealT absolute_tol = 1.0e-9;
-            const RealT fault_x      = 0.01;
             for (auto* system : {&flat, &hierarchical})
             {
               const char* name = "hierarchical";
@@ -222,8 +241,6 @@ namespace GridKit
               {
                 name = "flat";
               }
-              BusT* bus7 = system->getBus(7);
-
               try
               {
                 Ida<ScalarT, IdxT> ida(system);
@@ -231,15 +248,11 @@ namespace GridKit
                 ida.setConsistentICType(IdaConsistentICType::YA_YDP);
                 ida.configureSimulation();
                 ida.initializeSimulation(0.0);
-                ida.runSimulation(0.1, dt_monitor);
-
-                success *= bus7->setFault(true, 0.0, fault_x) == 0;
-                ida.initializeSimulation(0.1);
-                ida.runSimulation(0.2, dt_monitor);
-
-                success *= bus7->setFault(false, 0.0, fault_x) == 0;
-                ida.initializeSimulation(0.2);
-                ida.runSimulation(1.0, dt_monitor);
+                for (const auto time : {0.1, 0.2, 1.0})
+                {
+                  ida.setStopTime(time);
+                  ida.runSimulation(time, dt_monitor);
+                }
               }
               catch (const SundialsException&)
               {

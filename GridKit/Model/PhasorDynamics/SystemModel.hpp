@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -35,8 +36,8 @@ namespace GridKit
      * progress and code is not optimized.
      *
      * Subsystems own their buses and devices and may connect to the parent's
-     * buses (external buses). A system with subsystems contains only buses
-     * and subsystems. Only the top-level system allocates storage.
+     * buses (external buses). Only leaf systems can contain devices.
+     * Only the top-level system allocates storage.
      *
      * evaluateJacobian() on the top-level system assembles the system Jacobian.
      * On a subsystem, it assembles the contributions of the subsystem's buses
@@ -116,6 +117,8 @@ namespace GridKit
 
       void setSystemBase(RealT freq_system_base, RealT va_system_base);
 
+      std::pair<SystemModel*, BusT*> findBus(IdxT bus_id);
+
       BusT*             getBus(IdxT bus_id);
       SignalConnectorT* getSignalConnector(IdxT signal_id);
       ComponentT*       getComponent(IdxT gridkit_component_id);
@@ -133,7 +136,6 @@ namespace GridKit
       const std::vector<BusT*>& getExternalBuses() const;
 
     private:
-      BusT*             findBus(IdxT bus_id);
       SignalConnectorT* findSignalConnector(IdxT signal_id);
       ComponentT*       findComponent(const std::string& label);
       void              checkUniqueIds(Model::ConfigurationChecks& checks) const;

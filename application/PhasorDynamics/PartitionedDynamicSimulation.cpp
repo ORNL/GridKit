@@ -4,7 +4,6 @@
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
-#include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionData.hpp>
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionPlacement.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
@@ -38,8 +37,6 @@ int runApplication(int argc, const char* argv[])
   checkCommandLine(argc, "PartitionedDynamicSimulation");
   auto study = parseStudyData(argv[1]);
 
-  using EventType = SystemEvent::Type;
-
   int ret = 0;
   if (study.dt_fixed <= 0.0)
   {
@@ -53,18 +50,6 @@ int runApplication(int argc, const char* argv[])
     ret = 1;
   }
 
-  for (size_t event_index = 0; event_index < study.events.size() && ret == 0; event_index++)
-  {
-    const auto& event = study.events[event_index];
-    if ((event.type == EventType::FAULT_ON || event.type == EventType::FAULT_OFF)
-        && event.bus == GridKit::INVALID_INDEX<index_type>)
-    {
-      Log::error() << "Fault event at time " << event.time
-                   << " requires a bus number\n";
-      ret = 1;
-    }
-  }
-
   int exit_code = 1;
   if (ret == 0)
   {
@@ -74,7 +59,10 @@ int runApplication(int argc, const char* argv[])
         PartitionPlacement<real_type, index_type>::apply(study.model_data, partition);
 
     // Instantiate system
+    EventSchedule                        events;
     SystemModel<scalar_type, index_type> sys(study.model_data);
+    configureEvents(study, sys, events);
+
     if (!study.output_file.empty())
     {
       sys.addMonitorSink({.format    = study.output_format,
@@ -116,86 +104,59 @@ int runApplication(int argc, const char* argv[])
     // Start timer
     real_type start = static_cast<real_type>(clock());
 
-    // Initialize simulation for first run
-    auto      dt_monitor = study.dt_monitor;
-    real_type final_time = study.tmax;
+    bool restarted = false;
     solver.initializeSimulation(0.0);
-    for (size_t event_index = 0; event_index < study.events.size() && ret == 0; event_index++)
+    for (const auto& [time, actions] : events.stops)
     {
-      const auto& event = study.events[event_index];
-
-      // Run to event time
-      solver.runSimulation(event.time, dt_monitor);
-
-      // Set up run for event (to start at event time)
-      switch (event.type)
+      if (time > 0.0)
       {
-      case EventType::FAULT_ON:
-        ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
-        break;
-      case EventType::FAULT_OFF:
-        ret = sys.getBus(event.bus)->clearFault();
-        break;
-      case EventType::IN_SERVICE:
-        sys.getBranch(event.device)->setInService(true);
-        break;
-      case EventType::OUT_OF_SERVICE:
-        sys.getBranch(event.device)->setInService(false);
-        break;
+        solver.runSimulation(time, study.dt_monitor);
       }
 
-      if (ret != 0)
+      for (const auto* event : actions)
       {
-        Log::error() << "Fault event failed for bus " << event.bus
-                     << " at time " << event.time << '\n';
+        applyEvent(sys, *event);
       }
-      else
+      if (!actions.empty())
       {
-        // Re-initialize simulation at event time
-        solver.initializeSimulation(event.time);
+        solver.initializeSimulation(time);
+        restarted = true;
       }
     }
 
-    if (ret == 0)
+    real_type stop = static_cast<real_type>(clock());
+
+    // Stop the variable monitor
+    sys.stopMonitor();
+
+    // Generate aggregate errors comparing variable output to reference solution
+    TestStatus status = checkErrors(study, events.transition_times);
+
+    // Report run time
+    Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
+
+    // Report the outcome of the integration
+    PartitionedStats stats = solver.getStats();
+    Log::summary() << "Partitioned integrator reached t = " << study.tmax
+                   << " with " << sys.numSubsystems() << " partitions\n";
+    int label_width = 30;
+    int stat_width  = 12;
+    Log::summary() << std::setw(label_width) << "Outer steps" << " : "
+                   << std::setw(stat_width) << stats.num_steps_ << '\n';
+    Log::summary() << std::setw(label_width) << "Coupling nonlinear iterations" << " : "
+                   << std::setw(stat_width) << stats.num_coupling_nonlinear_iters_ << '\n';
+    Log::summary() << std::setw(label_width) << "Coupling nonlinear failures" << " : "
+                   << std::setw(stat_width) << stats.num_coupling_nonlinear_failures_ << '\n';
+    if (restarted)
     {
-      // Run to final time
-      solver.runSimulation(final_time, dt_monitor);
-
-      real_type stop = static_cast<real_type>(clock());
-
-      // Stop the variable monitor
-      sys.stopMonitor();
-
-      // Generate aggregate errors comparing variable output to reference solution
-      TestStatus status = checkErrors(study);
-
-      // Report run time
-      Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
-
-      // Report the outcome of the integration
-      PartitionedStats stats = solver.getStats();
-      Log::summary() << "Partitioned integrator reached t = " << final_time
-                     << " with " << sys.numSubsystems() << " partitions\n";
-      int label_width = 30;
-      int stat_width  = 12;
-      Log::summary() << std::setw(label_width) << "Outer steps" << " : "
-                     << std::setw(stat_width) << stats.num_steps_ << '\n';
-      Log::summary() << std::setw(label_width) << "Coupling nonlinear iterations" << " : "
-                     << std::setw(stat_width) << stats.num_coupling_nonlinear_iters_ << '\n';
-      Log::summary() << std::setw(label_width) << "Coupling nonlinear failures" << " : "
-                     << std::setw(stat_width) << stats.num_coupling_nonlinear_failures_ << '\n';
-      if (!study.events.empty())
-      {
-        Log::summary() << "Each event restarts the integrator,"
-                       << " so these counts cover only the run after the last event\n";
-      }
-      if (study.output_file.empty() || study.reference_file.empty())
-      {
-        Log::summary() << "The solution was not compared to a reference\n";
-      }
-
-      exit_code = status.get();
+      Log::summary() << "These counts cover the run after the last discrete event\n";
     }
+    if (study.output_file.empty() || study.reference_file.empty())
+    {
+      Log::summary() << "The solution was not compared to a reference\n";
+    }
+
+    exit_code = status.get();
   }
 
   return exit_code;

@@ -1070,7 +1070,7 @@ namespace GridKit
     SystemModel<scalar_type, index_type>::BusT*
     SystemModel<scalar_type, index_type>::getBus(IdxT bus_id)
     {
-      BusT* bus = findBus(bus_id);
+      BusT* bus = findBus(bus_id).second;
       if (bus == nullptr && external_buses_.contains(bus_id))
       {
         bus = external_buses_.at(bus_id);
@@ -1083,27 +1083,28 @@ namespace GridKit
       return bus;
     }
 
-    /**
-     * @brief Return pointer to a bus of this system or its subsystems, or
-     * nullptr if there is none
-     */
+    /// Find the owning system and bus in this hierarchy, excluding external buses.
     template <typename scalar_type, typename index_type>
-    SystemModel<scalar_type, index_type>::BusT*
-    SystemModel<scalar_type, index_type>::findBus(IdxT bus_id)
+    auto SystemModel<scalar_type, index_type>::findBus(IdxT bus_id)
+        -> std::pair<SystemModel*, BusT*>
     {
-      BusT*      bus = nullptr;
-      const auto it  = gridkit_bus_indices_.find(bus_id);
+      const auto it = gridkit_bus_indices_.find(bus_id);
       if (it != gridkit_bus_indices_.end())
       {
-        bus = buses_[it->second];
+        auto* bus = buses_[it->second];
         assert(bus->busID() == bus_id);
+        return {this, bus};
       }
 
-      for (IdxT subsystem = 0; bus == nullptr && subsystem < numSubsystems(); ++subsystem)
+      for (auto* subsystem : subsystems_)
       {
-        bus = subsystems_[subsystem]->findBus(bus_id);
+        const auto result = subsystem->findBus(bus_id);
+        if (result.second)
+        {
+          return result;
+        }
       }
-      return bus;
+      return {nullptr, nullptr};
     }
 
     /**

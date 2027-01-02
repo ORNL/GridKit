@@ -124,7 +124,7 @@ namespace AnalysisManager
       gather(model_->yp(), coupling_indices_, wp_);
 
       createSolver(t0);
-      t_init_ = t0;
+      t_start_ = t0;
 
       if (model_->monitoring())
       {
@@ -433,8 +433,9 @@ namespace AnalysisManager
         RealT                                     dt_monitor,
         std::optional<std::function<void(RealT)>> step_callback)
     {
+      checkOutput(ARKodeSetStopTime(solver_, tf), "ARKodeSetStopTime");
       const int steps  = getMonitorStepCount(tf, dt_monitor);
-      RealT     tret   = t_init_;
+      RealT     tret   = t_start_;
       int       retval = 0;
       for (int step = 1; step <= steps; step++)
       {
@@ -456,6 +457,7 @@ namespace AnalysisManager
         }
       }
       updateModelState(tret);
+      t_start_ = tret;
       return retval;
     }
 
@@ -1286,9 +1288,9 @@ namespace AnalysisManager
       {
         return 1;
       }
-      const RealT estimate = (tf - t_init_) / dt_monitor;
+      const RealT estimate = (tf - t_start_) / dt_monitor;
       const RealT epsilon  = std::numeric_limits<RealT>::epsilon()
-                            * std::max({std::abs(t_init_), std::abs(tf), RealT(1.0)})
+                            * std::max({std::abs(t_start_), std::abs(tf), RealT(1.0)})
                             / dt_monitor;
       return static_cast<int>(std::ceil(estimate - epsilon));
     }
@@ -1297,7 +1299,7 @@ namespace AnalysisManager
     typename Partitioned<ScalarT, IdxT>::RealT
     Partitioned<ScalarT, IdxT>::getMonitorTime(RealT tf, RealT dt_monitor, int step, int steps) const
     {
-      return step == steps ? tf : std::fma(static_cast<RealT>(step), dt_monitor, t_init_);
+      return step == steps ? tf : std::fma(static_cast<RealT>(step), dt_monitor, t_start_);
     }
 
     template <class ScalarT, typename IdxT>

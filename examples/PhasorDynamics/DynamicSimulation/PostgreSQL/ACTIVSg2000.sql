@@ -9,7 +9,7 @@ CREATE TABLE activsg2000 (
     id       text,
     variable text,
     value    double precision,
-    -- t repeats at events, so sample identifies the time point
+    -- t can repeat at events, so sample identifies the time point
     PRIMARY KEY (sample, class, id, variable)
 );
 \copy activsg2000 FROM 'ACTIVSg2000.long.csv' WITH (FORMAT csv, HEADER)

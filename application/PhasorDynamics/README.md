@@ -15,12 +15,12 @@
   `max_steps`          | Maximum number of solver time steps, 0 for the IDA default, or a negative number for unlimited steps (default: 0)
   `max_order`          | Maximum IDA integration method order from 1 to 5 (default: 5; fixed stepping is capped at 2)
   `consistent_ic_type` | IDA consistent initial condition calculation type; one of { "y", "ya_ydp" } (default: "ya_ydp")
-  `events`             | An array of event groups (see [Events](#events) below)
+  `events`             | An array of [events](#events)
   `output_file`        | Path to output file, relative to the solver file unless absolute (optional)
   `monitors`           | [Variables to record](#monitors) in `output_file` (default: none)
   `output_format`      | Format of `output_file`; one of { "csv", "json", "yaml" } (default: "csv"). Only "csv" is supported with `reference_file`
   `output_delim`       | Delimiter of `output_file` in the "csv" format (default: ","). Only "," is supported with `reference_file`
-  `output_layout`      | Layout of `output_file`; one of { "wide", "long" } (default: "wide"). "long" writes one row per variable and sample. Event times are written twice, before and after the event, so use `sample` rather than `t` to identify a sample. Not supported with `reference_file`
+  `output_layout`      | Layout of `output_file`; one of { "wide", "long" } (default: "wide"). "long" writes one row per variable and sample. The time of an event that restarts the integrator is written twice, before and after the event, so use `sample` rather than `t` to identify a sample. Not supported with `reference_file`
   `reference_file`     | A string containing the name of the case (optional)
   `error_type`         | One of { "relative" (default), "absolute" }
   `error_tolerance`    | A floating-point value for highest allowable total error (default: 1.0e-4)
@@ -67,13 +67,28 @@ In the "wide" layout each sample has `t` and one object per `<class>_<id>`.
 
 ## Events
 
-Each event group describes a system event that occurs at a given time point
+The applications process events in time order from zero through `tmax`.
+They apply simultaneous branch switches in input order and restart the
+integrator once. Signal transitions alone require no restart.
+If several changes target the same input at the same time, the last one wins.
 
    Name              | Value
  --------------------|-------------------------------------------------------
-  `time`             | A floating point value for time event occurs
+  `time`             | Event time in seconds
   `type`             | Event type (one of { "fault_on", "fault_off", "in_service", "out_of_service" })
-  `bus`              | Number of the faulted bus (omitted for `ContingencyAnalysis`, which faults every bus in turn using the same `R` and `X`)
+  `bus`              | Number of the faulted bus (omitted for `ContingencyAnalysis`, which faults each internal `Bus` in turn using the same `R` and `X`)
   `R`                | Fault resistance in per unit (required for "fault_on")
   `X`                | Fault reactance in per unit (required for "fault_on")
+  `rise_time`        | Time in seconds for "fault_on" to rise from 10% to 90%
+  `fall_time`        | Time in seconds for "fault_off" to fall from 90% to 10%
   `device`           | `id` of the branch to put in service ("in_service") or take out of service ("out_of_service"), in the top-level system or any subsystem
+
+Scheduled faults drive the [bus](../../GridKit/Model/PhasorDynamics/Bus/README.md)
+`fault` input from 0 to 1 and back. Each transition is
+centered at `time`. Rise and fall times must be positive and default to 1 ms.
+Leave `fault` unconnected in the case and use the same `R` and `X` for all
+faults on a given bus. In a hierarchical system, schedule faults only on
+internal buses of leaf subsystems. External buses cannot host fault events.
+
+When a smooth transition has one sample and the reference has two at that
+time, the comparison skips that instant. Discrete events retain both samples.

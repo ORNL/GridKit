@@ -2,8 +2,10 @@
 
 This example splits the reusable
 [WECC240 case](../../../../cases/PhasorDynamics/WECC240/README.md)
-into four subsystems with `WECC240.partition.json` and runs the same fault
-study as the [validation example](../../Validation/WECC240/README.md).
+into four subsystems with `WECC240.partition.json`. Both studies fault
+bus 4004 in Northwest. Bus 4005, used by the
+[validation example](../../Validation/WECC240/README.md), is external
+to Northwest and Southwest.
 
 In this study the partition only organizes the model into subsystems, and a
 single IDA integrator still solves the whole system.

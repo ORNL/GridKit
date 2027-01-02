@@ -9,9 +9,8 @@
 - Added `BusSignalVoltageOut` bus model with voltage signal outlets and current signal inlets.
 - Added `BusSignalVoltageIn` bus model with voltage signal inlets and current signal outlets.
 - Removed `BusToSignalAdapter`. Prefer `BusSignalVoltageOut` or `BusSignalVoltageIn`.
-- Added `Bus::setFault` to apply or clear a fault to ground directly at a bus.
-- Removed the `BusFault` class in favor of `Bus::setFault`.
-- Added `enable` and `disable` solver events that put a branch in or out of service.
+- Replaced `BusFault` with a `fault` input on `Bus` and `Bus::setFaultImpedance`.
+- Added `in_service` and `out_of_service` solver events for branches.
 - `verify()` returns `Model::ConfigurationChecks` listing every configuration problem instead of an error count.
 - Added `Model::ParameterReader`
 - Added the `OptimalPowerFlow` model family, the `SteadyState::IpoptInterface`, and the `EconomicDispatch` example.
@@ -47,7 +46,7 @@
 - Consolidated the PhasorDynamics device lists used by the case reader, state reader, and partition placement.
 - Added `monitors` to the PhasorDynamics solver file to select variables by class, device ID, or bus number.
 - Removed the `monitors` section and the `mon` lists from the PhasorDynamics case format in favor of the solver `output_file`, now relative to the solver file, and the solver `monitors`.
-- Added an optional `fault` input and `setFaultImpedance` to `Bus`, and `setFunction` to `FunctionSignalSource`.
+- Added `FunctionSignalSource::setFunction` for time-dependent inputs. Scheduled PhasorDynamics faults now transition smoothly without restarting the integrator.
 
 ## v0.2
 

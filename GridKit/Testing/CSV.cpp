@@ -1,10 +1,13 @@
-#include <cassert>
+#include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
-#include <vector>
+#include <utility>
 
 #include <GridKit/Testing/CSV.hpp>
 #include <GridKit/Testing/OutputAtTime.hpp>
@@ -35,10 +38,11 @@ namespace GridKit
       return ifs;
     }
 
-    std::unique_ptr<ErrorSet> compareCSV(const std::string& f_test,
-                                         const std::string& f_ref,
-                                         ErrorType          error_type,
-                                         double             abs_threshold)
+    std::unique_ptr<ErrorSet> compareCSV(const std::string&      f_test,
+                                         const std::string&      f_ref,
+                                         ErrorType               error_type,
+                                         double                  abs_threshold,
+                                         std::span<const double> transition_times)
     {
       // Open files and read labels
       auto ifs_test = checkOpenFile(f_test);
@@ -52,34 +56,61 @@ namespace GridKit
       std::getline(ifs_ref, line_ref);
       auto labels_b = Tokenizer<>(line_ref, ',')();
 
-      if (labels_a.size() != labels_b.size())
+      if (labels_a.size() < 2 || labels_a.size() != labels_b.size())
       {
-        Log::error() << "Files \"" << f_test << "\" and \"" << f_ref
-                     << "\" have different number of variables." << std::endl;
+        throw std::runtime_error(std::format(
+            "Expected matching CSV columns in {} and {}", f_test, f_ref));
       }
 
       // Create error set
       auto var_labels = std::span{next(begin(labels_a)), end(labels_a)};
       auto err        = makeErrorSet(error_type, var_labels, abs_threshold);
 
-      while (ifs_test && ifs_ref)
+      const auto read = [columns = labels_a.size()](std::istream& file)
+          -> std::optional<OutputAtTime>
       {
-        std::getline(ifs_test, line_test);
-        std::getline(ifs_ref, line_ref);
-        if (!(ifs_test && ifs_ref))
+        std::string line;
+        if (!std::getline(file, line))
         {
-          if (ifs_test || ifs_ref)
-          {
-            Log::error() << "Files \"" << f_test << "\" and \"" << f_ref
-                         << "\" have different lengths." << std::endl;
-          }
-          break;
+          return std::nullopt;
+        }
+        const Tokenizer<double> row(line, ',');
+        if (row().size() != columns)
+        {
+          throw std::runtime_error("CSV row does not match the header");
+        }
+        return OutputAtTime{row()};
+      };
+
+      auto test = read(ifs_test);
+      auto ref  = read(ifs_ref);
+      while (test && ref)
+      {
+        const auto d_test = std::move(*test);
+        const auto d_ref  = std::move(*ref);
+        if (!isEqual(d_test.t, d_ref.t, 1.0e-6))
+        {
+          throw std::runtime_error(std::format(
+              "CSV sample times differ at {} and {}", d_test.t, d_ref.t));
         }
 
-        OutputAtTime d_test(Tokenizer<double>(line_test, ',')());
-        OutputAtTime d_ref(Tokenizer<double>(line_ref, ',')());
+        test = read(ifs_test);
+        ref  = read(ifs_ref);
+
+        // Skip a reference jump only when the test has a single sample there.
+        if (ref && ref->t == d_ref.t && (!test || test->t != d_test.t)
+            && std::ranges::find(transition_times, d_test.t) != transition_times.end())
+        {
+          ref = read(ifs_ref);
+          continue;
+        }
 
         err->push(d_test, d_ref);
+      }
+      if (test || ref)
+      {
+        throw std::runtime_error(std::format(
+            "Files {} and {} have different lengths", f_test, f_ref));
       }
 
       err->wrap();

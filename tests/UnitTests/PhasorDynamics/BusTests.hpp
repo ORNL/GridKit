@@ -123,23 +123,13 @@ namespace GridKit
         // Fault current I = -V / (R + jX)
         const std::complex<RealT> current = -std::complex<RealT>(Vr, Vi) / std::complex<RealT>(R, X);
 
-        success *= bus.setFault(true, R, X) == 0;
-        bus.evaluateResidual();
-        success *= isEqual(bus.Ir(), current.real());
-        success *= isEqual(bus.Ii(), current.imag());
-
-        success *= bus.clearFault() == 0;
+        success *= bus.setFaultImpedance(R, X) == 0;
         bus.evaluateResidual();
         success *= isEqual(bus.Ir(), 0.0);
         success *= isEqual(bus.Ii(), 0.0);
 
         // A zero fault impedance is rejected
-        success *= bus.setFault(true, 0.0, 0.0) != 0;
-
-        // An infinite bus cannot be faulted
-        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus_inf;
-        success *= bus_inf.setFault(true, R, X) != 0;
-        success *= bus_inf.clearFault() != 0;
+        success *= bus.setFaultImpedance(0.0, 0.0) != 0;
 
         // A connected signal supplies the activation independently of impedance.
         PhasorDynamics::Bus<ScalarT, IdxT>      driven(Vr, Vi);
@@ -151,8 +141,6 @@ namespace GridKit
         success *= !driven.verify().passed();
         success *= driven.setFaultImpedance(R, X) == 0;
         success *= driven.verify().passed();
-        success *= driven.setFault(true, R, X) != 0;
-        success *= driven.clearFault() != 0;
         driven.allocate();
         driven.initialize();
         for (const RealT multiplier : {0.0, 0.25, 1.0, 0.0})
@@ -179,10 +167,16 @@ namespace GridKit
         DependencyTracking::Variable Vr{1.0};
         DependencyTracking::Variable Vi{2.0};
 
+        using PhasorDynamics::BusSignalInputs;
+        IdxT                                                         index{INVALID_INDEX<IdxT>};
+        DependencyTracking::Variable                                 activation_dt{1.0};
+        Signals::SignalConnector<DependencyTracking::Variable, IdxT> signal_dt;
+        signal_dt.link(&activation_dt, &index);
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT> dependency_tracking_bus(Vr, Vi);
+        dependency_tracking_bus.getPorts().in[BusSignalInputs::fault].connect(&signal_dt);
+        dependency_tracking_bus.setFaultImpedance(R, X);
         dependency_tracking_bus.allocate();
         dependency_tracking_bus.initialize();
-        dependency_tracking_bus.setFault(true, R, X);
         dependency_tracking_bus.evaluateResidual();
 
         const auto* f    = dependency_tracking_bus.getResidual().getData();
@@ -198,10 +192,15 @@ namespace GridKit
         }
 
         // Jacobian from the bus
+        ScalarT                                 activation{1.0};
+        Signals::SignalConnector<ScalarT, IdxT> signal;
+        signal.link(&activation, &index);
         PhasorDynamics::Bus<ScalarT, IdxT> bus(1.0, 2.0);
+        bus.getPorts().in[BusSignalInputs::fault].connect(&signal);
+        bus.setFaultImpedance(R, X);
         bus.allocate();
+        bus.setSignalIndices();
         bus.initialize();
-        bus.setFault(true, R, X);
         bus.evaluateResidual();
         bus.evaluateJacobian();
 
@@ -222,8 +221,8 @@ namespace GridKit
         }
 
         // Clearing the fault keeps the same entries with zero values
-        const IdxT nnz  = jacobian->getNnz();
-        success        *= bus.clearFault() == 0;
+        const IdxT nnz = jacobian->getNnz();
+        activation     = 0.0;
         bus.evaluateResidual();
         bus.evaluateJacobian();
         success *= bus.nnz() == nnz;

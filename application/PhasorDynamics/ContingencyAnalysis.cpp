@@ -1,16 +1,15 @@
 #include <chrono>
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <future>
+#include <stdexcept>
+#include <vector>
 
 #ifdef _OPENMP
 #include <omp.h>
 #endif
 
-#include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
-#include <GridKit/Model/PhasorDynamics/BusBase.hpp>
-#include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
-#include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -21,95 +20,41 @@ using Dur   = std::chrono::duration<double>;
 
 using Log = GridKit::Utilities::Logger;
 
-using namespace AnalysisManager::Sundials;
 using namespace GridKit::PhasorDynamics;
 using namespace GridKit::Testing;
 
-using scalar_type = double;
-using real_type   = double;
-using index_type  = size_t;
-
-TestStatus runStudy(StudyData study_data)
+void collectFaultBuses(const SystemModelData<>& system, std::vector<std::size_t>& buses)
 {
-  // Instantiate system
-  SystemModel<scalar_type, index_type> sys(study_data.model_data);
-  if (!study_data.output_file.empty())
+  using BusType = SystemModelData<>::BusDataT::BusType;
+
+  if (!system.subsystems.empty())
   {
-    sys.addMonitorSink({.format    = study_data.output_format,
-                        .file_name = study_data.output_file.string(),
-                        .delim     = study_data.output_delim,
-                        .layout    = study_data.output_layout});
-  }
-  sys.allocate();
-
-  // Set up simulation
-  Ida<scalar_type, index_type> ida(&sys);
-  ida.setTolerance(study_data.rel_tol, study_data.abs_tol);
-  ida.setFixedStep(study_data.dt_fixed);
-  ida.setMaxSteps(study_data.max_steps);
-  ida.setMaxOrder(study_data.max_order);
-  ida.setConsistentICType(study_data.consistent_ic_type);
-  ida.configureSimulation();
-
-  using EventType = SystemEvent::Type;
-
-  // Initialize simulation for first run
-  real_type dt_monitor = study_data.dt_monitor;
-  real_type final_time = study_data.tmax;
-  ida.initializeSimulation(0.0, false);
-
-  for (const auto& event : study_data.events)
-  {
-    // Run to event time
-    ida.runSimulation(event.time, dt_monitor);
-
-    // Set up run for event (to start at event time)
-    int ret = 0;
-
-    switch (event.type)
+    for (const auto& subsystem : system.subsystems)
     {
-    case EventType::FAULT_ON:
-      ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
-      break;
-    case EventType::FAULT_OFF:
-      ret = sys.getBus(event.bus)->clearFault();
-      break;
-    case EventType::IN_SERVICE:
-      sys.getBranch(event.device)->setInService(true);
-      break;
-    case EventType::OUT_OF_SERVICE:
-      sys.getBranch(event.device)->setInService(false);
-      break;
+      collectFaultBuses(subsystem, buses);
     }
-
-    if (ret != 0)
-    {
-      Log::error() << "Fault event failed for bus " << event.bus
-                   << " at time " << event.time << '\n';
-      return {false};
-    }
-
-    // Re-initialize simulation at event time
-    ida.initializeSimulation(event.time, true);
+    return;
   }
 
-  // Run to final time
-  ida.runSimulation(final_time, dt_monitor);
-
-  // Stop the variable monitor
-  sys.stopMonitor();
-
-  return checkErrors(study_data, false);
+  for (const auto& bus : system.bus)
+  {
+    if (bus.bus_type == BusType::DEFAULT)
+    {
+      buses.push_back(bus.bus_id);
+    }
+  }
 }
 
-TestStatus singleFaultStudy(std::size_t fault_id, StudyData study_data)
+TestStatus singleFaultStudy(std::size_t fault_id, std::size_t bus_id, StudyData study_data)
 {
+  using EventType = SystemEvent::Type;
+
   // Retarget fault events while preserving branch-switching events
   for (auto& event : study_data.events)
   {
-    if (event.type == SystemEvent::Type::FAULT_ON || event.type == SystemEvent::Type::FAULT_OFF)
+    if (event.type == EventType::FAULT_ON || event.type == EventType::FAULT_OFF)
     {
-      event.bus = study_data.model_data.bus[fault_id].bus_id;
+      event.bus = bus_id;
     }
   }
 
@@ -125,35 +70,36 @@ TestStatus singleFaultStudy(std::size_t fault_id, StudyData study_data)
 
   try
   {
-    return runStudy(study_data);
+    return runSimulation(study_data);
   }
-  catch (...)
+  catch (const std::exception& error)
   {
-    Log::warning() << "exception caught at fault id: " << fault_id << std::endl;
+    Log::warning() << "Study failed for bus " << bus_id
+                   << ": " << error.what() << '\n';
     return {false};
   }
 }
 
-void runStudySerial(const StudyData& study_data, std::vector<TestStatus>& stat_vec)
+void runStudySerial(const StudyData& study_data, const std::vector<std::size_t>& buses, std::vector<TestStatus>& stat_vec)
 {
-  for (std::size_t i = 0; i < study_data.model_data.bus.size(); ++i)
+  for (std::size_t i = 0; i < buses.size(); ++i)
   {
-    auto stat   = singleFaultStudy(i, study_data);
+    auto stat   = singleFaultStudy(i, buses[i], study_data);
     stat_vec[i] = stat;
   }
 }
 
 #ifdef GRIDKIT_ENABLE_THREADS
-void runStudyAsync(const StudyData& study_data, std::vector<TestStatus>& stat_vec)
+void runStudyAsync(const StudyData& study_data, const std::vector<std::size_t>& buses, std::vector<TestStatus>& stat_vec)
 {
-  auto n_faults = study_data.model_data.bus.size();
+  auto n_faults = buses.size();
 
   std::vector<std::future<TestStatus>> futures;
   futures.reserve(n_faults);
   for (std::size_t i = 0; i < n_faults; ++i)
   {
     futures.emplace_back(
-        std::async(std::launch::async, singleFaultStudy, i, study_data));
+        std::async(std::launch::async, singleFaultStudy, i, buses[i], study_data));
   }
 
   for (std::size_t i = 0; i < n_faults; ++i)
@@ -165,13 +111,13 @@ void runStudyAsync(const StudyData& study_data, std::vector<TestStatus>& stat_ve
 #endif
 
 #ifdef _OPENMP
-void runStudyOpenMP(const StudyData& study_data, std::vector<TestStatus>& stat_vec)
+void runStudyOpenMP(const StudyData& study_data, const std::vector<std::size_t>& buses, std::vector<TestStatus>& stat_vec)
 {
-  auto n_faults = study_data.model_data.bus.size();
+  auto n_faults = buses.size();
 #pragma omp parallel for
   for (std::size_t i = 0; i < n_faults; ++i)
   {
-    auto stat   = singleFaultStudy(i, study_data);
+    auto stat   = singleFaultStudy(i, buses[i], study_data);
     stat_vec[i] = stat;
   }
 }
@@ -184,22 +130,28 @@ int runApplication(int argc, const char* argv[])
 
   // Study file
   checkCommandLine(argc, "ContingencyAnalysis");
-  auto study_data = parseStudyData(argv[1]);
+  auto study_data          = parseStudyData(argv[1]);
+  study_data.print_results = false;
 
   const auto start = Clock::now();
 
-  auto faults   = study_data.model_data.bus;
-  auto stat_vec = std::vector<TestStatus>(faults.size(), true);
+  std::vector<std::size_t> buses;
+  collectFaultBuses(study_data.model_data, buses);
+  if (buses.empty())
+  {
+    throw std::invalid_argument("No internal bus with a fault input");
+  }
+  std::vector<TestStatus> stat_vec(buses.size(), true);
 
   // Use std::async if threads are available (so far, std::async has out-performed OpenMP)
   // Otherwise, use OpenMP if available
   // Fall back to serial if neither threads or OpenMP are available
 #if defined(GRIDKIT_ENABLE_THREADS)
-  runStudyAsync(study_data, stat_vec);
+  runStudyAsync(study_data, buses, stat_vec);
 #elif defined(_OPENMP)
-  runStudyOpenMP(study_data, stat_vec);
+  runStudyOpenMP(study_data, buses, stat_vec);
 #else
-  runStudySerial(study_data, stat_vec);
+  runStudySerial(study_data, buses, stat_vec);
 #endif
 
   const auto stop = Clock::now();
@@ -214,8 +166,7 @@ int runApplication(int argc, const char* argv[])
     if (!stat_vec[i])
     {
       num_failed++;
-      Log::error() << "Study failed for fault: "
-                   << faults[i].name << '\n';
+      Log::error() << "Study failed for bus " << buses[i] << '\n';
     }
   }
 

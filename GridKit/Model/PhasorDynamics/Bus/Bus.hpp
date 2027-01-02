@@ -52,7 +52,6 @@ namespace GridKit
       virtual ~Bus();
 
       virtual int setBusID(IdxT) override final;
-      virtual int setFault(bool status, RealT R, RealT X) override final;
       int         setFaultImpedance(RealT R, RealT X);
       virtual int allocate() override final;
       virtual int setSignalIndices() override final;
@@ -189,7 +188,6 @@ namespace GridKit
 
       ScalarT Vr_{0.0};
       ScalarT Vi_{0.0};
-      ScalarT fault_{0.0};
 
       /* Fault admittance */
       RealT fault_g_{0.0};

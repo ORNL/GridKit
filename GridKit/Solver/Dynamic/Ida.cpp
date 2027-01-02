@@ -239,7 +239,8 @@ namespace AnalysisManager
     {
       int retval = 0;
 
-      t_init_ = t0;
+      t_init_  = t0;
+      t_start_ = t0;
 
       // Need to reinitialize IDA to set to get correct initial conditions
       retval = IDAReInit(solver_, t0, yy_, yp_);
@@ -294,9 +295,9 @@ namespace AnalysisManager
         return 1;
       }
 
-      const RealT n_est   = (tf - t_init_) / dt;
+      const RealT n_est   = (tf - t_start_) / dt;
       const RealT epsilon = std::numeric_limits<RealT>::epsilon()
-                            * std::max({std::abs(t_init_), std::abs(tf), RealT(1.0)})
+                            * std::max({std::abs(t_start_), std::abs(tf), RealT(1.0)})
                             / dt;
       return static_cast<int>(std::ceil(n_est - epsilon));
     }
@@ -310,7 +311,7 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     typename Ida<ScalarT, IdxT>::RealT Ida<ScalarT, IdxT>::getMonitorTime(RealT tf, RealT dt_monitor, int step, int nsteps) const
     {
-      return step == nsteps ? tf : std::fma((RealT) step, dt_monitor, t_init_);
+      return step == nsteps ? tf : std::fma((RealT) step, dt_monitor, t_start_);
     }
 
     /**
@@ -346,7 +347,8 @@ namespace AnalysisManager
      * @brief Run the IDA solver and optionally produce monitor output every `dt_monitor`.
      *
      * When `dt_monitor` is zero, the simulation runs directly to the final
-     * time. The final time is always solved and monitored.
+     * time. The final time is always solved and monitored. Another call
+     * continues from `tf` without a restart.
      */
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::runSimulation(RealT tf, RealT dt_monitor, const std::optional<StepCallback> step_callback)
@@ -360,6 +362,7 @@ namespace AnalysisManager
       }
 
       updateModelState(tf);
+      t_start_ = tf;
 
       return retval;
     }

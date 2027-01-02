@@ -9,6 +9,7 @@
  * by a high-impedance branch, which makes connection between them weak.
  *
  */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -17,6 +18,7 @@
 
 #include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -151,6 +153,21 @@ int main()
   Genrou<scalar_type, index_type> gen10(genData(0.43437070180553167, 0.2668091643678834));
   gen10.getBusPorts().template get<GenrouBuses::bus>().connect(&bus10);
 
+  // The reference samples the state just before each transition.
+  const auto fault = [](real_type t)
+  {
+    constexpr real_type width = 1e-5;
+    const auto          x     = std::clamp(std::min(t - 1.0, 1.1 + width - t) / width, 0.0, 1.0);
+    return x * x * (3.0 - 2.0 * x);
+  };
+  using Output = FunctionSignalSourceSignalOutputs;
+  GridKit::Signals::SignalConnector<scalar_type, index_type> signal;
+  FunctionSignalSource<scalar_type, index_type>              source;
+  source.setFunction(Output::sr, fault);
+  source.getPorts().out[Output::sr].connect(&signal);
+  bus10.getPorts().in[BusSignalInputs::fault].connect(&signal);
+  success *= bus10.setFaultImpedance(0.0, 1e-5) == 0;
+
   /* Connect everything together */
   SystemModel<scalar_type, index_type> sys;
 
@@ -182,6 +199,7 @@ int main()
   sys.addComponent(&gen8);
   sys.addComponent(&gen9);
   sys.addComponent(&gen10);
+  sys.addComponent(&source);
   sys.allocate();
 
   real_type dt = 1.0 / 4.0 / 60.0;
@@ -240,6 +258,7 @@ int main()
   const std::vector<real_type> initial(y, y + sys.y().getSize());
 
   // Run for 1s and check that the initial operating point is preserved.
+  ida.setStopTime(1.0);
   ida.runSimulation(1.0, dt, output_cb);
   y = sys.y().getData();
   for (index_type i = 0; i < sys.y().getSize(); ++i)
@@ -247,9 +266,8 @@ int main()
     success *= isEqual(y[i], initial[i], 1e-4);
   }
 
-  // Introduce fault to ground and run for 0.1s
-  bus10.setFault(true, 0.0, 1e-5);
-  ida.initializeSimulation(1.0);
+  // Run to the start of fault clearing.
+  ida.setStopTime(1.1);
   ida.runSimulation(1.1, dt, output_cb);
 
   // Pm = 0.5 pu, H = 3 s; neglect electrical output and damping during the fault.
@@ -259,9 +277,7 @@ int main()
   success                     *= std::hypot(bus10.Vr(), bus10.Vi()) < 1e-3;
   success                     *= isEqual(gen10.y().getData()[omega_index], omega_ref, 5e-5);
 
-  // Clear fault and run until t = 10s.
-  bus10.setFault(false, 0.0, 1e-5);
-  ida.initializeSimulation(1.1);
+  // Run through recovery.
   ida.runSimulation(10.0, dt, output_cb);
   real_type stop = static_cast<real_type>(clock());
 

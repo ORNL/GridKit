@@ -456,15 +456,20 @@ namespace GridKit
         ida.configureSimulation();
 
         unsigned observed_steps = 0;
-        auto     output_cb      = [&]([[maybe_unused]] double t)
+        auto     output_cb      = [&](double t)
         {
           observed_steps++;
+          success *= isEqual(t, static_cast<double>(observed_steps) / n_steps);
         };
 
         ida.initializeSimulation(0.0, false);
+        ida.setStopTime(0.5);
+        ida.runSimulation(0.5, 1.0 / n_steps, output_cb);
+        ida.setStopTime(1.0);
         ida.runSimulation(1.0, 1.0 / n_steps, output_cb);
 
         success *= (observed_steps == n_steps);
+        success *= (ida.getInitialTime() == 0.0);
 
         return success.report(__func__);
       }

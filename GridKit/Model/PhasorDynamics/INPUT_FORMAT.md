@@ -89,8 +89,8 @@ Set initial bus voltages in the [state file](STATE.md#bus).
 Without a state file, these buses start at `Vr = 1.0`, `Vi = 0.0`.
 
 When wiring `fault` in the case file, configure its impedance in C++ with
-`Bus::setFaultImpedance(R, X)` before allocation. Leave the input unconnected
-for [solver events](../../../application/PhasorDynamics/README.md#events).
+`Bus::setFaultImpedance(R, X)` before allocation. For [scheduled faults](../../../application/PhasorDynamics/README.md#events),
+leave the input unconnected. The application sets the impedance and connects the source.
 
 ### Signals
 

@@ -1,17 +1,21 @@
 #pragma once
 
+#include <cmath>
+
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
-#include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
@@ -211,13 +215,28 @@ namespace GridKit
                                               RealT              X,
                                               const std::string& ref_file)
       {
+        using Output = FunctionSignalSourceSignalOutputs;
+
         // Create system model
-        SystemModel<RealT, IdxT> sys(system_data);
+        Signals::SignalConnector<RealT, IdxT> signal;
+        SystemModel<RealT, IdxT>              sys(system_data);
+
+        auto& bus = dynamic_cast<Bus<RealT, IdxT>&>(*sys.getBus(fault_bus));
+
+        const double times[] = {1.0, 1.1};
+        const auto   fault   = [times](RealT t)
+        {
+          const RealT rate = std::log(9.0) / 1e-5;
+          return 0.5 * (std::tanh(rate * (t - times[0])) - std::tanh(rate * (t - times[1])));
+        };
+        auto* source = new FunctionSignalSource<RealT, IdxT>();
+        sys.addComponent(source);
+        source->setFunction(Output::sr, fault);
+        source->getPorts().out[Output::sr].connect(&signal);
+        bus.getPorts().in[BusSignalInputs::fault].connect(&signal);
+        bus.setFaultImpedance(R, X);
         sys.addMonitorSink({.format = VariableMonitorFormat::CSV, .file_name = "mon.csv"});
         sys.allocate();
-
-        // Get access to the faulted bus
-        auto* bus = sys.getBus(fault_bus);
 
         // Set time step to 1/4 of a 60Hz cycle
         real_type dt = 1.0 / 4.0 / 60.0;
@@ -228,24 +247,18 @@ namespace GridKit
                          static_cast<RealT>(1.0e-9));
         ida.configureSimulation();
 
-        // Run for 1s
         ida.initializeSimulation(0.0, true);
-        ida.runSimulation(1.0, dt);
-
-        // Introduce fault and run for the next 0.1s
-        bus->setFault(true, R, X);
-        ida.initializeSimulation(1.0);
-        ida.runSimulation(1.1, dt);
-
-        // Clear the fault and run until t = 10s.
-        bus->clearFault();
-        ida.initializeSimulation(1.1);
+        for (const auto time : times)
+        {
+          ida.setStopTime(time);
+          ida.runSimulation(time, dt);
+        }
         ida.runSimulation(10.0, dt);
 
         sys.stopMonitor();
 
         // Return error set
-        return GridKit::Testing::compareCSV("mon.csv", ref_file);
+        return compareCSV("mon.csv", ref_file, ErrorType::RELATIVE, DEFAULT_ABS_ERROR_THRESHOLD, times);
       }
 
       TestOutcome twoBusBasic()

@@ -100,9 +100,7 @@ $V_i$  | [p.u.] | `Vi` | Imaginary bus voltage | 0.0
 
 ### Input Initialization
 
-The connected source supplies $u_f$. With no connection, $u_f$ defaults
-to zero. `setFault(true, R, X)` sets it to one and `clearFault()` resets
-it to zero. Both calls reject a connected input.
+The connected source supplies $u_f$. An unconnected input gives $u_f = 0$.
 
 ### Internal Initialization
 

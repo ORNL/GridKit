@@ -114,17 +114,8 @@ namespace GridKit
         {
           throw std::invalid_argument("Supply a separate system model per peer, without partition_file");
         }
-        const auto dt       = study.dt_monitor;
-        const auto tf       = study.tmax;
-        double     previous = 0.0;
-        for (const auto& event : study.events)
-        {
-          if (!(event.time >= previous && event.time <= tf))
-          {
-            throw std::invalid_argument("Events must be ordered and within [0, tmax]");
-          }
-          previous = event.time;
-        }
+        const auto dt      = study.dt_monitor;
+        const auto tf      = study.tmax;
         const auto timeout = connection.value("timeout_ms", 10000);
         if (!std::isfinite(dt) || dt <= 0.0
             || !std::isfinite(tf) || tf <= 0.0
@@ -165,9 +156,12 @@ namespace GridKit
         }
 
         const auto&                                data = study.model_data;
+        PhasorDynamics::EventSchedule              events;
         PhasorDynamics::SystemModel<ScalarT, IdxT> sys(data);
-        auto*                                      bus    = sys.getBus(bus_id);
-        auto                                       output = [&]() -> std::pair<double, double>
+        configureEvents(study, sys, events);
+
+        auto* bus    = sys.getBus(bus_id);
+        auto  output = [&]() -> std::pair<double, double>
         {
           return server ? std::pair{bus->Ir(), bus->Ii()} : std::pair{bus->Vr(), bus->Vi()};
         };
@@ -286,7 +280,7 @@ namespace GridKit
           receive(0.0);
           ida.initializeSimulation(0.0);
         }
-        auto event = study.events.begin();
+        auto stop = events.stops.begin();
         for (int step = 0; step < steps; ++step)
         {
           auto       t      = step * dt;
@@ -306,12 +300,24 @@ namespace GridKit
               t = end;
             }
           };
-          while (event != study.events.end() && event->time < target - epsilon)
+          auto apply = [&]()
           {
-            advance(std::min(event->time, target));
-            applyEvent(sys, *event++);
-            ida.initializeSimulation(t);
-            sys.evaluateResidual();
+            const auto& actions = stop->second;
+            ++stop;
+            for (const auto* event : actions)
+            {
+              applyEvent(sys, *event);
+            }
+            if (!actions.empty())
+            {
+              ida.initializeSimulation(t);
+              sys.evaluateResidual();
+            }
+          };
+          while (stop != events.stops.end() && stop->first < target - epsilon)
+          {
+            advance(stop->first);
+            apply();
           }
           advance(target);
           // The client sends its voltage before applying events at the
@@ -323,11 +329,9 @@ namespace GridKit
             send(target);
             receive(target);
           }
-          while (event != study.events.end() && event->time <= target + epsilon)
+          while (stop != events.stops.end() && stop->first <= target + epsilon)
           {
-            applyEvent(sys, *event++);
-            ida.initializeSimulation(t);
-            sys.evaluateResidual();
+            apply();
           }
           if (server)
           {
@@ -337,7 +341,7 @@ namespace GridKit
         sys.stopMonitor();
 
         // Compare the monitor output to the reference solution
-        const auto status = PhasorDynamics::checkErrors(study);
+        const auto status = PhasorDynamics::checkErrors(study, events.transition_times);
 
         Log::summary() << role << " complete in "
                        << static_cast<double>(std::clock() - start) / CLOCKS_PER_SEC

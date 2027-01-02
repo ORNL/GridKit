@@ -156,36 +156,6 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * @brief Apply or clear a fault to ground when the fault input is unconnected.
-     *
-     * @param[in] status - true applies the fault, false clears it
-     * @param[in] R - fault resistance [p.u.]
-     * @param[in] X - fault reactance [p.u.]
-     */
-    template <typename scalar_type, typename index_type>
-    int Bus<scalar_type, index_type>::setFault(bool status, RealT R, RealT X)
-    {
-      if (ports_.in[BusSignalInputs::fault].connected())
-      {
-        Log::error() << "Bus: the fault input is controlled by a signal\n";
-        return 1;
-      }
-
-      if (!status)
-      {
-        fault_ = 0.0;
-        return 0;
-      }
-
-      const int result = setFaultImpedance(R, X);
-      if (result == 0)
-      {
-        fault_ = 1.0;
-      }
-      return result;
-    }
-
     /// Configure the fault impedance R + jX [p.u.] without changing its activation.
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::setFaultImpedance(RealT R, RealT X)
@@ -271,7 +241,7 @@ namespace GridKit
     {
       const auto&   port = ports_.in[BusSignalInputs::fault];
       const auto*   y    = y_.getData();
-      const ScalarT ws[] = {port ? port.readSignal() : fault_};
+      const ScalarT ws[] = {port ? port.readSignal() : ScalarT{0.0}};
       auto*         f    = f_.getData();
 
       evaluateInternalResidual(y, nullptr, nullptr, ws, f);

@@ -8,7 +8,6 @@ add_test(
   COMMAND DynamicSimulation TenGen.solver.json
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
-# The fault study needs consistent restarts, which need KLU and Enzyme Jacobians
 if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE
    AND GRIDKIT_ENABLE_SUNDIALS_SPARSE
    AND GRIDKIT_ENABLE_ENZYME)

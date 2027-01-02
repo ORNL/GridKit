@@ -18,11 +18,14 @@
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -542,8 +545,9 @@ namespace GridKit
 
         TestStatus success = true;
 
-        SystemT flat(readData(readJson("SubsystemFlat.json")));
-        SystemT top(readData(readJson("SubsystemHierarchical.json")));
+        Signals::SignalConnector<ScalarT, IdxT> flat_signal, top_signal;
+        SystemT                                 flat(readData(readJson("SubsystemFlat.json")));
+        SystemT                                 top(readData(readJson("SubsystemHierarchical.json")));
         success *= top.numSubsystems() == 2 && top.getSubsystem(1)->numSubsystems() == 1;
         if (top.numSubsystems() != 2 || top.getSubsystem(1)->numSubsystems() != 1)
         {
@@ -553,16 +557,13 @@ namespace GridKit
         auto* b = top.getSubsystem(1);
         auto* c = b->getSubsystem(0);
 
+        Signals::SignalConnector<DependencyTracking::Variable, IdxT>    signal_dt;
         PhasorDynamics::SystemModel<DependencyTracking::Variable, IdxT> top_dt(
             readData(readJson("SubsystemHierarchical.json")));
 
-        for (auto* system : {&flat, &top})
-        {
-          success *= system->allocate() == 0;
-          success *= system->initialize() == 0;
-        }
-        success *= top_dt.allocate() == 0;
-        success *= top_dt.initialize() == 0;
+        initialize(flat, flat_signal, success);
+        initialize(top, top_signal, success);
+        initialize(top_dt, signal_dt, success);
 
         const IdxT n = top.size();
 
@@ -572,25 +573,15 @@ namespace GridKit
         const RealT tol = 100 * std::numeric_limits<RealT>::epsilon();
 
         // Nonzero alpha, so the Jacobians include the derivative terms.
-        for (auto* system : {&flat, &top})
+        for (const RealT t : {0.0, 1.0})
         {
-          system->updateTime(0.0, 1.0);
-        }
-        top_dt.updateTime(0.0, 1.0);
-
-        for (const bool fault : {false, true})
-        {
-          if (fault)
-          {
-            success *= flat.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-            success *= top.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-            success *= top_dt.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-          }
           for (auto* system : {&flat, &top})
           {
+            system->updateTime(t, 1.0);
             success *= system->evaluateResidual() == 0;
             success *= system->evaluateJacobian() == 0;
           }
+          top_dt.updateTime(t, 1.0);
           success *= top_dt.evaluateResidual() == 0;
           success *= top_dt.evaluateJacobian() == 0;
           if (flat.getCsrJacobian() == nullptr || top.getCsrJacobian() == nullptr
@@ -783,17 +774,35 @@ namespace GridKit
         return throws;
       }
 
+      template <class T>
+      static void initialize(PhasorDynamics::SystemModel<T, IdxT>& system,
+                             Signals::SignalConnector<T, IdxT>&    signal,
+                             TestStatus&                           success)
+      {
+        using Output = PhasorDynamics::FunctionSignalSourceSignalOutputs;
+
+        const auto [owner, base] = system.findBus(4);
+        auto& bus                = dynamic_cast<PhasorDynamics::Bus<T, IdxT>&>(*base);
+        auto* source             = new PhasorDynamics::FunctionSignalSource<T, IdxT>();
+        owner->addComponent(source);
+        source->setFunction(Output::sr, [](RealT t)
+                            { return T{t}; });
+        source->getPorts().out[Output::sr].connect(&signal);
+        bus.getPorts().in[PhasorDynamics::BusSignalInputs::fault].connect(&signal);
+        success *= bus.setFaultImpedance(0.0, 0.01) == 0;
+        success *= system.allocate() == 0;
+        success *= system.initialize() == 0;
+      }
+
       /**
        * @brief Compare top = [bus 1 | A[bus 2] | B[bus 3 | C[bus 4, load, machine, governor]]]
        * with the flat system, before and after a fault on bus 4.
        */
       static void compareSystems(SystemT& flat, SystemT& top, TestStatus& success)
       {
-        for (auto* system : {&flat, &top})
-        {
-          success *= system->allocate() == 0;
-          success *= system->initialize() == 0;
-        }
+        Signals::SignalConnector<ScalarT, IdxT> flat_signal, top_signal;
+        initialize(flat, flat_signal, success);
+        initialize(top, top_signal, success);
 
         success *= top.numSubsystems() == 2;
         if (top.numSubsystems() != 2)
@@ -837,16 +846,11 @@ namespace GridKit
         success *= top.getBus(3) == bus3;
         success *= top.getBus(4) == c->getBus(4);
 
-        for (const bool fault : {false, true})
+        for (const RealT t : {0.0, 1.0})
         {
-          if (fault)
-          {
-            success *= flat.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-            success *= top.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-          }
-
           for (auto* system : {&flat, &top})
           {
+            system->updateTime(t, 1.0);
             success *= system->evaluateResidual() == 0;
           }
           const auto* f_flat = flat.getResidual().getData();

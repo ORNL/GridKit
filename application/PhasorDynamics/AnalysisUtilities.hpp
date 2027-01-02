@@ -1,22 +1,36 @@
 #pragma once
 
+#include <cmath>
 #include <cstddef>
+#include <ctime>
+#include <deque>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
+#include <GridKit/CommonMath.hpp>
 #include <GridKit/Constants.hpp>
+#include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
+#include <GridKit/Model/Signals/SignalInlet.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
+#include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
@@ -56,6 +70,8 @@ namespace GridKit
       double      X{0.0};
       /// Case-file `id` of the branch to put in or out of service
       std::string device;
+      /// Signal rise or fall time [s]
+      double      transition_time{1.0e-3};
     };
 
     /**
@@ -105,6 +121,9 @@ namespace GridKit
       double                                         abs_err_threshold;
       /// Instance of model data
       SystemModelData<>                              model_data;
+
+      /// Print results for this individual study
+      bool print_results{true};
     };
 
     using json = ::nlohmann::json;
@@ -176,6 +195,11 @@ namespace GridKit
         {
           raw_event.at("R").get_to(event.R);
           raw_event.at("X").get_to(event.X);
+          event.transition_time = raw_event.value("rise_time", event.transition_time);
+        }
+        else if (event.type == EventType::FAULT_OFF)
+        {
+          event.transition_time = raw_event.value("fall_time", event.transition_time);
         }
       }
 
@@ -386,7 +410,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Apply an event to the system.
+     * @brief Apply a discrete event to the system.
      *
      * @param[in,out] sys System to apply the event to.
      * @param[in] event Event to apply to the system.
@@ -395,29 +419,16 @@ namespace GridKit
     void applyEvent(system& sys, const SystemEvent& event)
     {
       using EventType = SystemEvent::Type;
-      int ret         = 0;
-
       switch (event.type)
       {
-      case EventType::FAULT_ON:
-        ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
-        break;
-      case EventType::FAULT_OFF:
-        ret = sys.getBus(event.bus)->clearFault();
-        break;
       case EventType::IN_SERVICE:
         sys.getBranch(event.device)->setInService(true);
         break;
       case EventType::OUT_OF_SERVICE:
         sys.getBranch(event.device)->setInService(false);
         break;
-      }
-
-      if (ret != 0)
-      {
-        Log::error() << "Fault event failed for bus " << event.bus
-                     << " at time " << event.time << '\n';
-        throw std::runtime_error("Failed to apply system event");
+      default:
+        throw std::logic_error("Expected a discrete event");
       }
     }
 
@@ -439,12 +450,11 @@ namespace GridKit
     }
 
     Testing::TestStatus checkErrors(
-        const StudyData& study_data,
-        bool             print_results = true)
+        const StudyData&        study_data,
+        std::span<const double> transition_times = {})
     {
       // Generate aggregate errors comparing variable output to reference solution
-      auto func   = std::string{"monitor file vs reference file"};
-      auto status = Testing::TestStatus{func.c_str()};
+      Testing::TestStatus status{"monitor file vs reference file"};
 
       const auto& out_file = study_data.output_file;
       const auto& ref_file = study_data.reference_file;
@@ -453,18 +463,22 @@ namespace GridKit
         auto errorSet = Testing::compareCSV(out_file,
                                             ref_file,
                                             study_data.error_type,
-                                            study_data.abs_err_threshold);
+                                            study_data.abs_err_threshold,
+                                            transition_times);
 
         // Print the errors
-        if (print_results)
+        if (study_data.print_results)
         {
           errorSet->display();
         }
 
         // Check against specified tolerance
-        if (study_data.error_tol.size() > 1)
+        if (study_data.error_tol.size() == 1)
         {
-          status *= study_data.error_tol.size() == errorSet->var_errors.size();
+          status *= errorSet->total_error.max_value < study_data.error_tol[0];
+        }
+        else if (study_data.error_tol.size() == errorSet->var_errors.size())
+        {
           for (std::size_t i = 0; i < study_data.error_tol.size(); ++i)
           {
             status *= errorSet->var_errors[i].max_value < study_data.error_tol[i];
@@ -472,12 +486,222 @@ namespace GridKit
         }
         else
         {
-          status *= errorSet->total_error.max_value < study_data.error_tol[0];
+          throw std::invalid_argument(
+              "Specify one error tolerance or one per monitored variable");
         }
 
-        if (print_results)
+        if (study_data.print_results)
         {
           status.report();
+        }
+      }
+      return status;
+    }
+
+    struct EventSchedule
+    {
+      std::deque<Signals::SignalConnector<double, std::size_t>> signals;
+      std::map<double, std::vector<const SystemEvent*>>         stops;
+      std::vector<double>                                       transition_times;
+    };
+
+    /// Connect signal sources and group discrete events before allocation.
+    inline void configureEvents(const StudyData&                  study,
+                                SystemModel<double, std::size_t>& sys,
+                                EventSchedule&                    events)
+    {
+      using ScalarT   = double;
+      using IdxT      = std::size_t;
+      using InletT    = Signals::SignalInlet<ScalarT, IdxT>;
+      using Output    = FunctionSignalSourceSignalOutputs;
+      using BusT      = Bus<ScalarT, IdxT>;
+      using EventType = SystemEvent::Type;
+      using Target    = std::pair<SystemModel<ScalarT, IdxT>*, InletT*>;
+
+      struct SignalChange
+      {
+        double target;
+        double rate;
+      };
+
+      // The sigmoid takes 2 ln(9) / MU to go from 10% to 90%.
+      const double width = 2.0 * std::log(9.0) / Math::MU<double>;
+
+      std::map<Target, std::map<double, SignalChange>> changes;
+      std::map<BusT*, std::pair<double, double>>       impedances;
+      for (const auto& event : study.events)
+      {
+        if (event.time < 0.0 || event.time > study.tmax)
+        {
+          throw std::invalid_argument(std::format(
+              "Event time {} is outside [0, {}]", event.time, study.tmax));
+        }
+
+        // Stop once per time point. Only discrete events require a restart.
+        auto& actions = events.stops[event.time];
+        switch (event.type)
+        {
+        case EventType::IN_SERVICE:
+        case EventType::OUT_OF_SERVICE:
+          actions.push_back(&event);
+          break;
+        case EventType::FAULT_ON:
+        case EventType::FAULT_OFF:
+        {
+          if (event.bus == INVALID_INDEX<IdxT>)
+          {
+            throw std::invalid_argument(std::format(
+                "Fault event at time {} requires a bus number", event.time));
+          }
+
+          const auto context = std::format("Bus {} at t = {}: ", event.bus, event.time);
+          if (!(event.transition_time > 0.0))
+          {
+            throw std::invalid_argument(context + "transition time must be positive");
+          }
+
+          const auto [owner, base] = sys.findBus(event.bus);
+          if (!base)
+          {
+            throw std::invalid_argument(context + "unknown bus");
+          }
+          if (owner->numSubsystems() != 0)
+          {
+            throw std::invalid_argument(context + "cannot schedule a fault on an external bus");
+          }
+
+          auto* bus = dynamic_cast<BusT*>(base);
+          if (!bus)
+          {
+            throw std::invalid_argument(context + "no fault input");
+          }
+
+          auto& input = bus->getPorts().in[BusSignalInputs::fault];
+          if (input.connected())
+          {
+            throw std::invalid_argument(context + "fault input already connected");
+          }
+
+          const bool on                        = event.type == EventType::FAULT_ON;
+          changes[{owner, &input}][event.time] = {on ? 1.0 : 0.0, width / event.transition_time};
+
+          if (!on)
+          {
+            break;
+          }
+
+          const auto impedance   = std::pair{event.R, event.X};
+          const auto [it, first] = impedances.emplace(bus, impedance);
+          if (first)
+          {
+            const int status = bus->setFaultImpedance(event.R, event.X);
+            if (status != 0)
+            {
+              throw std::invalid_argument(context + "invalid fault impedance");
+            }
+          }
+          else if (it->second != impedance)
+          {
+            throw std::invalid_argument(context + "inconsistent fault impedance");
+          }
+          break;
+        }
+        }
+      }
+
+      for (auto& [target, steps] : changes)
+      {
+        const auto [owner, input] = target;
+        auto function             = [steps = std::move(steps)](double t)
+        {
+          double value = 0.0;
+          for (const auto& [time, change] : steps)
+          {
+            value += Math::sigmoid(change.rate * (t - time)) * (change.target - value);
+          }
+          return value;
+        };
+
+        auto& signal = events.signals.emplace_back();
+        auto* source = new FunctionSignalSource<ScalarT, IdxT>();
+        owner->addComponent(source);
+        source->setFunction(Output::sr, std::move(function));
+        source->getPorts().out[Output::sr].connect(&signal);
+        input->connect(&signal);
+      }
+
+      // Only transitions without discrete events have a single monitor sample.
+      for (const auto& [time, actions] : events.stops)
+      {
+        if (actions.empty())
+        {
+          events.transition_times.push_back(time);
+        }
+      }
+      events.stops.try_emplace(study.tmax);
+    }
+
+    /// Run one study with IDA and compare against the reference, if supplied.
+    inline Testing::TestStatus runSimulation(const StudyData& study)
+    {
+      using ScalarT = double;
+      using IdxT    = std::size_t;
+
+      EventSchedule              events;
+      SystemModel<ScalarT, IdxT> sys(study.model_data);
+      configureEvents(study, sys, events);
+
+      if (!study.output_file.empty())
+      {
+        sys.addMonitorSink({.format    = study.output_format,
+                            .file_name = study.output_file.string(),
+                            .delim     = study.output_delim,
+                            .layout    = study.output_layout});
+      }
+      sys.allocate();
+
+      // Configure IDA
+      AnalysisManager::Sundials::Ida<ScalarT, IdxT> ida(&sys);
+      ida.setTolerance(study.rel_tol, study.abs_tol);
+      ida.setFixedStep(study.dt_fixed);
+      ida.setMaxSteps(study.max_steps);
+      ida.setMaxOrder(study.max_order);
+      ida.setConsistentICType(study.consistent_ic_type);
+      ida.configureSimulation();
+
+      // Run simulation
+      const auto start = std::clock();
+      ida.initializeSimulation(0.0);
+
+      for (const auto& [time, actions] : events.stops)
+      {
+        if (time > 0.0)
+        {
+          ida.setStopTime(time);
+          ida.runSimulation(time, study.dt_monitor);
+        }
+
+        for (const auto* event : actions)
+        {
+          applyEvent(sys, *event);
+        }
+        if (!actions.empty())
+        {
+          ida.initializeSimulation(time);
+        }
+      }
+      const auto elapsed = static_cast<double>(std::clock() - start) / CLOCKS_PER_SEC;
+
+      sys.stopMonitor();
+      auto status = checkErrors(study, events.transition_times);
+
+      if (study.print_results)
+      {
+        Log::summary() << "Complete in " << elapsed << " seconds\n";
+        Log::summary() << "IDA reached t = " << study.tmax << '\n';
+        if (study.output_file.empty() || study.reference_file.empty())
+        {
+          Log::summary() << "The solution was not compared to a reference\n";
         }
       }
       return status;

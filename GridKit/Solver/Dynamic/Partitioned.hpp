@@ -258,7 +258,7 @@ namespace AnalysisManager
       SUNMatrix                    algebraic_matrix_{};
       std::vector<SUNMatrix>       component_matrices_;
 
-      RealT t_init_{};
+      RealT t_start_{};
       RealT time_step_{};
       RealT rel_tol_{1.0e-5};
       RealT abs_tol_override_{};

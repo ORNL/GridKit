@@ -17,16 +17,16 @@ docker compose down
 With Podman, use `podman compose` (or `podman-compose`) in place of
 `docker compose`.
 
-`ACTIVSg2000.sql` loads 802,602 rows and lists the generators with the largest
+`ACTIVSg2000.sql` loads 801,934 rows and lists the generators with the largest
 speed deviation:
 
 ```text
  class  |      id       | max_speed_deviation
 --------+---------------+---------------------
  Genrou | 7357_1_genrou |            0.003144
- Genrou | 7349_1_genrou |            0.002489
- Genrou | 7359_1_genrou |            0.002405
- Genrou | 7360_1_genrou |            0.002402
- Genrou | 7358_1_genrou |            0.002395
+ Genrou | 7349_1_genrou |            0.002487
+ Genrou | 7359_1_genrou |            0.002403
+ Genrou | 7360_1_genrou |            0.002400
+ Genrou | 7358_1_genrou |            0.002393
 (5 rows)
 ```
