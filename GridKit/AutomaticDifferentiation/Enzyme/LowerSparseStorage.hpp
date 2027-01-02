@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <cassert>
 #include <cstdint>
 #include <vector>
 
@@ -286,6 +287,28 @@ namespace GridKit
       __attribute__((always_inline)) static ScalarT ident_load(OffsetT offset, size_t col)
       {
         return (ScalarT) (offset / static_cast<OffsetT>(sizeof(ScalarT)) == static_cast<OffsetT>(col));
+      }
+
+      /**
+       * @brief Load a column of the identity with a run-time unit seed.
+       *
+       * A literal one lets LLVM combine equal derivatives into a sum of
+       * comparisons that Enzyme cannot lower to sparse storage.
+       */
+      template <typename scalar_type>
+      [[gnu::always_inline]] static inline scalar_type scaled_ident_load(
+          OffsetT offset, size_t col, scalar_type unit)
+      {
+        const auto row = offset / static_cast<OffsetT>(sizeof(scalar_type));
+        return row == static_cast<OffsetT>(col) ? unit : ZERO<scalar_type>;
+      }
+
+      /// The identity seed is read-only.
+      template <typename scalar_type>
+      [[gnu::always_inline]] static inline void scaled_ident_store(
+          scalar_type, OffsetT, size_t, scalar_type)
+      {
+        assert(false && "should never store");
       }
     } // namespace Sparse
   } // namespace Enzyme

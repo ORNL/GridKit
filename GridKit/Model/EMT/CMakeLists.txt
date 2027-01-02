@@ -28,6 +28,10 @@ target_link_libraries(
   emt_components
   INTERFACE GridKit::emt_core)
 
+if(GRIDKIT_ENABLE_ENZYME)
+  install(FILES ComponentEnzyme.hpp DESTINATION include/GridKit/Model/EMT)
+endif()
+
 add_subdirectory(Bus)
 add_subdirectory(Component)
 add_subdirectory(Operators)

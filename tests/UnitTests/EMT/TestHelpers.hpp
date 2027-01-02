@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <map>
+#include <numbers>
 #include <random>
 #include <span>
 #include <sstream>
@@ -23,7 +24,10 @@
 #include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
+#include <GridKit/Model/Signals/SignalConnector/SignalConnector.hpp>
 #include <GridKit/Testing/Testing.hpp>
+#include <GridKit/Testing/Tokenizer.hpp>
+#include <GridKit/Utilities/EnumMap.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
 
@@ -49,6 +53,17 @@ namespace GridKit
         result.values.push_back({entry, 0.0});
       }
       return result;
+    }
+
+    /// Balanced phasors of phases a, b and c, of which the first is `re + j im`
+    inline InitialValue balanced(double omega, double re, double im)
+    {
+      constexpr double C = -0.5;
+      constexpr double S = 0.5 * std::numbers::sqrt3;
+      return {.omega  = omega,
+              .values = {{re, im},
+                         {C * re + S * im, C * im - S * re},
+                         {C * re - S * im, C * im + S * re}}};
     }
 
     /// Impedance `D + E s` of one phase
@@ -163,6 +178,51 @@ namespace GridKit
     inline bool matches(std::string_view label, const VectorT& actual, const std::vector<double>& expected)
     {
       return matches(label, std::span(actual.getData(), actual.getSize()), expected);
+    }
+
+    /// Check the header and first sample of a selected output.
+    inline bool monitorsMatch(const std::ostringstream&  output,
+                              const std::string&         expected_names,
+                              const std::vector<double>& expected_values)
+    {
+      std::istringstream lines(output.str());
+      std::string        names;
+      std::string        values;
+      std::getline(lines, names);
+      std::getline(lines, values);
+      return names == expected_names
+             && matches("monitors", Tokenizer<double>(values, ',')(), expected_values);
+    }
+
+    /// Each scalar output must link to its declared variable.
+    template <typename model_type>
+    bool outputsMatch(
+        const typename model_type::ModelDataT&                                  data,
+        const std::map<typename model_type::ModelDataT::SignalOutputs, size_t>& expected)
+    {
+      using OutputT = typename model_type::ModelDataT::SignalOutputs;
+      using SignalT = Signals::SignalConnector<double, size_t>;
+
+      Utilities::EnumMap<OutputT, SignalT> signals;
+      model_type                           model(data);
+      for (const auto key : Utilities::enum_values<OutputT>())
+      {
+        model.getPorts().out[key].connect(&signals[key]);
+      }
+      if (model.allocate() != 0 || expected.size() != signals.size())
+      {
+        return false;
+      }
+      for (const auto& [key, variable] : expected)
+      {
+        const auto& signal = signals[key];
+        if (!signal.linked() || signal.variableIndices().size() != 1
+            || signal.getVariableIndex() != model.getVariableIndex(variable))
+        {
+          return false;
+        }
+      }
+      return true;
     }
 
     /// Rows of dF/dy + alpha dF/dy', each with its values by column

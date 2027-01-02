@@ -1,6 +1,6 @@
 /**
  * @file DgDx.hpp
- * @brief Enzyme sparse Jacobian of optimization constraints.
+ * @brief Enzyme sparse Jacobian of the outputs of a model by all its inputs.
  */
 
 #pragma once
@@ -11,6 +11,7 @@
 #include <GridKit/AutomaticDifferentiation/Enzyme/EnzymeDefinitions.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/LowerSparseStorage.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/ModelWrappers.hpp>
+#include <GridKit/Constants.hpp>
 
 namespace GridKit
 {
@@ -19,45 +20,66 @@ namespace GridKit
     namespace Sparse
     {
       /**
-       * @brief Enzyme sparse constraint Jacobian, dg/dx, by one forward sweep
-       * per local variable
+       * @brief Enzyme sparse Jacobian dg/dx, by one forward sweep per local
+       * variable
        *
-       * @tparam ModelT - optimization component model
+       * @note Not inlined, since the sparsity analysis reads all loops of the
+       * calling function.
+       *
+       * @tparam model_type Model to differentiate.
+       * @tparam function Equations exposed by the model wrapper.
        */
-      template <typename ModelT>
+      template <typename model_type, MemberFunctions function = MemberFunctions::Constraints>
       struct DgDx
       {
+      private:
+        using ModelT = model_type;
+
+      public:
         /**
-         * @param[in] model - Pointer to the model to be differentiated
-         * @param[in] n_var - Number of local variables
-         * @param[in] row_indices - Global row of each local constraint contribution
-         * @param[in] col_indices - Global column of each local variable
-         * @param[in] x - Local variables
-         * @param[out] rows - Row indices
-         * @param[out] cols - Column indices
-         * @param[out] vals - Values
-         * @param[out] nnz - Number of nonzeros
+         * @brief Append the nonzero derivatives of the selected equations.
+         * @tparam scalar_type Model scalar type.
+         * @tparam index_type System index type.
+         * @param[in] model Pointer to the model to be differentiated
+         * @param[in] n_var Number of local variables
+         * @param[in] row_indices Global row of each local output
+         * @param[in] col_indices Global columns or INVALID_INDEX for constants.
+         * @param[in] x Local variables
+         * @param[out] rows Row indices
+         * @param[out] cols Column indices
+         * @param[out] vals Values
+         * @param[in,out] nnz Number of nonzeros
+         * @param[in] unit Run-time unit seed. @see scaled_ident_load
          */
-        template <typename ScalarT, typename IdxT>
-        static void eval(const ModelT*  model,
-                         const size_t   n_var,
-                         const IdxT*    row_indices,
-                         const IdxT*    col_indices,
-                         const ScalarT* x,
-                         IdxT*          rows,
-                         IdxT*          cols,
-                         ScalarT*       vals,
-                         IdxT&          nnz)
+        template <typename scalar_type, typename index_type>
+        [[gnu::noinline]] static void eval(const ModelT*      model,
+                                           const size_t       n_var,
+                                           const index_type*  row_indices,
+                                           const index_type*  col_indices,
+                                           const scalar_type* x,
+                                           index_type*        rows,
+                                           index_type*        cols,
+                                           scalar_type*       vals,
+                                           index_type&        nnz,
+                                           const scalar_type  unit = ONE<scalar_type>)
         {
-          using WrapperT = ModelWrapper<ModelT, MemberFunctions::Constraints>;
+          using ScalarT  = scalar_type;
+          using IdxT     = index_type;
+          using WrapperT = ModelWrapper<ModelT, function>;
 
           std::array<ScalarT, WrapperT::NUM_OUTPUTS> g{};
           for (size_t var_i = 0; var_i < n_var; ++var_i)
           {
+            if (col_indices[var_i] == INVALID_INDEX<IdxT>)
+            {
+              continue;
+            }
+
             // Sparse storage. @see LowerSparseStorage.hpp
-            ScalarT* seed = __enzyme_todense<ScalarT*>((void*) ident_load<ScalarT, IdxT>,
-                                                       (void*) ident_store<ScalarT, IdxT>,
-                                                       var_i);
+            ScalarT* seed = __enzyme_todense<ScalarT*>((void*) scaled_ident_load<ScalarT>,
+                                                       (void*) scaled_ident_store<ScalarT>,
+                                                       var_i,
+                                                       unit);
             ScalarT* dg   = __enzyme_todense<ScalarT*>((void*) sparse_load<ScalarT, IdxT>,
                                                      (void*) sparse_store<ScalarT, IdxT>,
                                                      var_i,

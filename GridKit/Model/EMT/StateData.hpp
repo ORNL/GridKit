@@ -6,13 +6,18 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
+#include <format>
 #include <iosfwd>
 #include <map>
+#include <stdexcept>
 #include <string>
 
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/EMT/InitialValue.hpp>
+#include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
 {
@@ -28,6 +33,22 @@ namespace GridKit
     /// Initial values of a device by name
     template <typename real_type>
     using DeviceState = std::map<std::string, InitialValue<real_type>, std::less<>>;
+
+    /// A required scalar operating-point field is a single finite real constant.
+    template <typename data_type, typename map_type>
+    auto requireInitialReal(const Model::InitialValueReader<data_type, map_type>& values,
+                            typename data_type::InitialValues                     key)
+    {
+      using RealT      = typename data_type::RealT;
+      const auto value = values.read(key).value();
+      if (value.values.size() != 1 || value.omega != ZERO<RealT>
+          || value.values.front()[1] != ZERO<RealT> || !std::isfinite(value.values.front()[0]))
+      {
+        throw std::invalid_argument(
+            std::format("Initial value '{}' must be one finite real constant", Utilities::enum_name(key)));
+      }
+      return value.values.front()[0];
+    }
 
     /// Operating point keyed by case bus number and device ID
     template <typename real_type = double, typename index_type = size_t>

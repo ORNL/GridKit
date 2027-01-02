@@ -1,8 +1,10 @@
 # Operator Models
 
-Operator models are reusable EMT signal blocks used by component models.
+EMT operators can be embedded in a component or connected as devices through
+bus and signal ports.
 
 ## Contents
 
 - [Rational operators](Rational/README.md)
+- [Reference operators](Reference/README.md)
 - [Shift operators](Shift/README.md)

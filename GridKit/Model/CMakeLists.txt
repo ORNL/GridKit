@@ -17,6 +17,7 @@ install(
         ConfigurationChecks.hpp
         DataReader.hpp
         Evaluator.hpp
+        EvaluatorTraits.hpp
         OptimizationEvaluator.hpp
         VariableMonitor.hpp
         VariableMonitorController.hpp

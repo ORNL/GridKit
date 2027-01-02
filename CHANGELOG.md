@@ -52,6 +52,7 @@
 - Added the VoltageSource and LineLumped EMT models.
 - Added JSON readers for EMT cases and operating points.
 - Added vector monitor entries and per-output selection of EMT variables.
+- Added the EMT `Pll` and `Pmu` operators, and Enzyme Jacobians for EMT models of fixed size.
 
 ## v0.2
 
