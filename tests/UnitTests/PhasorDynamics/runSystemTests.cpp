@@ -15,6 +15,7 @@ int main()
 #ifdef GRIDKIT_ENABLE_ENZYME
   result += test.jacobian();
   result += test.isolatedBusJacobian();
+  result += test.reconnectSignal();
 #endif
 
   result += test.allocationError();

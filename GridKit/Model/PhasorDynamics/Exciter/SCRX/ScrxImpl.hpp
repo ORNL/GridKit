@@ -291,6 +291,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::setSignalIndices()
       {
+        this->resetJacobian();
+
         for (auto input : Utilities::enum_values<ScrxSignalInputs>())
         {
           const auto& port                        = ports_.in[input];

@@ -688,6 +688,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Reecb<scalar_type, index_type>::setSignalIndices()
       {
+        this->resetJacobian();
+
         const auto PE     = static_cast<size_t>(ReecbExternalVariables::PE);
         const auto QGEN   = static_cast<size_t>(ReecbExternalVariables::QGEN);
         const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);

@@ -401,6 +401,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::setSignalIndices()
     {
+      this->resetJacobian();
+
       ws_indices_[0] = INVALID_INDEX<IdxT>;
       if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {

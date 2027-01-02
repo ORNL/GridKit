@@ -426,6 +426,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Hygov<scalar_type, index_type>::setSignalIndices()
       {
+        this->resetJacobian();
+
         const auto OMEGA = static_cast<size_t>(HygovExternalVariables::OMEGA);
         const auto PREF  = static_cast<size_t>(HygovExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);

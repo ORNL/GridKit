@@ -62,6 +62,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::allocate()
     {
+      this->resetJacobian();
+
       if (!allocated_)
       {
         this->allocateVectors(size_);
@@ -70,9 +72,6 @@ namespace GridKit
 
       variable_indices_.resize(size);
       residual_indices_.resize(size);
-
-      wb_.resize(2);
-      h_.resize(2);
 
       allocated_ = true;
       return 0;
@@ -404,6 +403,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::setDerivedParams()
     {
+      this->resetJacobian();
+
       g11_ = RealT{0.0};
       b11_ = RealT{0.0};
       g12_ = RealT{0.0};

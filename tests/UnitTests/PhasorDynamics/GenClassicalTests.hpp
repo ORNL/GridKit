@@ -358,6 +358,30 @@ namespace GridKit
           success *= isEqual(f_data[i], 0.0, tol_);
         }
 
+#ifdef GRIDKIT_ENABLE_ENZYME
+        for (IdxT i = 0; i < bus.size(); ++i)
+        {
+          bus.setVariableIndex(i, gen.size() + i);
+          bus.setResidualIndex(i, gen.size() + i);
+        }
+
+        // Neither input owns a solver variable.
+        index           = INVALID_INDEX<IdxT>;
+        success        *= gen.setSignalIndices() == 0;
+        success        *= gen.evaluateJacobian() == 0;
+        const auto nnz  = gen.nnz();
+
+        // The second input keeps its slot even when pmech has no column.
+        IdxT efd_index = gen.size() + bus.size();
+        efd.link(&efd_value, &efd_index);
+        success         *= gen.setSignalIndices() == 0;
+        success         *= gen.evaluateJacobian() == 0;
+        success         *= gen.nnz() > nnz;
+        success         *= gen.constructCsr() == 0;
+        const auto rows  = MapFromCsr(gen.getCsrJacobian());
+        success         *= isEqual(rows[3].at(efd_index), -std::sqrt(RealT{2.0}), tol_);
+#endif
+
         return success.report(__func__);
       }
 

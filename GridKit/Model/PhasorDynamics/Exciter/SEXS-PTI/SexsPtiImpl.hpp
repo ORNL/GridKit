@@ -281,6 +281,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::setSignalIndices()
       {
+        this->resetJacobian();
+
         const auto VREF = static_cast<size_t>(SexsPtiExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(SexsPtiExternalVariables::VS);
         const auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
