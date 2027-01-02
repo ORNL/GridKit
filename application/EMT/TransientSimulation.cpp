@@ -30,18 +30,24 @@ int runApplication(int argc, const char* argv[])
   auto solver_data = parseSolverData(argv[1]);
 
   SystemModel<scalar_type, index_type> sys(solver_data.model_data);
-  if (!solver_data.output_file.empty()
-      && sys.addMonitorSink({GridKit::Model::VariableMonitorFormat::CSV,
-                             solver_data.output_file.string(),
-                             ",",
-                             solver_data.output_layout})
-             != 0)
+  sys.applyState(parseState(solver_data.state_file));
+  if (!solver_data.output_file.empty())
   {
-    return 1;
+    const GridKit::Model::MonitorSpec output{
+        .sink     = {GridKit::Model::VariableMonitorFormat::CSV, solver_data.output_file.string(), ",", solver_data.output_layout},
+        .monitors = solver_data.monitors};
+    if (sys.addMonitorSink(output) != 0)
+    {
+      return 1;
+    }
   }
   if (sys.allocate() != 0)
   {
     return 1;
+  }
+  if (!solver_data.output_file.empty() && !sys.monitoring())
+  {
+    throw std::invalid_argument("An output file requires at least one selected monitor");
   }
 
   Ida<scalar_type, index_type> ida(&sys);

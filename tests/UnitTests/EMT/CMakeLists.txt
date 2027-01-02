@@ -9,9 +9,6 @@ target_link_libraries(
 add_executable(test_emt_switch runSwitchTests.cpp)
 target_link_libraries(
   test_emt_switch GridKit::emt_systemmodel GridKit::testing)
-target_include_directories(
-  test_emt_switch
-  PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
 add_executable(test_emt_vectorfit runVectorFitTests.cpp)
 target_link_libraries(

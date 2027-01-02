@@ -73,7 +73,6 @@ namespace GridKit
       ~SystemModel() override;
 
       void applyState(const StateData<RealT, IdxT>& state);
-      bool set(const std::string& label, const std::string& input, const std::vector<RealT>& values);
 
       int allocate() override;
       int initialize() override;
@@ -116,7 +115,9 @@ namespace GridKit
         std::vector<RealT> values;
       };
 
+      /// Set a group of open inputs. Return true if a jump requires consistent initial conditions.
       bool set(std::span<const InputChange> changes);
+      bool set(const std::string& label, const std::string& input, const std::vector<RealT>& values);
 
       IdxT sizeRoots() override;
       int  evaluateRoots(const ScalarT* y, RealT* roots) override;
@@ -136,6 +137,7 @@ namespace GridKit
       void constructCsr();
 
       bool state_rejected_{false};
+      bool initialized_{false};
 
       std::vector<std::unique_ptr<BusT>>       buses_;
       std::vector<std::unique_ptr<ComponentT>> components_;

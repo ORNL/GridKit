@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <stdexcept>
+
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
@@ -43,17 +45,24 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Switch<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Parameter    = typename ModelDataT::Parameters;
-      using InitialValue = typename ModelDataT::InitialValues;
+      using Parameter = typename ModelDataT::Parameters;
 
       const Model::ParameterReader reader(data, "Switch");
 
       num_phases_ = reader.readInteger(Parameter::num_phases).value_or(num_phases_);
+    }
 
-      if (!data.initial_values.empty())
+    /// The operating point supplies the current and position of each contact.
+    template <typename scalar_type, typename index_type>
+    void Switch<scalar_type, index_type>::setInitialValues(const DeviceState<RealT>& state)
+    {
+      using InitialValueT = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader<ModelDataT, DeviceState<RealT>> values(state, MANIFEST);
+      i12_  = values.read(InitialValueT::i12).value();
+      open_ = values.read(InitialValueT::open).value();
+      if (open_.values.size() != num_phases_)
       {
-        i12_  = requireInitialValue(data, InitialValue::i12, num_phases_);
-        open_ = requireInitialValue(data, InitialValue::open, num_phases_);
+        throw std::invalid_argument("Expected one switch position per phase");
       }
     }
 

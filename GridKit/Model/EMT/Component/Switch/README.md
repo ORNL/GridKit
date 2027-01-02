@@ -117,7 +117,7 @@ An open phase carries no current and a closed phase no voltage.
 Symbol | Units | JSON | Description | Default
 ------ | ----- | ---- | ----------- | -------
 $\mathbf{i}_{12}$ | [A] | `i12` | Series currents in terminal order | Required
-$\mathrm{open}$ | [-] | `open` | Constant 1 (open) or 0 (closed) per phase | Required
+$\mathrm{open}$ | [-] | `open` | Initial position per phase, 1 open or 0 closed | Required
 
 ### Initialization Validation
 

@@ -21,7 +21,9 @@
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
+#include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/AggregateErrors.hpp>
 #include <GridKit/Testing/CSV.hpp>
@@ -61,6 +63,7 @@ namespace GridKit
       fs::path                                       reference_file; ///< Empty for no comparison
       double                                         error_tol;      ///< Bound on the total relative error against the reference
       ::GridKit::Model::VariableMonitorLayout        output_layout;
+      Model::MonitorSelection                        monitors;
       SystemModelData<>                              model_data;
     };
 
@@ -90,6 +93,7 @@ namespace GridKit
       c.suppress_algebraic_errors = j.value("suppress_algebraic_errors", true);
       c.consistent_ic_type        = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;
 
+      c.monitors       = j.value("monitors", Model::MonitorSelection{});
       c.output_file    = j.value("output_file", fs::path{});
       c.reference_file = j.value("reference_file", fs::path{});
       c.error_tol      = j.value("error_tolerance", DEFAULT_VERIFICATION_TOL);
@@ -157,7 +161,7 @@ namespace GridKit
       return result;
     }
 
-    /// The case, state and reference paths are relative to the solver file
+    /// File paths are relative to the solver file
     inline SolverData parseSolverData(const fs::path& file_path)
     {
       std::ifstream stream(file_path);
@@ -179,18 +183,16 @@ namespace GridKit
       {
         data.state_file = loc / data.state_file;
       }
-      applyState(data.state_file, data.model_data);
+      if (!data.output_file.empty() && !data.output_file.is_absolute())
+      {
+        data.output_file = loc / data.output_file;
+      }
 
       if (!data.reference_file.empty() && !data.reference_file.is_absolute())
       {
         data.reference_file = loc / data.reference_file;
       }
 
-      const bool selected = applyMonitors(solver.value("monitors", MonitorSelection{}), data.model_data);
-      if (!data.output_file.empty() && !selected)
-      {
-        throw std::invalid_argument("An output file requires at least one selected monitor");
-      }
       if (solver.contains("events"))
       {
         data.events = parseEvents(solver.at("events"), data);

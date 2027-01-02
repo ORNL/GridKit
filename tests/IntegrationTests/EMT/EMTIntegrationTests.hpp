@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 
+#include <GridKit/Model/EMT/StateData.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
@@ -41,7 +42,10 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        SystemT system(makeSystemData(STATE));
+        std::istringstream case_file(CASE);
+        std::istringstream state_file(STATE);
+        SystemT            system(EMT::parseSystemModelData(case_file));
+        system.applyState(EMT::parseState(state_file));
         success *= system.allocate() == 0;
 
         const auto matches = [&system](double v1, double v2, double i12, double i)
@@ -95,7 +99,10 @@ namespace GridKit
         std::string       state  = STATE;
         state.replace(state.find(closed), closed.size(), R"("open": [1.0])");
 
-        SystemT system(makeSystemData(state));
+        std::istringstream case_file(CASE);
+        std::istringstream state_file(state);
+        SystemT            system(EMT::parseSystemModelData(case_file));
+        system.applyState(EMT::parseState(state_file));
         success *= system.allocate() == 0;
 
         IdaT ida(&system);
@@ -113,16 +120,6 @@ namespace GridKit
       static constexpr double T_ZERO    = 3.0 * std::numbers::pi / 16.0;
       static constexpr double T_CLOSE   = 1.0;
       static constexpr double T_FINAL   = 1.5;
-
-      /// The case in the given state
-      static EMT::SystemModelData<double, size_t> makeSystemData(const std::string& state)
-      {
-        std::istringstream case_file(CASE);
-        std::istringstream state_file(state);
-        auto               data = EMT::parseSystemModelData(case_file);
-        EMT::applyState(state_file, data);
-        return data;
-      }
 
       static constexpr const char* CASE = R"({
         "params": {"freq_base": 60.0, "va_base": 1.0},

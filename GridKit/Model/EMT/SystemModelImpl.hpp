@@ -143,39 +143,6 @@ namespace GridKit
     }
 
     /**
-     * @brief Set an open input in terminal order after allocation.
-     * @return Whether any value changed.
-     * @throws std::invalid_argument for a connected or unknown port or invalid values.
-     */
-    template <typename scalar_type, typename index_type>
-    bool SystemModel<scalar_type, index_type>::set(
-        const std::string& label, const std::string& input, const std::vector<RealT>& values)
-    {
-      if (!this->allocated_)
-      {
-        throw std::logic_error("Allocate the system before setting inputs");
-      }
-      const auto block = getComponent(label)->openInput(input);
-      if (!block || block->size != values.size())
-      {
-        throw std::invalid_argument(std::format("{}: no open input '{}' of size {}", label, input, values.size()));
-      }
-      if (!std::ranges::all_of(values, [](RealT value)
-                               { return std::isfinite(value); }))
-      {
-        throw std::invalid_argument(std::format("{}: '{}' requires finite values", label, input));
-      }
-      auto* target = w_.getData() + block->offset;
-      if (std::equal(values.begin(), values.end(), target))
-      {
-        return false;
-      }
-      std::ranges::copy(values, target);
-      w_.setDataUpdated();
-      return true;
-    }
-
-    /**
      * @brief Set the system bases for all devices.
      * @param[in] freq Base frequency in Hz.
      * @param[in] va Base apparent power in VA.
@@ -201,6 +168,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::allocate()
     {
+      initialized_ = false;
       if (!this->verifyAndLog())
       {
         throw std::runtime_error("SystemModel allocation failed");
@@ -376,6 +344,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
     {
+      initialized_ = false;
       pending_openings_.clear();
       updateTime(ZERO<RealT>, ZERO<RealT>);
 
@@ -410,7 +379,9 @@ namespace GridKit
       }
       y_.setDataUpdated();
       yp_.setDataUpdated();
-      return checkInitialResidual();
+      const int status = checkInitialResidual();
+      initialized_     = status == 0;
+      return status;
     }
 
     /**
@@ -735,11 +706,20 @@ namespace GridKit
       return it->second;
     }
 
+    /// Set one open input and report whether its value jumps.
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::set(const std::string& label, const std::string& input, const std::vector<RealT>& values)
+    {
+      const InputChange change{label, input, values};
+      return set(std::span(&change, 1));
+    }
+
     /**
-     * @brief Apply all input changes at one time in file order.
+     * @brief Apply the last value of each input after checking all changes at this time.
      * @param[in] changes Values in terminal order, keyed by device label and input name.
      * @return Whether a jump requires consistent initial conditions.
      * @throws std::invalid_argument for an invalid input or value, before changing any input.
+     * @throws std::logic_error before allocation or for a switch command before initialization.
      */
     template <typename scalar_type, typename index_type>
     bool SystemModel<scalar_type, index_type>::set(std::span<const InputChange> changes)
@@ -751,12 +731,11 @@ namespace GridKit
 
       struct Entry
       {
-        IdxT                input;
         RealT               value;
         std::optional<IdxT> current;
       };
 
-      std::vector<Entry> entries;
+      std::map<IdxT, Entry> entries;
       for (const auto& [label, input, values] : changes)
       {
         const auto* device = getComponent(label);
@@ -764,6 +743,10 @@ namespace GridKit
         if (!block || block->size != values.size())
         {
           throw std::invalid_argument(std::format("{}: no open input '{}' of size {}", label, input, values.size()));
+        }
+        if (block->opening_current && !initialized_)
+        {
+          throw std::logic_error("Set the initial switch positions in the operating point");
         }
         for (IdxT phase = 0; phase < block->size; ++phase)
         {
@@ -781,15 +764,16 @@ namespace GridKit
             }
             current = device->getVariableIndex(*block->opening_current + phase);
           }
-          entries.push_back({block->offset + phase, value, current});
+          entries[block->offset + phase] = {value, current};
         }
       }
 
       bool  jump = false;
       auto* w    = w_.getData();
-      for (const auto& [input, value, current] : entries)
+      for (const auto& [input, entry] : entries)
       {
-        const bool opens = current && value == ONE<RealT>;
+        const auto& [value, current] = entry;
+        const bool opens             = current && value == ONE<RealT>;
         if (opens && w[input] == ZERO<RealT> && y_.getData()[*current] != ZERO<RealT>)
         {
           pending_openings_[input] = *current;
@@ -845,7 +829,7 @@ namespace GridKit
       w_.setDataUpdated();
     }
 
-    /// Return pointer to a device by label (device class and ID)
+    /// Return pointer to a device by label (device class and case-file ID, e.g. "LoadZ_LD1")
     template <typename scalar_type, typename index_type>
     typename SystemModel<scalar_type, index_type>::ComponentT*
     SystemModel<scalar_type, index_type>::getComponent(const std::string& label) const

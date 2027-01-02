@@ -47,11 +47,9 @@ not require Hessenberg form.
 
 A [signal](../Signals/README.md) exposes a block of the source's `y` to
 readers of the same width. Each gather copies the current values into `w`.
-An open input starts at zero and retains its command across gathers and
+An ordinary open input starts at zero and retains its command across gathers and
 reinitialization. After allocation, use `system.set(label, input, values)`
 to set an open input in terminal order. Connected inputs reject writes.
-For a switch command, the device also declares the local series currents.
-Each phase opens when IDA finds that phase's current zero.
 
 The Jacobian is $F_y + \alpha F_{y'}$. Each device keeps its COO entries
 in the same order until rebinding, including entries that evaluate to zero.
@@ -75,8 +73,14 @@ if (system.allocate() != 0 || system.initialize() != 0)
 
 `applyState` reads the operating point independently of the signal connections.
 After a rejected state, apply a complete state before allocation.
-To specify an open command at time zero, call `set` between `allocate` and
-`initialize`.
+To specify an ordinary open input at time zero, call `set` between `allocate`
+and `initialize`. A [switch](Component/Switch/README.md) starts in the
+position given by the operating point. After initialization, a command
+to open a phase waits for IDA to find that phase's current zero.
+
+Use `set(changes)` for simultaneous [events](../../../application/EMT/README.md#events).
+It checks the whole group before applying it and returns whether the
+solver must find consistent initial conditions.
 
 `initialize` resets time to zero. Buses and devices first initialize their
 own variables and published outputs. The system gathers inputs

@@ -92,7 +92,9 @@ See the **Initial Values** tables for [Bus](Bus/README.md#initial-values),
 Connecting a port does not change the state file. For example, `LoadZ`
 requires the initial current `i` whether or not it publishes that current
 on a signal. Readers receive it directly from the load. Set open inputs
-through the [system](README.md#initialization).
+through the [system](README.md#initialization). A switch's `open` field
+gives its initial contact positions. Later [events](../../../application/EMT/README.md#events)
+command the switch.
 
 For an inductive and a capacitive load with reactances of 1 ohm at 60 Hz at
 the same bus, a consistent state is
