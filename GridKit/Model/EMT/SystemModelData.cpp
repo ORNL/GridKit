@@ -1,17 +1,15 @@
 /**
  * @file SystemModelData.cpp
  * @author Luke Lowery (lukel@tamu.edu)
- * @brief EMT system data from JSON case files.
+ * @brief Validation of EMT system connections.
  */
 
 #include "SystemModelData.hpp"
 
 #include <format>
-#include <fstream>
 #include <set>
 #include <stdexcept>
 
-#include <GridKit/Model/EMT/SystemModelDataJSONParser.hpp>
 #include <GridKit/Utilities/String.hpp>
 
 namespace GridKit
@@ -19,7 +17,7 @@ namespace GridKit
   namespace EMT
   {
     /**
-     * @brief Validate connections for both JSON and programmatic cases.
+     * @brief Validate bus numbers, device IDs and signal connections.
      *
      * Signal outlets can follow their readers in the case.
      */
@@ -70,20 +68,5 @@ namespace GridKit
     }
 
     template struct SystemModelData<double, size_t>;
-
-    SystemModelData<double, size_t> parseSystemModelData(std::istream& stream)
-    {
-      return json::parse(stream).get<SystemModelData<double, size_t>>();
-    }
-
-    SystemModelData<double, size_t> parseSystemModelData(const std::filesystem::path& file)
-    {
-      std::ifstream stream(file);
-      if (!stream)
-      {
-        throw std::runtime_error("Could not open file " + file.string());
-      }
-      return parseSystemModelData(stream);
-    }
   } // namespace EMT
 } // namespace GridKit

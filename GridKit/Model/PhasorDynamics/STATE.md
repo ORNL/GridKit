@@ -25,7 +25,7 @@ Key each bus by its `number` and give all voltage components.
 Domain                    | Voltage components
 --------------------------|-------------------
 PowerFlow, PhasorDynamics | `Vr`, `Vi`
-EMT                       | [`v` in phase order](../EMT/INPUT_FORMAT.md#state-file)
+EMT                       | `va`, `vb`, `vc`
 
 ## Devices
 

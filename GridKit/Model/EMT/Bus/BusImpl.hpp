@@ -10,7 +10,6 @@
 
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/EMT/Bus/Bus.hpp>
-#include <GridKit/Model/VariableMonitorImpl.hpp>
 
 namespace GridKit
 {
@@ -23,12 +22,10 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::Bus(const ModelDataT& data)
-      : bus_id_(data.bus_id),
-        monitor_(std::make_unique<MonitorT>(data))
+      : bus_id_(data.bus_id)
     {
       initializeParameters(data);
       size_ = num_phases_;
-      initializeMonitor();
     }
 
     template <typename scalar_type, typename index_type>
@@ -47,23 +44,6 @@ namespace GridKit
 
       num_phases_      = reader.readInteger(ParameterT::num_phases).value_or(num_phases_);
       base_voltage_kv_ = reader.readReal(ParameterT::base_voltage_kv).value_or(base_voltage_kv_);
-    }
-
-    /// Register the instantaneous voltage of each phase.
-    template <typename scalar_type, typename index_type>
-    void Bus<scalar_type, index_type>::initializeMonitor()
-    {
-      using VariableT = typename ModelDataT::MonitorableVariables;
-
-      monitor_->set(VariableT::v, num_phases_, [this](IdxT phase)
-                    { return y_.getData()[phase]; });
-    }
-
-    /// Return the monitor of the bus voltage.
-    template <typename scalar_type, typename index_type>
-    const Model::VariableMonitorBase* Bus<scalar_type, index_type>::getMonitor() const
-    {
-      return monitor_.get();
     }
 
     /**

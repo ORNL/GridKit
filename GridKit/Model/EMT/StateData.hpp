@@ -7,8 +7,6 @@
 #pragma once
 
 #include <cstddef>
-#include <filesystem>
-#include <iosfwd>
 #include <map>
 #include <string>
 
@@ -36,8 +34,5 @@ namespace GridKit
       std::map<index_type, BusState<real_type>>     buses;
       std::map<std::string, DeviceState<real_type>> devices;
     };
-
-    StateData<> parseState(std::istream& stream);
-    StateData<> parseState(const std::filesystem::path& file);
   } // namespace EMT
 } // namespace GridKit

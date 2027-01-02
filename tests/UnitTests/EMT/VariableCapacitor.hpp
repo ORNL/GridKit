@@ -8,12 +8,10 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <memory>
 
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/EMT/ComponentData.hpp>
 #include <GridKit/Model/EMT/Device.hpp>
-#include <GridKit/Model/VariableMonitorImpl.hpp>
 
 namespace GridKit
 {
@@ -97,12 +95,7 @@ namespace GridKit
 
       static constexpr const auto& MANIFEST = VARIABLE_CAPACITOR_MANIFEST;
 
-    private:
-      using MonitorT = Model::VariableMonitor<VariableCapacitor, VariableCapacitorData>;
-
-    public:
       explicit VariableCapacitor(const ModelDataT& data)
-        : monitor_(std::make_unique<MonitorT>(data))
       {
         const Model::ParameterReader reader(data, "VariableCapacitor");
         num_phases_ = reader.readInteger(ModelDataT::Parameters::num_phases).value_or(num_phases_);
@@ -118,11 +111,6 @@ namespace GridKit
                                                              .current    = i_offset_};
         this->inputs_[VariableCapacitorSignalInputs::u]   = {u_offset_, num_phases_};
         this->outputs_[VariableCapacitorSignalOutputs::c] = {c_offset_, num_phases_};
-
-        monitor_->set(ModelDataT::MonitorableVariables::i, num_phases_, [this](IdxT phase)
-                      {
-                        const auto& bus = bus_ports_[ModelDataT::Buses::bus];
-                        return -y_.getData()[c_offset_ + phase] * bus.voltageDerivative(phase); });
       }
 
       void setInitialValues(const DeviceState<RealT>& state) override
@@ -211,11 +199,6 @@ namespace GridKit
         return status == 0 ? this->constructCoo() : status;
       }
 
-      const Model::VariableMonitorBase* getMonitor() const override
-      {
-        return monitor_.get();
-      }
-
     private:
       IdxT num_phases_{0};
 
@@ -226,8 +209,6 @@ namespace GridKit
       IdxT dv_offset_{0};
       IdxT u_offset_{0};
       IdxT i_offset_{0};
-
-      std::unique_ptr<MonitorT> monitor_;
     };
   } // namespace EMT
 } // namespace GridKit

@@ -28,8 +28,7 @@ namespace GridKit
     /**
      * @brief Component models by device class
      *
-     * Starts with the built-in models. An application adds its
-     * own models before the case is parsed. Each scalar type has one registry.
+     * Register models before constructing a system. Each scalar type has one registry.
      */
     template <typename scalar_type, typename index_type>
     class ComponentRegistry
@@ -59,7 +58,7 @@ namespace GridKit
         CreateT                    create{nullptr};
       };
 
-      /// Register application models before reading or constructing cases.
+      /// Register application models before constructing a system.
       static ComponentRegistry& instance();
 
       /**
@@ -110,7 +109,7 @@ namespace GridKit
       }
 
     private:
-      ComponentRegistry();
+      ComponentRegistry() = default;
 
       /// Create the model of a device and connect its ports
       template <typename model_type>

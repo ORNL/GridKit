@@ -4,11 +4,8 @@
  * @file
  */
 
-#include <algorithm>
-#include <optional>
 #include <ostream>
 #include <string>
-#include <utility>
 
 namespace GridKit
 {
@@ -62,23 +59,9 @@ namespace GridKit
        */
       void addMonitor(const VariableMonitorBase* monitor)
       {
-        if (!monitor)
+        if (monitor && !monitor->empty())
         {
-          return;
-        }
-        for (auto&& sink : sinks_)
-        {
-          std::visit([monitor](auto&& sink)
-                     {
-                       if (sink.selection)
-                       {
-                         monitor->appendEntries(sink.entries, &*sink.selection);
-                       } },
-                     sink);
-        }
-        if (!monitor->empty())
-        {
-          monitor->appendEntries(entries_, nullptr);
+          monitor->appendEntries(entries_);
         }
       }
 
@@ -89,12 +72,8 @@ namespace GridKit
        *
        * @param spec Specifies details for the sink.
        * @param os Output stream used when `spec.file_name` is empty.
-       * @param selection Variables of the monitors added later that this sink
-       * writes. Without it, the sink writes those chosen in the model data.
        */
-      void addSink(const SinkSpec&                 spec,
-                   std::ostream&                   os        = std::cout,
-                   std::optional<MonitorSelection> selection = std::nullopt)
+      void addSink(const SinkSpec& spec, std::ostream& os = std::cout)
       {
         if (spec.file_name.empty())
         {
@@ -104,21 +83,11 @@ namespace GridKit
         {
           sinks_.push_back(make_sink(spec, spec.file_name));
         }
-        std::visit([&selection](auto&& sink)
-                   { sink.selection = std::move(selection); },
-                   sinks_.back());
       }
 
       bool empty() const override
       {
-        const auto writes_selection = [](const auto& sink)
-        {
-          return std::visit([](const auto& sink)
-                            { return !sink.entries.empty(); },
-                            sink);
-        };
-        return (!time_)
-               || (entries_.empty() && std::ranges::none_of(sinks_, writes_selection));
+        return (!time_) || entries_.empty();
       }
 
       /**
@@ -128,11 +97,6 @@ namespace GridKit
       {
         if (!empty())
         {
-          // An output with no selected variables is not opened.
-          std::erase_if(sinks_, [this](const auto& sink)
-                        { return std::visit([this](const auto& sink)
-                                            { return this->entries(sink).empty(); },
-                                            sink); });
           startSinks();
           printHeader();
         }
@@ -187,7 +151,7 @@ namespace GridKit
           const auto  sample = std::to_string(sample_);
           std::string t;
           VariableMonitorDetail::formatReal(t, *time_);
-          for (auto&& entry : entries(sink))
+          for (auto&& entry : entries_)
           {
             appendRecord(buffer_, sink, sample, t, entry);
           }
@@ -248,7 +212,7 @@ namespace GridKit
         if constexpr (SinkT::format == Format::CSV && SinkT::layout == Layout::WIDE)
         {
           out += "t";
-          for (auto&& entry : entries(sink))
+          for (auto&& entry : entries_)
           {
             out += sink.delim;
             out += entry.device_class;
@@ -282,7 +246,7 @@ namespace GridKit
         if constexpr (SinkT::format == Format::CSV)
         {
           VariableMonitorDetail::formatReal(out, *time_);
-          for (auto&& entry : entries(sink))
+          for (auto&& entry : entries_)
           {
             out += sink.delim;
             VariableMonitorDetail::formatReal(out, entry.value());
@@ -298,7 +262,7 @@ namespace GridKit
           VariableMonitorDetail::formatReal(out, *time_);
 
           const Entry* previous = nullptr;
-          for (auto&& entry : entries(sink))
+          for (auto&& entry : entries_)
           {
             if (previous && previous->device_class == entry.device_class && previous->id == entry.id)
             {
@@ -335,7 +299,7 @@ namespace GridKit
           out += '\n';
 
           const Entry* previous = nullptr;
-          for (auto&& entry : entries(sink))
+          for (auto&& entry : entries_)
           {
             if (!previous || previous->device_class != entry.device_class || previous->id != entry.id)
             {
@@ -380,7 +344,7 @@ namespace GridKit
         else if constexpr (SinkT::format == Format::JSON)
         {
           // Comma before every record but the first
-          if (sample_ > 0 || &entry != &entries(sink).front())
+          if (sample_ > 0 || &entry != &entries_.front())
           {
             out += ",\n";
           }
@@ -428,25 +392,12 @@ namespace GridKit
         }
       }
 
-      /// The variables were chosen when their monitors were added.
-      void appendEntries(std::vector<Entry>& entries,
-                         const MonitorSelection*) const override
+      void appendEntries(std::vector<Entry>& entries) const override
       {
         entries.insert(entries.end(), entries_.begin(), entries_.end());
       }
 
     private:
-      /// Variables written to a sink
-      template <typename SinkT>
-      const std::vector<Entry>& entries(const SinkT& sink) const
-      {
-        if (sink.selection)
-        {
-          return sink.entries;
-        }
-        return entries_;
-      }
-
       /// Time variable; printed first
       const RealT* time_{nullptr};
 
@@ -483,8 +434,7 @@ namespace GridKit
         /**
          * @brief Have to move because of unique_ptr
          */
-        Sink(Sink&&)            = default;
-        Sink& operator=(Sink&&) = default;
+        Sink(Sink&&) = default;
 
         void start()
         {
@@ -511,17 +461,13 @@ namespace GridKit
         }
 
         /// Output file name
-        std::string                     file_name;
+        std::string                    file_name;
         /// Output file stream (if we opened one)
-        std::unique_ptr<std::ofstream>  file_stream;
+        std::unique_ptr<std::ofstream> file_stream;
         /// Output stream for printing
-        std::ostream*                   os{nullptr};
+        std::ostream*                  os{nullptr};
         /// Delimiter for CSV output
-        std::string                     delim;
-        /// Variables chosen for this sink
-        std::optional<MonitorSelection> selection;
-        /// Variables written when the sink has a selection
-        std::vector<Entry>              entries;
+        std::string                    delim;
       };
 
       /// Variant type for all possible sink types

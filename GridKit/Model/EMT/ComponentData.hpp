@@ -13,23 +13,29 @@
 #include <variant>
 #include <vector>
 
-#include <GridKit/Model/ComponentIdentity.hpp>
 #include <GridKit/Model/ComponentManifest.hpp>
-#include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFitData.hpp>
 
 namespace GridKit
 {
   namespace EMT
   {
-    using Model::ComponentIdentity;
     using Model::ComponentManifest;
 
+    /// Identifies a device or bus of a case. Operating points use the ID alone.
+    struct ComponentIdentity
+    {
+      std::string device_class;          ///< Name given by the manifest
+      std::string disambiguation_string; ///< ID of the device or number of the bus
+
+      /// Device class and ID for component lookups
+      std::string label() const
+      {
+        return device_class + "_" + disambiguation_string;
+      }
+    };
+
     template <typename real_type, typename index_type>
-    using ParameterValue = std::variant<std::string,
-                                        bool,
-                                        real_type,
-                                        index_type,
-                                        VectorFitData<real_type, index_type>>;
+    using ParameterValue = std::variant<std::string, bool, real_type, index_type>;
 
     /// Bus number and optional phase selection in terminal order.
     template <typename index_type>

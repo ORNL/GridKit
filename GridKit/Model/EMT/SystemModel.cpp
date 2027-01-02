@@ -7,21 +7,12 @@
 #include <algorithm>
 #include <memory>
 
-#include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
-
 #include "SystemModelImpl.hpp"
 
 namespace GridKit
 {
   namespace EMT
   {
-    /// Register the built-in devices once for each evaluator type.
-    template <typename scalar_type, typename index_type>
-    ComponentRegistry<scalar_type, index_type>::ComponentRegistry()
-    {
-      add<LoadZ<ScalarT, IdxT>>();
-    }
-
     template <typename scalar_type, typename index_type>
     ComponentRegistry<scalar_type, index_type>&
     ComponentRegistry<scalar_type, index_type>::instance()

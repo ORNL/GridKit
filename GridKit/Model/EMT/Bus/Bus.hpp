@@ -7,22 +7,16 @@
 #pragma once
 
 #include <cstddef>
-#include <memory>
+#include <format>
+#include <stdexcept>
 
 #include <GridKit/Model/EMT/Bus/BusData.hpp>
 #include <GridKit/Model/EMT/BusBase.hpp>
-#include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `Bus`
-    enum class BusInternalVariables : size_t
-    {
-      V, ///< Voltage of each phase [V]
-    };
-
     /// Polyphase bus with one current balance per phase
     template <typename scalar_type, typename index_type>
     class Bus final : public BusBase<scalar_type, index_type>
@@ -36,7 +30,6 @@ namespace GridKit
       using IdxT       = index_type;
       using RealT      = typename Model::Evaluator<ScalarT, IdxT>::RealT;
       using ModelDataT = BusData<RealT, IdxT>;
-      using MonitorT   = Model::VariableMonitor<Bus, BusData>;
 
     public:
       explicit Bus(const ModelDataT& data);
@@ -82,22 +75,21 @@ namespace GridKit
 
       void setInitialValues(const BusState<RealT>& state) override
       {
+        if (state.v.values.size() != num_phases_)
+        {
+          throw std::invalid_argument(std::format("Bus_{}: expected one voltage per phase", bus_id_));
+        }
         v_ = state.v;
       }
 
-      const Model::VariableMonitorBase* getMonitor() const override;
-
     private:
       void initializeParameters(const ModelDataT& data);
-      void initializeMonitor();
 
       IdxT  bus_id_{0};
       IdxT  num_phases_{0};                ///< Number of phases, typically three
       RealT base_voltage_kv_{ZERO<RealT>}; ///< Base voltage [kV]
 
       InitialValue<RealT> v_;
-
-      std::unique_ptr<MonitorT> monitor_;
     };
   } // namespace EMT
 } // namespace GridKit

@@ -16,7 +16,6 @@
 #include <GridKit/Model/EMT/Bus/Bus.hpp>
 #include <GridKit/Model/EMT/ComponentRegistry.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
-#include <GridKit/Model/VariableMonitorController.hpp>
 
 namespace GridKit
 {
@@ -29,7 +28,6 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel(const ModelDataT& data)
-      : monitor_(std::make_unique<MonitorT>(time_))
     {
       data.checkConnections();
 
@@ -97,6 +95,7 @@ namespace GridKit
       {
         throw std::logic_error("Apply the operating point before allocating the system");
       }
+      state_rejected_ = true;
       if (state.buses.size() != buses_.size())
       {
         throw std::invalid_argument("A state must contain each bus exactly once");
@@ -137,6 +136,7 @@ namespace GridKit
       {
         throw std::invalid_argument("Unknown device in operating point");
       }
+      state_rejected_ = false;
     }
 
     /**
@@ -222,12 +222,6 @@ namespace GridKit
         return status;
       }
 
-      if (!monitoring())
-      {
-        initializeMonitor();
-        startMonitor();
-      }
-
       return 0;
     }
 
@@ -300,6 +294,7 @@ namespace GridKit
     Model::ConfigurationChecks SystemModel<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks;
+      checks.check(!state_rejected_, "Apply a complete operating point after a rejected state");
       checks.check(std::isfinite(this->freq_system_base_)
                        && this->freq_system_base_ > ZERO<RealT>,
                    "freq_base must be finite and positive");
@@ -412,9 +407,9 @@ namespace GridKit
      * @brief Check that each residual is zero relative to the magnitudes of its terms.
      *
      * A sinusoid counts by its amplitude, so a residual whose terms cross zero
-     * keeps its scale. An equation with neither a derivative nor its own
-     * variable, such as the current balance of a bus without a capacitor, also
-     * constrains the derivatives, so its derivative must be zero too.
+     * keeps its scale. A current balance involving only differential
+     * variables and no derivatives also constrains the current slopes.
+     * Device equations can depend explicitly on time.
      *
      * @pre Source variables are initialized and inputs have been gathered.
      * @return 0 on success, negative for inconsistent data, or a model error.
@@ -427,6 +422,11 @@ namespace GridKit
         return status;
       }
       if (const int status = evaluateCooJacobians())
+      {
+        return status;
+      }
+
+      if (const int status = tagDifferentiable())
       {
         return status;
       }
@@ -450,7 +450,7 @@ namespace GridKit
           scale[row]         += std::abs(dfdy) * std::hypot(y[column], yp[column] / omega)
                         + std::abs(dfdyp * yp[column]);
           rate[row] += dfdy * yp[column];
-          if (dfdyp != ZERO<RealT> || (dfdy != ZERO<RealT> && row == column))
+          if (dfdyp != ZERO<RealT> || (dfdy != ZERO<RealT> && !tag_[column]))
           {
             constrains_rate[row] = false;
           }
@@ -462,7 +462,7 @@ namespace GridKit
         return std::isfinite(terms)
                && std::abs(value) <= INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, terms);
       };
-      const auto check_rows = [&](const auto& indices, const std::string& label)
+      const auto check_rows = [&](const auto& indices, const std::string& label, bool bus_balance)
       {
         const auto* rows = indices.getData();
         for (IdxT equation = 0; equation < indices.getSize(); ++equation)
@@ -474,7 +474,7 @@ namespace GridKit
                          << equation + 1 << ", residual " << f[row] << '\n';
             return false;
           }
-          if (constrains_rate[row] && !negligible(rate[row] / omega, scale[row]))
+          if (bus_balance && constrains_rate[row] && !negligible(rate[row] / omega, scale[row]))
           {
             Log::error() << label << ": inconsistent initial derivatives in equation "
                          << equation + 1 << ", residual " << rate[row] << '\n';
@@ -485,85 +485,19 @@ namespace GridKit
       };
       for (const auto& bus : buses_)
       {
-        if (!check_rows(bus->getResidualIndices(), std::format("Bus_{}", bus->busID())))
+        if (!check_rows(bus->getResidualIndices(), std::format("Bus_{}", bus->busID()), true))
         {
           return -1;
         }
       }
       for (size_t i = 0; i < components_.size(); ++i)
       {
-        if (!check_rows(components_[i]->getResidualIndices(), component_ids_[i].label()))
+        if (!check_rows(components_[i]->getResidualIndices(), component_ids_[i].label(), false))
         {
           return -1;
         }
       }
       return 0;
-    }
-
-    /// Return the monitor that writes the system's outputs.
-    template <typename scalar_type, typename index_type>
-    const Model::VariableMonitorBase* SystemModel<scalar_type, index_type>::getMonitor() const
-    {
-      return monitor_.get();
-    }
-
-    /// Let each output select from the buses, then the devices, in case order.
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::initializeMonitor()
-    {
-      for (const auto& bus : buses_)
-      {
-        monitor_->addMonitor(bus->getMonitor());
-      }
-      for (const auto& component : components_)
-      {
-        monitor_->addMonitor(component->getMonitor());
-      }
-    }
-
-    /**
-     * @brief Add an output with its own selection of variables.
-     *
-     * @param[in] spec Destination and variables to write.
-     * @param[in,out] os Stream used when the destination has no file name. It
-     * must outlive the monitor.
-     * @return 0 on success, negative if the system is already allocated.
-     */
-    template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::addMonitorSink(
-        const Model::MonitorSpec& spec, std::ostream& os)
-    {
-      if (this->allocated_)
-      {
-        Log::error() << "Monitor sinks must be added before allocate()\n";
-        return -1;
-      }
-      monitor_->addSink(spec.sink, os, spec.monitors);
-      return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::startMonitor()
-    {
-      monitor_->start();
-    }
-
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::stopMonitor()
-    {
-      monitor_->stop();
-    }
-
-    template <typename scalar_type, typename index_type>
-    bool SystemModel<scalar_type, index_type>::monitoring() const
-    {
-      return !monitor_->empty();
-    }
-
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::printMonitoredVariables() const
-    {
-      monitor_->print();
     }
 
     /// A variable is differential if a residual depends on its derivative.
@@ -725,7 +659,7 @@ namespace GridKit
       return it->second;
     }
 
-    /// Return pointer to a device by label (device class and case-file ID, e.g. "LoadZ_LD1")
+    /// Return pointer to a device by label (device class and ID)
     template <typename scalar_type, typename index_type>
     typename SystemModel<scalar_type, index_type>::ComponentT*
     SystemModel<scalar_type, index_type>::getComponent(const std::string& label) const

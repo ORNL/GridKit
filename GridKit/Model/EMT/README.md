@@ -17,8 +17,9 @@ positive number of phases.
 - $\mathrm{j}$ denotes the imaginary unit and is not used as an index.
 - Per-unit power signals use the system power base. Each model documents
   its signal units.
-- A monitor reads live variables or computes a value from them. The work
-  vectors `f`, `w` and `h` belong to the last residual evaluation.
+
+Monitor tables give the names and units of model quantities.
+This C++ interface exposes the live solution through `y()` and `yp()`.
 
 ## Assembly
 
@@ -38,10 +39,12 @@ residuals or Jacobians it gathers `w`. It sums `h` into the bus rows of `f`.
 Use the bound indices for assembly and tests. The vector order is internal
 to the system.
 
-Each terminal can independently read voltages, read their derivatives and
-inject currents. A current in one phase can depend on the voltage derivative
-of another. `tagDifferentiable` tags variables whose derivatives enter the
-assembled residual. EMT does not require Hessenberg form.
+A terminal selects distinct, one-based bus phases in order. An empty
+selection takes every phase. Each terminal can read voltages or their
+derivatives and inject currents independently. A current in one phase
+can depend on the voltage derivative of another. `tagDifferentiable` tags
+variables whose derivatives enter the assembled residual. EMT does
+not require Hessenberg form.
 
 A [signal](../Signals/README.md) exposes a block of the source's `y` to
 readers of the same width. Each gather copies the current values into `w`.
@@ -55,13 +58,14 @@ The system sums repeated entries at the same row and column.
 
 ## Initialization
 
-Construct the system from the case and apply the [state file](INPUT_FORMAT.md#state-file)
-before allocation.
+Keep the case in `SystemModelData` and the operating point in `StateData`.
+Key bus voltages by bus number and device values by ID. Each entry
+stores constants or peak phasors in local order. A peak phasor $a+\mathrm{j}b$ at
+angular frequency $\omega$ gives $y(0)=a$ and $y'(0)=-\omega b$.
 
 ```cpp
-const auto data = GridKit::EMT::parseSystemModelData(case_file);
 GridKit::EMT::SystemModel<double, size_t> system(data);
-system.applyState(GridKit::EMT::parseState(state_file));
+system.applyState(state);
 if (system.allocate() != 0 || system.initialize() != 0)
 {
   return 1;
@@ -69,18 +73,19 @@ if (system.allocate() != 0 || system.initialize() != 0)
 ```
 
 `applyState` reads the operating point independently of the signal connections.
+After a rejected state, apply a complete state before allocation.
 To specify an open command at time zero, call `set` between `allocate` and
 `initialize`.
 
 `initialize` resets time to zero. Buses and devices first initialize their
-own variables, histories and published outputs. The system gathers inputs
+own variables and published outputs. The system gathers inputs
 once all sources are ready. Each device can then set local variables and
 derivatives that depend on the inputs in `initializeFromInputs`.
 
 The residual and Jacobian checks use those same inputs. Each equation must
-have zero residual. An equation with neither a derivative nor its own
-variable, such as a bus current balance without a capacitor, must also
-have zero time derivative.
+have zero residual. At a bus with only differential currents and no
+derivative terms, the current slopes must also sum to zero. Device
+models check their own waveforms, including explicit time dependence.
 
 ## Modeling checklist
 
@@ -97,20 +102,17 @@ have zero time derivative.
 - Read the model's declared fields in `setInitialValues` with
   `Model::InitialValueReader`. Signal ports impose no state fields.
   Publish outputs in `initialize`. In `initializeFromInputs`, leave
-  published values unchanged. Register monitors in `initializeMonitor`.
+  published values unchanged.
 - Define `verify`, `initialize`, `evaluateInternalResidual` and, for devices
   with injections, `evaluateCouplingResidual` in `MyModelImpl.hpp`. The
   system gathers inputs, sums injections and checks the initial residual.
 - Instantiate the model and implement `evaluateJacobian` in `MyModel.cpp`.
   Use `evaluatePartials` for runtime dimensions. A linear model can reuse
-  its partials. For fixed dimensions, Enzyme kernels must write each output
-  once and select between variables with `Math` functions.
-- Register built-in devices in the `ComponentRegistry` constructor in
-  `SystemModel.cpp`. Test the equations and Jacobian at a nontrivial state
-  in `tests/UnitTests/EMT`.
+  its partials until rebinding.
+- Test the equations and Jacobian at a nontrivial state in `tests/UnitTests/EMT`.
 
-An application can register a model before reading a case. The case names
-the class given by its manifest.
+The system constructs buses directly. Register device classes by manifest
+name before constructing a system. The registry starts empty.
 
 ```cpp
 using Registry = GridKit::EMT::ComponentRegistry<double, size_t>;
@@ -118,12 +120,10 @@ Registry::instance().add<MyModel<double, size_t>>();
 ```
 
 For a case built in C++, append `deviceData(MYMODEL_MANIFEST, data)` to
-`SystemModelData::device`. See the [LoadZ implementation](Component/Load/LoadZ/LoadZImpl.hpp)
-and the [custom capacitor test](../../../tests/UnitTests/EMT/VariableCapacitor.hpp).
+`SystemModelData::device`. See the [capacitor test](../../../tests/UnitTests/EMT/VariableCapacitor.hpp).
 
 ## Contents
 
-- [Input Format](INPUT_FORMAT.md)
 - [Bus](Bus/README.md)
 - [Components](Component/README.md)
 - [Operators](Operators/README.md)

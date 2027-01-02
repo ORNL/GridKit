@@ -47,9 +47,7 @@
 - Consolidated the PhasorDynamics device lists used by the case reader, state reader, and partition placement.
 - Added `monitors` to the PhasorDynamics solver file to select variables by class, device ID, or bus number.
 - Removed the `monitors` section and the `mon` lists from the PhasorDynamics case format in favor of the solver `output_file`, now relative to the solver file, and the solver `monitors`.
-- Added the EMT model family with `Bus`, `LoadZ` and the `VectorFit` operator.
-- EMT models initialize their internal variables from bus voltages, current injections and signal values in a state file.
-- EMT supports ordered phase selections at each terminal, custom device registration, vector signals and solver-file monitors.
+- Added the EMT system, polyphase buses, device registration and vector signal connections.
 
 ## v0.2
 

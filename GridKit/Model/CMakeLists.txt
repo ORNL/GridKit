@@ -13,13 +13,11 @@ add_subdirectory(PowerElectronics)
 add_subdirectory(OptimalPowerFlow)
 
 install(
-  FILES ComponentIdentity.hpp
-        ComponentManifest.hpp
+  FILES ComponentManifest.hpp
         ConfigurationChecks.hpp
         DataReader.hpp
         Evaluator.hpp
         OptimizationEvaluator.hpp
         VariableMonitor.hpp
         VariableMonitorController.hpp
-        VariableMonitorImpl.hpp
   DESTINATION include/GridKit/Model)

@@ -1,11 +1,8 @@
-# VectorFit Operator
+# VectorFit Model
 
-`VectorFit` evaluates a fitted transfer matrix in the time domain using
-the supplied coefficients, poles and residues. For example,
-[`LoadZ`](../../../Component/Load/LoadZ/README.md) uses it to map phase
-currents to voltages through a frequency-dependent impedance.
-
-For $Q$ poles, the pole indices and transfer matrix are
+`VectorFit` represents a vector-fitted matrix rational approximation with real
+or complex poles and general residue matrices. For pole count $Q$, define the
+pole-index set
 
 ```math
 \mathcal{Q} = \{q \in \mathbb{Z}_{>0} \mid q \le Q\}
@@ -16,14 +13,13 @@ For $Q$ poles, the pole indices and transfer matrix are
   + \sum_{q \in \mathcal{Q}} \dfrac{\mathbf{R}_q}{s - p_q}
 ```
 
-The matrices $\mathbf{D}$ and $\mathbf{E}$ multiply the input and its time
-derivative, respectively. Each pole contributes a response weighted by its
-residue matrix. The consuming model imposes any physical constraints.
+`VectorFit` is a general rational operator; consuming models impose any
+physical constraints.
 
 > [!NOTE]
-> The consuming model evaluates the operator with its own residual and owns
-> the memory states. The system tags $u_k$ as differential for each nonzero
-> column $k$ of $\mathbf{E}$.
+> The consuming model classifies the input $\mathbf{u}$ as differential or
+> algebraic.
+> Algebraic input requires $\mathbf{E} = \mathbf{0}$.
 
 ## Block Diagram
 
@@ -33,9 +29,8 @@ Figure 1: VectorFit model
 
 ## Model Parameters
 
-The first nonempty array among `D`, `E` and `residues` determines the number
-of outputs $N$ (rows) and inputs $K$ (columns). Omitted `D` and `E` default
-to zero. The input and output units are $[u]$ and $[y]$.
+For output dimension $N$, input dimension $K$, pole count $Q$, input units
+$[u]$, and output units $[y]$:
 
 Symbol | Units | JSON | Description | Note
 ------ | ----- | ---- | ----------- | ----
@@ -63,6 +58,8 @@ The sets $\mathcal{Q}_\mathrm{r}$, $\mathcal{Q}_\mathrm{c}$, and $\mathcal{Q}_\m
 N &\in \mathbb{Z}_{>0} \\
 K &\in \mathbb{Z}_{>0} \\
 Q &\in \mathbb{Z}_{\ge 0} \\
+\mathbf{E} &= \mathbf{0},
+  \quad \text{for algebraic input} \\
 \mathcal{Q}_\mathrm{r} \cup \mathcal{Q}_\mathrm{c}
   \cup \mathcal{Q}_\mathrm{c}^{+}
   &= \mathcal{Q} \\
@@ -91,8 +88,20 @@ p_{q+1} &= p_q^{\ast},
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{u}$ | `u` | Input | $[u]$ | Input vector | $\mathbf{u} \in \mathbb{R}^K$
-$\mathbf{y}$ | `y` | Output | $[y]$ | Output vector | $\mathbf{y} \in \mathbb{R}^N$
+$\mathbf{u}$ | `input` | Input | $[u]$ | Input vector port | $\mathbf{u} \in \mathbb{R}^K$
+$\mathbf{y}$ | `out` | Output | $[y]$ | Output vector port | $\mathbf{y} \in \mathbb{R}^N$
+
+## Submodels
+
+None.
+
+### Submodel Validation
+
+None.
+
+### Submodel Wiring
+
+None.
 
 ## Model Variables
 
@@ -117,13 +126,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$u_k$ | $[u]$ | Input | A residual uses $\mathrm{d}u_k/\mathrm{d}t$
+$\mathbf{u}$ | $[u]$ | Input vector | Differential-input configuration, $\mathbf{u} \in \mathbb{R}^K$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$u_k$ | $[u]$ | Input | No residual uses $\mathrm{d}u_k/\mathrm{d}t$
+$\mathbf{u}$ | $[u]$ | Input vector | Algebraic-input configuration, $\mathbf{u} \in \mathbb{R}^K$
 
 ## Model Equations
 
@@ -152,7 +161,7 @@ $u_k$ | $[u]$ | Input | No residual uses $\mathrm{d}u_k/\mathrm{d}t$
 
 None.
 
-### Operator Output
+### External Equations
 
 ```math
 \mathbf{y} \leftarrow
@@ -166,25 +175,7 @@ None.
 
 ## Initialization
 
-The consuming model supplies the input, with $s=0$ for constants and
-$s=\mathrm{j}2\pi f$ for sinusoids. Away from the poles the response is
-$\hat{\mathbf{y}} = \mathbf{H}(s)\hat{\mathbf{u}}$.
-
-For a real pole with $s\ne a_q$, $\hat{\mathbf{w}}_q = \hat{\mathbf{u}} / (s-a_q)$.
-When $s=a_q=0$, the input must be zero and the consuming model supplies the
-constant $\mathbf{w}_q$ for that pole. `VectorFit::initialize` sets this
-integral. The system checks the zero input through the initial residual
-of the memory state. Standalone callers must check that residual themselves.
-
-For a conjugate pair, let $d_q=s-a_q$. The memory states are
-
-```math
-\hat{\mathbf{w}}_q = \frac{d_q\hat{\mathbf{u}}}{d_q^2+\omega_q^2},
-\qquad
-\hat{\mathbf{v}}_q = \frac{\omega_q\hat{\mathbf{u}}}{d_q^2+\omega_q^2}.
-```
-
-Initialization requires $s$ to differ from both poles of each conjugate pair.
+None.
 
 ## Monitors
 
